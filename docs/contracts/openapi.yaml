@@ -1,0 +1,10 @@
+openapi: 3.1.0
+info:
+  title: NovaCLR 证据数据类型目录
+  version: 0.1.0
+  description: 仅供引用验证记录的结构。当前没有 HTTP 端点。原生接口由 novaclr.h 定义。
+paths: {}
+components:
+  schemas:
+    CaseRecord:
+      $ref: './case.schema.json'

@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NovaCLR CoreCLR benchmark reference, series v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "suite",
+    "series_id",
+    "created_utc",
+    "mode",
+    "runtime",
+    "backend",
+    "sdk",
+    "os",
+    "cpu",
+    "logical_cpus",
+    "host_label",
+    "dll_sha256",
+    "source_sha256",
+    "runner_sha256",
+    "seed",
+    "warmups",
+    "batches",
+    "rounds",
+    "build",
+    "launch",
+    "processes"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "suite": {
+      "const": "scalar-game-v1"
+    },
+    "series_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_utc": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "enum": [
+        "smoke",
+        "reference"
+      ]
+    },
+    "runtime": {
+      "const": "microsoft-dotnet"
+    },
+    "backend": {
+      "const": "jit-tiering-off"
+    },
+    "sdk": {
+      "type": "string",
+      "minLength": 1
+    },
+    "os": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cpu": {
+      "type": "string",
+      "minLength": 1
+    },
+    "logical_cpus": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "host_label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dll_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "runner_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "warmups": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "batches": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rounds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "build": {
+      "type": "string",
+      "minLength": 1
+    },
+    "launch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "processes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "round",
+          "run_id",
+          "case_id",
+          "ops",
+          "framework",
+          "rid",
+          "arch",
+          "server_gc",
+          "frequency",
+          "samples"
+        ],
+        "properties": {
+          "round": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "case_id": {
+            "enum": [
+              "BM-001",
+              "BM-002",
+              "BM-003",
+              "BM-004",
+              "BM-005"
+            ]
+          },
+          "ops": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "framework": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arch": {
+            "type": "string",
+            "minLength": 1
+          },
+          "server_gc": {
+            "const": false
+          },
+          "frequency": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "samples": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ticks",
+                "bytes",
+                "checksum"
+              ],
+              "properties": {
+                "ticks": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "checksum": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
