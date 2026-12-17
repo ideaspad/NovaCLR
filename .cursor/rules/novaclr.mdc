@@ -3,4 +3,4 @@ description: NovaCLR 项目指令入口
 alwaysApply: true
 ---
 
-优先读取根目录 AGENTS.md 与任务目录适用的 AGENTS.md。按 docs/README.md 定位事实来源，进度查 docs/tasks/TASKS.md。
+优先读取根目录 AGENTS.md 与任务目录适用的 AGENTS.md。首次接手读 docs/development/START_HERE.md，按 docs/README.md 定位事实来源，进度查 docs/tasks/TASKS.md。

@@ -6,14 +6,21 @@
 
 | 根目录命令 | 证明的事实 | 未覆盖 |
 | --- | --- | --- |
-| `python scripts/check_docs.py` | 本地链接、索引、表格、编号、设计章节与追踪链 | 网络链接、图形渲染、语义正确性 |
+| `python scripts/check_docs.py` | 本地链接、索引、表格、编号、设计章节、追踪链、任务状态、实施单结构、DONE 证据入口与未勾选项 | 网络链接、图形渲染、语义正确性 |
 | `python scripts/check_docs.py --contracts` | JSON Schema、正反例、OpenAPI 类型引用与基准归档回放 | HTTP 服务、完整 OpenAPI 规范认证 |
-| `python scripts/check_docs.py --native` | C11、C++17 编译期声明和调用参数一致 | 符号导出、链接、执行 |
+| `python scripts/check_docs.py --native` | C11、C++17 下上下文和完整消费样例的编译期声明和调用参数一致 | 符号导出、链接、执行 |
 | `python scripts/check_docs.py --probe` | 临时目录编译微软样例并比较六个输出 | NovaCLR 或 LeanCLR 执行 |
 | `python scripts/check_docs.py --vectors` | Python 引擎协议四步向量和哈希 | 游戏接入、帧率或恢复 |
+| `python -B tests/test_task_docs.py` | 在临时目录测试任务状态、实施单及证据要求，成功退出 0，断言失败退出非零 | 不验证证据内容或独立开发能力 |
 | `python scripts/check_docs.py --all` | 上述全部，任一失败返回非零 | 尚未实现的运行时、平台和压力测试 |
 
 先跑基础检查，再选择变更相关的项。变更参考工程或 SDK 后，在相同环境两次运行 --probe，对比六个输出和 DLL 哈希。改变 C#、Python 或 C 示例前检查其行为，完整模式会在本机运行参考代码。缺失工具是阻塞，不能改为静默跳过。
+
+## 接手验证
+
+按[文档质量验收标准](documentation-quality.md)区分作者自检、隔离复跑和独立接手。上表最后的 `--all` 包含[任务交接回归测试](../../tests/test_task_docs.py)，只使用合成任务和仓库模板。实际抽验另行执行，按[交接模板](../templates/handoff-template.md)记录。
+
+按[接手指南](START_HERE.md)从干净副本运行检查。`--native` 同时检查[上下文](../examples/context_consumer.c)和[完整调用](../examples/consumer.c)两个样例。前者的链接对象只应引用四个 NovaCLR 符号，后者需要完整七项声明中的装载与执行能力。实现后按 [H01–H08](../tasks/002-context.md) 留存 CTest 和目录外链接结果。检查器通过不会自动修改任务状态。
 
 ## 未来运行时测试
 
@@ -35,3 +42,7 @@
 ## 基准专项
 
 `python -B tests/test_benchmark.py` 单独执行 [TEST-011](acceptance.md) 的归档与异常测试。`--contracts` 和 `--all` 包含它，日常检查无需实时跑分。变更工作量、计时边界或执行器时另按[操作手册](benchmark-suite.md)跑 smoke 和两次 reference。保留样本和失败记录，复测前不得只删异常批次。
+
+## 方法版本参考实验
+
+`python docs/examples/DheStudy/run.py` 验证真实 DLL 的 Token 与方法体关系。`node docs/examples/DheStudy/table.mjs` 验证可写函数表、直接调用与签名陷阱。两项均为独立可选研究命令，不在 `--all` 内。结果见[实验记录](../research/dhe-experiments.md)，自研路径验收见 [TEST-012](acceptance.md) 及[分阶段手册](dhe-validation.md)。

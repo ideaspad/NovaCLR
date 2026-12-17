@@ -1,6 +1,6 @@
 # DESIGN-003 PE 与 CLI 解析
 
-[REQ-003](../product/PRD.md) · [ADR-0004](../adr/0004-native-abi.md) · [BR-003](../domain/business-rules.md) · P1 · 设计提案
+[REQ-003](../product/PRD.md) · [ADR-0004](../adr/0004-native-abi.md) · [BR-003](../domain/business-rules.md) · P1 · 实施设计，未实现
 
 ## 1. 需求背景
 
@@ -28,6 +28,15 @@
 - **接口**　`novaclr_load` 复制后校验，`novaclr_resolve` 按完整签名查找。
 - **流程和状态**　验证 PE → CLI 头 → 流 → 表宽 → 受检索引 → MethodDef → 方法头与代码范围。
 - **失败、提交与并发**　失败丢弃临时表。无匹配返回 4，非法结构返回 3。上下文就绪时在所有者线程发布。
+
+[方法身份实验](../research/dhe-experiments.md)表明 Token 只能结合所属模块解释。解析记录保留原始行号、IL 偏移和完整签名所指向的作用域，方便后续跨构建重绑定。不在 M1 引入补丁逻辑。
+
+### 从 TASK-002 接手
+
+- 先复跑[上下文 H08](../tasks/002-context.md)，复用上下文资格、线程、诊断和输出提交逻辑。新增 `novaclr_load` 与 `novaclr_resolve` 两个实现。第一条正例建立成功加载、释放原始字节、解析 Clamp、销毁的链，暂不调用方法。
+- 用 [Probe 工程](../examples/Probe/Probe.csproj) 和[源码](../examples/Probe/Program.cs)在独立目录按 Release 构建。`--probe` 会自动清理临时目录，需保存 DLL 时使用[兼容计划中的手工构建](../product/compatibility.md)。保留 SDK、哈希和方法体位置。
+- 输入空指针或零长度返回 2。结构损坏返回 3。签名有效但无匹配返回 4。失败时输出哨兵保持原值，已加载的有效映像仍能解析。方法体不在当前可执行子集与映像损坏分别记录。
+- 交给 TASK-004 的是由上下文持有的只读映像、受检方法体范围、声明签名和 IL 偏移。不要暴露被释放的宿主指针。未实现的 `invoke_i32` 不参与本阶段链接。
 
 ## 7. 影响范围
 

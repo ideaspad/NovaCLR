@@ -40,6 +40,53 @@ def unique(pattern, path):
     return set(values)
 
 
+def check_completion(task_file, ident, section):
+    # Examples in code blocks cannot serve as evidence for the task.
+    prose = re.sub(r"```.*?```|`[^`\n]*`", "", section, flags=re.S)
+    refs = re.findall(r"\[复验证据\]\(([^)]+)\)", prose)
+    check(refs, f"{ident}: missing local evidence link [复验证据](...)")
+    for ref in refs:
+        path = Path(ref.split("#", 1)[0])
+        target = (task_file.parent / path).resolve()
+        check(not path.anchor and target.is_relative_to(ROOT) and target != task_file.resolve()
+              and target.is_file() and target.stat().st_size > 0,
+              f"{ident}: invalid evidence file {ref}")
+    pending = re.search(r"^\s*(?:[-+*]|\d+[.)])\s+\[ \]", prose, re.M)
+    check(not pending, f"{ident}: DONE task has unchecked items")
+
+
+def check_task_readiness(task_file):
+    """Check implementation notes for open work and evidence links for completed work."""
+    template = read(DOC / "templates/task-template.md")
+    required = re.findall(r"^## (.+)$", template, re.M)
+    check(len(required) == 7 and len(set(required)) == 7, "Task template: expected seven sections")
+    body = read(task_file)
+    statuses = {"TODO", "READY", "ACTIVE", "BLOCKED", "DONE"}
+    rows = [row for row in body.splitlines() if row.startswith("| TASK-")]
+    for row in rows:
+        fields = [col.strip() for col in row.strip("|").split("|")]
+        ident, status = fields[0], fields[2]
+        check(status in statuses, f"{ident}: invalid status {status}")
+        if status not in {"READY", "ACTIVE", "DONE"}:
+            continue
+        section = body.split("## " + ident + " ", 1)[1].split("\n## ", 1)[0]
+        if status == "DONE":
+            check_completion(task_file, ident, section)
+            continue
+        refs = re.findall(r"\[实施单\]\(([^)]+)\)", section)
+        check(len(refs) <= 1, f"{ident}: multiple task briefs")
+        if refs:
+            brief = (task_file.parent / refs[0]).resolve()
+            check(brief.is_relative_to(DOC) and brief.suffix == ".md", f"{ident}: invalid brief")
+            section = read(brief)
+            check(re.match(r"^# " + ident + r"\s", section), f"{ident}: wrong brief")
+        for heading in required:
+            match = re.search(r"^#{2,3} " + re.escape(heading) +
+                              r"\n(.*?)(?=^#{2,3} |\Z)", section, re.M | re.S)
+            check(match and match[1].strip(), f"{ident}: missing task brief section {heading}")
+    print("Task readiness structure OK")
+
+
 def documents():
     pages = [x for x in ROOT.glob("*.md") if x.is_file()]
     for folder in ("docs", "scripts", "tests", "src"):
@@ -72,6 +119,7 @@ def documents():
         if kind == "TASK":
             check(ids == unique(r"^\| (TASK-\d{3}) \|", p), "TASK summary mismatch")
         targets.update({item: p for item in ids})
+    check_task_readiness(owners["TASK"][0])
     for group, prefix in [("design", "DESIGN"), ("adr", "ADR")]:
         for p in (DOC / group).glob("[0-9]*.md"):
             ident = prefix + "-" + p.name.split("-")[0]
@@ -149,7 +197,8 @@ def run(args, cwd=ROOT):
 def native():
     for cc, lang, standard in [("gcc", "c", "c11"), ("g++", "c++", "c++17")]:
         run([cc, "-x", lang, "-std=" + standard, "-Wall", "-Wextra", "-Werror",
-             "-fsyntax-only", "-I", str(CONTRACT), str(EXAMPLES / "consumer.c")])
+             "-fsyntax-only", "-I", str(CONTRACT), str(EXAMPLES / "consumer.c"),
+             str(EXAMPLES / "context_consumer.c")])
     print("Native declarations OK: C11, C++17 (no linking)")
 
 
@@ -191,6 +240,9 @@ if __name__ == "__main__":
     options = parser.parse_args()
     try:
         documents()
+        if options.all:
+            run([sys.executable, "-B", str(ROOT / "tests/test_task_docs.py")])
+            print("Task handover regression tests OK")
         for func in checks:
             if options.all or getattr(options, func.__name__):
                 func()

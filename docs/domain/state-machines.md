@@ -38,3 +38,21 @@ stateDiagram-v2
 ```
 
 方法图描述一次解析与调用选择。拒绝只终止本次尝试，不能让未调用的合法方法失效。关闭撤销整个上下文，包括已缓存方法。后续新建的上下文使用新代次，旧句柄不可恢复。
+
+## 单基线启动计划的状态
+
+仅在 [TASK-012](../tasks/TASKS.md) 的实验宿主内使用。该状态属于方法路由，与 Context 是否 Ready 分开。即使一次调用后上下文回到 Ready，路由仍保持已发布状态。
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unprepared
+    Unprepared --> Checking: 所有者线程准备受信输入
+    Checking --> Rejected: 任一项失败
+    Checking --> Published: 全量校验后一次提交
+    Published --> Published: 调用或拒绝再次修改
+    Rejected --> Closed: 清理临时状态并关闭
+    Published --> Closed: 排空后关闭
+    Closed --> [*]
+```
+
+Checking 及 Rejected 均不可获得候选业务句柄。Published 不回到 Checking，销毁后重建使用新的上下文身份。完整包恢复由宿主发起，首版不支持跨版本保留活动帧。

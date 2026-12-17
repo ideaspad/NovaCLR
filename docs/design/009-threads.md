@@ -1,6 +1,6 @@
 # DESIGN-009 线程协作和执行权
 
-[REQ-009](../product/PRD.md) · [ADR-0006](../adr/0006-gc.md) · [BR-009](../domain/business-rules.md) · P5 · 设计提案
+[REQ-009](../product/PRD.md) · [ADR-0006](../adr/0006-gc.md) · [BR-009](../domain/business-rules.md) · P5 · 实施设计，未实现
 
 ## 1. 需求背景
 

@@ -1,6 +1,6 @@
 # DESIGN-NNN 功能名称
 
-关联 REQ、ADR、BR、TASK、TEST，注明阶段与状态。
+关联 REQ、ADR、BR、TASK、TEST，注明阶段与状态。复杂模块按[文档质量验收标准](../development/documentation-quality.md)第 4 节逐项核对。在下列章节引用权威文件、样例和断言，标清适用范围、缺口及不适用理由。
 
 ## 1. 需求背景
 触发场景、使用者和约束。
