@@ -1,0 +1,2 @@
+task,scope,assembly_identity,type,kind,name,signature,indexed,module,tokens,static,before,after,handler_ids,prior_handler,direct,sites
+TASK-034,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Math,method,BigMul,"cc=00 arity=0 required=2 (Int32,Int32)->Int64",1,System.Private.CoreLib,0600063B,IL,NATIVE,ORIGINAL,,MathScalar/00000508,5,060006F3/IL_0004/0A00162C/5

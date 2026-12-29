@@ -1,0 +1,13 @@
+  正在确定要还原的项目…
+  已还原 F:\nclr-build\phase3\r6\list\caller\ListResize.csproj (用时 189 毫秒)。
+  ListResize -> F:\nclr-build\phase3\r6\list\caller\bin\Release\net10.0\ListResize.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:10.15
+baseline rows=25 mismatches=0 host_exit=0
+without rows=25 mismatches=15 host_exit=1
+restore rows=25 mismatches=0 host_exit=0
+PASS 25 baseline, 15 rejected before execution, 10 controls, 25 restored per host

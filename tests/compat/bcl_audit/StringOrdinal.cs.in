@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+
+public static class Entry
+{
+    static string A(int x) => x == 0 ? null : x == 1 ? "" : x == -1 ? "\0" :
+        x < 0 ? "\ud800\0\udc00" : "abcdef";
+    static string B(int x) => x == 0 ? "" : x == 1 ? null : x == -1 ? "" :
+        x < 0 ? "\ud800\0\udfff" : "abcfef";
+    static string Run(int x) => new string('\ud800', x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 2 : x < 0 ? 15 : 137);
+    static string Pairs(int x) => x == 0 ? "" : x == 1 ? "\0" : x == -1 ? "\0\0" : x < 0 ? "A" : "AB";
+
+    public static int Nulls(int x) => string.CompareOrdinal(A(x), B(x));
+    public static int Reverse(int x) => string.CompareOrdinal(B(x), A(x));
+    public static int Same(int x) => string.CompareOrdinal(A(x), A(x));
+    public static int First(int x) => string.CompareOrdinal("\uffff" + Run(x), "\0" + Run(x));
+    public static int Second(int x) => string.CompareOrdinal("AB" + Run(x), "A\0" + Run(x));
+    public static int End(int x) => string.CompareOrdinal(Run(x) + "A", Run(x) + "a");
+    public static int Equal(int x) => string.CompareOrdinal(Run(x), Run(x));
+    public static int Pad(int x) => string.CompareOrdinal(Pairs(x), Pairs(x) + "\0");
+    public static int Nul(int x) => string.CompareOrdinal("", "\0" + Pairs(x));
+    public static int Shorter(int x) => string.CompareOrdinal(Run(x), Run(x) + "Az");
+    public static int Longer(int x) => string.CompareOrdinal(Run(x) + "A", Run(x));
+    public static int LaneA(int x) => string.CompareOrdinal("aaX" + Run(x), "aaY" + Run(x));
+    public static int LaneB(int x) => string.CompareOrdinal("abcdefX" + Run(x), "abcdefY" + Run(x));
+    public static int LaneC(int x) => string.CompareOrdinal("abcdefghijkX" + Run(x), "abcdefghijkY" + Run(x));
+
+    static void Write(Func<int, int> test)
+    {
+        var m = test.Method;
+        var body = m.GetMethodBody().GetILAsByteArray();
+        int count = 0;
+        for (int i = 0; i + 4 < body.Length; i++)
+        {
+            if (body[i] != 0x28 || body[i + 4] != 0x0a) continue;
+            int member = BitConverter.ToInt32(body, i + 1);
+            var target = m.Module.ResolveMethod(member);
+            if (target.DeclaringType != typeof(string) || target.Name != "CompareOrdinal") continue;
+            File.AppendAllText("sites.tsv", $"{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t" +
+                $"{member:X8}\t{target.MetadataToken:X8}\n");
+            count++;
+        }
+        if (count != 1) throw new InvalidDataException(m.Name);
+        Console.WriteLine($"Entry\t{m.Name}\t{test(0)}\t{test(1)}\t{test(-1)}\t" +
+            $"{test(int.MinValue)}\t{test(int.MaxValue)}");
+    }
+
+    public static void Main()
+    {
+        Write(Nulls); Write(Reverse); Write(Same); Write(First); Write(Second); Write(End);
+        Write(Equal); Write(Pad); Write(Nul); Write(Shorter); Write(Longer); Write(LaneA); Write(LaneB); Write(LaneC);
+    }
+}

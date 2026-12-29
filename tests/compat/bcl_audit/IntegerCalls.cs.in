@@ -1,0 +1,88 @@
+using System;
+using System.Numerics;
+
+public static partial class IntegerCalls
+{
+    public static int Checked(int x) => byte.CreateChecked(x);
+    public static int Saturated(int x) => byte.CreateSaturating(x);
+    public static int Truncated(int x) => byte.CreateTruncating(x);
+    public static int Identity(int x) => int.CreateChecked(x);
+    public static int Narrow(int x) => short.CreateChecked((long)x);
+    public static int Wide(int x) => (int)long.CreateChecked(x);
+    public static int Native(int x) => (int)nint.CreateSaturating(unchecked((ulong)(long)x));
+    public static int Unsigned(int x) => int.CreateChecked(unchecked((uint)x));
+    public static int Catch(int x)
+    {
+        try { return byte.CreateChecked(x); }
+        catch (OverflowException) { return -403; }
+    }
+    public static int Both(int x)
+    {
+        int left = int.CreateSaturating((long)x);
+        int right = int.CreateSaturating(unchecked((ulong)(long)x));
+        return unchecked(left ^ right);
+    }
+    public static int Chain(int x) => short.CreateTruncating(long.CreateChecked(byte.CreateSaturating(x)));
+
+    private static int Closed<T>(T value) where T : INumberBase<T> =>
+        int.CreateSaturating(value);
+
+    public static int ViaMethod(int x) => Closed((long)x) ^ Closed(unchecked((ulong)(long)x));
+
+    private static class Slot<T> where T : INumberBase<T>
+    {
+        public static int Apply(T value) => int.CreateSaturating(value);
+    }
+
+    public static int ViaType(int x) => Slot<long>.Apply(x) ^ Slot<ulong>.Apply(unchecked((ulong)(long)x));
+
+    public static int CheckedFloat(int x) => byte.CreateChecked((double)x + 0.75);
+    public static int SaturatedFloat(int x) => ushort.CreateSaturating((float)x + 0.5f);
+    public static int TruncatedFloat(int x) => unchecked((int)uint.CreateTruncating((double)x + 0.75));
+    public static int FromFloat(int x) => (int)double.CreateChecked((float)x);
+    public static int FloatSelf(int x) => (int)float.CreateChecked((float)x);
+    public static int CatchFloat(int x)
+    {
+        try { return int.CreateChecked(1.0 / x); }
+        catch (OverflowException) { return -403; }
+    }
+
+    // Normalize to an exactly representable 24-bit observation. Include
+    // values on either side of a midpoint that collapses in binary64.
+    public static int RoundUnsigned(int x) =>
+        (int)(float.CreateChecked(unchecked(0x40df_ffc0_0000_0000UL + (ulong)x)) / 549755813888.0f);
+    public static int ConvertUnsigned(int x) =>
+        (int)(unchecked((float)(0x40df_ffc0_0000_0000UL + (ulong)x)) / 549755813888.0f);
+
+    private static D Saturate<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D> =>
+        D.CreateSaturating(x);
+
+    private static D Check<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D> =>
+        D.CreateChecked(x);
+
+    private static class Target<D> where D : INumberBase<D>
+    {
+        public static D Truncate<S>(S x) where S : INumberBase<S> => D.CreateTruncating(x);
+    }
+
+    public static int GenericSaturation(int x) => Saturate<double, byte>(x);
+    public static int GenericMixed(int x) => Saturate<double, byte>(x) ^ Saturate<float, ushort>(x);
+    public static int GenericOverflow(int x) => Check<float, short>(x);
+    public static int GenericIdentity(int x) => Check<int, int>(x);
+    public static int GenericFloat(int x) => (int)Check<uint, float>(unchecked((uint)x));
+    public static int GenericSlot(int x) => Target<ushort>.Truncate((double)x);
+
+    private static D Repeat<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D>
+    {
+        _ = D.CreateSaturating(x);
+        return D.CreateSaturating(x);
+    }
+
+    public static int GenericRepeat(int x) => Repeat<double, byte>(x);
+    public static int GenericChar(int x) => Check<int, char>(x);
+    public static int GenericCatch(int x)
+    {
+        try { return Check<float, short>(x); }
+        catch (OverflowException) { return -403; }
+    }
+}

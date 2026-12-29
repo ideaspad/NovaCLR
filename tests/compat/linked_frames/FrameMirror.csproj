@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);MIRROR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="FrameMirror.cs" />
+    <Compile Include="PairIdentity.cs" />
+    <Compile Include="FrameLeaf.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,235 @@
+#nullable disable
+using System;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+public static class Entry
+{
+    private static int ScalarA(int x) =>
+        x == 0 ? 0 : x == 1 ? 0x007f : x == -1 ? 0xd7ff : x < 0 ? 0x10000 : 0x10ffff;
+
+    private static int ScalarB(int x) =>
+        x == 0 ? 0 : x == 1 ? 0x0080 : x == -1 ? 0xe000 : x < 0 ? 0x10000 : 0x1f680;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object BoxRune(Rune value) => value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object WrongObject(int x, Rune value) =>
+        x == 0 ? (object)value.Value :
+        x == 1 ? (object)(uint)value.Value :
+        x == -1 ? (object)(char)(value.IsBmp ? value.Value : 'A') :
+        x < 0 ? (object)"rune" : (object)TimeSpan.Zero;
+
+    public static int CompareTyped(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        Rune b = new Rune(ScalarB(x));
+        int ab = a.CompareTo(b);
+        int ba = b.CompareTo(a);
+        if (ab != -ba) return -1;
+        return ab;
+    }
+
+    public static int CompareSelf(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        return a.CompareTo(a);
+    }
+
+    public static int EqualsTyped(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        Rune b = new Rune(ScalarB(x));
+        return (a.Equals(b) ? 1 : 0) | (a.Equals(a) ? 2 : 0) | (a.Equals(Rune.ReplacementChar) ? 4 : 0);
+    }
+
+    public static int HashCode(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        int h = a.GetHashCode();
+        if (h != a.Value) return -1;
+        return h;
+    }
+
+    public static int EqualsBoxed(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        Rune b = new Rune(ScalarB(x));
+        object boxedA = BoxRune(a);
+        object boxedB = BoxRune(b);
+        GC.Collect();
+        return (a.Equals(boxedA) ? 1 : 0) | (a.Equals(boxedB) ? 2 : 0);
+    }
+
+    public static int EqualsNonRune(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        object wrong = WrongObject(x, a);
+        return (a.Equals((object)null) ? 1 : 0) | (a.Equals(wrong) ? 2 : 0) | (a.Equals((object)a) ? 4 : 0);
+    }
+
+    public static int ComparableBoxed(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        Rune b = new Rune(ScalarB(x));
+        IComparable boxedA = a;
+        object boxedB = BoxRune(b);
+        GC.Collect();
+        return boxedA.CompareTo(boxedB);
+    }
+
+    public static int ComparableNull(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        return ((IComparable)a).CompareTo(null);
+    }
+
+    public static int ComparableWrongType(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        Rune b = new Rune(ScalarB(x));
+        object wrong = WrongObject(x, a);
+        int caught = 0;
+        try
+        {
+            return ((IComparable)a).CompareTo(wrong);
+        }
+        catch (ArgumentException e)
+        {
+            caught = e.HResult;
+        }
+        return caught ^ a.CompareTo(b);
+    }
+
+    public static int ComparableNullReceiver(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        IComparable none = null;
+        try
+        {
+            return none.CompareTo((object)a);
+        }
+        catch (NullReferenceException)
+        {
+            return a.GetHashCode() ^ 0x55;
+        }
+    }
+
+    public static int SpecialObjects(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        decimal d = x;
+        int[] arr = new int[1];
+        arr[0] = a.Value;
+        int mask = (a.Equals((object)d) ? 1 : 0)
+            | (a.Equals((object)DateTime.UnixEpoch) ? 2 : 0)
+            | (a.Equals((object)arr) ? 4 : 0);
+        try
+        {
+            _ = ((IComparable)a).CompareTo((object)d);
+            mask |= 8;
+        }
+        catch (ArgumentException)
+        {
+            mask |= 16;
+        }
+        try
+        {
+            _ = ((IComparable)a).CompareTo((object)arr);
+            mask |= 32;
+        }
+        catch (ArgumentException)
+        {
+            mask |= 64;
+        }
+        return mask ^ a.GetHashCode();
+    }
+
+    public static int EndToEndPipeline(int x)
+    {
+        int bad = 0;
+        try
+        {
+            if (x == 0) _ = new Rune(0xd800);
+            else if (x == 1) _ = new Rune('\ud800', 'a');
+            else if (x == -1) _ = new Rune(0x110000);
+            else if (x < 0) _ = new Rune(-1);
+            else _ = new Rune('\udfff');
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            bad = 1;
+        }
+        if (bad != 1) return -1;
+
+        int scalar = ScalarA(x);
+        if (!Rune.IsValid(scalar) || !Rune.TryCreate(scalar, out Rune r)) return -2;
+        byte[] utf8 = new byte[4];
+        Span<byte> dest = utf8;
+        int n8 = r.EncodeToUtf8(dest);
+        if (n8 != r.Utf8SequenceLength) return -3;
+        var st8 = Rune.DecodeFromUtf8(dest.Slice(0, n8), out Rune back8, out int used8);
+        if (st8 != System.Buffers.OperationStatus.Done || used8 != n8 || !r.Equals(back8)) return -4;
+
+        char[] utf16 = new char[2];
+        Span<char> dest16 = utf16;
+        int n16 = r.EncodeToUtf16(dest16);
+        if (n16 != r.Utf16SequenceLength) return -5;
+        var st16 = Rune.DecodeFromUtf16(dest16.Slice(0, n16), out Rune back16, out int used16);
+        if (st16 != System.Buffers.OperationStatus.Done || used16 != n16 || r.CompareTo(back16) != 0) return -6;
+
+        int shortThrow = 0;
+        try { _ = r.EncodeToUtf8(dest.Slice(0, n8 - 1)); }
+        catch (ArgumentException) { shortThrow = 1; }
+        if (shortThrow != 1) return -7;
+
+        int meta = (r.IsAscii ? 1 : 0) | (r.IsBmp ? 2 : 0) | (r.Plane << 2) | (n8 << 8) | (n16 << 12);
+        return (r.GetHashCode() ^ meta) + (back8.Equals((object)back16) ? 17 : 0);
+    }
+
+    public static int NonRuneComparable(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        return ((IComparable)x).CompareTo((object)a);
+    }
+
+    public static int NonRuneComparableLocal(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        IComparable c = x < 0 ? (IComparable)x : (IComparable)a;
+        GC.Collect();
+        return c.CompareTo((object)a);
+    }
+
+    public static int RecoveryControl(int x)
+    {
+        Rune a = new Rune(ScalarA(x));
+        return a.GetHashCode() + (a.IsBmp ? 1 : 2);
+    }
+
+    static void Row(string name, Converter<int, int> fn)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+    }
+
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14")
+            throw new Exception("wrong runtime");
+        Row(nameof(CompareTyped), CompareTyped);
+        Row(nameof(CompareSelf), CompareSelf);
+        Row(nameof(EqualsTyped), EqualsTyped);
+        Row(nameof(HashCode), HashCode);
+        Row(nameof(EqualsBoxed), EqualsBoxed);
+        Row(nameof(EqualsNonRune), EqualsNonRune);
+        Row(nameof(ComparableBoxed), ComparableBoxed);
+        Row(nameof(ComparableNull), ComparableNull);
+        Row(nameof(ComparableWrongType), ComparableWrongType);
+        Row(nameof(ComparableNullReceiver), ComparableNullReceiver);
+        Row(nameof(SpecialObjects), SpecialObjects);
+        Row(nameof(EndToEndPipeline), EndToEndPipeline);
+        Row(nameof(RecoveryControl), RecoveryControl);
+    }
+}

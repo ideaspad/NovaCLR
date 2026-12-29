@@ -1,0 +1,23 @@
+REJECT foreign exit
+REJECT offset
+REJECT token
+REJECT owner
+REJECT result
+REJECT status
+REJECT write
+REJECT later
+REJECT type
+REJECT foreign spurious
+REJECT foreign suspend
+REJECT foreign resume
+REJECT foreign throw
+REJECT foreign unwind
+REJECT foreign origin
+REJECT local exit
+REJECT local spurious
+REJECT local suspend
+REJECT local resume
+REJECT local throw
+REJECT local unwind
+REJECT local origin
+PASS rejected 22 variants

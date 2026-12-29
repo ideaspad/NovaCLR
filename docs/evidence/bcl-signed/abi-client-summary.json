@@ -1,0 +1,63 @@
+{
+  "checks_per_client": 179,
+  "images": {
+    "Caller.dll": "d161578541389f8d77b72741f81359d4a455e10c46c716adca407730b7379568",
+    "Middle.dll": "96c591594d6f495beff8ed061b1521481fa7ba3d301349740c5278d1768865b3",
+    "System.Private.CoreLib.dll": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+    "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
+    "Tail.dll": "4cb09c00a89affdf3b8775bc0d9fd6a2ddedd0c28934185129b10cddfe5bfbed"
+  },
+  "install": {
+    "compiler_flags": [
+      "/nologo",
+      "/TC",
+      "/std:c11",
+      "/MD",
+      "/W4",
+      "/WX",
+      "/utf-8",
+      "/Iinclude",
+      "host.c",
+      "/Fehost.exe",
+      "/link",
+      "/machine:x64",
+      "lib/novaclr.lib"
+    ],
+    "host_sha256": "4ad0b5b22fc145bcd2adaac0941000c60c9b7bd121064af8ab31d85499212e60",
+    "inputs_sha256": {
+      "host.c": "ece2b5d6d929b136b94fc0757b5d4286d17df07d7d59f13fb0f43adad89ec226",
+      "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+      "lib/novaclr.lib": "c371b44d438ace1b8cab1a284b1306216332d081cefb63e9eb582706e38aff39"
+    },
+    "package_base_commit": null,
+    "package_inputs_sha256": null,
+    "package_sha256": null
+  },
+  "observations_sha256": "f4f20535268ac2a448d82e420b1e05357efe53cf290569b51b68aaf61101d8ad",
+  "package": {
+    "compiler_flags": [
+      "/nologo",
+      "/TC",
+      "/std:c11",
+      "/MD",
+      "/W4",
+      "/WX",
+      "/utf-8",
+      "/Iinclude",
+      "host.c",
+      "/Fehost.exe",
+      "/link",
+      "/machine:x64",
+      "lib/novaclr.lib"
+    ],
+    "host_sha256": "8b25f22a56a5afa5cdc360e934fcdaaac31bbc8ef859e9aac3c9fb09bffd4e26",
+    "inputs_sha256": {
+      "host.c": "ece2b5d6d929b136b94fc0757b5d4286d17df07d7d59f13fb0f43adad89ec226",
+      "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+      "lib/novaclr.lib": "8be95f666e1b8c1cbe28b1c552a0adb783449e8f376500ad48fb44afbc59e588"
+    },
+    "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+    "package_inputs_sha256": "4d3980b5d5eee1e132439c26537520a59120b366ff30a9e4d764d1f64a8f6033",
+    "package_sha256": "ba46b46e7e54e4660a2ffb444610b90c714423c59583b79d41d83c87fa769ba7"
+  }
+}

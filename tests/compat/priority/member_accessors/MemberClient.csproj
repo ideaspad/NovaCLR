@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Client.cs" />
+    <Compile Include="VirtualChecks.cs" />
+    <ProjectReference Include="Left.csproj" Aliases="left" />
+    <ProjectReference Include="Right.csproj" Aliases="right" />
+  </ItemGroup>
+</Project>

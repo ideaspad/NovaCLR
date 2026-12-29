@@ -1,0 +1,13 @@
+phase	case	route	rows	managed_events	services
+removed	direct	managed	280	1814	98
+removed	repeat	managed	140	1940	140
+removed	chain	managed	280	2934	98
+removed	control	integer	40	30	0
+removed	absent	reject	280	0	0
+removed	no-core	reject	280	0	0
+removed	no-facade	reject	280	0	0
+removed	no-bridge	reject	280	0	0
+removed	no-leaf	reject	280	0	0
+removed	chain-only	reject	280	0	0
+removed	chain-no-core	reject	280	0	0
+removed	chain-no-facade	reject	280	0	0

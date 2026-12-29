@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);NEIGHBOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Outside/Outside.cs" />
+  </ItemGroup>
+</Project>

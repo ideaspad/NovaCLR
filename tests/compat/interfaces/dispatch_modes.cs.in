@@ -1,0 +1,76 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+// Consume dispatch_timing.py's compiled input. Keep the original IL bytes,
+// including the order of generic and constrained calls, in every variant.
+var source = File.ReadAllBytes(args[0]);
+using var pe = new PEReader(new MemoryStream(source));
+var md = pe.GetMetadataReader();
+int metadata = pe.PEHeaders.MetadataStartOffset;
+int Offset(BlobHandle handle) =>
+    metadata + md.GetHeapMetadataOffset(HeapIndex.Blob) + MetadataTokens.GetHeapOffset(handle);
+var debug = md.GetAssemblyDefinition().GetCustomAttributes().Select(md.GetCustomAttribute).Single(a =>
+{
+    if (a.Constructor.Kind != HandleKind.MemberReference) return false;
+    var member = md.GetMemberReference((MemberReferenceHandle)a.Constructor);
+    if (member.Parent.Kind != HandleKind.TypeReference || md.GetString(member.Name) != ".ctor") return false;
+    var type = md.GetTypeReference((TypeReferenceHandle)member.Parent);
+    return md.GetString(type.Name) == "DebuggableAttribute" && md.GetString(type.Namespace) == "System.Diagnostics";
+});
+var ctor = md.GetMemberReference((MemberReferenceHandle)debug.Constructor);
+var sig = md.GetBlobBytes(ctor.Signature);
+var val = md.GetBlobBytes(debug.Value);
+if (sig.Length != 5 || !sig.AsSpan(0, 4).SequenceEqual(new byte[]{0x20, 1, 1, 0x11}) ||
+    val.Length != 8 || val[0] != 1 || val[1] != 0)
+    throw new InvalidDataException("Unexpected constructor or blob");
+int signature = Offset(ctor.Signature);
+int payload = Offset(debug.Value);
+if (source[signature] != sig.Length || source[payload] != val.Length)
+    throw new InvalidDataException("Expected small attribute blobs");
+
+void Run(string name, int flags, bool legacy = false, bool noOpt = false)
+{
+    var image = source.ToArray();
+    if (legacy)
+    {
+        new byte[]{5, 0x20, 2, 1, 2, 2}.CopyTo(image, signature);
+        new byte[]{6, 1, 0, (byte)(flags & 1), (byte)(flags >> 8), 0, 0, 0, 0}.CopyTo(image, payload);
+    }
+    else BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(payload + 3), flags);
+    if (noOpt)
+    {
+        foreach (var method in md.MethodDefinitions)
+        {
+            var def = md.GetMethodDefinition(method);
+            if (def.GetGenericParameters().Count == 0) continue;
+            int position = metadata + md.GetTableMetadataOffset(TableIndex.MethodDef)
+                + (MetadataTokens.GetRowNumber(method) - 1) * md.GetTableRowSize(TableIndex.MethodDef) + 4;
+            image[position] |= (byte)MethodImplAttributes.NoOptimization;
+        }
+    }
+    var folder = Path.Combine(args[1], name);
+    Directory.CreateDirectory(folder);
+    using (var output = File.Open(Path.Combine(folder, "Legal.dll"), FileMode.CreateNew)) output.Write(image);
+    var assembly = Assembly.Load(image);
+    var type = assembly.GetType("Timing", true);
+    var debugFlags = assembly.GetCustomAttribute<System.Diagnostics.DebuggableAttribute>();
+    if ((int)debugFlags.DebuggingFlags != flags)
+        throw new InvalidDataException("Mismatched DebuggableAttribute");
+    using var writer = new StreamWriter(Path.Combine(folder, "expected.tsv"), false);
+    foreach (var method in args.Skip(2))
+    {
+        var invoke = type.GetMethod(method).CreateDelegate<Func<int, int>>();
+        foreach (int value in new[] {-2, 0, 2}) writer.WriteLine($"{method}\t{value}\t{invoke(value)}");
+    }
+}
+foreach (int flags in new[] {0, 1, 2, 4, 0x100, 0x101, 0x102, 0x107})
+    Run($"mode-{flags:x3}", flags);
+foreach (int flags in new[] {0, 1, 0x100, 0x101})
+    Run($"bool-{flags:x3}", flags, legacy: true);
+Run("no-opt", 2, noOpt: true);

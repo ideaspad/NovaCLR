@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <DefineConstants>$(DefineConstants);WIDE_GROUP</DefineConstants>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Group</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Local.cs" Link="Local.cs" />
+    <ProjectReference Include="../Remote/Remote.csproj" />
+    <ProjectReference Include="../Twin/Twin.csproj" Aliases="twin" />
+  </ItemGroup>
+</Project>

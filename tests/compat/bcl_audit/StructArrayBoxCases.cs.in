@@ -1,0 +1,165 @@
+using System;
+
+public static class StructArrayBoxCases
+{
+    private struct Small { public short S; }
+    private struct Pair { public int A; public int B; }
+    private struct Other { public int A; public int B; }
+    private struct Large { public Pair P; public long L; public double D; }
+    private sealed class Node { public int Value; }
+    private struct Inner { public Node Link; public int Code; }
+    private struct Tracked { public Inner Inner; public string Text; public int Salt; }
+
+    public static int Narrow(int x)
+    {
+        var source = new Small[2];
+        source[0].S = unchecked((short)x);
+        source[1].S = unchecked((short)(x + 133));
+        var boxes = new object[2];
+        Array.Copy(source, boxes, 2);
+        source[0].S = 41;
+        GC.Collect();
+        var copy = new Small[2];
+        Array.Copy(boxes, copy, 2);
+        return copy[0].S + 197 * copy[1].S + ((Small)boxes[0]).S;
+    }
+
+    public static int PointerWidth(int x)
+    {
+        var source = new Pair[3];
+        source[1].A = x;
+        source[1].B = ~x;
+        source[2] = source[1];
+        var boxes = new object[4];
+        boxes[0] = 31;
+        Array.Copy(source, 1, boxes, 2, 2);
+        int flags = boxes[2] != boxes[3] ? 1 : 0;
+        source[1].A = 59;
+        GC.Collect();
+        var target = new Pair[4];
+        Array.Copy(boxes, 2, target, 1, 2);
+        target[2].B = 47;
+        return unchecked(((Pair)boxes[3]).B + 13 * target[1].A + 17 * flags + (int)boxes[0]);
+    }
+
+    public static int Numeric(int x)
+    {
+        var source = new Large[2];
+        source[0].P = new Pair { A = x, B = ~x };
+        source[0].D = x + 0.75;
+        source[0].L = unchecked(0x1122334455667788L + x);
+        var boxes = new object[2];
+        Array.Copy(source, boxes, 2);
+        source[0] = default;
+        GC.Collect();
+        Array.Copy(boxes, source, 2);
+        return unchecked(source[0].P.A * 37 + source[0].P.B + (int)(source[0].L >> 32) +
+                         (int)source[0].L + (source[0].D == x + 0.75 ? 41 : 0));
+    }
+
+    private static object[] Pack(int x)
+    {
+        var source = new Tracked[3];
+        source[1].Inner.Link = new Node { Value = x };
+        source[1].Inner.Code = 79;
+        source[1].Text = "alive";
+        source[1].Salt = ~x;
+        source[2] = source[1];
+        var boxes = new object[4];
+        Array.Copy(source, 1, boxes, 2, 2);
+        source[1] = default;
+        source[2] = default;
+        return boxes;
+    }
+
+    public static int References(int x)
+    {
+        var boxes = Pack(x);
+        GC.Collect();
+        var a = (Tracked)boxes[2];
+        a.Inner.Link.Value = unchecked(a.Inner.Link.Value + 1);
+        a.Inner.Code = 13;
+        var copy = new Tracked[2];
+        Array.Copy(boxes, 2, copy, 0, 2);
+        boxes[2] = null;
+        boxes[3] = null;
+        GC.Collect();
+        return unchecked(copy[1].Inner.Link.Value * 37 + copy[0].Inner.Code + copy[1].Salt +
+                         (copy[1].Text == "alive" ? 29 : 0) + (a.Inner.Link == copy[0].Inner.Link ? 47 : 0));
+    }
+
+    public static int Direct(int x)
+    {
+        object item = new Pair { A = x, B = ~x };
+        var source = new object[2];
+        source[0] = item;
+        source[1] = item;
+        GC.Collect();
+        var copy = new Pair[2];
+        Array.Copy(source, copy, 2);
+        return unchecked(copy[0].A + 7 * copy[1].B + (source[1] == item ? 13 : 0));
+    }
+
+    private static int Prefix(object[] source)
+    {
+        var copy = new Pair[4];
+        for (int i = 0; i < copy.Length; ++i)
+            copy[i] = new Pair { A = i + 7, B = i + 17 };
+        int code = 0;
+        try { Array.Copy(source, 0, copy, 1, 3); }
+        catch (InvalidCastException e) { code = e.Message.Length; }
+        GC.Collect();
+        for (int i = 0; i < copy.Length; ++i)
+            code = unchecked(code * 37 + copy[i].A + 13 * copy[i].B);
+        return code;
+    }
+
+    public static int SameShape(int x)
+    {
+        var source = new object[3];
+        source[0] = new Pair { A = x, B = ~x };
+        source[1] = new Other { A = -31, B = 13 };
+        source[2] = new Pair { A = -7, B = 37 };
+        return Prefix(source);
+    }
+
+    public static int Null(int x)
+    {
+        var source = new object[3];
+        source[0] = new Pair { A = x, B = 31 };
+        source[1] = new Pair { A = 29, B = ~x };
+        return Prefix(source);
+    }
+
+    public static int WrongScalar(int x)
+    {
+        var source = new object[3];
+        source[0] = (long)x;
+        return unchecked(Prefix(source) + x);
+    }
+
+    public static int Empty(int x)
+    {
+        var values = new Pair[2];
+        var boxes = new object[2];
+        Array.Copy(values, 2, boxes, 2, 0);
+        Array.Copy(boxes, values, 0);
+        return unchecked(x + (boxes[1] == null ? 59 : 0));
+    }
+
+    public static int Reliable(int x)
+    {
+        var values = new Pair[2];
+        values[0].A = x;
+        var boxes = new object[2];
+        boxes[0] = new Pair { A = 71, B = 31 };
+        int flags = 0;
+        try { Array.ConstrainedCopy(values, 0, boxes, 0, 1); }
+        catch (ArrayTypeMismatchException) { flags |= 1; }
+        try { Array.ConstrainedCopy(boxes, 0, values, 0, 1); }
+        catch (ArrayTypeMismatchException) { flags |= 2; }
+        try { Array.ConstrainedCopy(values, 0, boxes, 0, 0); }
+        catch (ArrayTypeMismatchException) { flags |= 4; }
+        return unchecked(31 * values[0].A + ((Pair)boxes[0]).A + flags);
+    }
+}

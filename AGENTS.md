@@ -1,6 +1,6 @@
 # NovaCLR 工作指南
 
-NovaCLR 是独立的可嵌入运行时，唯一兼容目标为 .NET 10 BCL 与 C# 14。当前为设计与参考验证阶段。M1 是标准 DLL 的标量方法独立执行。采用 C++17、CMake 和版本化 C ABI，导出与链接尚待验证，实施状态查[任务](docs/tasks/TASKS.md)。不要将参考环境的结果写成 NovaCLR 的能力。
+NovaCLR 是独立的可嵌入运行时，唯一兼容目标为 .NET 10 BCL 与 C# 14。当前静态库可独立执行标准 DLL 的部分标量方法。采用 C++17、CMake 和版本化 C ABI，Windows x64 的基础静态库提供八个 ABI 入口，实施状态查[任务](docs/tasks/TASKS.md)。不要将参考环境的结果写成 NovaCLR 的能力。
 
 ## 按任务取上下文
 
@@ -11,6 +11,7 @@ NovaCLR 是独立的可嵌入运行时，唯一兼容目标为 .NET 10 BCL 与 C
 | 要做什么 | 读什么 |
 | --- | --- |
 | 需求与功能 | [PRD](docs/product/PRD.md) → [规则](docs/domain/business-rules.md) → 对应 DESIGN |
+| 扩展、优化或审计 BCL | [原版 IL 决策](docs/adr/0008-bcl-il.md) · [执行路径设计](docs/design/014-bcl-execution.md) · [审计实施单](docs/tasks/054-bcl-audit.md) |
 | 写代码、补测试或做代码审查 | [编码规范](docs/development/coding-style.md) · [依赖方向](docs/architecture/dependencies.md) · [审查流程](docs/development/git-workflow.md) |
 | 修改 ABI、错误或数据 | [契约](docs/contracts/ABI.md) · [数据](docs/contracts/DATABASE.md) · [开发指南](docs/development/DEVELOPMENT.md) |
 | 改内核、依赖或重构 | [架构](docs/architecture/ARCHITECTURE.md) · [ADR](docs/adr/README.md) · [模块约束](docs/architecture/dependencies.md) |
@@ -35,7 +36,7 @@ python scripts/check_docs.py --probe --vectors
 python scripts/check_docs.py --all
 ```
 
-安装和各命令覆盖范围见[开发指南](docs/development/DEVELOPMENT.md)。没有运行时构建入口时不得编造构建结果。验收逐项有证据、相关检查通过、无新增规范问题、变更经过自审才能标记完成。未运行项写明理由和风险。
+MSVC 在 x64 开发环境下给 `--native` 或 `--all` 加 `--toolchain msvc`。独立复验用 `python tests/host/verify_install.py --toolchain msvc`，MinGW-w64 改用 `--toolchain gcc`。安装和各命令覆盖范围见[开发指南](docs/development/DEVELOPMENT.md)。没有运行时构建入口时不得编造构建结果。验收逐项有证据、相关检查通过、无新增规范问题、变更经过自审才能标记完成。未运行项写明理由和风险。
 
 准备 READY 或 ACTIVE 任务时参考[实施单模板](docs/templates/task-template.md)，写出第一条可执行命令、边界、失败断言和下一次交接。已指定任务缺少说明时，先从代码、已采纳决策和测试补齐，再继续实施。示例见 [TASK-002](docs/tasks/002-context.md)。不要把计划中的构建命令当作已验证的入口。
 

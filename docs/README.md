@@ -8,12 +8,49 @@
 
 ## 按任务阅读
 
+[NY2 安装和制包实测](evidence/runtime-ny2-sdk.json)、[NY2 交付预检](evidence/runtime-joint-preflight.json)与[U 版预检](evidence/runtime-u-preflight.json)的差异和复验步骤见[联合记录](evidence/runtime-joint.md)。
+
+[NY2 的 Windows 回归](evidence/runtime-ny2-ctest.txt)保留首次失败及单项复跑。[整数转换的证据摘要](evidence/bcl-joint-integer/summary.json)和[原始增量清单](evidence/bcl-joint-integer/contents.sha256)配合[联合复验](evidence/runtime-joint.md)中的命令使用。
+
+[第四十六批 Half 和 NFloat 分类](evidence/bcl-wrapped-classifiers/by-task.csv)、[第四十七批 宽整数转换](evidence/bcl-wide-create/by-task.csv)、[第四十八批 Half 目标转换](evidence/bcl-half-destination/by-task.csv)。三批的来源、[插值分派](evidence/bcl-interpolation/attribution.csv)和[后续执行路径](evidence/bcl-execution-paths/sources.csv)见[联合记录](evidence/runtime-joint.md)。
+
+[第四十四批 整数 Create 与内部转换](evidence/bcl-integer-graph/README.txt)、[第四十五批 Decimal 泛型整数转换](evidence/bcl-decimal-create/README.txt)。
+
+[第四十三批 Decimal 整数隐式转换](evidence/bcl-decimal-integer/README.txt)。
+
+[第四十批 Span 单元素构造](evidence/bcl-span-elements/README.txt)、[第四十一批 Half 与 NFloat 的符号判定](evidence/bcl-wrapped-signs/README.txt)、[第四十二批 INumber<Int32> 的静态接口分派](evidence/bcl-constrained-order/README.txt)。
+
+[第三十七批 Decimal 的对象比较和小数位数](evidence/bcl-decimal-object/README.txt)、[第三十八批 Char 的六项分类谓词](evidence/bcl-char-predicates/README.txt)、[第三十九批 指针宽度整数与 BitOperations](evidence/bcl-integer-power/README.txt)。
+
+[U 版 CTest 全表](evidence/runtime-u-ctest.txt)和 [R、U 两版 SDK 比对](evidence/runtime-ru-sdk.json)的环境、命令和限制见[联合复验](evidence/runtime-joint.md)。
+
+[第三十六批 Span 可写下标返回](evidence/bcl-writable-span/README.txt)。
+
+[第二十七批 浮点步进、角度和偶数判定](evidence/bcl-float-steps/README.txt)、[第二十八批 整数最值和符号](evidence/bcl-integer-extrema/README.txt)、[第二十九批 浮点 IsPow2 及内部 PopCount](evidence/bcl-float-powers/README.txt)、[第三十批 Decimal 的绝对值极值](evidence/bcl-decimal-magnitude/README.txt)、[第三十一批 Char 数字和大小写分类](evidence/bcl-char-categories/README.txt)、[第三十二批 整数位计数和旋转](evidence/bcl-integer-bits/README.txt)、[第三十三批 Span 取长与判空](evidence/bcl-span-getters/README.txt)、[第三十四批 浮点符号判定](evidence/bcl-float-signs/README.txt)、[第三十五批 可写与只读 Span 切片](evidence/bcl-span-slices/README.txt)。
+
+[只读跨度闭合实例复核](evidence/bcl-span-history/README.txt)列出第 19 至 26 批的[总数更正](evidence/bcl-span-history/totals.csv)、[逐项对照](evidence/bcl-span-history/corrections.csv)和[子帧](evidence/bcl-span-history/nested.csv)。
+
+[第二十二批 有符号整数的绝对值极值](evidence/bcl-int-magnitude/README.txt)、[第二十三批 浮点绝对值极值](evidence/bcl-magnitude/README.txt)、[第二十四批 只读跨度索引的其余七种闭合实例](evidence/bcl-readonly-remaining/README.txt)、[第二十五批 Char.IsWhiteSpace(Char)](evidence/bcl-whitespace/README.txt)、[第二十六批 Decimal 和 Math 的符号与极值](evidence/bcl-decimal-sign/README.txt)。
+
+固定优先集的[第二十一批](evidence/bcl-number/README.txt)覆盖四个浮点数值极值方法，附[汇总](evidence/bcl-number/by-task.csv)和[轨迹变化](evidence/bcl-number/changes.csv)。[第二十批](evidence/bcl-bit-operations/README.txt)记录位运算重载的[汇总](evidence/bcl-bit-operations/by-task.csv)和[轨迹变化](evidence/bcl-bit-operations/changes.csv)。
+
+[联合构建与双宿主复验](evidence/runtime-joint.md)列出可移植、AVX2 及缺少依赖的对照。[第十九批](evidence/bcl-readonly/README.txt)附只读跨度的[按任务汇总](evidence/bcl-readonly/by-task.csv)与[调用位置](evidence/bcl-readonly/changes.csv)。
+
+固定优先集的[第十八批复验](evidence/bcl-extrema/README.txt)覆盖四个浮点极值重载，附[按任务汇总](evidence/bcl-extrema/by-task.csv)和[调用位置](evidence/bcl-extrema/changes.csv)。[第十七批](evidence/bcl-rotate/README.txt)包含十四个整数旋转入口及四个内部声明的[计数](evidence/bcl-rotate/by-task.csv)和[子调用](evidence/bcl-rotate/changes.csv)。
+
+固定优先集的[第十六批复验](evidence/bcl-char-compare/README.txt)覆盖两个 Char 重载。查阅[按任务汇总](evidence/bcl-char-compare/by-task.csv)和[调用位置](evidence/bcl-char-compare/changes.csv)。[第十五批](evidence/bcl-product/README.txt)包含两个 BigMul 包装方法的[计数](evidence/bcl-product/by-task.csv)和[子调用](evidence/bcl-product/changes.csv)。
+
+继续 TASK-024 至 TASK-031 时先看[跨程序集运行时增量与复验](evidence/runtime-2431.md)，区分声明解析、隔离运行、集成执行与历史归档。
+
+第十四批原版执行的[复验命令和摘要](evidence/bcl-signed-bigmul/README.txt)说明如何分辨共享处理编号的 Math 与 Int32 方法。查看[各任务统计](evidence/bcl-signed-bigmul/by-task.csv)及[本批变化](evidence/bcl-signed-bigmul/changes.csv)。
+
 | 任务 | 最短阅读路径 |
 | --- | --- |
 | 接上次开发 | [交接](tasks/HANDOFF.md) → [任务](tasks/TASKS.md) → [对应设计](tasks/TRACEABILITY.md) |
 | 做第一个可调用方法 | [M1](product/features/m1.md) → [ABI](contracts/ABI.md) → [加载](design/003-loader.md) → [解释](design/004-interpreter.md) |
 | 编写与审查代码 | [编码规范](development/coding-style.md) → [依赖边界](architecture/dependencies.md) → [测试规范](development/TESTING.md) |
 | 判断兼容范围 | [PRD](product/PRD.md) → [类库决策](adr/0002-net10.md) → [兼容矩阵](product/compatibility.md) |
+| 新增或审计 BCL 调用 | [原版 IL 决策](adr/0008-bcl-il.md) → [路径判定](design/014-bcl-execution.md) → [审计实施单](tasks/054-bcl-audit.md) |
 | 改接口与存储 | [契约头](contracts/novaclr.h) → [数据模型](contracts/DATABASE.md) → [测试](development/TESTING.md) |
 | 重构或修复 | [模块依赖](architecture/dependencies.md) → [业务规则](domain/business-rules.md) → [验收](development/acceptance.md) |
 | 验证性能 | [操作手册](development/benchmark-suite.md) → [用例](development/benchmark-cases.md) → [微软参考组实测](evidence/benchmark-20261217/report.md) |
@@ -93,6 +130,7 @@
 - [ADR-0005 验证后的寄存器 IR 和选择性 AOT](adr/0005-execution.md)
 - [ADR-0006 精确根与回收扩展顺序](adr/0006-gc.md)
 - [ADR-0007 方法版本与启动时差分选路](adr/0007-method-versions.md)
+- [ADR-0008 优先执行微软 .NET 10 BCL 原版托管 IL](adr/0008-bcl-il.md)
 - [架构决策索引](adr/README.md)
 
 ### 功能方案
@@ -109,6 +147,19 @@
 - [DESIGN-010 独立分发与证据](design/010-sdk.md)
 - [DESIGN-011 独立性能基准与证据回放](design/011-benchmark.md)
 - [DESIGN-012 方法身份与差分混合执行实验](design/012-dhe.md)
+- [DESIGN-013 .NET 10 与 C# 14 兼容性](design/013-compatibility.md)
+- [DESIGN-014 BCL 原版 IL 执行与路径审计](design/014-bcl-execution.md)
+- [TASK-054 Windows x64 首批冻结审计、装载首错与隔离移除实验](evidence/bcl-054.md)
+- [原版 BCL 迁移第一阶段与跨程序集调用复验](evidence/bcl-phase1.md)
+- [第二阶段方法选择、跨程序集调用链与 CoreLib 标量迁移](evidence/bcl-phase2.md)
+- [第三阶段跨程序集异常传播与 Abs、Clamp、CopySign 的 48 个标量重载](evidence/bcl-phase3.md)
+- [第三阶段增量，Decimal 按值传参与私有构造器](evidence/bcl-values.md)
+- [第三阶段增量，Decimal.Clamp 的缩放、只读数据与原版抛出](evidence/bcl-scale.md)
+- [原版迁移候选、静态依赖与四个真实调用的首错](evidence/bcl-candidates.md)
+- [第七批，17 个混合声明的浮点、位转换与宽乘法入口](evidence/bcl-mixed.md)
+- [第八批，符号位判断和有符号位转换的直接调用](evidence/bcl-signed.md)
+- [共享依赖、实测阻塞与下一步开发顺序](evidence/bcl-blockers.md)
+- [TASK-024 至 TASK-026 的程序集装载、签名与调用帧复验](evidence/loading-frames.md)
 
 ### 接口与数据
 
@@ -142,8 +193,19 @@
 
 ### 任务与交接
 
-- [开发交接 · 2026-12-17](tasks/HANDOFF.md)
+- [开发交接](tasks/HANDOFF.md)
 - [TASK-002 首个可链接上下文实施单](tasks/002-context.md)
+- [TASK-003 PE 与 CLI 加载和方法解析实施单](tasks/003-loader.md)
+- [TASK-004 · 从受检方法到独立 C 宿主的标量结果](tasks/004-interpreter.md)
+- [TASK-004 原生标量基准证据](contracts/native-benchmark.md)
+- [TASK-005 · CoreLib 引导、字段与绑定](tasks/005-corelib.md)
+- [TASK-006 · 精确根与回收](tasks/006-gc.md)
+- [TASK-007 · 泛型实例、内部引用与异常展开](tasks/007-semantics.md)
+- [TASK-008 · 选择性 AOT 与混调](tasks/008-aot.md)
+- [TASK-009 · 协作线程与全量回收联验](tasks/009-threads.md)
+- [TASK-010 · 本地标量包与整包回退](tasks/010-sdk.md)
+- [TASK-012 · 单基线标量差分选路](tasks/012-dhe.md)
+- [TASK-054 · BCL 执行来源与共享依赖审计](tasks/054-bcl-audit.md)
 - [任务状态与实施清单](tasks/TASKS.md)
 - [技术债务与验证缺口](tasks/TECH_DEBT.md)
 - [需求到验收追踪](tasks/TRACEABILITY.md)

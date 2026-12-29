@@ -1,0 +1,139 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Backing(int x)
+    {
+        var stream = new MemoryStream();
+        var first = stream.GetBuffer();
+        var snapshot = stream.ToArray();
+        var shared = Array.Empty<byte>();
+        int score = first == snapshot ? 1 : 0;
+        if (snapshot == shared) score += 2;
+        stream.Capacity = 8;
+        stream.Capacity = 0;
+        if (stream.GetBuffer() == shared) score += 4;
+        var supplied = new byte[0];
+        var window = new MemoryStream(supplied, 0, 0, false, true);
+        if (window.GetBuffer() == supplied && supplied != shared) score += 8;
+        if (window.ToArray() == shared) score += 16;
+        return x ^ score;
+    }
+
+    public static int Empty(int x)
+    {
+        var stream = new MemoryStream(17);
+        stream.Position = 12;
+        var first = stream.ToArray();
+        if (first.Length != 0 || first != Array.Empty<byte>()) return -1;
+        stream.SetLength(8);
+        stream.SetLength(0);
+        stream.Close();
+        return stream.ToArray() == first ? x ^ 49 : -2;
+    }
+
+    public static int Window(int x)
+    {
+        var data = new byte[14];
+        data[2] = 111;
+        data[3] = (byte)x;
+        data[7] = 29;
+        data[8] = 173;
+        var stream = new MemoryStream(data, 3, 5, false, false);
+        stream.Position = 11;
+        var first = stream.ToArray();
+        if (first.Length != 5 || stream.Position != 11 || first[4] != 29) return -1;
+        first[4] = 147;
+        data[3] = (byte)(x + 1);
+        stream.Close();
+        var next = stream.ToArray();
+        if (next == first || next == data || next.Length != first.Length || data[7] != 29) return -2;
+        return first[0] + 1000 * next[0] + 1000000 * next[4];
+    }
+
+    public static int Growth(int x)
+    {
+        var stream = new MemoryStream(2);
+        stream.WriteByte((byte)x);
+        var prior = stream.ToArray();
+        stream.Seek(7, SeekOrigin.Begin);
+        stream.WriteByte((byte)(x + 3));
+        var full = stream.ToArray();
+        stream.SetLength(3);
+        stream.GetBuffer()[0] = (byte)(x + 1);
+        GC.Collect();
+        var shortCopy = stream.ToArray();
+        if (prior.Length != 1 || full.Length != 8 || shortCopy.Length != 3 ||
+            full[1] != 0 || full[6] != 0 || prior[0] != full[0]) return -1;
+        full[0] = 212;
+        stream.Position = 0;
+        if (stream.ReadByte() != shortCopy[0]) return -2;
+        return prior[0] + 1000 * full[7] + 1000000 * shortCopy[0];
+    }
+
+    public static int Boundary(int x)
+    {
+        int count = x == 0 ? 1 : x == 1 ? 2047 : x == -1 ? 2048 : x < 0 ? 2049 : 4097;
+        var data = new byte[count + 9];
+        data[4] = (byte)x;
+        data[4 + count - 1] = 243;
+        var stream = new MemoryStream(data, 4, count, true, true);
+        var copy = stream.ToArray();
+        if (copy.Length != count || copy == stream.GetBuffer()) return -1;
+        data[4] = 17;
+        return copy[0] + 1000 * copy[count - 1] + 100000 * copy.Length;
+    }
+
+    public static int Recover(int x)
+    {
+        var data = new byte[6];
+        data[1] = (byte)x;
+        var stream = new MemoryStream(data, 1, 3, true);
+        try { return stream.GetBuffer().Length; }
+        catch (UnauthorizedAccessException) { }
+        var copy = stream.ToArray();
+        stream.WriteByte(242);
+        if (copy[0] != (byte)x || copy.Length != 3 || data[1] != 242) return -1;
+        stream.Close();
+        return stream.ToArray()[0] + 1000 * copy[0];
+    }
+
+    public static int Null(int x)
+    {
+        MemoryStream stream = null;
+        try { return stream.ToArray().Length; }
+        catch (NullReferenceException) { return x ^ 613; }
+    }
+}
+
+public static class Program
+{
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        var target = typeof(MemoryStream).GetMethod(nameof(MemoryStream.ToArray), Type.EmptyTypes);
+        var module = target.Module;
+        if (target.GetBaseDefinition() != target || target.ReturnType != typeof(byte[])) throw new Exception();
+        var sig = Convert.ToHexString(module.ResolveSignature(target.MetadataToken));
+        var body = Convert.ToHexString(target.GetMethodBody().GetILAsByteArray());
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}\t" +
+                                $"{target.MetadataToken:X8}\t{sig}\t{body}");
+        foreach (var m in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            var bytes = m.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                if (m.Module.ResolveMethod(member) != target) continue;
+                Console.Error.WriteLine($"{m.Name}\t{m.MetadataToken:X8}\tIL_{pc:X4}\t{member:X8}");
+            }
+            Console.Write($"Entry\t{m.Name}");
+            foreach (int x in new[] { 0, 1, -1, int.MinValue, int.MaxValue })
+                Console.Write($"\t{m.Invoke(null, new object[] { x })}");
+            Console.WriteLine();
+        }
+    }
+}

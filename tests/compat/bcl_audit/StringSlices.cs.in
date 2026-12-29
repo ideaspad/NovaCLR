@@ -1,0 +1,116 @@
+using System;
+
+public static class Entry
+{
+    const string Sample = "A\0\ud800\u4e2d\udfff\ud83d\ude03Z";
+    static int Index(int x) => x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 3 : x < 0 ? 7 : 8;
+    static int Hash(string value)
+    {
+        int hash = value.Length;
+        for (int i = 0; i < value.Length; ++i)
+            hash = unchecked(hash * 313 + value[i]);
+        return hash;
+    }
+    public static int Tail(int x) => Hash(Sample.Substring(Index(x)));
+    public static int Middle(int x) => Hash(Sample.Substring(Index(x), (8 - Index(x)) / 2));
+    public static int Prefix(int x) => Hash(Sample.Remove(Index(x)));
+    public static int Delete(int x) => Hash(Sample.Remove(Index(x), (8 - Index(x)) / 2));
+    public static int Erase(int x) => Hash(Sample.Remove(Index(x), 8 - Index(x)));
+    public static int Identity(int x)
+    {
+        int index = Index(x);
+        if (!ReferenceEquals(Sample.Substring(0), Sample)) return -1;
+        if (!ReferenceEquals(Sample.Substring(0, 8), Sample)) return -2;
+        if (!ReferenceEquals(Sample.Substring(index, 0), "")) return -3;
+        if (!ReferenceEquals(Sample.Remove(0, 8), "")) return -4;
+        if (!ReferenceEquals(Sample.Remove(index, 0), Sample)) return -5;
+        if (!ReferenceEquals(Sample.Remove(8), Sample)) return -6;
+        return ReferenceEquals(Sample.Substring(1), Sample.Substring(1)) ? -7 : index;
+    }
+    public static int Errors(int x)
+    {
+        int invalid = x == 0 ? -1 : x == 1 ? 9 : x == -1 ? -2 : x;
+        int caught = 0;
+        try { return Sample.Substring(invalid).Length; } catch (ArgumentOutOfRangeException) { caught += 1; }
+        try { return Sample.Substring(2, invalid).Length; } catch (ArgumentOutOfRangeException) { caught += 2; }
+        try { return Sample.Remove(invalid).Length; } catch (ArgumentOutOfRangeException) { caught += 4; }
+        try { return Sample.Remove(2, invalid).Length; } catch (ArgumentOutOfRangeException) { caught += 8; }
+        try { return Sample.Remove(invalid, 0).Length; } catch (ArgumentOutOfRangeException) { caught += 16; }
+        return caught + Sample.Substring(1, 4).Length;
+    }
+    public static int Details(int x)
+    {
+        int bad = x == 0 || x == 1 ? 9 : x;
+        try
+        {
+            return Sample.Substring(x == 1 ? 2 : bad, x == 1 ? bad : 1).Length;
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != (x == 1 ? "length" : "startIndex")) return -1;
+            if (bad < 0 ? (int)ex.ActualValue != bad : ex.ActualValue != null) return -2;
+            return Hash(ex.Message) ^ ex.HResult;
+        }
+    }
+    public static int RemoveDetails(int x)
+    {
+        int bad = x == 0 || x == 1 ? 9 : x;
+        try
+        {
+            return Sample.Remove(x == 0 ? bad : 2, x == 0 ? 0 : bad).Length;
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != "count" || (int)ex.ActualValue != (x == 0 ? 0 : bad)) return -1;
+            return Hash(ex.Message) ^ ex.HResult;
+        }
+    }
+    public static int Carry(int x)
+    {
+        int first = x == 0 ? int.MinValue : x;
+        try
+        {
+            return Sample.Substring(first, unchecked(-first)).Length;
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            return ex.ParamName == (first < 0 || first > 8 ? "startIndex" : "length") ? 1 : -1;
+        }
+    }
+    public static int Dynamic(int x)
+    {
+        int n = x == 0 ? 1 : x == 1 ? 9 : x == -1 ? 32 : x < 0 ? 100 : 1200;
+        string source = new string('z', n) + Sample;
+        string part = source.Remove(n - 1, 4).Substring(1);
+        GC.Collect();
+        return part.Length * 59 + part[0] + part[part.Length - 2] + source[n];
+    }
+    public static int Null(int x)
+    {
+        string value = x == 3 ? Sample : null;
+        try { return value.Remove(x).Length; }
+        catch (NullReferenceException) { }
+        try { return value.Substring(x, x).Length; }
+        catch (NullReferenceException) { return 1; }
+    }
+    static void Write(string name, Func<int, int> method)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, i => method(i))));
+    }
+    public static void Main()
+    {
+        Write(nameof(Tail), Tail);
+        Write(nameof(Middle), Middle);
+        Write(nameof(Prefix), Prefix);
+        Write(nameof(Delete), Delete);
+        Write(nameof(Erase), Erase);
+        Write(nameof(Identity), Identity);
+        Write(nameof(Errors), Errors);
+        Write(nameof(Details), Details);
+        Write(nameof(RemoveDetails), RemoveDetails);
+        Write(nameof(Carry), Carry);
+        Write(nameof(Dynamic), Dynamic);
+        Write(nameof(Null), Null);
+    }
+}

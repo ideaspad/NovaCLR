@@ -1,0 +1,126 @@
+// Independent .NET 10 x64 reference. Raw input is interpreted at the
+// argument's declared storage width. Successful small signed returns use I4.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class CheckedIntegerOracle
+{
+    private static readonly Dictionary<int, Type> Types = new()
+    {
+        [3] = typeof(char), [4] = typeof(sbyte), [5] = typeof(byte), [6] = typeof(short),
+        [7] = typeof(ushort), [8] = typeof(int), [9] = typeof(uint), [10] = typeof(long),
+        [11] = typeof(ulong), [24] = typeof(nint), [25] = typeof(nuint)
+    };
+
+    private static readonly SortedSet<ulong> Inputs = new();
+
+    private static ulong Bits<T>(T value) where T : unmanaged
+    {
+        if (typeof(T) == typeof(sbyte)) return unchecked((uint)(sbyte)(object)value);
+        if (typeof(T) == typeof(short)) return unchecked((uint)(short)(object)value);
+        Span<byte> bytes = stackalloc byte[8];
+        bytes.Clear();
+        MemoryMarshal.Write(bytes, in value);
+        return BitConverter.ToUInt64(bytes);
+    }
+
+    private static void Cases<S, D>(int source, int destination, string method)
+        where S : unmanaged, INumberBase<S> where D : unmanaged, INumberBase<D>
+    {
+        var map = typeof(D).GetInterfaceMap(typeof(INumberBase<D>));
+        int index = Array.FindIndex(map.InterfaceMethods, m => m.Name == method);
+        var entry = map.TargetMethods[index].MakeGenericMethod(typeof(S));
+        if (entry.ReturnType != typeof(D) || entry.GetParameters()[0].ParameterType != typeof(S))
+            throw new InvalidOperationException("Unexpected conversion signature");
+        foreach (ulong raw in Inputs)
+        {
+            S input = MemoryMarshal.Read<S>(BitConverter.GetBytes(raw));
+            string result;
+            try
+            {
+                D value = method switch
+                {
+                    nameof(INumberBase<D>.CreateChecked) => D.CreateChecked(input),
+                    nameof(INumberBase<D>.CreateSaturating) => D.CreateSaturating(input),
+                    nameof(INumberBase<D>.CreateTruncating) => D.CreateTruncating(input),
+                    _ => throw new ArgumentException(nameof(method))
+                };
+                result = Bits(value).ToString("X16");
+            }
+            catch (OverflowException e) when (e.HResult == unchecked((int)0x80131516))
+            {
+                result = "overflow";
+            }
+            Console.WriteLine($"{source}\t{destination}\t{entry.MetadataToken:X8}\t{raw:X16}\t{result}");
+        }
+    }
+
+    private static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8 || !BitConverter.IsLittleEndian)
+            throw new InvalidOperationException("Expected .NET 10.0.14 x64");
+        for (ulong n = 0; n < 256; ++n) Inputs.Add(n);
+        foreach (int bit in new[] { 7, 8, 15, 16, 31, 32, 63 })
+        {
+            ulong cut = 1UL << bit;
+            for (long offset = -2; offset <= 2; ++offset)
+            {
+                Inputs.Add(unchecked(cut + (ulong)offset));
+                Inputs.Add(unchecked(0UL - cut + (ulong)offset));
+            }
+        }
+        Inputs.Add(ulong.MaxValue);
+        Inputs.Add(ulong.MaxValue - 1);
+        Inputs.Add(0x1234_5678_89ab_cdef);
+        Inputs.Add(0xfedc_ba98_7654_3210);
+        bool floating = args is ["--floating"];
+        if (floating)
+        {
+            Types.Add(12, typeof(float));
+            Types.Add(13, typeof(double));
+            foreach (int bit in new[] { 0, 7, 8, 15, 16, 24, 31, 32, 53, 63, 64 })
+            foreach (double sign in new[] { -1.0, 1.0 })
+            {
+                double limit = Math.ScaleB(sign, bit);
+                foreach (double n in new[] { limit, limit + 0.5, limit - 0.5, limit + 1, limit - 1 })
+                {
+                    Inputs.Add(BitConverter.DoubleToUInt64Bits(n));
+                    Inputs.Add(BitConverter.DoubleToUInt64Bits(double.BitIncrement(n)));
+                    Inputs.Add(BitConverter.DoubleToUInt64Bits(double.BitDecrement(n)));
+                    Inputs.Add(BitConverter.SingleToUInt32Bits((float)n));
+                    Inputs.Add(BitConverter.SingleToUInt32Bits(float.BitIncrement((float)n)));
+                    Inputs.Add(BitConverter.SingleToUInt32Bits(float.BitDecrement((float)n)));
+                }
+            }
+            foreach (ulong n in new ulong[] { 0x7f7fffff, 0x7f800000, 0x7fc01234, 0x7f800001,
+                                           0x7fefffffffffffff, 0x7ff0000000000000, 0x7ff8123456789abc,
+                                           0x7ff0000000001234, 0x47effffff0000000, 0x47efffffefffffff })
+            {
+                Inputs.Add(n);
+                Inputs.Add(n | (n < uint.MaxValue ? 1UL << 31 : 1UL << 63));
+            }
+        }
+        var method = typeof(CheckedIntegerOracle).GetMethod(nameof(Cases), BindingFlags.Static | BindingFlags.NonPublic);
+        string[] methods = args switch
+        {
+            [] => ["CreateChecked"],
+            ["--floating"] => ["CreateChecked", "CreateSaturating", "CreateTruncating"],
+            ["--modes"] => ["CreateSaturating", "CreateTruncating"],
+            _ => throw new ArgumentException(nameof(args))
+        };
+        foreach (string name in methods)
+        foreach (var source in Types)
+        foreach (var destination in Types)
+        {
+            if (floating && source.Key is not (12 or 13) && destination.Key is not (12 or 13)) continue;
+            if (!floating && name == "CreateChecked" && source.Key == destination.Key) continue;
+            method.MakeGenericMethod(source.Value, destination.Value)
+                  .Invoke(null, new object[] {source.Key, destination.Key, name});
+        }
+    }
+}

@@ -1,0 +1,32 @@
+using System.Globalization;
+
+public static class PendingJoinCases
+{
+    public static int All(int x)
+    {
+        var first = new TaskCompletionSource<int>();
+        var second = new TaskCompletionSource<int>();
+        var join = Task.WhenAll(new Task<int>[] { first.Task, second.Task, first.Task });
+        first.SetResult(x);
+        return join.IsCompleted ? 0 : ~x;
+    }
+
+    public static int Any(int x)
+    {
+        var first = new TaskCompletionSource<int>();
+        var second = new TaskCompletionSource<int>();
+        var join = Task.WhenAny(second.Task, first.Task);
+        return join.IsCompleted ? 0 : ~x;
+    }
+}
+
+internal static class Program
+{
+    private static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var method in new Func<int, int>[] { PendingJoinCases.All, PendingJoinCases.Any })
+            Console.WriteLine($"PendingJoinCases\t{method.Method.Name}\t{string.Join("\t", inputs.Select(method))}");
+    }
+}

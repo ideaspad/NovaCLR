@@ -1,0 +1,88 @@
+// Public roots observe the result over the scalar ABI only. The oracle
+// process calls these same roots and records CoreLib's physical MethodDef.
+using System;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+public static class HalfShapes
+{
+    private static Half Bits(int x) => BitConverter.UInt16BitsToHalf(unchecked((ushort)x));
+    private static D Apply<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D> => D.CreateChecked(x);
+    private static D Saturate<D, S>(S x) where S : INumberBase<S> where D : INumberBase<D> => D.CreateSaturating(x);
+    private static D Truncate<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D> => D.CreateTruncating(x);
+    private static int Fixed<S>(S x) where S : INumberBase<S> => int.CreateChecked(x);
+    private static D Relay<S, D>(S x) where S : INumberBase<S> where D : INumberBase<D> => Apply<S, D>(x);
+    private static D Strict<S, D>(S x) where S : IBinaryInteger<S> where D : INumberBase<D> => D.CreateChecked(x);
+
+    private static class Source<S> where S : INumberBase<S>
+    {
+        public static D Checked<D>(S x) where D : INumberBase<D> => D.CreateChecked(x);
+        public static int Fixed(S x) => int.CreateChecked(x);
+    }
+
+    private static class Target<D> where D : INumberBase<D>
+    {
+        public static D Checked<S>(S x) where S : INumberBase<S> => D.CreateChecked(x);
+    }
+
+    public static int Direct(int x) => int.CreateChecked(Bits(x));
+    public static int DirectByte(int x) => byte.CreateChecked(Bits(x));
+    public static int DirectSaturated(int x) => unchecked((int)uint.CreateSaturating(Bits(x)));
+    public static int DirectTruncated(int x) => int.CreateTruncating(Bits(x));
+    public static int DirectSingle(int x) => BitConverter.SingleToInt32Bits(float.CreateChecked(Bits(x)));
+    public static int AsBoth(int x) => Apply<Half, int>(Bits(x));
+    public static int AsByte(int x) => Apply<Half, byte>(Bits(x));
+    public static int AsChar(int x) => Apply<Half, char>(Bits(x));
+    public static int AsSingle(int x) => BitConverter.SingleToInt32Bits(Apply<Half, float>(Bits(x)));
+    public static int Saturated(int x) => unchecked((int)Saturate<uint, Half>(Bits(x)));
+    public static int Truncated(int x) => Truncate<Half, int>(Bits(x));
+    public static int ViaMethod(int x) => Fixed<Half>(Bits(x));
+    public static int ViaSource(int x) => Source<Half>.Checked<int>(Bits(x));
+    public static int ViaTarget(int x) => Target<int>.Checked<Half>(Bits(x));
+    public static int ViaDirectType(int x) => Source<Half>.Fixed(Bits(x));
+    public static int ViaRelay(int x) => Relay<Half, int>(Bits(x));
+    public static int Separate(int x) => Fixed<Half>(Bits(x)) ^ Fixed<ushort>((ushort)x);
+    public static int SeparateGeneric(int x) => Apply<Half, int>(Bits(x)) ^ Apply<ushort, int>((ushort)x);
+    public static int StrictControl(int x) => Strict<ushort, int>((ushort)x);
+    public static int Caught(int x)
+    {
+        try { return Apply<Half, byte>(Bits(x)); }
+        catch (OverflowException) { return -343; }
+    }
+
+    private static void Record<D>(string name, params Func<int, int>[] calls) where D : INumberBase<D>
+    {
+        var map = typeof(D).GetInterfaceMap(typeof(INumberBase<D>));
+        int position = Array.FindIndex(map.InterfaceMethods, entry => entry.Name == name);
+        int token = map.TargetMethods[position].MetadataToken;
+        int[] inputs = {
+            0, 0x8000, 1, 0x8001, 0x03ff, 0x0400, 0x3555, 0x3800, 0xb800, 0x3bff, 0x3c00, 0xbc00,
+            0x3c01, 0x3fff, 0xc000, 0x57ff, 0x5800, 0x5bff, 0x5c00, 0x77ff, 0x7800, 0x7bff, 0xfbff,
+            0x7c00, 0xfc00, 0x7c01, 0x7e00, 0xfe00, 0xffff, -1, int.MaxValue, int.MinValue
+        };
+        foreach (var call in calls)
+        {
+            foreach (int x in inputs)
+            {
+                string result;
+                try { result = call(x).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+                catch (OverflowException) { result = "overflow"; }
+                Console.WriteLine($"{call.Method.Name} {call.Method.MetadataToken} {token} {x} {result}");
+            }
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version != new Version(10, 0, 14) || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            throw new PlatformNotSupportedException();
+        Record<int>("CreateChecked", Direct, AsBoth, ViaMethod, ViaSource, ViaTarget, ViaDirectType,
+                    ViaRelay, Separate, SeparateGeneric, StrictControl);
+        Record<byte>("CreateChecked", DirectByte, AsByte, Caught);
+        Record<char>("CreateChecked", AsChar);
+        Record<float>("CreateChecked", DirectSingle, AsSingle);
+        Record<uint>("CreateSaturating", DirectSaturated, Saturated);
+        Record<int>("CreateTruncating", DirectTruncated, Truncated);
+    }
+}

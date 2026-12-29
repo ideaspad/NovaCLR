@@ -1,0 +1,165 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+
+public static class Entry
+{
+    public static int Flush(int x)
+    {
+        var m = new MemoryStream(new byte[] { (byte)x });
+        var a = Stream.Synchronized(m);
+        Stream b = Stream.Synchronized(a);
+        a.Flush();
+        int n = m.ReadByte();
+        m.Close();
+        b.Flush();
+        return a == b ? n : -1;
+    }
+
+    public static int Byte(int x)
+    {
+        var m = new MemoryStream();
+        Stream a = Stream.Synchronized(m);
+        Stream b = Stream.Synchronized(m);
+        a.WriteByte((byte)x);
+        b.WriteByte(7);
+        m.Position = 0;
+        int lo = b.ReadByte(), hi = a.ReadByte();
+        return a != b && a.ReadByte() == -1 ? lo + 256 * hi : -1;
+    }
+
+    public static int Arrays(int x)
+    {
+        var m = new MemoryStream();
+        Stream w = Stream.Synchronized(m);
+        byte[] src = { 5, (byte)x, 2, 6 };
+        byte[] dst = { 8, 9, 10, 11 };
+        w.Write(src, 1, 2);
+        m.Position = 0;
+        int n = w.Read(dst, 1, 3);
+        return n == 2 && dst[0] == 8 && dst[3] == 11 ? dst[1] + 256 * dst[2] : -1;
+    }
+
+    public static int Short(int x)
+    {
+        var m = new MemoryStream(new byte[] { 8, (byte)x, 3, 7 }, 1, 2, false);
+        var w = Stream.Synchronized(m);
+        var b = new byte[3];
+        try { w.Read(b, 2, 2); }
+        catch (ArgumentException)
+        {
+            try { w.Write(b, 0, 1); }
+            catch (NotSupportedException)
+            {
+                int n = w.Read(b, 0, 3);
+                return n == 2 && w.Read(b, 2, 1) == 0 ? b[0] + b[1] * 256 : -1;
+            }
+        }
+        return -2;
+    }
+
+    public static int Closed(int x)
+    {
+        var m = new MemoryStream();
+        var w = Stream.Synchronized(m);
+        m.Close();
+        try { w.WriteByte((byte)x); }
+        catch (ObjectDisposedException)
+        {
+            try { return w.ReadByte() + 9; }
+            catch (ObjectDisposedException)
+            {
+                w.Flush();
+                return 1;
+            }
+        }
+        return -1;
+    }
+
+    public static int Alias(int x)
+    {
+        var m = new MemoryStream();
+        Stream a = Stream.Synchronized(m);
+        for (int i = 0; i < 3; ++i)
+        {
+            Stream s = i == 1 ? a : m;
+            s.WriteByte((byte)(x + i));
+            s.Flush();
+        }
+        return m.GetBuffer()[1] + (int)m.Length * 256;
+    }
+
+    public static int Empty(int x)
+    {
+        Stream s = Stream.Synchronized(Stream.Null);
+        s.Flush();
+        s.WriteByte((byte)x);
+        s.Write(null, -1, x);
+        return s.Read(null, x, -1) == 0 && s.ReadByte() == -1 ? 1 : -1;
+    }
+
+    public static int Lock(int x)
+    {
+        var m = new MemoryStream(new byte[] { (byte)x });
+        var s = Stream.Synchronized(m);
+        s.Flush();
+        if (Monitor.IsEntered(m)) return -1;
+        Monitor.Enter(m);
+        try
+        {
+            int next = s.ReadByte();
+            if (!Monitor.IsEntered(m)) return -2;
+            m.Close();
+            try { s.WriteByte(9); }
+            catch (ObjectDisposedException)
+            {
+                if (!Monitor.IsEntered(m)) return -3;
+                Monitor.Exit(m);
+                return Monitor.IsEntered(m) ? -4 : next;
+            }
+            return -5;
+        }
+        finally
+        {
+            if (Monitor.IsEntered(m)) Monitor.Exit(m);
+        }
+    }
+
+    public static void Main()
+    {
+        var type = Stream.Synchronized(Stream.Null).GetType();
+        var module = type.Module;
+        var field = type.GetField("_stream", BindingFlags.Instance | BindingFlags.NonPublic);
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}");
+        Console.Error.WriteLine($"field\t{field.MetadataToken:X8}\t{(int)field.Attributes:X4}\t" +
+            Convert.ToHexString(module.ResolveSignature(field.MetadataToken)));
+        foreach (var m in type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
+        {
+            if (m.Name is not ("Flush" or "ReadByte" or "WriteByte" or "Read" or "Write")) continue;
+            if ((m.Name is "Read" or "Write") && m.GetParameters().Length != 3) continue;
+            var body = m.GetMethodBody();
+            var clause = body.ExceptionHandlingClauses[0];
+            Console.Error.WriteLine($"body\t{m.Name}\t{m.MetadataToken:X8}\t{m.GetBaseDefinition().MetadataToken:X8}\t" +
+                $"{clause.Flags}\t{clause.TryOffset}\t{clause.TryLength}\t{clause.HandlerOffset}\t{clause.HandlerLength}\t" +
+                Convert.ToHexString(body.GetILAsByteArray()));
+        }
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] { Flush, Byte, Arrays, Short, Closed, Alias, Empty, Lock })
+        {
+            var m = run.Method;
+            var code = m.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= code.Length; ++i)
+            {
+                if (code[i] != 0x6f || code[i + 4] != 0x0a) continue;
+                int token = BitConverter.ToInt32(code, i + 1);
+                var slot = m.Module.ResolveMethod(token);
+                if (slot.Name is not ("Flush" or "WriteByte" or "ReadByte" or "Write" or "Read")) continue;
+                if (slot.DeclaringType != typeof(Stream)) throw new InvalidOperationException();
+                Console.Error.WriteLine($"site\t{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}\t{slot.Name}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + m.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

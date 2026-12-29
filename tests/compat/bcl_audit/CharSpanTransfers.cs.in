@@ -1,0 +1,163 @@
+using System;
+
+public static class CharSpanTransfers
+{
+    private static string Text(int x) => x == 0 ? "[]" : x == 1 ? "[\0]" :
+        x == -1 ? "[\ud83d\ude80]" : x < 0 ? "[\udfffX\ud800]" : "[\uffff\0A\ud800]";
+
+    private static int Inspect(char[] data)
+    {
+        int hash = 0;
+        for (int i = 0; i < data.Length; ++i) hash = unchecked(hash * 31 + data[i]);
+        return hash;
+    }
+
+    public static int Slice(int x)
+    {
+        ReadOnlySpan<char> source = Text(x);
+        var part = source.Slice(1, source.Length - 2);
+        var buffer = new char[6];
+        buffer[0] = '!';
+        buffer[5] = '?';
+        part.CopyTo(buffer.AsSpan(1, 4));
+        return Inspect(buffer) ^ (part.IsEmpty ? 0 : part[part.Length - 1]);
+    }
+
+    public static int Try(int x)
+    {
+        var value = Text(x);
+        var part = value.AsSpan(1, value.Length - 2);
+        var buffer = new char[4];
+        buffer[1] = '!';
+        buffer[2] = '?';
+        if (part.TryCopyTo(buffer.AsSpan(1).Slice(0, 2))) return Inspect(buffer);
+        return -Inspect(buffer);
+    }
+
+    public static int Short(int x)
+    {
+        ReadOnlySpan<char> source = Text(x);
+        var buffer = new char[5];
+        buffer[1] = '!';
+        buffer[4] = '?';
+        try
+        {
+            source.CopyTo(buffer.AsSpan().Slice(1, 3));
+            return Inspect(buffer);
+        }
+        catch (ArgumentException e)
+        {
+            return e.ParamName == "destination" ? -Inspect(buffer) : -1;
+        }
+    }
+
+    public static int Forward(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        Span<char> view = buffer;
+        view.Slice(0, view.Length - 1).CopyTo(view.Slice(1));
+        return Inspect(buffer);
+    }
+
+    public static int Backward(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        Span<char> view = buffer;
+        bool ok = view.Slice(1).TryCopyTo(view.Slice(0, view.Length - 1));
+        return ok ? Inspect(buffer) : -1;
+    }
+
+    public static int Alias(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        var view = buffer.AsSpan();
+        ReadOnlySpan<char> source = view;
+        view[0] = (char)x;
+        source.CopyTo(view);
+        return source[0] ^ Inspect(buffer);
+    }
+
+    public static int Empty(int x)
+    {
+        string text = x > 0 ? null : "";
+        ReadOnlySpan<char> source = text;
+        Span<char> destination = default;
+        return source.TryCopyTo(destination) ? source.Length : -1;
+    }
+
+    public static int WritableShort(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        var view = buffer.AsSpan();
+        bool copied = view.TryCopyTo(view.Slice(1));
+        try { view.CopyTo(view.Slice(1)); }
+        catch (ArgumentException e)
+        {
+            return !copied && e.ParamName == "destination" ? Inspect(buffer) : -2;
+        }
+        return -1;
+    }
+
+    public static int Recover(int x)
+    {
+        var value = Text(x);
+        var buffer = new char[6];
+        try { value.AsSpan().Slice(x, 1).CopyTo(buffer.AsSpan(1, 1)); }
+        catch (ArgumentOutOfRangeException) { value.TryCopyTo(buffer.AsSpan()); }
+        return Inspect(buffer);
+    }
+
+    public static int ReadArray(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        ReadOnlySpan<char> view = buffer;
+        var target = buffer.AsSpan(1);
+        view.Slice(0, target.Length).CopyTo(target);
+        return view[1] ^ Inspect(buffer);
+    }
+
+    public static int NullArray(int x)
+    {
+        char[] buffer = null;
+        try
+        {
+            var view = buffer.AsSpan(x);
+            ReadOnlySpan<char> empty = buffer;
+            return empty.TryCopyTo(view) ? 1 : -1;
+        }
+        catch (ArgumentOutOfRangeException) { return x ^ 91; }
+    }
+
+    public static int ReadSnapshot(int x)
+    {
+        var text = Text(x);
+        var source = text.AsSpan(1, text.Length - 2);
+        var copy = source.ToArray();
+        if (copy.Length == 0) return object.ReferenceEquals(copy, Array.Empty<char>()) ? 1 : -1;
+        copy[0] = '#';
+        return source[0] ^ Inspect(copy);
+    }
+
+    public static int WriteSnapshot(int x)
+    {
+        var buffer = Text(x).ToCharArray();
+        var view = buffer.AsSpan(1, buffer.Length - 2);
+        var copy = view.ToArray();
+        if (copy.Length == 0) return object.ReferenceEquals(copy, Array.Empty<char>()) ? 2 : -1;
+        view[0] = '!';
+        return Inspect(copy) ^ Inspect(buffer);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var fn in new Converter<int, int>[] { Slice, Try, Short, Forward, Backward, Alias,
+                                                      Empty, WritableShort, Recover, ReadArray,
+                                                      NullArray, ReadSnapshot, WriteSnapshot })
+        {
+            Console.WriteLine("CharSpanTransfers\t" + fn.Method.Name + "\t" +
+                              string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+    }
+}

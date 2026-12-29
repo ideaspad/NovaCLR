@@ -1,6 +1,6 @@
 # DESIGN-004 标量校验与解释
 
-[REQ-004](../product/PRD.md) · [ADR-0005](../adr/0005-execution.md) · [BR-004](../domain/business-rules.md) · P1 · 实施设计，未实现
+[REQ-004](../product/PRD.md) · [ADR-0005](../adr/0005-execution.md) · [BR-004](../domain/business-rules.md) · P1
 
 ## 1. 需求背景
 
@@ -16,7 +16,9 @@ M1 需要真实执行条件分支。
 
 ## 4. 当前基础
 
-参考 IL 已读出，尚无自主 IR 或解释器。
+[验证器](../../src/ir/program.cpp)产生寄存器 IR，[解释器](../../src/interp/execute.cpp)与实验桥共用步数和返回协议。
+
+[TASK-004 实施单](../tasks/004-interpreter.md)列出 C01、C02、真实帧重入和预算对照。[公开调用入口](../../src/host/invoke.cpp)使用标量解释路径，内部对象和 Span 执行另按 [DESIGN-005](005-corelib.md) 与 [DESIGN-007](007-semantics.md) 验收。
 
 ## 5. 总体设计
 
@@ -49,9 +51,9 @@ P1 优化实验保留关闭优化的参照路径。逐项启用复制传播和�
 
 ### 从 TASK-003 接手
 
-先确认仅靠已复制的映像就能解析目标。新增 `novaclr_invoke_i32`，使用 [C01 输入与拒绝用例](../product/features/m1.md)先验证签名、参数个数和输出哨兵，再实现基本块、栈合流、IR 与预算。无效参数返回 2，非法目标或栈形状返回 3，未支持路径返回 5，预算耗尽返回 7。失败后再次调用有效入口，确认临时帧已清理。
+先确认仅靠已复制的映像就能解析目标。对 `novaclr_invoke_i32` 使用 [C01 输入与拒绝用例](../product/features/m1.md)先验证签名、参数个数和输出哨兵，再核对基本块、栈合流、IR 与预算。无效参数返回 2，非法目标或栈形状返回 3，未支持路径返回 5，预算耗尽返回 7。失败后再次调用有效入口，确认临时帧已清理。
 
-[完整 C 消费示例](../examples/consumer.c)仅提供 run_clamp 函数，需在独立测试程序补齐 main、输入字节和三组参数覆盖。真实执行中联合验证重入与销毁。完成 C01 后再交付 C02 及方法调用边。单独记录两个阶段的证据。
+[完整 C 消费示例](../examples/consumer.c)仅提供 run_clamp 函数。[独立 C11 宿主](../../tests/scalar/scalar_consumer.c)提供 main、输入字节和三组参数覆盖。[重入测试](../../tests/host/invoke_test.cpp)在真实执行中联合验证重入与销毁。单独记录 C01 和 C02 及其调用边的证据。
 
 ## 7. 影响范围
 

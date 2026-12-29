@@ -1,0 +1,2 @@
+PASS 2912342 dispatches, 6651 replacements, 134 sites, 178 roots, 1258 retained visits across 13 controls
+PASS 26338 managed rows, 4 native reversions, 13 control substitutions, 29 managed mutations, frozen report

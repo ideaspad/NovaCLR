@@ -1,0 +1,1498 @@
+using System;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+
+public static class Arithmetic
+{
+    // The oracle records the actual throwing leaf, including in nested calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Add(int x, int y) => checked(x + y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Sub(int x, int y) => checked(x - y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Mul(int x, int y) => checked(x * y);
+
+    // Reinterpret bits at the signature boundary. Only the arithmetic is checked.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int AddU(int x, int y)
+    {
+        uint left = unchecked((uint)x), right = unchecked((uint)y);
+        return unchecked((int)checked(left + right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int SubU(int x, int y)
+    {
+        uint left = unchecked((uint)x), right = unchecked((uint)y);
+        return unchecked((int)checked(left - right));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int MulU(int x, int y)
+    {
+        uint left = unchecked((uint)x), right = unchecked((uint)y);
+        return unchecked((int)checked(left * right));
+    }
+
+    public static int Chain(int x, int y) => Add(Mul(x, y), x);
+    public static int ChainU(int x, int y) => AddU(MulU(x, y), x);
+
+    // Only the destination conversion is checked. Unsigned sources keep the
+    // original 32 bits, including the high bit for negative x.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int IntToSByte(int x, int y) => checked((sbyte)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int IntToByte(int x, int y) => checked((byte)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int IntToInt16(int x, int y) => checked((short)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int IntToUInt16(int x, int y) => checked((ushort)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int IntToUInt32(int x, int y) => unchecked((int)checked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UIntToSByte(int x, int y) => checked((sbyte)unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UIntToByte(int x, int y) => checked((byte)unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UIntToInt16(int x, int y) => checked((short)unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UIntToUInt16(int x, int y) => checked((ushort)unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UIntToInt32(int x, int y) => checked((int)unchecked((uint)x));
+
+    public static int AddThenNarrow(int x, int y) => IntToSByte(Add(x, y), y);
+    public static int AddThenNarrowU(int x, int y) => UIntToByte(AddU(x, y), y);
+
+    // Preserve high bits across loop backedges, then apply a checked conversion.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int UnsignedLoop(int x, int y)
+    {
+        uint total = unchecked((uint)x);
+        int rounds = y & 3;
+        while (rounds-- > 0)
+        {
+            total = checked(total + unchecked((uint)x));
+        }
+        return UIntToInt32(unchecked((int)total), y);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Select(int x, int y)
+    {
+        switch (y)
+        {
+            case -1: return Sub(x, y);
+            case 0: return IntToSByte(x, y);
+            case 1: return AddThenNarrow(x, y);
+            case 2: return ChainU(x, y);
+            case 3: return UnsignedLoop(x, y);
+            default: return Mul(x, y);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Repeat(int x, int y)
+    {
+        int result = x;
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            result = Add(result, x);
+        }
+        return IntToInt16(result, y);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int LoopSByte(int x, int y)
+    {
+        sbyte value = checked((sbyte)x);
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            value = checked((sbyte)Add(value, y));
+        }
+        return value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int LoopByte(int x, int y)
+    {
+        byte value = checked((byte)x);
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            value = checked((byte)Add(value, y));
+        }
+        return value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int LoopInt16(int x, int y)
+    {
+        short value = checked((short)x);
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            value = checked((short)Add(value, y));
+        }
+        return value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int LoopUInt16(int x, int y)
+    {
+        ushort value = checked((ushort)x);
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            value = checked((ushort)Add(value, y));
+        }
+        return value;
+    }
+
+    // Their public signatures are scalar. Their loop-carried locals are not.
+    public static int WideLocal(int x, int y)
+    {
+        long value = x;
+        for (int i = 0; i < (y & 3); ++i) value += y;
+        return checked((int)value);
+    }
+
+    public static int FloatLocal(int x, int y)
+    {
+        float value = x;
+        for (int i = 0; i < (y & 3); ++i) value += y;
+        return checked((int)value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int MixedLocals(int x, int y)
+    {
+        int rounds = y & 3;
+        ushort high = unchecked((ushort)x);
+        sbyte low = unchecked((sbyte)y);
+        while (rounds-- > 0)
+        {
+            high = checked((ushort)(high + 1));
+            low = checked((sbyte)(low - 1));
+        }
+        return (high << 8) + low;
+    }
+
+    public static int SelectNarrow(int x, int y)
+    {
+        int result = x < 0 ? LoopSByte(x, y) : LoopUInt16(x, y);
+        return IntToSByte(result, y);
+    }
+
+    // The public roots remain Int32; the called MethodDefs have narrow signatures.
+    public static int CallI1(int x, int y) => AddI1(unchecked((sbyte)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte AddI1(sbyte x, int y) => checked((sbyte)(x + y));
+
+    public static int CallU1(int x, int y) => AddU1(unchecked((byte)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte AddU1(byte x, int y) => checked((byte)(x + y));
+
+    public static int CallI2(int x, int y) => AddI2(unchecked((short)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short AddI2(short x, int y) => checked((short)(x + y));
+
+    public static int CallU2(int x, int y) => AddU2(unchecked((ushort)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort AddU2(ushort x, int y) => checked((ushort)(x + y));
+
+    public static int CallMixed(int x, int y) =>
+        MixedArgs(unchecked((sbyte)x), unchecked((byte)y), unchecked((short)x), unchecked((ushort)y), x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short MixedArgs(sbyte a, byte b, short c, ushort d, int e) =>
+        checked((short)(a - b + c + d + e));
+
+    public static int CallStore(int x, int y) => Store(unchecked((sbyte)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Store(sbyte x, int y)
+    {
+        for (int i = 0; i < (y & 3); ++i) x = unchecked((sbyte)(x + y));
+        return x;
+    }
+
+    public static int CallStack(int x, int y) => EchoI1(EchoU2(x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort EchoU2(int x) => unchecked((ushort)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte EchoI1(ushort x, int y) => checked((sbyte)(x + y));
+
+    // The driver replaces both casts in each pair with nop. Signed shift
+    // exposes missing argument extension even if the result is narrowed.
+    public static int PassI1(int x, int y) => FoldI1(unchecked((sbyte)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte FoldI1(sbyte x, int y) => unchecked((sbyte)((x >> 1) ^ y));
+
+    public static int PassU1(int x, int y) => FoldU1(unchecked((byte)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte FoldU1(byte x, int y) => unchecked((byte)((x >> 1) ^ y));
+
+    public static int PassI2(int x, int y) => FoldI2(unchecked((short)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short FoldI2(short x, int y) => unchecked((short)((x >> 1) ^ y));
+
+    public static int PassU2(int x, int y) => FoldU2(unchecked((ushort)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort FoldU2(ushort x, int y) => unchecked((ushort)((x >> 1) ^ y));
+
+    public static int CallBool(int x, int y) => BoolArg(x == y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int BoolArg(bool flag) => flag ? 1 : 0;
+
+    public static int CallChar(int x, int y) => AddChar(unchecked((char)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char AddChar(char value, int delta) => checked((char)(value + delta));
+
+    public static int CallUnits(int x, int y) =>
+        Pick(UpperHalf(unchecked((char)x)), unchecked((char)x), unchecked((char)(y ^ 0xd800)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool UpperHalf(char value) => value >= 0x8000;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char Pick(bool flag, char a, char b) => flag ? a : b;
+
+    public static int PassChar(int x, int y) => FoldChar(unchecked((char)x), y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char FoldChar(char value, int mask) => unchecked((char)((value >> 2) ^ mask));
+
+    public static int LoopUnits(int x, int y)
+    {
+        char unit = unchecked((char)x);
+        bool invert = y < 0;
+        for (int i = 0; i < (y & 3); ++i)
+        {
+            unit = unchecked((char)(unit + (invert ? -1 : 1)));
+            invert = !invert;
+        }
+        return unit;
+    }
+
+    // The driver preserves IL offsets while removing selected comparisons
+    // in a second PE copy. Only the raw probes receive noncanonical bits.
+    public static int RawInput(int x, int y) => BoolArg(x > y);
+    public static int RawReturn(int x, int y) => FlagValue(x, y) ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool FlagValue(int x, int y) => (x ^ y) == 0x12345;
+
+    public static int RawStore(int x, int y) => StoreFlag(x == 0, x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int StoreFlag(bool value, int x, int y)
+    {
+        if (y != 0) value = x == 0x65432;
+        return value ? 1 : 0;
+    }
+
+    public static int RawLocal(int x, int y)
+    {
+        bool value = x == 0x1abcd;
+        for (int i = 0; i < (y & 1); ++i) value = y != 0;
+        return value ? 1 : 0;
+    }
+
+    // An isolated surrogate is a legal Char, not a Unicode scalar value.
+    public static int RawBranch(int x, int y) => Pick(FlagValue(x, y), '\ud800', '\udc00');
+
+    public static int BadBoolWide(int x, int y) => (int)BoolWide(x == y);
+    public static long BoolWide(bool flag) => flag ? 1 : 0;
+    public static char CharRef(ref char value) => value;
+    public static bool GenericBool<T>(bool flag) => flag;
+
+    public static int BadWide(int x, int y) => (int)WideArg((sbyte)x, y);
+    public static long WideArg(sbyte x, int y) => x + y;
+    public static sbyte RefArg(ref sbyte x) => x;
+    public static short GenericArg<T>(short x) => x;
+
+    // A uint argument or result still occupies one I4 slot. Keep the
+    // unsigned comparison, conversion, and overflow checks in real IL.
+    public static int CallUnsignedFlag(int x, int y) =>
+        IsWithin(unchecked((uint)x), unchecked((char)y)) ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool IsWithin(uint code, char limit) => code <= limit;
+
+    public static int CallPack(int x, int y) =>
+        unchecked((int)Pack((char)x, (char)y, x < y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Pack(char a, char b, bool flip) =>
+        flip ? ((uint)b << 16) | a : ((uint)a << 16) | b;
+
+    public static int CallUnsignedChar(int x, int y) =>
+        NarrowChar(unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char NarrowChar(uint value) => checked((char)value);
+
+    public static int CallUnsignedChain(int x, int y) =>
+        NarrowChar(AddWords(unchecked((uint)x), unchecked((uint)y)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint AddWords(uint a, uint b) => checked(a + b);
+
+    public static int CallMask(int x, int y) =>
+        unchecked((int)Mask((uint)x, (byte)y, x < 0));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Mask(uint value, byte count, bool right)
+    {
+        value = right ? value >> count : value << count;
+        return value;
+    }
+
+    public static int CallSignedByte(int x, int y) =>
+        unchecked((int)WidenByte((sbyte)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint WidenByte(sbyte value, uint addend) => checked((uint)value + addend);
+
+    public static int CallCodeUnit(int x, int y) =>
+        unchecked((int)Combine((char)x, (uint)y));
+
+    public static int CallUnsignedShort(int x, int y) =>
+        unchecked((int)Combine((ushort)x, (uint)y));
+
+    // Identical I4 storage and arity do not make the two MethodDefs interchangeable.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Combine(char value, uint other) => checked(value + other);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Combine(ushort value, uint other) => checked(other - value);
+
+    public static int CallUnsignedByte(int x, int y) =>
+        NarrowByte(unchecked((uint)x), unchecked((ushort)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte NarrowByte(uint value, ushort delta) => checked((byte)(value + delta));
+
+    public static int CallUnsignedInt(int x, int y) => ToSigned(unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int ToSigned(uint value) => checked((int)value);
+
+    public static int BadUnsignedWide(int x, int y) => (int)WideUnsigned((uint)x);
+    public static ulong WideUnsigned(uint x) => x;
+    public static uint UnsignedRef(ref uint value) => value;
+    public static uint UnsignedGeneric<T>(uint value) => value;
+
+    public static int ViaToChar(int x, int y) => ToChar(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char ToChar(int x) => checked((char)(nint)x);
+
+    public static int ViaToByte(int x, int y) => unchecked(ToByte((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte ToByte(uint x) => checked((byte)(nuint)x);
+
+    public static int ViaToShort(int x, int y) => unchecked(ToShort((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short ToShort(uint x) => checked((short)(nuint)x);
+
+    public static int ViaToSignedByte(int x, int y) => ToSignedByte(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte ToSignedByte(int x) => checked((sbyte)(nint)x);
+
+    public static int ViaToInt(int x, int y) => unchecked(ToInt((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int ToInt(uint x) => checked((int)(nuint)x);
+
+    public static int ViaToUInt(int x, int y) => unchecked((int)ToUInt(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint ToUInt(int x) => checked((uint)(nint)x);
+
+    public static int ViaCheckNative(int x, int y) => unchecked(CheckNative((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char CheckNative(uint x) => unchecked((char)checked((nint)x));
+
+    public static int ViaUnsignedNative(int x, int y) => UnsignedNative(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char UnsignedNative(int x) => unchecked((char)checked((nuint)x));
+
+    public static int ViaSignNative(int x, int y) => unchecked(SignNative((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int SignNative(uint x) => checked((int)unchecked((nint)x));
+
+    public static int ViaRecastNative(int x, int y) => unchecked((int)RecastNative(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RecastNative(int x) => checked((uint)unchecked((nuint)x));
+
+    public static int ViaChainNative(int x, int y) => unchecked(ChainNative((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char ChainNative(uint x) => checked((char)(nint)x);
+
+    public static int ViaCastWide(int x, int y) => CastWide(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char CastWide(int x) => checked((char)(long)x);
+
+    public static int ViaWideSigned(int x, int y) => unchecked(WideSigned((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int WideSigned(uint x) => checked((int)(long)x);
+
+    public static int ViaRecast64(int x, int y) => unchecked((int)Recast64(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Recast64(int x) => checked((uint)unchecked((ulong)x));
+
+    public static int ViaWideToShort(int x, int y) => unchecked(WideToShort((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short WideToShort(uint x) => checked((short)(long)x);
+
+    public static int ViaCheckedWide(int x, int y) => CheckedWide(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char CheckedWide(int x) => checked((char)(ulong)x);
+
+    public static int ViaProjectWide(int x, int y) => ProjectWide(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char ProjectWide(int x) => unchecked((char)checked((ulong)x));
+
+    public static int ViaNarrowWide(int x, int y) => unchecked((int)NarrowWide(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowWide(int x) => checked((uint)(ulong)x);
+
+    public static int ViaFoldNative(int x, int y) => unchecked(FoldNative((uint)x)) ? 1 : 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool FoldNative(uint x) => checked((int)(nint)x) != 0;
+
+    public static int ViaRecheckNative(int x, int y) => unchecked((int)RecheckNative((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RecheckNative(uint x) => checked((uint)unchecked((nint)x));
+
+    public static int ThroughWideChain(int x, int y) =>
+        unchecked(WideChain((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char WideChain(uint x) => checked((char)(nint)(long)x);
+
+    public static int ThroughNativeChain(int x, int y) =>
+        unchecked(NativeChain((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte NativeChain(uint x) => checked((byte)(nuint)(long)x);
+
+    public static int ThroughSignedChain(int x, int y) =>
+        SignedChain(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort SignedChain(int x) => checked((ushort)(nuint)(long)x);
+
+    public static int ThroughCheckedChain(int x, int y) =>
+        CheckedChain(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte CheckedChain(int x) => checked((sbyte)(nint)(ulong)x);
+
+    public static int ThroughUnsignedChain(int x, int y) =>
+        unchecked(UnsignedChain((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char UnsignedChain(uint x) => checked((char)(nint)(ulong)x);
+
+    public static int ThroughTwiceNative(int x, int y) =>
+        unchecked((int)TwiceNative(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TwiceNative(int x) => checked((uint)(long)(nint)x);
+
+    public static int ThroughSignChain(int x, int y) =>
+        unchecked(SignChain((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int SignChain(uint x) => checked((int)(long)unchecked((nint)x));
+
+    public static int ThroughRewrapChain(int x, int y) =>
+        unchecked((int)RewrapChain(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RewrapChain(int x) => checked((uint)unchecked((ulong)(nuint)x));
+
+    public static int ThroughCheckU64(int x, int y) =>
+        CheckU64(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort CheckU64(int x) => checked((ushort)(ulong)(nint)x);
+
+    public static int ThroughCheckI64(int x, int y) =>
+        unchecked(CheckI64((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short CheckI64(uint x) => checked((short)(long)(nuint)x);
+
+    public static int ThroughDropI64(int x, int y) =>
+        DropI64(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char DropI64(int x) => unchecked((char)checked((long)(nuint)x));
+
+    public static int ThroughDropU64(int x, int y) =>
+        DropU64(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte DropU64(int x) => unchecked((byte)checked((ulong)(nint)x));
+
+    public static int ThroughJoinWidth(int x, int y) =>
+        JoinWidth(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char JoinWidth(int x, int y) => checked((char)(x < 0 ? (long)y : (long)x));
+
+    public static int ThroughJoinUnsigned(int x, int y) =>
+        unchecked(JoinUnsigned((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte JoinUnsigned(uint x, uint y) => checked((byte)(x < y ? (ulong)y : (ulong)x));
+
+    public static int ThroughJoinNative(int x, int y) =>
+        unchecked(JoinNative((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort JoinNative(uint x, uint y) => checked((ushort)(x < y ? (nint)y : (nint)x));
+
+    public static int ThroughJoinChain(int x, int y) =>
+        unchecked(JoinChain((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char JoinChain(uint x, uint y) => checked((char)(nint)(x < y ? (long)y : (long)x));
+
+    public static int ThroughCross(int x, int y) =>
+        unchecked((int)Cross((uint)x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Cross(uint x, int y) => checked((uint)unchecked((nint)(y < 0 ? (long)x : (long)~x)));
+
+    public static int ThroughEcho(int x, int y) =>
+        unchecked((int)Echo(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Echo(int x) => checked((uint)(nuint)unchecked((ulong)x));
+
+    public static int ThroughEchoUnsigned(int x, int y) =>
+        EchoUnsigned(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char EchoUnsigned(int x) => checked((char)(nint)unchecked((ulong)x));
+
+    public static int ThroughViaNativeUnsigned(int x, int y) =>
+        ViaNativeUnsigned(x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort ViaNativeUnsigned(int x) => checked((ushort)(long)unchecked((nuint)x));
+
+    public static int ThroughUnsignedAfterNative(int x, int y) =>
+        unchecked((int)UnsignedAfterNative(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint UnsignedAfterNative(int x) => checked((uint)(ulong)unchecked((nint)x));
+
+    public static int ThroughSignedRoundTrip(int x, int y) =>
+        unchecked((int)SignedRoundTrip(x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SignedRoundTrip(int x) => checked((uint)unchecked((ulong)(nint)x));
+
+    public static int ThroughKeepValue(int x, int y) =>
+        unchecked(KeepValue((uint)x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char KeepValue(uint x, int y) => checked((char)((long)x + ZeroByte(unchecked((byte)y))));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte ZeroByte(byte y) => 0;
+
+    // Keep high words live across ordinary IL arithmetic, conversions,
+    // branches, and a call. Each new entry and helper uses the C# body.
+    public static int ComposeAddWide(int x, int y) =>
+        unchecked((int)AddWide(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint AddWide(int x, int y) => checked((uint)((long)x + y));
+
+    public static int ComposeSubWide(int x, int y) =>
+        SubWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short SubWide(int x, int y) => checked((short)((long)x - y));
+
+    public static int ComposeMulWide(int x, int y) =>
+        unchecked((int)MulWide((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MulWide(uint x, uint y) => checked((uint)((ulong)x * y));
+
+    public static int ComposeNarrowProduct(int x, int y) =>
+        NarrowProduct(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char NarrowProduct(int x, int y) => checked((char)((long)x * y));
+
+    public static int ComposeWrapWide(int x, int y) =>
+        unchecked(WrapWide((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte WrapWide(uint x, uint y) => unchecked((byte)(((ulong)x - y) >> 33));
+
+    public static int ComposeShiftAdd(int x, int y) =>
+        unchecked((int)ShiftAdd(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint ShiftAdd(int x, int y) => unchecked((uint)((((long)x << y) + x) >> 32));
+
+    public static int ComposeUnsignedShift(int x, int y) =>
+        unchecked((int)UnsignedShift(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint UnsignedShift(int x, int y) => unchecked((uint)(((long)x * y) >>> (y & 63)));
+
+    public static int ComposeAndWide(int x, int y) =>
+        unchecked(AndWide(x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort AndWide(int x, uint y) => checked((ushort)((long)x & y));
+
+    public static int ComposeOrWide(int x, int y) =>
+        unchecked((int)OrWide((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint OrWide(uint x, uint y) => checked((uint)(((ulong)x << 32) | y));
+
+    public static int ComposeXorWide(int x, int y) =>
+        XorWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short XorWide(int x, int y) => checked((short)~((long)x ^ y));
+
+    public static int ComposeTagHigh(int x, int y) =>
+        unchecked(TagHigh((uint)x, (uint)y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool TagHigh(uint x, uint y) => ((ulong)x << 32 | y) == 0xFFFFFFFF00000001UL;
+
+    public static int ComposeSignedLess(int x, int y) =>
+        unchecked(SignedLess(x, (uint)y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool SignedLess(int x, uint y) => (long)x < (long)y;
+
+    public static int ComposeSameLow(int x, int y) =>
+        unchecked(SameLow(x, (uint)y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool SameLow(int x, uint y) => (long)x == (long)y;
+
+    public static int ComposeUnsignedGreater(int x, int y) =>
+        unchecked(UnsignedGreater(x, (uint)y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool UnsignedGreater(int x, uint y) => unchecked((ulong)x) > y;
+
+    public static int ComposePickSigned(int x, int y) =>
+        unchecked(PickSigned(x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char PickSigned(int x, uint y) => (long)x >= y ? (char)x : (char)y;
+
+    public static int ComposePickUnsigned(int x, int y) =>
+        unchecked(PickUnsigned((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort PickUnsigned(uint x, uint y) => ((ulong)x * y) < 0x100000000UL ? (ushort)x : (ushort)y;
+
+    public static int ComposeBranchWide(int x, int y) =>
+        BranchWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte BranchWide(int x, int y) => ((long)x * y) != 0 ? (byte)x : (byte)y;
+
+    public static int ComposeCarryJoin(int x, int y) =>
+        unchecked((int)CarryJoin(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint CarryJoin(int x, int y) => checked((uint)(x < y ? (long)y - x : (long)x + y));
+
+    public static int ComposeRecastWide(int x, int y) =>
+        unchecked((int)RecastWide(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RecastWide(int x, int y) => checked((uint)(ulong)((long)x * y));
+
+    public static int ComposeRoundTrip(int x, int y) =>
+        RoundTrip(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort RoundTrip(int x, int y) => unchecked((ushort)(checked((uint)((long)x + y)) >> 16));
+
+    public static int ComposeTrapAdd(int x, int y) =>
+        unchecked((int)TrapAdd(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapAdd(int x, int y) => unchecked((uint)checked(((long)x << 32) + y));
+
+    public static int ComposeTrapSubtract(int x, int y) =>
+        unchecked((int)TrapSubtract(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapSubtract(int x, int y) => unchecked((uint)checked(((long)x << 32) - y));
+
+    public static int ComposeTrapMul(int x, int y) =>
+        unchecked((int)TrapMul(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapMul(int x, int y) => unchecked((uint)checked(((long)x << 32) * y));
+
+    public static int ComposeTrapAddU(int x, int y) =>
+        unchecked((int)TrapAddU((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapAddU(uint x, uint y) => unchecked((uint)checked(((ulong)x << 33) + ((ulong)y << 32)));
+
+    public static int ComposeTrapSubU(int x, int y) =>
+        unchecked((int)TrapSubU((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapSubU(uint x, uint y) => unchecked((uint)checked((ulong)x - y));
+
+    public static int ComposeTrapMulU(int x, int y) =>
+        unchecked((int)TrapMulU((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TrapMulU(uint x, uint y) => unchecked((uint)checked(((ulong)x << 32) * y));
+
+    public static int ComposeNativeAdd(int x, int y) =>
+        unchecked((int)NativeAdd(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeAdd(int x, int y) => checked((uint)((nint)x + (nint)y));
+
+    public static int ComposeNativeSub(int x, int y) =>
+        NativeSub(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short NativeSub(int x, int y) => checked((short)((nint)x - (nint)y));
+
+    public static int ComposeNativeMul(int x, int y) =>
+        unchecked((int)NativeMul((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeMul(uint x, uint y) => checked((uint)((nuint)x * (nuint)y));
+
+    public static int ComposeNativeOr(int x, int y) =>
+        unchecked((int)NativeOr((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOr(uint x, uint y) => unchecked((uint)(((nuint)x << 1) | (nuint)y));
+
+    public static int ComposeNativeCmp(int x, int y) =>
+        unchecked(NativeCmp((uint)x, y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool NativeCmp(uint x, int y) => unchecked((nint)x) < (nint)y;
+
+    public static int ComposeNativePair(int x, int y) =>
+        unchecked(NativePair((uint)x, y) ? 1 : 0);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool NativePair(uint x, int y) => unchecked((nint)x) == (nint)y;
+
+    public static int ComposeNativeShift(int x, int y) =>
+        unchecked((int)NativeShift(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeShift(int x, int y) => unchecked((uint)(((nuint)x + (nuint)y) >> 31));
+
+    public static int ComposeNativeWiden(int x, int y) =>
+        unchecked((int)NativeWiden(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeWiden(int x, int y) => unchecked((uint)((long)((nint)x * (nint)y) >> 32));
+
+    public static int ComposeNativeRecast(int x, int y) =>
+        unchecked((int)NativeRecast((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeRecast(uint x, uint y) => checked((uint)(nint)((long)x + y));
+
+    public static int ComposeNativeProject(int x, int y) =>
+        unchecked((int)NativeProject(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeProject(int x, int y) => checked((uint)unchecked((nint)((long)x + y)));
+
+    public static int ComposeNativeBack(int x, int y) =>
+        unchecked((int)NativeBack(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeBack(int x, int y) => unchecked((uint)(((ulong)(nuint)((long)x * y)) >> 32));
+
+    public static int ComposeNativeChainSum(int x, int y) =>
+        unchecked((int)NativeChainSum(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeChainSum(int x, int y) => checked((uint)(long)((nint)x + (nint)y));
+
+    public static int ComposeCallLive(int x, int y) =>
+        unchecked((int)CallLive(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint CallLive(int x, int y) => checked((uint)(((long)x << 32) + ZeroByte(unchecked((byte)y))));
+
+    public static int ComposeLoopCompare(int x, int y) =>
+        LoopCompare(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort LoopCompare(int x, int y) { ushort i = 0; while ((long)x + i < (long)y && i < 4) i++; return i; }
+
+    public static int ComposeNativeOne(int x, int y) =>
+        unchecked((int)NativeOne(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOne(int x, int y) => checked((uint)((nint)x + 1));
+
+    public static int ComposeDivideWide(int x, int y) =>
+        DivideWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short DivideWide(int x, int y) => checked((short)(((long)x << 32) / y));
+
+    public static int ComposeModuloWide(int x, int y) =>
+        ModuloWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short ModuloWide(int x, int y) => checked((short)(((long)x << 32) % y));
+
+    public static int ComposeDivideWideU(int x, int y) =>
+        unchecked((int)DivideWideU((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint DivideWideU(uint x, uint y) => checked((uint)(((ulong)x << 32) / y));
+
+    public static int ComposeModuloWideU(int x, int y) =>
+        unchecked((int)ModuloWideU((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint ModuloWideU(uint x, uint y) => checked((uint)(((ulong)x << 32) % y));
+
+    public static int ComposeNativeDivide(int x, int y) =>
+        unchecked((int)NativeDivide(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeDivide(int x, int y) => unchecked((uint)((nint)x / (nint)y));
+
+    public static int ComposeNativeModulo(int x, int y) =>
+        unchecked((int)NativeModulo(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeModulo(int x, int y) => unchecked((uint)((nint)x % (nint)y));
+
+    public static int ComposeNativeDivideU(int x, int y) =>
+        unchecked((int)NativeDivideU(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeDivideU(int x, int y) => unchecked((uint)((nuint)x / (nuint)y));
+
+    public static int ComposeNativeModuloU(int x, int y) =>
+        unchecked((int)NativeModuloU(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeModuloU(int x, int y) => unchecked((uint)((nuint)x % (nuint)y));
+
+    public static int ComposeNestedProduct(int x, int y) =>
+        unchecked((int)NestedProduct(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NestedProduct(int x, int y) => unchecked((uint)((((long)x << 32) + ((long)x * y)) >> 32));
+
+    public static int ComposeHiBranch(int x, int y) =>
+        unchecked(HiBranch((uint)x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort HiBranch(uint x, int y) => ((ulong)x << 32) == 0 ? (ushort)y : (ushort)(y + 1);
+
+    public static int ComposeLoopWide(int x, int y) =>
+        LoopWide(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort LoopWide(int x, int y) { ushort i = 0; do { i++; } while (i < 5 && (long)x + i < (long)y); return i; }
+
+    // Include both explicit sizeof and the mask emitted by the compiler
+    // for native shifts. The helpers keep their original IL on both targets.
+    public static int ObserveSizeSigned(int x, int y) =>
+        unchecked((int)SizeSigned(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe uint SizeSigned(int x, int y) => (uint)sizeof(nint);
+
+    public static int ObserveSizeUnsigned(int x, int y) =>
+        unchecked((int)SizeUnsigned(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe uint SizeUnsigned(int x, int y) => (uint)sizeof(nuint);
+
+    public static int ObserveNativeOr33(int x, int y) =>
+        unchecked((int)NativeOr33((uint)x, (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOr33(uint x, uint y) => unchecked((uint)(((nuint)x << 33) | (nuint)y));
+
+    public static int ObserveMaskedLeft(int x, int y) =>
+        unchecked((int)MaskedLeft(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedLeft(int x, int y) => unchecked((uint)((nint)x << y));
+
+    public static int ObserveMaskedRight(int x, int y) =>
+        unchecked((int)MaskedRight(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedRight(int x, int y) => unchecked((uint)((nint)x >> y));
+
+    public static int ObserveMaskedLogical(int x, int y) =>
+        unchecked((int)MaskedLogical(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedLogical(int x, int y) => unchecked((uint)((nuint)x >> y));
+
+    public static int ObserveNarrowLeft(int x, int y) =>
+        unchecked((int)NarrowLeft(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowLeft(int x, int y) => unchecked((uint)checked((int)((nint)x << y)));
+
+    public static int ObserveNarrowLogical(int x, int y) =>
+        unchecked((int)NarrowLogical(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowLogical(int x, int y) => checked((uint)(unchecked((nuint)x) >> y));
+
+    public static int ObserveNarrowOr(int x, int y) =>
+        unchecked((int)NarrowOr(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe uint NarrowOr(int x, int y) => checked((uint)(((nuint)x << y) | (nuint)sizeof(nuint)));
+
+    public static int ObserveNarrowSize(int x, int y) =>
+        NarrowSize(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe byte NarrowSize(int x, int y) => checked((byte)(x + sizeof(nint)));
+
+    public static int ObserveSelectSize(int x, int y) =>
+        SelectSize(x, y);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe ushort SelectSize(int x, int y) => (ushort)(x < y ? sizeof(nint) : sizeof(nuint));
+
+    public static int ObserveSizeToNative(int x, int y) =>
+        unchecked((int)SizeToNative((uint)x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe uint SizeToNative(uint x, int y) => checked((uint)((nint)x + (nint)sizeof(nuint)));
+
+    public static int ObserveSizeToLong(int x, int y) =>
+        unchecked((int)SizeToLong(x, y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static unsafe uint SizeToLong(int x, int y) => unchecked((uint)((1UL << (sizeof(nint) * 8 - 1)) >> 32));
+}
+
+public static class Open<T>
+{
+    public static byte OpenArg(byte x) => x;
+}
+
+// This reference runs only under .NET on x64. Explicit Int32/UInt32 casts
+// model the native-width differences without changing the input PE
+// or the MethodDefs compiled by NovaCLR on either target.
+public static class Word32
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char CheckNative(uint x) => unchecked((char)checked((int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int SignNative(uint x) => unchecked((int)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RecastNative(int x) => unchecked((uint)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char ChainNative(uint x) => checked((char)(int)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool FoldNative(uint x) => checked((int)x) != 0;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RecheckNative(uint x) => checked((uint)unchecked((int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char WideChain(uint x) => checked((char)(int)(long)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte NativeChain(uint x) => checked((byte)(uint)(long)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort SignedChain(int x) => checked((ushort)(uint)(long)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static sbyte CheckedChain(int x) => checked((sbyte)(int)(ulong)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char UnsignedChain(uint x) => checked((char)(int)(ulong)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint TwiceNative(int x) => checked((uint)(long)(int)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int SignChain(uint x) => checked((int)(long)unchecked((int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint RewrapChain(int x) => checked((uint)unchecked((ulong)(uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort CheckU64(int x) => checked((ushort)(ulong)(int)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short CheckI64(uint x) => checked((short)(long)(uint)x);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char DropI64(int x) => unchecked((char)checked((long)(uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte DropU64(int x) => unchecked((byte)checked((ulong)(int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char JoinWidth(int x, int y) => checked((char)(x < 0 ? (long)y : (long)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte JoinUnsigned(uint x, uint y) => checked((byte)(x < y ? (ulong)y : (ulong)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort JoinNative(uint x, uint y) => checked((ushort)(x < y ? (int)y : (int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char JoinChain(uint x, uint y) => checked((char)(int)(x < y ? (long)y : (long)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Cross(uint x, int y) => checked((uint)unchecked((int)(y < 0 ? (long)x : (long)~x)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint Echo(int x) => checked((uint)(uint)unchecked((ulong)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static char EchoUnsigned(int x) => checked((char)(int)unchecked((ulong)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort ViaNativeUnsigned(int x) => checked((ushort)(long)unchecked((uint)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint UnsignedAfterNative(int x) => checked((uint)(ulong)unchecked((int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SignedRoundTrip(int x) => checked((uint)unchecked((ulong)(int)x));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeAdd(int x, int y) => checked((uint)((int)x + (int)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static short NativeSub(int x, int y) => checked((short)((int)x - (int)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeMul(uint x, uint y) => checked((uint)((uint)x * (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOr(uint x, uint y) => unchecked((uint)(((uint)x << 1) | (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool NativeCmp(uint x, int y) => unchecked((int)x) < (int)y;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static bool NativePair(uint x, int y) => unchecked((int)x) == (int)y;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeShift(int x, int y) => unchecked((uint)(((uint)x + (uint)y) >> 31));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeWiden(int x, int y) => unchecked((uint)((long)((int)x * (int)y) >> 32));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeRecast(uint x, uint y) => checked((uint)(int)((long)x + y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeProject(int x, int y) => checked((uint)unchecked((int)((long)x + y)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeBack(int x, int y) => unchecked((uint)(((ulong)(uint)((long)x * y)) >> 32));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeChainSum(int x, int y) => checked((uint)(long)((int)x + (int)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOne(int x, int y) => checked((uint)((int)x + 1));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeDivide(int x, int y) => unchecked((uint)((int)x / (int)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeModulo(int x, int y) => unchecked((uint)((int)x % (int)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeDivideU(int x, int y) => unchecked((uint)((uint)x / (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeModuloU(int x, int y) => unchecked((uint)((uint)x % (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SizeSigned(int x, int y) => (uint)sizeof(int);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SizeUnsigned(int x, int y) => (uint)sizeof(uint);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NativeOr33(uint x, uint y) => unchecked((uint)(((uint)x << 33) | (uint)y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedLeft(int x, int y) => unchecked((uint)((int)x << y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedRight(int x, int y) => unchecked((uint)((int)x >> y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint MaskedLogical(int x, int y) => unchecked((uint)((uint)x >> y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowLeft(int x, int y) => unchecked((uint)checked((int)((int)x << y)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowLogical(int x, int y) => checked((uint)(unchecked((uint)x) >> y));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint NarrowOr(int x, int y) => checked((uint)(((uint)x << y) | (uint)sizeof(uint)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static byte NarrowSize(int x, int y) => checked((byte)(x + sizeof(int)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ushort SelectSize(int x, int y) => (ushort)(x < y ? sizeof(int) : sizeof(uint));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SizeToNative(uint x, int y) => checked((uint)((int)x + (int)sizeof(uint)));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static uint SizeToLong(int x, int y) => unchecked((uint)((1UL << (sizeof(int) * 8 - 1)) >> 32));
+}
+
+public static class Oracle
+{
+    // TargetSite can be CoreLib's ThrowOverflowException helper on x64.
+    private static string ThrowingLeaf(Exception error)
+    {
+        foreach (var frame in new System.Diagnostics.StackTrace(error).GetFrames())
+        {
+            var method = frame.GetMethod();
+            if (method?.DeclaringType == typeof(Arithmetic) ||
+                method?.DeclaringType == typeof(Word32)) return method.Name;
+        }
+        throw new InvalidOperationException("Missing arithmetic frame", error);
+    }
+
+    public static void Main(string[] args)
+    {
+        bool word32 = args.Length == 1 && args[0] == "word32";
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Func<int, int, int>[] methods = {
+            Arithmetic.Add, Arithmetic.Sub, Arithmetic.Mul,
+            Arithmetic.AddU, Arithmetic.SubU, Arithmetic.MulU,
+            Arithmetic.Chain, Arithmetic.ChainU,
+            Arithmetic.IntToSByte, Arithmetic.IntToByte,
+            Arithmetic.IntToInt16, Arithmetic.IntToUInt16,
+            Arithmetic.IntToUInt32, Arithmetic.UIntToSByte,
+            Arithmetic.UIntToByte, Arithmetic.UIntToInt16,
+            Arithmetic.UIntToUInt16, Arithmetic.UIntToInt32,
+            Arithmetic.AddThenNarrow, Arithmetic.AddThenNarrowU,
+            Arithmetic.UnsignedLoop, Arithmetic.Select, Arithmetic.Repeat,
+            Arithmetic.LoopSByte, Arithmetic.LoopByte, Arithmetic.LoopInt16, Arithmetic.LoopUInt16,
+            Arithmetic.MixedLocals, Arithmetic.SelectNarrow,
+            Arithmetic.CallI1, Arithmetic.CallU1, Arithmetic.CallI2, Arithmetic.CallU2,
+            Arithmetic.CallMixed, Arithmetic.CallStore, Arithmetic.CallStack,
+            Arithmetic.PassI1, Arithmetic.PassU1, Arithmetic.PassI2, Arithmetic.PassU2,
+            Arithmetic.CallBool, Arithmetic.CallChar, Arithmetic.CallUnits, Arithmetic.PassChar,
+            Arithmetic.LoopUnits, Arithmetic.RawInput, Arithmetic.RawReturn,
+            Arithmetic.RawStore, Arithmetic.RawLocal, Arithmetic.RawBranch,
+            Arithmetic.CallUnsignedFlag, Arithmetic.CallPack, Arithmetic.CallUnsignedChar,
+            Arithmetic.CallUnsignedChain, Arithmetic.CallMask, Arithmetic.CallSignedByte,
+            Arithmetic.CallCodeUnit, Arithmetic.CallUnsignedShort, Arithmetic.CallUnsignedByte,
+            Arithmetic.CallUnsignedInt,
+            Arithmetic.ViaToChar, Arithmetic.ViaToByte, Arithmetic.ViaToShort,
+            Arithmetic.ViaToSignedByte, Arithmetic.ViaToInt, Arithmetic.ViaToUInt,
+            Arithmetic.ViaCheckNative, Arithmetic.ViaUnsignedNative, Arithmetic.ViaSignNative,
+            Arithmetic.ViaRecastNative, Arithmetic.ViaChainNative, Arithmetic.ViaCastWide,
+            Arithmetic.ViaWideSigned, Arithmetic.ViaRecast64, Arithmetic.ViaWideToShort,
+            Arithmetic.ViaCheckedWide, Arithmetic.ViaProjectWide, Arithmetic.ViaNarrowWide,
+            Arithmetic.ViaFoldNative, Arithmetic.ViaRecheckNative,
+            Arithmetic.ThroughWideChain, Arithmetic.ThroughNativeChain,
+            Arithmetic.ThroughSignedChain, Arithmetic.ThroughCheckedChain,
+            Arithmetic.ThroughUnsignedChain, Arithmetic.ThroughTwiceNative,
+            Arithmetic.ThroughSignChain, Arithmetic.ThroughRewrapChain,
+            Arithmetic.ThroughCheckU64, Arithmetic.ThroughCheckI64,
+            Arithmetic.ThroughDropI64, Arithmetic.ThroughDropU64,
+            Arithmetic.ThroughJoinWidth, Arithmetic.ThroughJoinUnsigned,
+            Arithmetic.ThroughJoinNative, Arithmetic.ThroughJoinChain,
+            Arithmetic.ThroughCross, Arithmetic.ThroughEcho,
+            Arithmetic.ThroughEchoUnsigned, Arithmetic.ThroughViaNativeUnsigned,
+            Arithmetic.ThroughUnsignedAfterNative, Arithmetic.ThroughSignedRoundTrip,
+            Arithmetic.ThroughKeepValue,
+            Arithmetic.ComposeAddWide, Arithmetic.ComposeSubWide,
+            Arithmetic.ComposeMulWide, Arithmetic.ComposeNarrowProduct,
+            Arithmetic.ComposeWrapWide, Arithmetic.ComposeShiftAdd,
+            Arithmetic.ComposeUnsignedShift, Arithmetic.ComposeAndWide,
+            Arithmetic.ComposeOrWide, Arithmetic.ComposeXorWide,
+            Arithmetic.ComposeTagHigh, Arithmetic.ComposeSignedLess,
+            Arithmetic.ComposeSameLow, Arithmetic.ComposeUnsignedGreater,
+            Arithmetic.ComposePickSigned, Arithmetic.ComposePickUnsigned,
+            Arithmetic.ComposeBranchWide, Arithmetic.ComposeCarryJoin,
+            Arithmetic.ComposeRecastWide, Arithmetic.ComposeRoundTrip,
+            Arithmetic.ComposeTrapAdd, Arithmetic.ComposeTrapSubtract,
+            Arithmetic.ComposeTrapMul, Arithmetic.ComposeTrapAddU,
+            Arithmetic.ComposeTrapSubU, Arithmetic.ComposeTrapMulU,
+            Arithmetic.ComposeNativeAdd, Arithmetic.ComposeNativeSub,
+            Arithmetic.ComposeNativeMul, Arithmetic.ComposeNativeOr,
+            Arithmetic.ComposeNativeCmp, Arithmetic.ComposeNativePair,
+            Arithmetic.ComposeNativeShift, Arithmetic.ComposeNativeWiden,
+            Arithmetic.ComposeNativeRecast, Arithmetic.ComposeNativeProject,
+            Arithmetic.ComposeNativeBack, Arithmetic.ComposeNativeChainSum,
+            Arithmetic.ComposeCallLive, Arithmetic.ComposeLoopCompare,
+            Arithmetic.ComposeNativeOne, Arithmetic.ComposeDivideWide,
+            Arithmetic.ComposeModuloWide, Arithmetic.ComposeDivideWideU,
+            Arithmetic.ComposeModuloWideU, Arithmetic.ComposeNativeDivide,
+            Arithmetic.ComposeNativeModulo, Arithmetic.ComposeNativeDivideU,
+            Arithmetic.ComposeNativeModuloU, Arithmetic.ComposeNestedProduct,
+            Arithmetic.ComposeHiBranch, Arithmetic.ComposeLoopWide,
+            Arithmetic.ObserveSizeSigned, Arithmetic.ObserveSizeUnsigned,
+            Arithmetic.ObserveNativeOr33, Arithmetic.ObserveMaskedLeft,
+            Arithmetic.ObserveMaskedRight, Arithmetic.ObserveMaskedLogical,
+            Arithmetic.ObserveNarrowLeft, Arithmetic.ObserveNarrowLogical,
+            Arithmetic.ObserveNarrowOr, Arithmetic.ObserveNarrowSize,
+            Arithmetic.ObserveSelectSize, Arithmetic.ObserveSizeToNative,
+            Arithmetic.ObserveSizeToLong
+        };
+        (int, int)[] pairs = {
+            (0, 0), (int.MaxValue, 1), (int.MinValue, -1), (0, 1), (1, -1),
+            (int.MaxValue, -1), (int.MinValue, 1), (int.MinValue, 2), (-1, -1),
+            (-1, 1), (-1, 2), (1, int.MinValue), (int.MaxValue, int.MaxValue),
+            (int.MinValue, int.MinValue), (46340, 46340), (46341, 46341),
+            (65535, 65535), (65536, 65536), (1 << 30, 1), (1 << 30, 3),
+            (17, 12), (2, 3),
+            (-129, 1), (-128, -1), (127, 1), (128, -1), (255, 1), (256, -1),
+            (-32769, 1), (-32768, -1), (32767, 1), (32768, -1), (65535, 1), (65536, -1)
+        };
+        string[] helpers = {
+            nameof(Arithmetic.AddI1), nameof(Arithmetic.AddU1), nameof(Arithmetic.AddI2),
+            nameof(Arithmetic.AddU2), nameof(Arithmetic.MixedArgs), nameof(Arithmetic.Store),
+            nameof(Arithmetic.EchoU2), nameof(Arithmetic.EchoI1),
+            nameof(Arithmetic.FoldI1), nameof(Arithmetic.FoldU1),
+            nameof(Arithmetic.FoldI2), nameof(Arithmetic.FoldU2),
+            nameof(Arithmetic.BoolArg), nameof(Arithmetic.AddChar), nameof(Arithmetic.UpperHalf),
+            nameof(Arithmetic.Pick), nameof(Arithmetic.FoldChar), nameof(Arithmetic.FlagValue),
+            nameof(Arithmetic.StoreFlag), nameof(Arithmetic.IsWithin), nameof(Arithmetic.Pack),
+            nameof(Arithmetic.NarrowChar), nameof(Arithmetic.AddWords), nameof(Arithmetic.Mask),
+            nameof(Arithmetic.WidenByte), nameof(Arithmetic.NarrowByte), nameof(Arithmetic.ToSigned),
+            nameof(Arithmetic.ToChar), nameof(Arithmetic.ToByte), nameof(Arithmetic.ToShort),
+            nameof(Arithmetic.ToSignedByte), nameof(Arithmetic.ToInt), nameof(Arithmetic.ToUInt),
+            nameof(Arithmetic.CheckNative), nameof(Arithmetic.UnsignedNative), nameof(Arithmetic.SignNative),
+            nameof(Arithmetic.RecastNative), nameof(Arithmetic.ChainNative), nameof(Arithmetic.CastWide),
+            nameof(Arithmetic.WideSigned), nameof(Arithmetic.Recast64), nameof(Arithmetic.WideToShort),
+            nameof(Arithmetic.CheckedWide), nameof(Arithmetic.ProjectWide), nameof(Arithmetic.NarrowWide),
+            nameof(Arithmetic.FoldNative), nameof(Arithmetic.RecheckNative),
+            nameof(Arithmetic.WideChain), nameof(Arithmetic.NativeChain),
+            nameof(Arithmetic.SignedChain), nameof(Arithmetic.CheckedChain),
+            nameof(Arithmetic.UnsignedChain), nameof(Arithmetic.TwiceNative),
+            nameof(Arithmetic.SignChain), nameof(Arithmetic.RewrapChain),
+            nameof(Arithmetic.CheckU64), nameof(Arithmetic.CheckI64),
+            nameof(Arithmetic.DropI64), nameof(Arithmetic.DropU64),
+            nameof(Arithmetic.JoinWidth), nameof(Arithmetic.JoinUnsigned),
+            nameof(Arithmetic.JoinNative), nameof(Arithmetic.JoinChain),
+            nameof(Arithmetic.Cross), nameof(Arithmetic.Echo),
+            nameof(Arithmetic.EchoUnsigned), nameof(Arithmetic.ViaNativeUnsigned),
+            nameof(Arithmetic.UnsignedAfterNative), nameof(Arithmetic.SignedRoundTrip),
+            nameof(Arithmetic.KeepValue), nameof(Arithmetic.ZeroByte),
+            nameof(Arithmetic.AddWide), nameof(Arithmetic.SubWide),
+            nameof(Arithmetic.MulWide), nameof(Arithmetic.NarrowProduct),
+            nameof(Arithmetic.WrapWide), nameof(Arithmetic.ShiftAdd),
+            nameof(Arithmetic.UnsignedShift), nameof(Arithmetic.AndWide),
+            nameof(Arithmetic.OrWide), nameof(Arithmetic.XorWide),
+            nameof(Arithmetic.TagHigh), nameof(Arithmetic.SignedLess),
+            nameof(Arithmetic.SameLow), nameof(Arithmetic.UnsignedGreater),
+            nameof(Arithmetic.PickSigned), nameof(Arithmetic.PickUnsigned),
+            nameof(Arithmetic.BranchWide), nameof(Arithmetic.CarryJoin),
+            nameof(Arithmetic.RecastWide), nameof(Arithmetic.RoundTrip),
+            nameof(Arithmetic.TrapAdd), nameof(Arithmetic.TrapSubtract),
+            nameof(Arithmetic.TrapMul), nameof(Arithmetic.TrapAddU),
+            nameof(Arithmetic.TrapSubU), nameof(Arithmetic.TrapMulU),
+            nameof(Arithmetic.NativeAdd), nameof(Arithmetic.NativeSub),
+            nameof(Arithmetic.NativeMul), nameof(Arithmetic.NativeOr),
+            nameof(Arithmetic.NativeCmp), nameof(Arithmetic.NativePair),
+            nameof(Arithmetic.NativeShift), nameof(Arithmetic.NativeWiden),
+            nameof(Arithmetic.NativeRecast), nameof(Arithmetic.NativeProject),
+            nameof(Arithmetic.NativeBack), nameof(Arithmetic.NativeChainSum),
+            nameof(Arithmetic.CallLive), nameof(Arithmetic.LoopCompare),
+            nameof(Arithmetic.NativeOne), nameof(Arithmetic.DivideWide),
+            nameof(Arithmetic.ModuloWide), nameof(Arithmetic.DivideWideU),
+            nameof(Arithmetic.ModuloWideU), nameof(Arithmetic.NativeDivide),
+            nameof(Arithmetic.NativeModulo), nameof(Arithmetic.NativeDivideU),
+            nameof(Arithmetic.NativeModuloU), nameof(Arithmetic.NestedProduct),
+            nameof(Arithmetic.HiBranch), nameof(Arithmetic.LoopWide),
+            nameof(Arithmetic.SizeSigned), nameof(Arithmetic.SizeUnsigned),
+            nameof(Arithmetic.NativeOr33), nameof(Arithmetic.MaskedLeft),
+            nameof(Arithmetic.MaskedRight), nameof(Arithmetic.MaskedLogical),
+            nameof(Arithmetic.NarrowLeft), nameof(Arithmetic.NarrowLogical),
+            nameof(Arithmetic.NarrowOr), nameof(Arithmetic.NarrowSize),
+            nameof(Arithmetic.SelectSize), nameof(Arithmetic.SizeToNative),
+            nameof(Arithmetic.SizeToLong)
+        };
+        foreach (string name in helpers)
+        {
+            var helper = typeof(Arithmetic).GetMethod(name);
+            Console.WriteLine($"helper {helper.MetadataToken:X8} {name}");
+        }
+        Func<char, uint, uint> combineChar = Arithmetic.Combine;
+        Func<ushort, uint, uint> combineShort = Arithmetic.Combine;
+        Console.WriteLine($"helper {combineChar.Method.MetadataToken:X8} CombineChar");
+        Console.WriteLine($"helper {combineShort.Method.MetadataToken:X8} CombineShort");
+        // Keep the historical matrix intact. The new shift masks and
+        // narrowing thresholds must see both sides of each target width.
+        (int, int)[] sizePairs = [
+            .. pairs,
+            (1, 31), (1, 32), (1, 33), (1, 63), (1, 64), (1, 65),
+            (-1, 31), (-1, 32), (-1, 33), (-1, 63), (-1, 64), (-1, 65),
+            (-1, -31), (-1, -32), (-1, -33), (-1, -63), (-1, -64), (-1, -65),
+            (int.MinValue, 32), (int.MinValue, 63),
+            (int.MaxValue - 8, 0), (int.MaxValue - 7, 0),
+            (int.MaxValue - 4, 0), (int.MaxValue - 3, 0),
+            (-8, 0), (-7, 0), (-4, 0), (-3, 0), (247, 1), (248, 1), (251, 1), (252, 1)
+        ];
+        foreach (var method in methods)
+        foreach (var (x, y) in method.Method.Name.StartsWith("Observe", StringComparison.Ordinal)
+                     ? sizePairs : pairs)
+        {
+            string outcome;
+            try
+            {
+                int value = word32 ? method.Method.Name switch
+                {
+                    nameof(Arithmetic.ViaCheckNative) => Word32.CheckNative(unchecked((uint)x)),
+                    nameof(Arithmetic.ViaSignNative) => Word32.SignNative(unchecked((uint)x)),
+                    nameof(Arithmetic.ViaRecastNative) => unchecked((int)Word32.RecastNative(x)),
+                    nameof(Arithmetic.ViaChainNative) => Word32.ChainNative(unchecked((uint)x)),
+                    nameof(Arithmetic.ViaFoldNative) => Word32.FoldNative(unchecked((uint)x)) ? 1 : 0,
+                    nameof(Arithmetic.ViaRecheckNative) => unchecked((int)Word32.RecheckNative((uint)x)),
+                    nameof(Arithmetic.ThroughWideChain) => unchecked(Word32.WideChain((uint)x)),
+                    nameof(Arithmetic.ThroughNativeChain) => unchecked(Word32.NativeChain((uint)x)),
+                    nameof(Arithmetic.ThroughSignedChain) => Word32.SignedChain(x),
+                    nameof(Arithmetic.ThroughCheckedChain) => Word32.CheckedChain(x),
+                    nameof(Arithmetic.ThroughUnsignedChain) => unchecked(Word32.UnsignedChain((uint)x)),
+                    nameof(Arithmetic.ThroughTwiceNative) => unchecked((int)Word32.TwiceNative(x)),
+                    nameof(Arithmetic.ThroughSignChain) => unchecked(Word32.SignChain((uint)x)),
+                    nameof(Arithmetic.ThroughRewrapChain) => unchecked((int)Word32.RewrapChain(x)),
+                    nameof(Arithmetic.ThroughCheckU64) => Word32.CheckU64(x),
+                    nameof(Arithmetic.ThroughCheckI64) => unchecked(Word32.CheckI64((uint)x)),
+                    nameof(Arithmetic.ThroughDropI64) => Word32.DropI64(x),
+                    nameof(Arithmetic.ThroughDropU64) => Word32.DropU64(x),
+                    nameof(Arithmetic.ThroughJoinWidth) => Word32.JoinWidth(x, y),
+                    nameof(Arithmetic.ThroughJoinUnsigned) => unchecked(Word32.JoinUnsigned((uint)x, (uint)y)),
+                    nameof(Arithmetic.ThroughJoinNative) => unchecked(Word32.JoinNative((uint)x, (uint)y)),
+                    nameof(Arithmetic.ThroughJoinChain) => unchecked(Word32.JoinChain((uint)x, (uint)y)),
+                    nameof(Arithmetic.ThroughCross) => unchecked((int)Word32.Cross((uint)x, y)),
+                    nameof(Arithmetic.ThroughEcho) => unchecked((int)Word32.Echo(x)),
+                    nameof(Arithmetic.ThroughEchoUnsigned) => Word32.EchoUnsigned(x),
+                    nameof(Arithmetic.ThroughViaNativeUnsigned) => Word32.ViaNativeUnsigned(x),
+                    nameof(Arithmetic.ThroughUnsignedAfterNative) => unchecked((int)Word32.UnsignedAfterNative(x)),
+                    nameof(Arithmetic.ThroughSignedRoundTrip) => unchecked((int)Word32.SignedRoundTrip(x)),
+                    nameof(Arithmetic.ComposeNativeAdd) => unchecked((int)Word32.NativeAdd(x, y)),
+                    nameof(Arithmetic.ComposeNativeSub) => Word32.NativeSub(x, y),
+                    nameof(Arithmetic.ComposeNativeMul) => unchecked((int)Word32.NativeMul((uint)x, (uint)y)),
+                    nameof(Arithmetic.ComposeNativeOr) => unchecked((int)Word32.NativeOr((uint)x, (uint)y)),
+                    nameof(Arithmetic.ComposeNativeCmp) => unchecked(Word32.NativeCmp((uint)x, y) ? 1 : 0),
+                    nameof(Arithmetic.ComposeNativePair) => unchecked(Word32.NativePair((uint)x, y) ? 1 : 0),
+                    nameof(Arithmetic.ComposeNativeShift) => unchecked((int)Word32.NativeShift(x, y)),
+                    nameof(Arithmetic.ComposeNativeWiden) => unchecked((int)Word32.NativeWiden(x, y)),
+                    nameof(Arithmetic.ComposeNativeRecast) => unchecked((int)Word32.NativeRecast((uint)x, (uint)y)),
+                    nameof(Arithmetic.ComposeNativeProject) => unchecked((int)Word32.NativeProject(x, y)),
+                    nameof(Arithmetic.ComposeNativeBack) => unchecked((int)Word32.NativeBack(x, y)),
+                    nameof(Arithmetic.ComposeNativeChainSum) => unchecked((int)Word32.NativeChainSum(x, y)),
+                    nameof(Arithmetic.ComposeNativeOne) => unchecked((int)Word32.NativeOne(x, y)),
+                    nameof(Arithmetic.ComposeNativeDivide) => unchecked((int)Word32.NativeDivide(x, y)),
+                    nameof(Arithmetic.ComposeNativeModulo) => unchecked((int)Word32.NativeModulo(x, y)),
+                    nameof(Arithmetic.ComposeNativeDivideU) => unchecked((int)Word32.NativeDivideU(x, y)),
+                    nameof(Arithmetic.ComposeNativeModuloU) => unchecked((int)Word32.NativeModuloU(x, y)),
+                    nameof(Arithmetic.ObserveSizeSigned) => unchecked((int)Word32.SizeSigned(x, y)),
+                    nameof(Arithmetic.ObserveSizeUnsigned) => unchecked((int)Word32.SizeUnsigned(x, y)),
+                    nameof(Arithmetic.ObserveNativeOr33) => unchecked((int)Word32.NativeOr33((uint)x, (uint)y)),
+                    nameof(Arithmetic.ObserveMaskedLeft) => unchecked((int)Word32.MaskedLeft(x, y)),
+                    nameof(Arithmetic.ObserveMaskedRight) => unchecked((int)Word32.MaskedRight(x, y)),
+                    nameof(Arithmetic.ObserveMaskedLogical) => unchecked((int)Word32.MaskedLogical(x, y)),
+                    nameof(Arithmetic.ObserveNarrowLeft) => unchecked((int)Word32.NarrowLeft(x, y)),
+                    nameof(Arithmetic.ObserveNarrowLogical) => unchecked((int)Word32.NarrowLogical(x, y)),
+                    nameof(Arithmetic.ObserveNarrowOr) => unchecked((int)Word32.NarrowOr(x, y)),
+                    nameof(Arithmetic.ObserveNarrowSize) => Word32.NarrowSize(x, y),
+                    nameof(Arithmetic.ObserveSelectSize) => Word32.SelectSize(x, y),
+                    nameof(Arithmetic.ObserveSizeToNative) => unchecked((int)Word32.SizeToNative((uint)x, y)),
+                    nameof(Arithmetic.ObserveSizeToLong) => unchecked((int)Word32.SizeToLong(x, y)),
+                    _ => method(x, y)
+                } : method(x, y);
+                outcome = value.ToString();
+            }
+            catch (OverflowException error)
+            {
+                outcome = "System.OverflowException@" + ThrowingLeaf(error);
+            }
+            catch (DivideByZeroException error)
+            {
+                outcome = "System.DivideByZeroException@" + ThrowingLeaf(error);
+            }
+            Console.WriteLine($"{method.Method.MetadataToken:X8} {method.Method.Name} {x} {y} {outcome}");
+        }
+    }
+}

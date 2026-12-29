@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CA2255</NoWarn>
+    <DefineConstants Condition="'$(FailModule)' == 'true'">$(DefineConstants);FAIL_MODULE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Leaf/Leaf.csproj" />
+  </ItemGroup>
+</Project>

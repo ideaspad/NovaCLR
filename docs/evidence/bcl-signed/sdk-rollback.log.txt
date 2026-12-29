@@ -1,0 +1,40 @@
+local.2 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.2 TASK-010 batch consumer OK
+manifest SHA256 25beb8aaa43d7b904b02c66353c8f7e1f6445eb1828684e78b1d8d8266946df9
+local.1 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.1 TASK-010 batch consumer OK
+manifest SHA256 a717ba8824147040243c4b3454878eeda1ca1b5bfa0ab5da7511f2e5ce225aa9
+local.1 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.1 TASK-010 batch consumer OK
+local.2 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.2 TASK-010 batch consumer OK
+Rejected local.1: already exists
+Rejected local.1: manifest digest mismatch
+Rejected mixed: component digest mismatch
+Rejected missing: missing components
+Rejected extra: unexpected component
+Rejected corelib: unexpected component
+Rejected legacy: legacy SDK requires its original tool
+Rejected missing-batch: missing components
+Rejected replaced-batch: component digest mismatch
+Rejected incomplete-symbols: symbol list mismatch
+Rejected abi: incompatible manifest
+Rejected target: incompatible manifest
+Rejected toolchain: incompatible manifest
+Rejected imports: dependency mismatch
+Rejected batch_imports: batch dependency mismatch
+Rejected batch_stdout: incompatible manifest
+Rejected format: unsupported SDK format
+Rejected product_enabled: incompatible manifest
+Rejected license: incompatible manifest
+Rejected missing-LICENSE: missing components
+Rejected damaged-LICENSE: component digest mismatch
+Rejected forged-LICENSE: unrecognized notice content: LICENSE
+Rejected missing-THIRD_PARTY_NOTICES.txt: missing components
+Rejected damaged-THIRD_PARTY_NOTICES.txt: component digest mismatch
+Rejected forged-THIRD_PARTY_NOTICES.txt: unrecognized notice content: THIRD_PARTY_NOTICES.txt
+local.2 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.2 TASK-010 batch consumer OK
+local.1 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+local.1 TASK-010 batch consumer OK
+TASK-010 local scalar rollback OK

@@ -1,0 +1,172 @@
+using System;
+using System.Numerics;
+using System.Reflection;
+
+public struct Amount
+{
+    public int N;
+}
+
+public struct Scale
+{
+    public int N;
+}
+
+public struct Factor : IMultiplyOperators<Factor, int, Amount>,
+                       IMultiplyOperators<Factor, uint, Scale>,
+                       IMultiplyOperators<Factor, Scale, Amount>,
+                       IMultiplyOperators<Factor, Factor, Factor>,
+                       IMultiplyOperators<Factor, Amount, int>,
+                       IMultiplyOperators<Factor, long, long>,
+                       IMultiplyOperators<Factor, ulong, ulong>,
+                       IMultiplyOperators<Factor, float, float>,
+                       IMultiplyOperators<Factor, double, double>,
+                       IUnaryNegationOperators<Factor, Amount>,
+                       IIncrementOperators<Factor>,
+                       ISubtractionOperators<Factor, Scale, Amount>
+{
+    public int N;
+    public static Amount operator *(Factor x, int y) => new Amount { N = x.N * 3 + y };
+    static Scale IMultiplyOperators<Factor, uint, Scale>.operator *(Factor x, uint y)
+        => new Scale { N = x.N * 7 - (int)y };
+    static Amount IMultiplyOperators<Factor, Scale, Amount>.operator *(Factor x, Scale y)
+        => new Amount { N = x.N * 11 + y.N * 13 };
+    public static Factor operator *(Factor x, Factor y) => new Factor { N = x.N - y.N * 17 };
+    public static int operator *(Factor x, Amount y) => x.N * 19 + y.N;
+    public static long operator *(Factor x, long y) => (long)x.N * 0x100000003L + y;
+    static ulong IMultiplyOperators<Factor, ulong, ulong>.operator *(Factor x, ulong y)
+        => (ulong)(uint)x.N * 0x10000001dUL + y;
+    public static float operator *(Factor x, float y) => (x.N & 65535) * y + 13.5f;
+    public static double operator *(Factor x, double y) => (x.N & 65535) * y - 11.5;
+    public static Amount operator -(Factor x) => new Amount { N = 67 - x.N };
+    public static Factor operator ++(Factor x) => new Factor { N = x.N + 71 };
+    public static Amount operator -(Factor x, Scale y) => new Amount { N = x.N - y.N * 31 };
+
+    public static Amount Alternative(Factor x, int y) => new Amount { N = x.N * 5 + y + 83 };
+    public static Amount WrongSignedness(Factor x, uint y) => new Amount { N = x.N + (int)y };
+    public static Scale WrongResult(Factor x, int y) => new Scale { N = x.N + y };
+}
+
+public struct Explicit : IMultiplyOperators<Explicit, int, Amount>
+{
+    public int N;
+    public static Amount operator *(Explicit x, int y) => new Amount { N = x.N - y };
+    static Amount IMultiplyOperators<Explicit, int, Amount>.operator checked *(Explicit x, int y)
+        => new Amount { N = checked(x.N * y + 41) };
+}
+
+public struct Throwing : IMultiplyOperators<Throwing, int, Amount>
+{
+    public int N;
+    public static Amount operator *(Throwing x, int y) => new Amount { N = checked(x.N * y + 43) };
+}
+
+public static class Client
+{
+    static V Ordinary<T, U, V>(T x, U y) where T : struct, IMultiplyOperators<T, U, V>
+        where U : struct where V : struct => x * y;
+
+    static V Multiply<T, U, V>(T x, U y) where T : struct, IMultiplyOperators<T, U, V>
+        where U : struct where V : struct => checked(x * y);
+
+    static T Product<T>(T x, T y) where T : struct, IMultiplyOperators<T, T, T> => checked(x * y);
+
+    static V Subtract<T, U, V>(T x, U y) where T : struct, ISubtractionOperators<T, U, V>
+        where U : struct where V : struct => checked(x - y);
+
+    static int Compose<T>(T x) where T : struct, IMultiplyOperators<T, int, Amount>,
+        IUnaryNegationOperators<T, Amount>, IIncrementOperators<T>
+    {
+        T next = checked(++x);
+        return checked(-next).N + checked(next * 5).N;
+    }
+
+    public static int Direct(int n) => Ordinary<Factor, int, Amount>(new Factor { N = n }, 7).N;
+    public static int Default(int n) => Multiply<Factor, int, Amount>(new Factor { N = n }, 7).N;
+    public static int Unsigned(int n) => Multiply<Factor, uint, Scale>(new Factor { N = n }, 7u).N;
+    public static int Mixed(int n) => Multiply<Factor, Scale, Amount>(
+        new Factor { N = n }, new Scale { N = 7 }).N;
+    public static int Closed(int n) => Multiply<Factor, Factor, Factor>(
+        new Factor { N = n }, new Factor { N = 7 }).N;
+    public static int Scalar(int n) => Multiply<Factor, Amount, int>(
+        new Factor { N = n }, new Amount { N = 7 });
+    public static int Signed64(int n)
+    {
+        var product = Multiply<Factor, long, long>(new Factor { N = n }, 0x700000001L);
+        return (int)(product ^ (product >> 32));
+    }
+    public static int Unsigned64(int n)
+    {
+        var product = Multiply<Factor, ulong, ulong>(new Factor { N = n }, 0xB00000001UL);
+        return (int)(product ^ (product >> 32));
+    }
+    public static int Single(int n) => (int)Multiply<Factor, float, float>(new Factor { N = n }, 0.5f);
+    public static int Double(int n) => (int)Multiply<Factor, double, double>(new Factor { N = n }, 1.5);
+    public static int Multiple(int n) => Compose(new Factor { N = n });
+    public static int Minus(int n) => Subtract<Factor, Scale, Amount>(
+        new Factor { N = n }, new Scale { N = 7 }).N;
+    public static int Together(int n) => Default(n) + Unsigned(n) - Mixed(n) + Closed(n) + Scalar(n) - Minus(n);
+    public static int Unchecked(int n) => Ordinary<Explicit, int, Amount>(new Explicit { N = n }, 7).N;
+
+    public static int Override(int n)
+    {
+        try { return Multiply<Explicit, int, Amount>(new Explicit { N = n }, 7).N; }
+        catch (OverflowException) { return -9001; }
+    }
+
+    public static int Overflow(int n)
+    {
+        try { return Multiply<Throwing, int, Amount>(new Throwing { N = n }, 7).N; }
+        catch (OverflowException) { return -9003; }
+    }
+
+    public static int Recover(int n) => Overflow(n) + Override(n) + Default(n);
+    public static int MixedKinds(int n) => Product(new Factor { N = n }, new Factor { N = 7 }).N
+        + Product(n & 255, 7) - (int)Product((n & 255) + 0.25, 1.5);
+
+    public static int Argument(int n)
+    {
+        try { return Multiply<Factor, int, Amount>(new Factor { N = n }, checked(3 * n + 1)).N; }
+        catch (OverflowException) { return -9005; }
+    }
+
+    public static int Local(int n) => n * 5 + 47;
+
+    static void Inspect(Type owner)
+    {
+        foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.DeclaredOnly |
+                                                BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            var il = method.GetMethodBody()?.GetILAsByteArray();
+            var parameters = method.GetParameters();
+            var last = parameters.Length != 0 ? parameters[^1].ParameterType.Name : "-";
+            if (il != null)
+                Console.WriteLine($"il\t{owner.Assembly.GetName().Name}\t{method.MetadataToken:X8}\t" +
+                                  $"{owner.Name}.{method.Name}\t{Convert.ToHexString(il)}\t" +
+                                  $"{method.GetMethodImplementationFlags()}\t{method.ReturnType.Name}\t{last}");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length != 0)
+        {
+            foreach (var t in new[] { typeof(Client), typeof(Factor), typeof(Explicit), typeof(Throwing),
+                                      typeof(IMultiplyOperators<,,>), typeof(ISubtractionOperators<,,>),
+                                      typeof(IUnaryNegationOperators<,>), typeof(IIncrementOperators<>) })
+                Inspect(t);
+            OperatorSlots.Write();
+            return;
+        }
+        foreach (var fn in new Func<int, int>[] { Direct, Default, Unsigned, Mixed, Closed, Scalar, Minus,
+                                                   Signed64, Unsigned64, Single, Double, Multiple,
+                                                   Together, Unchecked, Override, Overflow, Recover,
+                                                   MixedKinds, Argument, Local })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}

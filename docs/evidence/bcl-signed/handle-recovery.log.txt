@@ -1,0 +1,24 @@
+PASS missing-both direct status=5 singles=25 batches=5
+PASS facade-only direct status=5 singles=25 batches=5
+PASS recovered direct status=0 singles=25 batches=5
+PASS no-bridge via status=5 singles=25 batches=5
+PASS bridge-recovered via status=0 singles=25 batches=5
+PASS after-bridge direct status=0 singles=25 batches=5
+PASS duplicate-facade direct status=5 singles=25 batches=5
+PASS duplicate-facade via status=5 singles=25 batches=5
+PASS missing-both direct status=5 singles=25 batches=5
+PASS core-only direct status=5 singles=25 batches=5
+PASS recovered direct status=0 singles=25 batches=5
+PASS no-bridge via status=5 singles=25 batches=5
+PASS bridge-recovered via status=0 singles=25 batches=5
+PASS after-bridge direct status=0 singles=25 batches=5
+PASS duplicate-core direct status=5 singles=25 batches=5
+PASS duplicate-core via status=5 singles=25 batches=5
+PASS mismatch via status=5 singles=25 batches=5
+PASS mismatch direct status=0 singles=25 batches=5
+PASS duplicate-bridge via status=5 singles=25 batches=5
+PASS duplicate-bridge direct status=0 singles=25 batches=5
+PASS bridge-only via status=5 singles=25 batches=5
+PASS fresh via status=0 singles=25 batches=5
+PASS fresh direct status=0 singles=25 batches=5
+PASS checks=3657 accepted_calls=300 rejected_calls=390 stale_handle=1

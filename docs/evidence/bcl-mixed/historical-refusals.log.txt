@@ -1,0 +1,8 @@
+REJECT swapped dispatch and sidecar wrong managed evidence
+REJECT swapped dispatch and sidecar wrong managed evidence
+REJECT swapped dispatch and sidecar wrong managed evidence
+REJECT swapped dispatch and sidecar wrong managed evidence
+REJECT full trace instead of published extract bcl-values archive identity
+REJECT extract instead of full trace value capture digest drift
+REJECT mixed table used for bcl-scale static report wrong bcl-scale batch
+PASS seven negative paths. Exact input pairs and bcl-values extract restored.

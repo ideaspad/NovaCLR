@@ -1,0 +1,41 @@
+Test project F:/nclr-build/phase1
+      Start  5: pe_test
+ 1/18 Test  #5: pe_test ..........................   Passed    0.47 sec
+      Start  6: tables_test
+ 2/18 Test  #6: tables_test ......................   Passed    0.31 sec
+      Start  7: signature_test
+ 3/18 Test  #7: signature_test ...................   Passed    0.49 sec
+      Start  8: program_test
+ 4/18 Test  #8: program_test .....................   Passed    0.27 sec
+      Start  9: execute_test
+ 5/18 Test  #9: execute_test .....................   Passed    0.28 sec
+      Start 15: make_fixtures
+ 6/18 Test #15: make_fixtures ....................   Passed   10.53 sec
+      Start 16: loader_consumer
+ 7/18 Test #16: loader_consumer ..................   Passed    0.34 sec
+      Start 17: invalid_image_test
+ 8/18 Test #17: invalid_image_test ...............   Passed    0.34 sec
+      Start 18: identity_test
+ 9/18 Test #18: identity_test ....................   Passed    0.35 sec
+      Start 19: ownership_test
+10/18 Test #19: ownership_test ...................   Passed    0.36 sec
+      Start 20: invoke_test
+11/18 Test #20: invoke_test ......................   Passed    0.73 sec
+      Start 21: scalar_rejection_test
+12/18 Test #21: scalar_rejection_test ............   Passed    0.82 sec
+      Start 22: scalar_consumer
+13/18 Test #22: scalar_consumer ..................   Passed    0.75 sec
+      Start 23: batch_consumer
+14/18 Test #23: batch_consumer ...................   Passed    0.74 sec
+      Start 24: batch_test
+15/18 Test #24: batch_test .......................   Passed    0.77 sec
+      Start 25: scalar_before
+16/18 Test #25: scalar_before ....................   Passed    0.64 sec
+      Start 26: scalar_after
+17/18 Test #26: scalar_after .....................   Passed    0.65 sec
+      Start 27: scalar_renamed
+18/18 Test #27: scalar_renamed ...................   Passed    0.70 sec
+
+100% tests passed out of 18
+
+Total Test time (real) =  19.59 sec

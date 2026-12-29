@@ -1,0 +1,127 @@
+10.0.14
+StreamVersionQuoted	ContextDouble	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSingle	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextKeys	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEmptyCulture	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Culture=neutral	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEmptyToken	225	224	-226	-2147483423	2147483422	StreamVersionPayload, PublicKeyToken=null	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextMixed	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextTokenCase	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=abcd1234dcba5678	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextVersionMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.10, Culture=fr-FR	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextScript	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=zh-Hant-TW	StreamVersionPayload, Culture=zh-Hant-TW, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextNumber	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=es-419	StreamVersionPayload, Culture=es-419, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextComma	232	233	-233	-2147483416	2147483415	X\,Y	X\,Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEquals	232	233	-233	-2147483416	2147483415	X\=Y	X\=Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSlash	232	233	-233	-2147483416	2147483415	X\\Y	X\\Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextQuote	232	233	-233	-2147483416	2147483415	"X\"Y"	"X\"Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextApostrophe	232	233	-233	-2147483416	2147483415	"X\'Y"	"X\'Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpaces	232	233	-233	-2147483416	2147483415	" X Y "	" X Y ", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextControls	232	233	-233	-2147483416	2147483415	X\tY\nZ\rQ	X\tY\nZ\rQ, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextLeadingTab	232	233	-233	-2147483416	2147483415	"\tX"	"\tX", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextTrailingTab	232	233	-233	-2147483416	2147483415	X	X, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEmbeddedVersion	232	233	-233	-2147483416	2147483415	StreamVersionPayload\, Version\=2.10	StreamVersionPayload\, Version\=2.10, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEmpty	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextOpen	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextMixedQuote	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextInside	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextExtra	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextUnescapedEquals	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextUnknownEscape	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextDangling	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextEmptyVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextPaddedVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextOpenCulture	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextJunk	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextCommaVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextRepeated	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialQuoted	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialEscaped	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialCombined	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialLower	225	224	-226	-2147483423	2147483422	stream\,name\=identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialVersion	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity, Version=2.9	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialHigher	232	233	-233	-2147483416	2147483415	Stream\,Name\=Identity, Version=2.11	Stream\,Name\=Identity, Version=2.11, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	ContextSpecialPrefix	232	233	-233	-2147483416	2147483415	Stream	Stream, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextDouble	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSingle	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextKeys	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEmptyCulture	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEmptyToken	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextMixed	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextTokenCase	225	224	-226	-2147483423	2147483422	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextVersionMiss	232	233	-233	-2147483416	2147483415	-	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextRegion	232	233	-233	-2147483416	2147483415	-	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextScript	232	233	-233	-2147483416	2147483415	-	StreamVersionPayload, Culture=zh-Hant-TW, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextNumber	232	233	-233	-2147483416	2147483415	-	StreamVersionPayload, Culture=es-419, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextComma	232	233	-233	-2147483416	2147483415	-	X\,Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEquals	232	233	-233	-2147483416	2147483415	-	X\=Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSlash	232	233	-233	-2147483416	2147483415	-	X\\Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextQuote	232	233	-233	-2147483416	2147483415	-	"X\"Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextApostrophe	232	233	-233	-2147483416	2147483415	-	"X\'Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpaces	232	233	-233	-2147483416	2147483415	-	" X Y ", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextControls	232	233	-233	-2147483416	2147483415	-	X\tY\nZ\rQ, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextLeadingTab	232	233	-233	-2147483416	2147483415	-	"\tX", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextTrailingTab	232	233	-233	-2147483416	2147483415	-	X, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEmbeddedVersion	232	233	-233	-2147483416	2147483415	-	StreamVersionPayload\, Version\=2.10, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEmpty	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextOpen	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextMixedQuote	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextInside	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextExtra	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextUnescapedEquals	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextUnknownEscape	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextDangling	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextEmptyVersion	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextPaddedVersion	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextOpenCulture	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextJunk	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextCommaVersion	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextRepeated	228	229	-229	-2147483420	2147483419	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialQuoted	225	224	-226	-2147483423	2147483422	-	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialEscaped	225	224	-226	-2147483423	2147483422	-	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialCombined	225	224	-226	-2147483423	2147483422	-	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialLower	225	224	-226	-2147483423	2147483422	-	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialVersion	225	224	-226	-2147483423	2147483422	-	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialHigher	232	233	-233	-2147483416	2147483415	-	Stream\,Name\=Identity, Version=2.11, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	TextSpecialPrefix	232	233	-233	-2147483416	2147483415	-	Stream, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameDouble	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSingle	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameKeys	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEmptyCulture	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Culture=neutral	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEmptyToken	225	224	-226	-2147483423	2147483422	StreamVersionPayload, PublicKeyToken=null	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameMixed	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameTokenCase	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=abcd1234dcba5678	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameVersionMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.10, Culture=fr-FR	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameScript	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=zh-Hant-TW	StreamVersionPayload, Culture=zh-Hant-TW, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameNumber	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=es-419	StreamVersionPayload, Culture=es-419, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameComma	232	233	-233	-2147483416	2147483415	X\,Y	X\,Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEquals	232	233	-233	-2147483416	2147483415	X\=Y	X\=Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSlash	232	233	-233	-2147483416	2147483415	X\\Y	X\\Y, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameQuote	232	233	-233	-2147483416	2147483415	"X\"Y"	"X\"Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameApostrophe	232	233	-233	-2147483416	2147483415	"X\'Y"	"X\'Y", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpaces	232	233	-233	-2147483416	2147483415	" X Y "	" X Y ", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameControls	232	233	-233	-2147483416	2147483415	X\tY\nZ\rQ	X\tY\nZ\rQ, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameLeadingTab	232	233	-233	-2147483416	2147483415	"\tX"	"\tX", Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameTrailingTab	232	233	-233	-2147483416	2147483415	X	X, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEmbeddedVersion	232	233	-233	-2147483416	2147483415	StreamVersionPayload\, Version\=2.10	StreamVersionPayload\, Version\=2.10, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEmpty	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameOpen	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameMixedQuote	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameInside	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameExtra	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameUnescapedEquals	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameUnknownEscape	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameDangling	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameEmptyVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NamePaddedVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameOpenCulture	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameJunk	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameCommaVersion	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameRepeated	226	227	-227	-2147483422	2147483421	-	-	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialQuoted	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialEscaped	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialCombined	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialLower	225	224	-226	-2147483423	2147483422	stream\,name\=identity	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialVersion	225	224	-226	-2147483423	2147483422	Stream\,Name\=Identity, Version=2.9	-	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialHigher	232	233	-233	-2147483416	2147483415	Stream\,Name\=Identity, Version=2.11	Stream\,Name\=Identity, Version=2.11, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null
+StreamVersionQuoted	NameSpecialPrefix	232	233	-233	-2147483416	2147483415	Stream	Stream, Culture=neutral, PublicKeyToken=null	Stream\,Name\=Identity, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null

@@ -1,0 +1,10 @@
+PASS six unindexed declarations, seven CoreLib definitions, static self reach only
+REJECT CoreLib MVID
+REJECT signature
+REJECT other accessor
+REJECT same signature
+REJECT wrong caller IL
+REJECT changed sentinel
+REJECT dispatch before refusal
+REJECT missing recovery
+PASS two callers per key, 4 unbound external targets, 160 refusals and 40 controls per host

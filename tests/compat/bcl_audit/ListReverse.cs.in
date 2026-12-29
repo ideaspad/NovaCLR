@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+
+public static class Entry
+{
+    public static int Whole(int x)
+    {
+        var a = new List<int>(11) { x, ~x, 4, 6, 9 };
+        var alias = a;
+        var e = a.GetEnumerator();
+        if (!e.MoveNext() || e.Current != x) return -1;
+        alias.Reverse();
+        GC.Collect();
+        try { e.MoveNext(); return -2; }
+        catch (InvalidOperationException)
+        {
+            if (e.Current != x || a.Count != 5 || a.Capacity != 11 || a[0] != 9 || a[1] != 6 ||
+                a[2] != 4 || a[3] != ~x || a[4] != x) return -3;
+            a.Add(8);
+            return unchecked(a[3] - a[5]);
+        }
+    }
+
+    public static int Window(int x)
+    {
+        var a = new List<int>(47);
+        for (int i = 0; i < 39; ++i) a.Add(unchecked(x + i));
+        a.Reverse(3, 34);
+        for (int i = 0; i < a.Count; ++i)
+            if (a[i] != unchecked(x + (i < 3 || i >= 37 ? i : 39 - i))) return -4;
+        return a[6];
+    }
+
+    public static int Mixed(int x)
+    {
+        var a = new List<int>(new int[] { 7, x, ~x, 9 });
+        a.Reverse();
+        new List<int>(new int[] { x, ~x }).Reverse();
+        new List<int>(new int[] { x, 8, ~x }).Reverse(1, 2);
+        a.Reverse(1, 2);
+        return a[0] == 9 && a[1] == x && a[2] == ~x && a[3] == 7 ? a[2] : -5;
+    }
+
+    public static int Empty(int x)
+    {
+        var a = new List<int>();
+        var e = a.GetEnumerator();
+        a.Reverse();
+        try { e.MoveNext(); return -6; }
+        catch (InvalidOperationException) { return a.Count + 23; }
+    }
+
+    public static int Short(int x)
+    {
+        var a = new List<int> { x };
+        var e = a.GetEnumerator();
+        a.Reverse(0, 1);
+        try { e.MoveNext(); return -7; }
+        catch (InvalidOperationException) {}
+        e = a.GetEnumerator();
+        a.Reverse(1, 0);
+        try { e.MoveNext(); return -8; }
+        catch (InvalidOperationException) { return a[0]; }
+    }
+
+    public static int BadIndex(int x)
+    {
+        var a = new List<int> { x, ~x };
+        var e = a.GetEnumerator();
+        try { a.Reverse(int.MinValue, -1); return -9; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            if (error.ParamName != "index" || !e.MoveNext() || e.Current != x) return -10;
+            return error.Message.Length;
+        }
+    }
+
+    public static int BadCount(int x)
+    {
+        try { new List<int>(new int[] { x }).Reverse(int.MaxValue, -1); return -11; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            return error.ParamName == "count" ? error.Message.Length : -12;
+        }
+    }
+
+    public static int BadWindow(int x)
+    {
+        var a = new List<int>(7) { x, ~x };
+        var e = a.GetEnumerator();
+        try { a.Reverse(1, 2); return -13; }
+        catch (ArgumentException error)
+        {
+            if (error.ParamName != null || !e.MoveNext() || e.Current != x || a[1] != ~x) return -14;
+            a.Reverse(0, 2);
+            return a[0] == ~x ? error.Message.Length : -15;
+        }
+    }
+
+    public static int ArrayWhole(int x)
+    {
+        int[] a = [9, x, ~x, 4, 7, 1];
+        Array.Reverse(a);
+        GC.Collect();
+        return a[0] == 1 && a[1] == 7 && a[2] == 4 && a[3] == ~x && a[4] == x && a[5] == 9 ? x : -16;
+    }
+
+    public static int ArrayWindow(int x)
+    {
+        int[] a = [x, 5, 6, 7, 8, ~x, 9];
+        Array.Reverse(a, 1, 5);
+        Array.Reverse(a, 7, 0);
+        Array.Reverse(a, 0, 1);
+        return a[0] == x && a[1] == ~x && a[2] == 8 && a[3] == 7 && a[4] == 6 &&
+               a[5] == 5 && a[6] == 9 ? a[1] : -17;
+    }
+
+    public static int ArrayEmpty(int x)
+    {
+        int[] a = [];
+        Array.Reverse(a);
+        int[] b = [x];
+        Array.Reverse(b);
+        return b[0] + a.Length;
+    }
+
+    public static int ArrayNull(int x)
+    {
+        try { Array.Reverse<int>(null, int.MinValue, -1); return -18; }
+        catch (ArgumentNullException error)
+        {
+            return error.ParamName == "array" ? error.Message.Length : -19;
+        }
+    }
+
+    public static int ArrayBadIndex(int x)
+    {
+        int[] a = [x, ~x];
+        try { Array.Reverse(a, -1, -1); return -20; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            return error.ParamName == "index" && a[0] == x ? error.Message.Length : -21;
+        }
+    }
+
+    public static int ArrayBadLength(int x)
+    {
+        int[] a = [x];
+        try { Array.Reverse(a, int.MaxValue, -1); return -22; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            return error.ParamName == "length" && a[0] == x ? error.Message.Length : -23;
+        }
+    }
+
+    public static int ArrayOverflow(int x)
+    {
+        int[] a = [x, ~x];
+        try { Array.Reverse(a, 1, int.MaxValue); return -24; }
+        catch (ArgumentException error)
+        {
+            return error.ParamName == null && a[1] == ~x ? error.Message.Length : -25;
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            Whole, Window, Mixed, Empty, Short, BadIndex, BadCount, BadWindow, ArrayWhole, ArrayWindow,
+            ArrayEmpty, ArrayNull, ArrayBadIndex, ArrayBadLength, ArrayOverflow })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

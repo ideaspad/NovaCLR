@@ -1,0 +1,197 @@
+using System;
+
+public static class ArrayCastCases
+{
+    private interface IStamp { }
+    private interface ILabel { }
+    private sealed class Cell : IStamp, ILabel { public int Value; }
+    private sealed class Other : IStamp { public int Value; }
+
+    private static Cell[] New(int x)
+    {
+        var a = new Cell[5];
+        for (int i = 0; i < a.Length; ++i)
+            a[i] = new Cell { Value = unchecked(x + 7 * i) };
+        return a;
+    }
+
+    private static int Hash(Cell[] a)
+    {
+        int x = 1;
+        for (int i = 0; i < a.Length; ++i)
+            x = unchecked(x * 37 + (a[i] == null ? 53 : a[i].Value));
+        return x;
+    }
+
+    private static object[] Objects(int x)
+    {
+        var a = new object[5];
+        a[0] = new Cell { Value = x };
+        a[1] = null;
+        a[2] = new Cell { Value = unchecked(x + 2) };
+        a[3] = new Cell { Value = unchecked(x + 3) };
+        return a;
+    }
+
+    public static int Downcast(int x)
+    {
+        var a = Objects(x);
+        var b = New(-10);
+        Array.Copy(a, b, 5);
+        Array.Clear(a);
+        GC.Collect();
+        return Hash(b);
+    }
+
+    public static int Partial(int x)
+    {
+        var a = Objects(x);
+        var b = New(-7);
+        a[3] = new Other { Value = x };
+        int flags = 0;
+        try { Array.Copy(a, 0, b, 1, 4); }
+        catch (InvalidCastException) { flags = 1; }
+        GC.Collect();
+        return unchecked(Hash(b) * 11 + flags);
+    }
+
+    public static int StringFailure(int x)
+    {
+        var a = Objects(x);
+        a[0] = "wrong type";
+        var b = New(x);
+        int flags = 0;
+        try { Array.Copy(a, b, 5); }
+        catch (InvalidCastException) { flags = 1; }
+        return unchecked(Hash(b) + flags);
+    }
+
+    public static int Upcast(int x)
+    {
+        var a = New(x);
+        var b = new object[5];
+        b[0] = "old";
+        b[1] = "old";
+        a[1] = null;
+        Array.Copy(a, 0, b, 0, 5);
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(((Cell)b[0]).Value + (b[1] == null ? 23 : 0) + ((Cell)b[4]).Value * 17);
+    }
+
+    public static int Atomic(int x)
+    {
+        var a = Objects(x);
+        var b = New(-9);
+        int flags = 0;
+        try { Array.ConstrainedCopy(a, 0, b, 1, 4); }
+        catch (ArrayTypeMismatchException) { flags += 1; }
+        a[2] = new Other { Value = x };
+        try { Array.ConstrainedCopy(a, 0, b, 1, 4); }
+        catch (ArrayTypeMismatchException) { flags += 2; }
+        try { Array.ConstrainedCopy(a, 0, b, 0, 0); }
+        catch (ArrayTypeMismatchException) { flags += 4; }
+        GC.Collect();
+        return unchecked(Hash(b) * 17 + flags + x);
+    }
+
+    public static int Reliable(int x)
+    {
+        var a = New(x);
+        var b = new object[5];
+        Array.ConstrainedCopy(a, 0, a, 1, 4);
+        Array.ConstrainedCopy(a, 0, b, 0, 5);
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(((Cell)b[1]).Value + ((Cell)b[4]).Value * 37);
+    }
+
+    public static int Contracts(int x)
+    {
+        var a = New(x);
+        var b = new IStamp[5];
+        Array.Copy(a, b, 5);
+        b[2] = new Other { Value = x };
+        var c = New(-3);
+        int flags = 0;
+        try { Array.Copy(b, c, 5); }
+        catch (InvalidCastException) { flags = 1; }
+        GC.Collect();
+        return unchecked(flags + Hash(c) * 3);
+    }
+
+    public static int Disjoint(int x)
+    {
+        var a = New(x);
+        var b = new Other[5];
+        b[1] = new Other { Value = 19 };
+        int flags = 0;
+        try { Array.Copy(a, b, 0); }
+        catch (ArrayTypeMismatchException) { flags |= 1; }
+        try { Array.Copy(a, 0, b, 1, 4); }
+        catch (ArrayTypeMismatchException) { flags |= 2; }
+        try { Array.ConstrainedCopy(a, 0, b, 0, 3); }
+        catch (ArrayTypeMismatchException) { flags |= 4; }
+        return unchecked(flags + b[1].Value + Hash(a) * 3);
+    }
+
+    public static int Ranges(int x)
+    {
+        var a = Objects(x);
+        var b = New(-31);
+        int flags = 0;
+        try { Array.Copy(a, 6, b, -1, 1); }
+        catch (ArgumentOutOfRangeException) { flags |= 1; }
+        catch (ArgumentException) { flags |= 2; }
+        try { Array.ConstrainedCopy(a, -1, b, 9, 2); }
+        catch (ArgumentOutOfRangeException) { flags |= 4; }
+        try { Array.ConstrainedCopy(a, 0, null, -1, -1); }
+        catch (ArgumentNullException) { flags |= 8; }
+        Array.Copy(a, 5, b, 5, 0);
+        return unchecked(flags + Hash(b) + x);
+    }
+
+    public static int Messages(int x)
+    {
+        var a = New(x);
+        var b = new Other[5];
+        int flags = 0;
+        try { Array.Copy(a, b, 0); }
+        catch (ArrayTypeMismatchException ex) { flags = ex.Message.Length; }
+        try { Array.ConstrainedCopy(a, 0, b, 0, 5); }
+        catch (ArrayTypeMismatchException ex) { flags += ex.Message.Length * 17; }
+        return unchecked(flags + x);
+    }
+
+    public static int Interfaces(int x)
+    {
+        var a = new IStamp[3];
+        a[0] = new Cell { Value = x };
+        a[2] = new Other { Value = 38 };
+        var b = new ILabel[3];
+        b[1] = new Cell { Value = 17 };
+        b[2] = new Cell { Value = 29 };
+        int flag = 0;
+        try { Array.Copy(a, b, 3); }
+        catch (InvalidCastException) { flag = 1; }
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(((Cell)b[0]).Value + (b[1] == null ? 11 : 0) + ((Cell)b[2]).Value * 17 + flag);
+    }
+
+    public static int Boxing(int x)
+    {
+        var source = new int[] { x };
+        var target = new object[1];
+        Array.Copy(source, target, 1);
+        return (int)target[0];
+    }
+
+    public static int Unboxing(int x)
+    {
+        var source = new object[] { x };
+        var target = new int[1];
+        Array.Copy(source, target, 1);
+        return target[0];
+    }
+}

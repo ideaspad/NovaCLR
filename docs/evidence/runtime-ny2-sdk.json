@@ -1,0 +1,54 @@
+{
+  "artifacts_checked": true,
+  "fixture_sdk": "10.0.403",
+  "kits": [
+    {
+      "backend": "interpreter",
+      "fixtures_sha256": {
+        "extra": "ef2ee214f42eaae407945090635082c23948d82073e60cf1813989f935f33d08",
+        "values": "065e26b64f678f4ed5e5353c5b04bc393a66c5960f58e6fdf35b88f77055cecf"
+      },
+      "group": 1,
+      "installation_sha256": {
+        "installed": {
+          "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+          "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+        },
+        "zip-check": {
+          "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+          "lib/novaclr.lib": "a05c3ebefd7a2069aa0e30712aab873815c37a6e0b1868e4deff2b25581f6733"
+        }
+      },
+      "package": {
+        "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+        "package_inputs_sha256": "a8f1f2f7c62519f87674e3ed0aa19dce37310288178e9bdcb330060809c6c099",
+        "package_sha256": "250d64e2a1d4eba0562b127c4b8e6bc77e5fb232cd379cbf2b18f4562a342f5c"
+      },
+      "per_installation": {
+        "extra_suites": 3,
+        "language_cases": 17,
+        "live_suites": 23,
+        "value_suites": 4
+      },
+      "reports_sha256": {
+        "extra": "6b385e6298c5e3d89ac0c0efd91591e5a425fad881de1c15290471cc8f56950a",
+        "installed": "8606b079bcc2d88434d3ae0fd77712c02e5e094ed333fec394e68720c0f33bbf",
+        "installed-suites": "209bf5fa60fac07f3b56af2ab2e4387ce04426117d0d8b609e7f5bd16babd80a",
+        "values": "baa53d882f29f35bf27ea8b94b4958b053e06d430a920190ffe07b160bd16cf6",
+        "zip-check": "53de94267b780e477ddc2ae46b350bf85fa434a753f576678c5527d98f3c6c2c",
+        "zip-extra": "e7064e72af4d1e83ad86225a1e7bf3a4adb5843ce337efb3c8724d257bbc2d54",
+        "zip-suites": "3626bb810d1941882e46ee43c5cafd8758e9b4b2f692f3ad9b660f2b5fad607e",
+        "zip-values": "cd8ee7f4f2bf02756cb049eefc66de0f5e11647447c587068c7d56459dfd71f0"
+      },
+      "subject": "NovaCLR installed C ABI v1",
+      "toolchain": {
+        "VCToolsVersion": "14.44.35207",
+        "WindowsSDKVersion": "10.0.22621.0"
+      },
+      "verifier_git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "version": "typed.kitny2"
+    }
+  ],
+  "release_approval": null,
+  "scope": "offline SDK report consistency"
+}

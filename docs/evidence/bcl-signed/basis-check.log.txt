@@ -1,0 +1,14 @@
+PASS same bytes basis.csv
+PASS same bytes casts.csv
+PASS same bytes declarations.csv
+PASS same bytes direct.csv
+PASS same bytes focus-edges.csv
+PASS same bytes groups.csv
+PASS same bytes metadata-input.csv
+PASS same bytes metadata.tsv
+PASS same bytes services.csv
+PASS same bytes sources.csv
+PASS 6784 native dispatch and witness joins
+PASS reject non-self or conditional shape and unexpected EH 060077FE
+PASS reject non-self or conditional shape and unexpected EH 06008364
+PASS separate service, mechanism and candidate classes

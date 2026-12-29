@@ -1,0 +1,70 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+
+public static class Entry
+{
+    private static int Fingerprint(string s)
+    {
+        int hash = s.Length;
+        for (int i = 0; i < s.Length; i++) hash = unchecked(31 * hash + s[i]);
+        return hash;
+    }
+
+    private static int Observe(Span<char> dst, bool ok, int count)
+    {
+        int hash = count * 41 + (ok ? 17 : -1);
+        for (int i = 0; i < dst.Length; i++) hash = unchecked(31 * hash + dst[i]);
+        return hash;
+    }
+
+    public static int NarrowSigned(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberDecimalSeparator = "," };
+        return Fingerprint(string.Create(info, $"{(sbyte)x,11:D4}|{(short)x,-14:N2}|{(sbyte)x:X}|{(short)x:B}"));
+    }
+
+    public static int Unsigned(int x)
+    {
+        var info = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "_" };
+        return Fingerprint(string.Create(info, $"{(byte)x:D4}|{(ushort)x,-10:X}|{(uint)x,18:N1}|{(uint)x:0' kg'}"));
+    }
+
+    public static int WriteSigned(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "~" };
+        Span<char> dst = new char[76];
+        bool ok = dst.TryWrite(info, $"[{(sbyte)x}|{(short)x,8}|{(sbyte)x,-8:N1}|{(short)x:B9}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int WriteUnsigned(int x)
+    {
+        var info = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "'" };
+        Span<char> dst = new char[96];
+        bool ok = dst.TryWrite(info, $"[{(byte)x}|{(ushort)x:D5}|{(uint)x,16:N2}|{(uint)x,-36:B}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int ShortBuffer(int x)
+    {
+        Span<char> dst = new char[11];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture, $"[{(ushort)x:D4}|{(uint)x:N1}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Boundaries(int x) =>
+        Fingerprint(string.Create(null, $"{(sbyte)x:B}|{(short)x:X}|{(byte)x:x}|{(ushort)x:D5}|{(uint)x}"));
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

@@ -1,0 +1,268 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int SlotRead(int x)
+    {
+        var input = new byte[3];
+        input[0] = (byte)x;
+        input[1] = 31;
+        var output = new byte[2];
+        Stream s = new MemoryStream(input, false);
+        int n = s.Read(new Span<byte>(output));
+        return n + output[0] * 10 + output[1] * 10000;
+    }
+
+    public static int SlotWrite(int x)
+    {
+        var input = new byte[3];
+        input[0] = (byte)x;
+        input[2] = 37;
+        var output = new byte[4];
+        Stream s = new MemoryStream(output, true);
+        s.Write(new ReadOnlySpan<byte>(input));
+        return output[0] + output[2] * 1000;
+    }
+
+    public static int Partial(int x)
+    {
+        var a = new byte[17];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        var b = new byte[13];
+        b[2] = 37;
+        b[7] = 41;
+        Stream s = new MemoryStream(a, 4, 6, false);
+        s.Position = 2;
+        int n = s.Read(new Span<byte>(b, 3, 8));
+        if (n != 4 || s.Position != 6 || b[2] != 37 || b[7] != 41) return -1;
+        if (s.Read(new Span<byte>(b)) != 0 || s.Position != 6) return -2;
+        s.Position = 12;
+        if (s.Read(new Span<byte>(b)) != 0 || s.Position != 12) return -3;
+        for (int i = 0; i < n; ++i) if (b[3 + i] != a[6 + i]) return -4;
+        return b[3] + b[6] * 1000;
+    }
+
+    public static int Fixed(int x)
+    {
+        var a = new byte[15];
+        var b = new byte[10];
+        for (int i = 0; i < b.Length; ++i) b[i] = (byte)(x + i);
+        a[4] = 17;
+        a[11] = 71;
+        Stream s = new MemoryStream(a, 3, 9, true);
+        s.Position = 2;
+        s.Write(new ReadOnlySpan<byte>(b, 1, 6));
+        if (s.Position != 8 || s.Length != 9 || a[4] != 17 || a[11] != 71) return -1;
+        for (int i = 0; i < 6; ++i) if (a[i + 5] != b[i + 1]) return -2;
+        return a[5] + a[10] * 1000;
+    }
+
+    public static int Overlap(int x)
+    {
+        var a = new byte[23];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        var s = new MemoryStream(a, 3, 17, true);
+        s.Position = 1;
+        int n = s.Read(new Span<byte>(a, 1, 7));
+        if (n != 7 || s.Position != 8) return -1;
+        for (int i = 0; i < 7; ++i) if (a[i + 1] != (byte)(x + i + 4)) return -2;
+        s.Position = 0;
+        s.Write(new ReadOnlySpan<byte>(a, 1, 7));
+        if (s.Position != 7 || s.Length != 17) return -3;
+        for (int i = 0; i < 7; ++i) if (a[i + 3] != (byte)(x + i + 4)) return -4;
+        return a[3] + a[9] * 1000;
+    }
+
+    public static int Expand(int x)
+    {
+        var s = new MemoryStream(4);
+        s.SetLength(4);
+        var old = s.GetBuffer();
+        old[1] = (byte)x;
+        old[2] = 39;
+        old[3] = 17;
+        s.Position = 7;
+        s.Write(new ReadOnlySpan<byte>(old, 1, 3));
+        var b = s.GetBuffer();
+        if (old == b || s.Position != 10 || s.Length != 10 || b[1] != old[1]) return -1;
+        if (b[4] != 0 || b[5] != 0 || b[6] != 0 || b[7] != old[1] || b[8] != 39 || b[9] != 17) return -2;
+        s.Position = 7;
+        if (s.Read(new Span<byte>(old, 0, 3)) != 3 || old[1] != 39 || s.Position != 10) return -3;
+        return old[0] + b[7] * 1000;
+    }
+
+    public static int Gap(int x)
+    {
+        var s = new MemoryStream(16);
+        s.SetLength(2);
+        var b = s.GetBuffer();
+        b[3] = 17;
+        b[6] = 43;
+        b[9] = 71;
+        s.Position = 7;
+        s.Write(new ReadOnlySpan<byte>(b, 6, 2));
+        if (s.Length != 9 || s.Position != 9 || b[9] != 71) return -1;
+        for (int i = 2; i < 9; ++i) if (b[i] != 0) return -2;
+        s.Position = 12;
+        s.Write(default(ReadOnlySpan<byte>));
+        if (s.Length != 12 || s.Position != 12 || b[9] != 0) return -3;
+        s.Position = 4;
+        if (s.Read(default(Span<byte>)) != 0 || s.Position != 4) return -4;
+        return x ^ (int)s.Length;
+    }
+
+    public static int Recovery(int x)
+    {
+        var a = new byte[9];
+        a[1] = (byte)x;
+        a[6] = 33;
+        var s = new MemoryStream(a, 3, 4, true);
+        s.Position = 3;
+        int score = 0;
+        try { s.Write(new ReadOnlySpan<byte>(a, 1, 2)); }
+        catch (NotSupportedException e) { score += e.Message.Length; }
+        if (s.Position != 3 || s.Length != 4 || a[6] != 33) return -1;
+        s.Write(new ReadOnlySpan<byte>(a, 1, 1));
+        if (s.Position != 4 || a[6] != (byte)x) return -2;
+        var ro = new MemoryStream(a, false);
+        try { ro.Write(new ReadOnlySpan<byte>(a, 1, 1)); }
+        catch (NotSupportedException e) { score += e.Message.Length * 100; }
+        ro.Close();
+        try { ro.Write(new ReadOnlySpan<byte>(a, 1, 1)); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 10000; }
+        try { ro.Read(new Span<byte>(a, 1, 1)); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 1000000; }
+        return score ^ x;
+    }
+
+    public static int Mixed(int x)
+    {
+        var a = new byte[9];
+        a[2] = (byte)x;
+        a[3] = 17;
+        var s = new MemoryStream(a, 2, 3, true);
+        var b = new byte[6];
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream current = s;
+            if (i == 1) current = Stream.Null;
+            if (i == 2) current = Stream.Synchronized(s);
+            current.Position = 0;
+            int n = current.Read(new Span<byte>(b, 1, 2));
+            if (i == 1 ? n != 0 : n != 2) return -1;
+            current.Write(new ReadOnlySpan<byte>(b, 1, 1));
+        }
+        if (s.Position != 3 || a[4] != a[2]) return -2;
+        return b[1] + b[2] * 1000;
+    }
+
+    public static int Frame(int x)
+    {
+        Span<byte> value = stackalloc byte[16];
+        value[0] = (byte)x;
+        value[7] = 49;
+        value[15] = 91;
+        var s = new MemoryStream(2);
+        s.Write(value);
+        if (s.Length != 16 || s.Position != 16) return -1;
+        value[0] = 0;
+        value[7] = 0;
+        s.Position = 0;
+        if (s.Read(value) != 16 || value[7] != 49 || value[15] != 91) return -2;
+        return value[0] + value[7] * 1000;
+    }
+
+    public static int LongAlias(int x)
+    {
+        var a = new byte[383];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        var s = new MemoryStream(a, 9, 360, true);
+        int n = s.Read(new Span<byte>(a, 18, 313));
+        if (n != 313 || s.Position != 313) return -1;
+        for (int i = 0; i < n; ++i) if (a[i + 18] != (byte)(x + i + 9)) return -2;
+        s.Position = 2;
+        s.Write(new ReadOnlySpan<byte>(a, 18, 313));
+        for (int i = 0; i < n; ++i) if (a[i + 11] != (byte)(x + i + 9)) return -3;
+        if (s.Position != 315 || s.Length != 360) return -4;
+        return a[11] + a[323] * 1000;
+    }
+
+    public static int Overflow(int x)
+    {
+        var a = new byte[1];
+        a[0] = (byte)x;
+        var s = new MemoryStream();
+        s.Write(default(ReadOnlySpan<byte>));
+        s.Position = int.MaxValue;
+        int score = 0;
+        try { s.Write(a); }
+        catch (IOException e) { score += e.Message.Length; }
+        if (s.Position != int.MaxValue || s.Length != 0 || s.Capacity != 0) return -1;
+        s.Position = 1;
+        s.Write(a);
+        if (s.Position != 2 || s.Length != 2) return -2;
+        return score + s.GetBuffer()[1] * 1000;
+    }
+
+    public static int Null(int x)
+    {
+        Stream s = null;
+        int score = 0;
+        var a = new byte[2];
+        a[0] = (byte)x;
+        try { score += s.Read(new Span<byte>(a)); }
+        catch (NullReferenceException) { score += 1; }
+        try { s.Write(new ReadOnlySpan<byte>(a)); }
+        catch (NullReferenceException) { score += 2; }
+        return score + a[0] * 1000;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        var core = typeof(MemoryStream).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var getter = typeof(Type).GetProperty("IsValueType").GetMethod;
+        var implementation = typeof(byte).GetType().GetMethod("IsValueTypeImpl", flags);
+        var call = getter.GetMethodBody().GetILAsByteArray();
+        var slotToken = BitConverter.ToInt32(call, 2);
+        if (call[1] != 0x6f || implementation.GetBaseDefinition().MetadataToken != slotToken) throw new Exception();
+        Console.Error.WriteLine($"type\t{getter.MetadataToken:X8}\tIL_0001\t{slotToken:X8}\t" +
+            $"{implementation.MetadataToken:X8}\t{implementation.DeclaringType}::{implementation.Name}");
+        foreach (var method in new[] {
+            typeof(MemoryStream).GetMethod("Read", [typeof(Span<byte>)]),
+            typeof(MemoryStream).GetMethod("Write", [typeof(ReadOnlySpan<byte>)]) })
+        {
+            var slot = method.GetBaseDefinition();
+            if (slot.DeclaringType != typeof(Stream) || method.DeclaringType != typeof(MemoryStream))
+                throw new Exception();
+            Console.Error.WriteLine($"slot\t{method.Name}\t{slot.MetadataToken:X8}\t{method.MetadataToken:X8}\t" +
+                $"{Convert.ToHexString(core.ResolveSignature(method.MetadataToken))}\t" +
+                $"{Convert.ToHexString(method.GetMethodBody().GetILAsByteArray())}");
+        }
+        foreach (var run in new Converter<int, int>[] {
+            SlotRead, SlotWrite, Partial, Fixed, Overlap, Expand, Gap, Recovery, Mixed, Frame, LongAlias,
+            Overflow, Null })
+        {
+            var caller = run.Method;
+            var il = caller.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= il.Length; ++i)
+            {
+                if (il[i] != 0x6f || il[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(il, i + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.Name is not ("Read" or "Write")) continue;
+                if (target.DeclaringType != typeof(Stream) || target.GetParameters().Length != 1) throw new Exception();
+                var signature = Convert.ToHexString(caller.Module.ResolveSignature(member));
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{target.Name}\t{target.MetadataToken:X8}\t{signature}");
+                i += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

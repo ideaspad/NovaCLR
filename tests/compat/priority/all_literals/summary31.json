@@ -1,0 +1,565 @@
+{
+  "fields": 5577,
+  "reference_runtime": "10.0.14",
+  "sdk": "10.0.403",
+  "pack_sha256": "bc0f6d6649266102de76bfdcd0cf08b38ffec316e5f0d4d73ba3ae7bdd34d42b",
+  "inventory_sha256_lf": "6a2e6fe3b897e762c93bd67517ee41b645e1f4057d344e38833fa96d488bd8d7",
+  "hosts": {
+    "native": "b89d1046c40bd10ea9c80b24ac2b820e0fd1768e76dde098ce36ade07b6a8e9e",
+    "plain": "129557866817e741e815a20160faccd36e5b42c6956af2cc3d8bc877a404376d"
+  },
+  "primitive_counts": {
+    "Int32": 4135,
+    "Int16": 101,
+    "String": 194,
+    "NullReference": 1,
+    "Char": 10,
+    "Byte": 354,
+    "Int64": 67,
+    "UInt16": 637,
+    "UInt32": 48,
+    "Double": 13,
+    "Single": 13,
+    "SByte": 2,
+    "UInt64": 2
+  },
+  "enum_fields": 5245,
+  "foreign_enum_fields": 91,
+  "direct_credits_added": 0,
+  "batches": {
+    "Fields000": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14440,
+      "verified_trace_rows": 14440,
+      "dll": "bb907d6ab332a925bdc0bbeb49f5e6d4b3dacfea2b4caecf1d18c15148ba1ef9",
+      "oracle": "155132c73005f9f4c6f40ae852a9f3b468b8ea7d15f1ae630d58b7429389f052",
+      "trace": "78d1c0ebaffdc542389569d8a3a4cb62a9a11040a31f8eb8019c9feecc0e8efd"
+    },
+    "Fields001": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14440,
+      "verified_trace_rows": 14440,
+      "dll": "7a65c9b60274672bbd27628f7665bde149b379aec571801aed33da1c7a255d1c",
+      "oracle": "284e765c2ec3e39f98749a240bad4995e6ee82a36d7af9b3276eafe993e27a53",
+      "trace": "1872b53960733b93dee2045491c3eb8289eb390a9ae8266e0b7cfde30481eb8c"
+    },
+    "Fields002": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "fd472fac22e655065d1840464bdb49e480f0209b6d56e22a04d7eab809384c64",
+      "oracle": "64a2c2e83a7a921489abab588723966e75e49bd452cc44dcddedaedf177f9d20",
+      "trace": "437cbfda52ebfdb00bc96f557229d16b54130961fcb5cf01a7ef71ab02dca785"
+    },
+    "Fields003": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "7db32656fbd1c13a114f9daeda701c1c0df77290fe322971940475080093ad6b",
+      "oracle": "ba2b3d3dc469cf1b3fb48f212f498b7d08e959f2ee2754f99024bc57b99b9e46",
+      "trace": "357ba18603d5919922e6ad6fb8b8b53df1cfab90e8c1f99fdf16c74bc785a515"
+    },
+    "Fields004": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "4d854214f4e2fb8f71ab0227161d17f96f832d5eca9af24c798bd675443f7e9e",
+      "oracle": "1cd1dcae177984de78994e2ccd7a949e2e3587e4c0b9320fd4f4c99b07a23a83",
+      "trace": "029e7506e65f554cc1cadec6c1974517d29107694f1390ed1cca5b4c1f8c0bdb"
+    },
+    "Fields005": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "40885ae2cd0e51ecdcc5aae224a6e65333f7b2f4f60052942802d6e78bd2bb19",
+      "oracle": "f52a13b1b1b63efee9a781a1aa7b7ace8272535ca53fc02090e9e7f86179e73f",
+      "trace": "38233301a808d7d829ef65e07329445322946f0b698b3d0e02b05a1d0309b589"
+    },
+    "Fields006": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14410,
+      "verified_trace_rows": 14410,
+      "dll": "8f8ecc4419769679c38af5bb056b95dca767e7f3fbcf4ee40fad06b99d33c0a9",
+      "oracle": "3e7b5fda42b2eba5a43eb05671cb15330b33a0b716545413f81bb6a3be96dc83",
+      "trace": "4f1256043cafa63f718d2ddbebd288d6ee7c704df4e4e29f35bb30b3ce5879b8"
+    },
+    "Fields007": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "5c6a367751797b46d81731d6045e74697a14b2ffd03f6b58e94c569f74ff7a70",
+      "oracle": "31952cb715c01d0d8939d1517d982244d2c8e0249bf6b2dfa551101cce6d68e9",
+      "trace": "31b838c5a6336059bbe67cb6b6c3ddce3b8a1a8fbc86102b92f9ecadb875a931"
+    },
+    "Fields008": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "eb396d88bd24b4d0683fe1cd05943cee8c0a85b2407689ba130572b507cb658b",
+      "oracle": "d9ecfde22269915c47ea5ee10debfe771dd09eb764f52cac4ce297608716dd5c",
+      "trace": "70a005aa0d481ee76f9ba5f38ec711b8f46ce0bd52432eaedde230252a3dbde8"
+    },
+    "Fields009": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "3ece830975b4c999da728bc03f0bed8a8cec25a2ca0d686b435559b0d69c8fd4",
+      "oracle": "f883f48d5ecf3020305aa97689e6af13c06d63d61df4958254fb54402595f713",
+      "trace": "735a2fab0f4525b2273ab9a1b25c714cd61928f3c34140a1d3beee72027b99c2"
+    },
+    "Fields010": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "8dc074624cc70585199e1ada0e0c7779e0a22389f92b7e2ae56c3aeed480725a",
+      "oracle": "3201edcdf34d9feae06eb6c9fe20cfad3908a2c378285ac77d92d78241474ac7",
+      "trace": "489b9f8249c8cdc81f0cecaa6b52833e2d951352c1855f5f3c69fc83810a5cb8"
+    },
+    "Fields011": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "cb03ef6dac3472af01b3777283f391adc58a0b483fc0ab75b4d07f66efe5324a",
+      "oracle": "12917d49845b8216835b8e03443659a23e9df0ae261c8f5c6f7d2ca9653cee88",
+      "trace": "ab28e94be4a599dcd13c7a11c6a07bece259b28ad26b4e8f04adab87c736b1e5"
+    },
+    "Fields012": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "ed3af74b4660a90d3d6022b71e1f7bac3fc371e6335281b22cf8411b183d6191",
+      "oracle": "eaf0a2082240a00c5f808ed755da0750957dfd5fa63d7088da46d6498367d7d1",
+      "trace": "866d3fbe26ea6645374542ba6816f40f2806347e2876f3d74df1de38a34575d1"
+    },
+    "Fields013": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "96e0f5277b5751d2eba294d807dd8aa04599d7bb2669a490c56fbe51dd6a7348",
+      "oracle": "198c9b5e73874307a5374247783fc1a090749fcb28aa839523b980d1663b1c62",
+      "trace": "c8d275dd91e64efbbde2f7dcb643a17d9d91cf20b9ae2dc4e376cd51e7931c12"
+    },
+    "Fields014": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "bd8c0a3b6bdf2f3fef9aeb78ade2c175b9f25cf27ac85b83115017f066962334",
+      "oracle": "544689e46ab6f58ca0fb4c1f3ff856466ed85a99a6029cacacdaafd85e2df40e",
+      "trace": "f6645f4833667c028ca91693a504eefd32e7d4a967dd1207f11466e3dfb255ab"
+    },
+    "Fields015": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14890,
+      "verified_trace_rows": 14890,
+      "dll": "ad93b1787b57d5faa6cf23d0247df596edf90bf4b2c5a7c052aa378986ec416e",
+      "oracle": "35988a9173c1a87c1392e2afb3b5828b160d3be19415fb226d2a68c392041d95",
+      "trace": "cce15cc4906314f57df357f69c9ae9052f0cc412510f5b7adc8e84761fb897f0"
+    },
+    "Fields016": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "8cd237968bf4bc73b9723ece9e5f417545eb66166d00bbc379bb146c5bc1fb0f",
+      "oracle": "e739248455952316601abfce2942ac0705f91013e468da41e581a6dfc05d7da7",
+      "trace": "d37fac2f35480168574bf807eb4d2ca2277a14992ce49cb5024e60f19b7b4fa6"
+    },
+    "Fields017": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "966e9868cf84de8a11bcf99403df814199dba84d7d6ca3d6576fa81e5b61b064",
+      "oracle": "913e44a2f0d36511b9848453c7d0700d9d5bfa8bd6c6da1e9955d572627af553",
+      "trace": "944a07cbcb407a59a8be9eda6950117a5f4217f8acd93472a4a5b217141c1006"
+    },
+    "Fields018": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "37bc786f58908b81b12410415b648568610eecf4a81b474a522de6a3424604d3",
+      "oracle": "5b58d49f5e10cfac9353f2eb0bf81242826ed37f7250456e4b8e53367b5754d0",
+      "trace": "c601d328344e350cbf4aa16c136bb5557e851c138965eff5b7372743d38e9a7f"
+    },
+    "Fields019": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14510,
+      "verified_trace_rows": 14510,
+      "dll": "f7bb8dac69fd9944ac128ab8ab98e98073000d62478c5b8e495eb5451ba9d558",
+      "oracle": "dcd9b0aa43a8083f8d07eee4723aee5f2a2a7626f69ffd1becc2f0b7af58b7e8",
+      "trace": "00a2111e693477dd9ef758fc5999ea6ea5fb49c52f574595d946a6c73ac59c2a"
+    },
+    "Fields020": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14500,
+      "verified_trace_rows": 14500,
+      "dll": "a2eea91bfb227c11b44cf348f7f1873bbb14a79dd65a5f29c7be3d4dbf43861e",
+      "oracle": "8cb8c83c7cfbc9c19eed4193c89b5682a17238633db343a299754d3ff5a10a35",
+      "trace": "70716d25227b61ca7845e2e61f8ee0b9bf3cd10e32beae2a700f84b885d741e1"
+    },
+    "Fields021": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "a6c09ac2a4435dd9da6f67c3c3cacb911c9460b13d6a03d4e70d83b74b1490cc",
+      "oracle": "cba676a77f45accfacf00f52983a465919a6f45c23f5a18831f6ed0388c7fb0c",
+      "trace": "e5ced66c93bc3b33e822ca4cec5801a245ec50afb80b10636dd331474eec4298"
+    },
+    "Fields022": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "8a2e7436316005408ddc827e3f70349eeaa999827756866f070db8185881fe3b",
+      "oracle": "fc071aa1d21656a432a176736adcd900eed581bf88d461e41295946e0a0d2232",
+      "trace": "5c9f73a1559fafee55652ccdd4702f74951a48f9d3c1fd43c47cc5cdad96fee1"
+    },
+    "Fields023": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14410,
+      "verified_trace_rows": 14410,
+      "dll": "8e163db046df878c43dcd6777545efc678ccb8fd0303b157f1786bc74f28d3ec",
+      "oracle": "ff6da1c671c8adab5735c1b009c52ebe9be2145b6aff6e0827b360964906fc71",
+      "trace": "b781f9a1c1af2cb50a39d1455f5cb20a9295967b80e148f11bbd8f9c04bbc615"
+    },
+    "Fields024": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "57d3256f12d7d710aff827e755d2bc974e88a796fe214af026dc078bac3e7aee",
+      "oracle": "58b201d510148535195438854b6354d828ec86c8d2be6870060a74fdcf4fa34e",
+      "trace": "2ea9a14dbc5837a48718d879f4e16232efa0391f906fda8c9fd2ceda85996e98"
+    },
+    "Fields025": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "3c521fcd18c227b6b0b6cdd7f75168e176f172a76a1971e00e11d4761b4ee18b",
+      "oracle": "1bbf16175a73f1ca2dc26bd69f38d33f7db63ed8c32511ec76c032a93c80a217",
+      "trace": "bd0dd60846c0449c84fa7b3edcc4e402d612354814820267f8f449f1d5c9483b"
+    },
+    "Fields026": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "8e80b36abb5c12fb617f74f8b1012d6e653c6fc3f338398b8aa6ff6f055d0e96",
+      "oracle": "31d85948cfd7f27eb3da84f42206404efe7859e94e8fe1a150e0f2303263f848",
+      "trace": "70239fdf4e758c5aabd4898b64aa3af3ba5d2e9a1a9e3492fba289b3496f5274"
+    },
+    "Fields027": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "32dded4ab4accda535e99ed392308e0f2ba804cece05a8ea33d3f2ad89bc5b5a",
+      "oracle": "381f58fe4b623b310132ed9f950039392d8ab7a58e69b4831dc73cbf2cc73dc8",
+      "trace": "ec073c799ceaee0642cbbcd2e58829554a6ee5a8f8f657651bf61bd957a4408e"
+    },
+    "Fields028": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "d6339fb4777f16b9b132565256f29e382398b06c057e65d1566ecd38fb4f8dda",
+      "oracle": "0b7a8033fa3dfd88bcb48abfba7956e2f3d8ac055d631dcb29438fe3b6297e6b",
+      "trace": "9bf1c9fba388fa373f89b07d209c13a528c0f6ead9ef00d75b720f26de653bc1"
+    },
+    "Fields029": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "1ec9f7d36ea9af588b439a2e56a50df2b56300b8fd0e97efd8529a21fca78210",
+      "oracle": "ab419e3982a2ef053a841990f446310d4acb36766d6861ed73e645b6607ac46f",
+      "trace": "eee9c298836e05dbaf8b03cebf87f0443f1776af52568c452f1b2e53e288ab96"
+    },
+    "Fields030": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "0fbabf9e8a4ce26ca2a935a2109aae6fbe55e0641749a38d70e047748d8cc32e",
+      "oracle": "4288094a795e667d7c7980363c13d367f990b6fb38e7698d666ab436983bb68e",
+      "trace": "f3fb681c55dfc440502ee446ae268e2d457a01219b29019714c6c11cc8888c1d"
+    },
+    "Fields031": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "40014060614e87cd500d8941320ac3f8384a254894482f59622ce3fb12605c46",
+      "oracle": "5c7ad45ebde026d00a0743a34a50b73c42e93be4b28d3992a1dd4c07d7d71bd7",
+      "trace": "5ba520e9b9b92ff485894ec0bbbad5a55e7196ae6654c236fac7cc90f0931abb"
+    },
+    "Fields032": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "81a446d0fa98c02f979e62aa6672a790ed627c6da0a3340a2d3d5522cfff8ecd",
+      "oracle": "67557eb443ca34e8b46ff131e234bc3203f167644d58d8ae1209017f24aa99d5",
+      "trace": "67cc5261c63770cc7905d825498793312e167a05f10a5f84e37c223511eb4f76"
+    },
+    "Fields033": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "36f6ee4c192fb3585e7c932129ddc875da236ed52ff60922dd436220e6bf18ca",
+      "oracle": "67638b18cf089f56730fe36418796f13cfca233f8d94b7cff44bacc5d7a25b2e",
+      "trace": "449d568deb54dec3bc47fd0714f627fb656ab817ed3d6f14ec67b1be53e2d982"
+    },
+    "Fields034": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14410,
+      "verified_trace_rows": 14410,
+      "dll": "e5e4461fb2f12615a552f72f23ce3aaddc9ed55658d1f91abddab5cd3648e504",
+      "oracle": "47ad4e6012a21ffc96fcc5808864fbe019cf8cd60b3c4fd29cf880158a8d06f7",
+      "trace": "1b9cbe5e64762fdeb28547630dfa7b52a80158c50ba30e824cac0dd93ac0ebaa"
+    },
+    "Fields035": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14620,
+      "verified_trace_rows": 14620,
+      "dll": "c9872dd63630d7b00902526e9b4e963ca3b015dcbb162132e62c3ce71cd4fbb4",
+      "oracle": "062cdba0e4f251840b34836f80f30db870e5ad1d63eed4a19339afa01e7ca407",
+      "trace": "01aef79b7f459a49b777b2340df76984ac277f6b2584db03bef2c862c6565c5f"
+    },
+    "Fields036": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "a0ac7cacaa3e6783595d4c8b11ab0b1c9a54f62074900b3c9d0c7806851ac5a6",
+      "oracle": "adba61833fe55b9cf1f769efaf264e79207b45c7b20b40a7a2cfef5685571eca",
+      "trace": "c814863ab56847333e7abac80a208448b74f92d310f66cc75a708aa823d5c9c1"
+    },
+    "Fields037": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "b094cbc6feaf32348f4e1497f60b2bd6d1ff5fa22272a0baef690a25e40f2af7",
+      "oracle": "6ed38888b11bf2ff6b5f67c5c1e27127a62f7b81e3a47d3234cd3f838777f919",
+      "trace": "1b71c277ece04dc8b832923f0c1675610094d4169fdde803321544b783a2cb72"
+    },
+    "Fields038": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14460,
+      "verified_trace_rows": 14460,
+      "dll": "4aa3693be08c4c1f21e5b32d801de08c773285b37806ce24403c2ea9755daff8",
+      "oracle": "a1365be1ed32681361aa9873f4a01f39de499cac4ce6d4bf8936f0c5aafc734e",
+      "trace": "cba2a718aa9db30da95fa10fe10403a4c6e274b90865f1f70c6d03b7a8aecdae"
+    },
+    "Fields039": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "ebbed01e9792727abbaafc8b452b25dc137b874f90e8ad54585d556a6e86f1cb",
+      "oracle": "7d4feac27ae769d8ccbec7bf8a0010347d0264db88eb76bc6feabba9088fdebc",
+      "trace": "851e772b38b6497b89b238ceb34515c6e687f492e581bda86c8b4be168267fe7"
+    },
+    "Fields040": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14440,
+      "verified_trace_rows": 14440,
+      "dll": "d0cef3d10e90a3fcd4db2013f46e79481e2a545af1b36227fb4e4d3971a07255",
+      "oracle": "6ab93e69f3fedf4534d45c3fb134b02e7dd911729cde51296541ab9d69de1323",
+      "trace": "a2e23e8766c734e3db695dcfd4355a63711786970ec316acce9baf671b0f13f0"
+    },
+    "Fields041": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14460,
+      "verified_trace_rows": 14460,
+      "dll": "b21be00672866c9c11e6eff7097b0cf5f611baf5a49402e05b35534f60eb4f43",
+      "oracle": "9c8729531523fca54c002baabf9874d67f829880a472a233b58f276efca4bf82",
+      "trace": "3159b8738cae0e65126e61dcdd14186117934f493b80fbad50be0759103223da"
+    },
+    "Fields042": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14500,
+      "verified_trace_rows": 14500,
+      "dll": "e23af6f8f36482ca3eb7f719fde6c04a3ec131a4e5049244da258b52791f3a5d",
+      "oracle": "4614339d50cfa0f1fcb37edba84e8182ba906b209071b1a89cd85f4787a79ec8",
+      "trace": "e80ff97987934cfcf14184b505df3c49634d2701b400cc9352482751c2e31743"
+    },
+    "Fields043": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "9fdf5db0a17009bc7d414fbc12cb3d2f688acd7f7e0d9aab7bf30970be0a4afb",
+      "oracle": "6806f4e27e5dba94a4ffca53360b0c3905eb2c27536f815590e1d7e3fa19620d",
+      "trace": "3f1fda18ae0ce403c9a0af1a5baad69bf1a145ca75bb153b729a9b54700d89f8"
+    },
+    "Fields044": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "097a4944192dd7acd401bd5c5f77aacfb8ba0cecd49be99056735d80bfd9139e",
+      "oracle": "513209e142dc8567982b442d796574793e2696ee1c2d3a208f9a1bd224af6a89",
+      "trace": "17daffd090e4df3a9d54a48ed0c6f91d07e3313c69163527376792a783ee48af"
+    },
+    "Fields045": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14410,
+      "verified_trace_rows": 14410,
+      "dll": "1a066e7d202012356d9838f92752b13b2ff3f1443a6486e08a1d3fea85c115d3",
+      "oracle": "f12c97d69f7ea2b3d1be26e7da3fdfeb362c5d89cc22da52dcc5584a5f84c625",
+      "trace": "da93371582de8684c6bf2af66ed546de71212559517611942efae123e75c8cb5"
+    },
+    "Fields046": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "8fae9fdd44b8dab9e16cd684ccad1192666532abeeb722fc2b8d5e4629633e7a",
+      "oracle": "2c9e886ed0753e9288b49bdef24300038779933681b813c638ff2939633c877a",
+      "trace": "ac8477afbb8af63f4d9dfd7326a81f927c78d11eaa9ab594f36eb88df62fcacd"
+    },
+    "Fields047": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "0c4082e1622fd3217296f267c9957fa1c78f4faacfdb23048efb45f2b61e417a",
+      "oracle": "eb80f1909a2cd3a309bed8d223107d0dd9b565dcc575dd1421b45f51b9b40123",
+      "trace": "9d210205974aa747905fcd0acb5aa9109b84d94dbea6f079ab2aafb74eb129e4"
+    },
+    "Fields048": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14570,
+      "verified_trace_rows": 14570,
+      "dll": "12c870d12ebe3715271cddab284ccbf2e85cc014ed868270e6475918732e79a5",
+      "oracle": "ac54d9c0ea884a4b83471cf363f1fa4635d348cd4d357efda5007e18953c263e",
+      "trace": "3d5dbfb8e267349e15a344ebdac7984d0eb1243774620d90ce57cad2f75fbdb7"
+    },
+    "Fields049": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 15070,
+      "verified_trace_rows": 15070,
+      "dll": "0798e6c7af3a6174a073a61e61e30fdbb3be636c3dc8a0dbcd5e3645c729277a",
+      "oracle": "b0402d3b375e6f5977d375785964a018813280e41bedaab9f025eecbab05f39a",
+      "trace": "04ea9d164c060a27219e836da14ba237a4e6a3585147999af3605726d308a546"
+    },
+    "Fields050": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "0567ff5054f3c2db9ff321aca8c6b5a6e33d3c249da77c3cb0c58f0e3c7e3058",
+      "oracle": "244b22925ade68bd880bd6b75e4041cf632396c4b4a31b8eedc272e3fad04879",
+      "trace": "e52dea0dff02a49ebb10bed88c52f690537b488a92fef55534a6af6be1ac096c"
+    },
+    "Fields051": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "e23c013e57a3a45eed2f3690d88462add1be245e7198302be13041de74cb420c",
+      "oracle": "28b4c58d34d158e8dbbfcce2df8afead72bba0ed75cce6ca96af71eab714535f",
+      "trace": "5413dc79b33fcffa612154d6d27ebf07577c83f1a8a393ab1b0df875ddf78e6b"
+    },
+    "Fields052": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "258538d6f2531ba0c3a2f401ae5fd4badd61114af8e630afeecbe6aa6068605a",
+      "oracle": "4fd1de9d6cd0f702d956f42684ee1157732159ad18aa08d31859931f6ef3bae2",
+      "trace": "5aa375b2a959f95504321264ab1a67387f4a28b7bcd5cafb632224678f834801"
+    },
+    "Fields053": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14410,
+      "verified_trace_rows": 14410,
+      "dll": "118e630c094b574df60892b6f8fbd7dec7a1055df81052063c326eae8456fd0a",
+      "oracle": "780d63d03b1c2aa8fcd54bf42386c1b3f5432f12b03b4663fdf13a93d21910d8",
+      "trace": "d629ab242ed75577e9aa66c7444e60e26cb17c4088b9b3afc4a5467d17186b54"
+    },
+    "Fields054": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "74fc4f461e998aab9f3dadaa7547cfb6048a58b9c9fefcdf0b013aec9d23f8d9",
+      "oracle": "a0e3703a9b525ae4b0eb782e660a7406e2e64ed449950fcf9869f17e10021578",
+      "trace": "6fced57659ec2e55688c45dbb7715eb50a96f455451ef836792756dd29094da5"
+    },
+    "Fields055": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14420,
+      "verified_trace_rows": 14420,
+      "dll": "ff987c51bcbfbe0df9a098df14f98fe433d59de9dbb99044564d83d71dc13e9e",
+      "oracle": "9e282120f2ab02355424c5784022dc6fed9a6439094ff3b148c42cc66e4d16fe",
+      "trace": "2926db17a16db91034f8ac284aba44d0dbdb5cacbeb500ef8e43bb1e436e0fcd"
+    },
+    "Fields056": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "910d8872a5e833061ca2c955d8753b57c0d8b2db757c471b9f3f920f6a5da959",
+      "oracle": "c8034bd26d99f1bd281f3defcc1c01cf749cc5e6342af680c9fd99bd2f5cda25",
+      "trace": "136b275dc7bb4fd90d9418fed8dd8f5de44f3b368fd24dd7f77d9cdbd8f0cbf2"
+    },
+    "Fields057": {
+      "native": 96,
+      "plain": 96,
+      "trace_rows": 14400,
+      "verified_trace_rows": 14400,
+      "dll": "f760625e2c59b3e1297116b8085f84f99ff2cbcebcce0310b7fc01590889d456",
+      "oracle": "4204927c7c9b78c2734547f05dfaef523faf11bcc1c6e80a6b5e5bb87f61bab9",
+      "trace": "821720ffaea0a45f541435a3613046ab54353b27d245df66c0ee16f26802bdd0"
+    },
+    "Fields058": {
+      "native": 9,
+      "plain": 9,
+      "trace_rows": 1350,
+      "verified_trace_rows": 1350,
+      "dll": "64fae2c3465f124701a4e560b1c46f0a276c6fdd0689e38a9901f3d6369534c6",
+      "oracle": "a1bd1b2c4c6f56f8d01094018477ee740167d8bfd103e6a14a36f9819d4c9d19",
+      "trace": "2f6e7dd398ca7c7b1dd0ad23a77d10d588bc59bc09195c6a54d3b1fae464ee5c"
+    }
+  },
+  "verified_fields": 5577,
+  "invocations_per_host": 27885,
+  "verified_trace_rows": 838720
+}

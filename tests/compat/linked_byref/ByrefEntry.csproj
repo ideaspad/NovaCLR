@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="ByrefMiddle.csproj" />
+    <ProjectReference Include="ByrefLeaf.csproj" />
+  </ItemGroup>
+</Project>

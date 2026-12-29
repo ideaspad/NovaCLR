@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Registered.cs" />
+    <Reference Include="Referenced">
+      <HintPath>$(Referenced)</HintPath>
+    </Reference>
+    <Reference Include="Catalog">
+      <HintPath>$(Original)</HintPath>
+    </Reference>
+    <EmbeddedResource Include="$(Original)" LogicalName="Catalog.dll" />
+    <EmbeddedResource Include="$(Replacement)" LogicalName="Replacement.dll" />
+    <EmbeddedResource Include="$(Referenced)" LogicalName="Referenced.dll" />
+  </ItemGroup>
+</Project>

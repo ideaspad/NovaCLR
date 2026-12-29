@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Client.cs" />
+    <ProjectReference Include="East.csproj" Aliases="east" />
+    <ProjectReference Include="West.csproj" Aliases="west" />
+  </ItemGroup>
+</Project>

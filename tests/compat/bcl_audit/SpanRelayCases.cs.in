@@ -1,0 +1,279 @@
+using System;
+
+public static class SpanRelayCases
+{
+    private static void Shift<T>(T[] cells)
+    {
+        Span<T> all = cells.AsSpan();
+        ReadOnlySpan<T> read = all;
+        read.Slice(0, 3).CopyTo(all.Slice(1));
+    }
+
+    private static bool Relay<T>(ReadOnlySpan<T> read, Span<T> write)
+    {
+        return read.Slice(1).TryCopyTo(write.Slice(0, 3));
+    }
+
+    public static int ArrayLong(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        Span<long> all = a.AsSpan();
+        return all.Length + x;
+    }
+
+    public static int SliceLong(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        Span<long> all = new Span<long>(a);
+        return all.Slice(1, 2).Length + x;
+    }
+
+    public static int CopyLong(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        new Span<long>(a, 0, 3).CopyTo(new Span<long>(a, 1, 3));
+        return unchecked((int)(a[0] + 3 * a[1] + 5 * a[2] + 7 * a[3]));
+    }
+
+    public static int LocalLong(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        Shift(a);
+        return unchecked((int)(a[0] + 3 * a[1] + 5 * a[2] + 7 * a[3]));
+    }
+
+    public static int LocalInt(int x)
+    {
+        int[] a = { 11, x, 31, 41 };
+        Shift(a);
+        return unchecked(a[0] + 3 * a[1] + 5 * a[2] + 7 * a[3]);
+    }
+
+    public static int RelayLong(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        if (!Relay<long>(new ReadOnlySpan<long>(a), new Span<long>(a))) return -1;
+        return unchecked((int)(a[0] + 3 * a[1] + 5 * a[2] + 7 * a[3]));
+    }
+
+    private static bool Slide<T>(T[] data, int first, int last, int count)
+    {
+        Span<T> source = data.AsSpan(first, count);
+        return source.TryCopyTo(data.AsSpan(last));
+    }
+
+    public static int SameToken(int x)
+    {
+        long[] a = new long[5];
+        int[] b = new int[5];
+        a[1] = 0x100000000L + x;
+        b[2] = unchecked(x + 93);
+        if (!Slide(a, 0, 1, 4) || !Slide(b, 1, 0, 4)) return 0;
+        return unchecked((int)(a[2] >> 32) + 17 * (int)a[2] + 23 * b[1]);
+    }
+
+    public static int TryShort(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        Span<long> part = a.AsSpan(1);
+        if (part.TryCopyTo(a.AsSpan(2))) return -20;
+        return unchecked((int)(a[0] + 3 * a[1] + 5 * a[2] + 7 * a[3]));
+    }
+
+    public static int ThrowShort(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        ReadOnlySpan<long> read = a.AsSpan(0, 3);
+        try
+        {
+            read.CopyTo(a.AsSpan(2));
+            return -100;
+        }
+        catch (ArgumentException)
+        {
+            if (a[2] != 31 || a[3] != 41) return -101;
+            read.CopyTo(a.AsSpan(1));
+            return unchecked((int)(a[1] + a[2] * 3 + a[3] * 5));
+        }
+    }
+
+    public static int NullAsSpan(int x)
+    {
+        long[] a = null;
+        int value = a.AsSpan().Length + a.AsSpan(0, 0).Length;
+        try
+        {
+            return a.AsSpan(x).Length + value;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return unchecked(x * 9 + 1);
+        }
+    }
+
+    public static int BadRange(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        try
+        {
+            return a.AsSpan(x, 2).Slice(x, 1).Length;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return unchecked((int)(a[1] + 7));
+        }
+    }
+
+    public static int BadSlice(int x)
+    {
+        long[] a = { 11L, x, 31L, 41L };
+        ReadOnlySpan<long> part = a.AsSpan(1, 2);
+        try
+        {
+            return part.Slice(1, x).Length;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return unchecked(x * 5 + 1);
+        }
+    }
+
+    public static int EmptyAndSelf(int x)
+    {
+        byte[] a = new byte[7];
+        a[5] = unchecked((byte)(x + 66));
+        Span<byte> s = a.AsSpan(1);
+        s.CopyTo(s);
+        s.Slice(6).CopyTo(a.AsSpan(7, 0));
+        return a[5] + (s.Slice(6).TryCopyTo(s) ? 5 : -20);
+    }
+
+    public static int SmallBytes(int x)
+    {
+        byte[] a = new byte[7];
+        a[1] = unchecked((byte)(x + 31));
+        a[2] = unchecked((byte)(x + 21));
+        a[3] = unchecked((byte)(x + 11));
+        a.AsSpan(1, 3).CopyTo(a.AsSpan(4));
+        return a[4] + 3 * a[5] + 7 * a[6];
+    }
+
+    public static int LongBytes(int x)
+    {
+        byte[] a = new byte[320];
+        byte[] b = new byte[333];
+        for (int i = 0; i < a.Length; i++) a[i] = unchecked((byte)(x + i));
+        a.AsSpan(1, 313).CopyTo(b.AsSpan(9));
+        int value = 0;
+        for (int i = 0; i < b.Length; i++) value = unchecked(value * 31 + b[i]);
+        return value;
+    }
+
+    public static int ShortCells(int x)
+    {
+        short[] a = new short[6];
+        a[1] = unchecked((short)(x + 321));
+        a[2] = unchecked((short)(x - 543));
+        if (!Slide(a, 1, 0, 4)) return -1;
+        return a[0] + 13 * a[1] + a[2];
+    }
+
+    public static int UnsignedCells(int x)
+    {
+        uint[] a = new uint[5];
+        a[0] = unchecked((uint)x);
+        a[1] = unchecked((uint)x + 13);
+        a[2] = 0xff001234;
+        a.AsSpan(0, 3).CopyTo(a.AsSpan(2));
+        return unchecked((int)(a[2] + 7 * a[3] + 11 * a[4]));
+    }
+
+    public static int StackAndArray(int x)
+    {
+        Span<int> scratch = stackalloc int[5];
+        scratch[0] = 27;
+        scratch[1] = x;
+        scratch[2] = 48;
+        scratch.Slice(0, 3).CopyTo(scratch.Slice(1));
+        int[] data = new int[4];
+        scratch.Slice(1, 3).CopyTo(data.AsSpan(1));
+        return unchecked(data[1] + 7 * data[2] + 11 * data[3]);
+    }
+
+    public static int SignedByteCells(int x)
+    {
+        sbyte[] a = new sbyte[6];
+        a[1] = unchecked((sbyte)(x - 120));
+        a[2] = unchecked((sbyte)(x + 18));
+        ReadOnlySpan<sbyte> source = a.AsSpan(1, 2);
+        if (!source.TryCopyTo(a.AsSpan(2))) return 0;
+        return a[2] * 33 + a[3];
+    }
+
+    public static int UnsignedShortCells(int x)
+    {
+        ushort[] a = new ushort[5];
+        a[0] = unchecked((ushort)(x + 57643));
+        a[1] = unchecked((ushort)(x + 135));
+        if (!Slide(a, 0, 1, 3)) return -1;
+        return a[1] + a[2] * 31;
+    }
+
+    public static int UnsignedLongCells(int x)
+    {
+        ulong[] a = new ulong[5];
+        a[0] = 0x8123456789abcdefUL;
+        a[1] = unchecked((ulong)x);
+        ReadOnlySpan<ulong> source = a.AsSpan(0, 3);
+        source.CopyTo(a.AsSpan(1));
+        return unchecked((int)((a[1] >> 32) ^ a[2]));
+    }
+
+    public static int DoubleCells(int x)
+    {
+        double[] a = new double[5];
+        a[0] = x;
+        a[1] = 0.5;
+        a[2] = -123.5;
+        a.AsSpan(0, 3).CopyTo(a.AsSpan(1));
+        return (a[1] == x ? 1 : 0) + (a[2] == 0.5 ? 2 : 0) + (a[3] == -123.5 ? 4 : 0);
+    }
+
+    public static int LargeBlock(int x)
+    {
+        byte[] a = new byte[2099];
+        byte[] b = new byte[2100];
+        a[8] = unchecked((byte)(x + 3));
+        a[2056] = unchecked((byte)(x + 105));
+        b[7] = 18;
+        b[2057] = 99;
+        ReadOnlySpan<byte> source = a.AsSpan(8, 2049);
+        source.CopyTo(b.AsSpan(8));
+        return b[7] + b[8] * 3 + b[2056] * 11 + b[2057] * 31;
+    }
+
+    public static int DefaultCopy(int x)
+    {
+        ReadOnlySpan<long> empty = default;
+        Span<long> target = default;
+        empty.CopyTo(target);
+        return empty.TryCopyTo(target) ? unchecked(x + 5) : -777;
+    }
+
+    public static int ShortParameter(int x)
+    {
+        byte[] data = new byte[5];
+        data[0] = unchecked((byte)x);
+        data[4] = 157;
+        try
+        {
+            data.AsSpan().CopyTo(data.AsSpan(4));
+            return -1;
+        }
+        catch (ArgumentException error)
+        {
+            if (error.ParamName != "destination") return -2;
+            return data[4] + data[0] * 13 + error.Message.Length * 31;
+        }
+    }
+}

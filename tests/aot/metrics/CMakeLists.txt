@@ -1,0 +1,10 @@
+if(NOVACLR_AOT_METRICS)
+    add_executable(bm401 driver.cpp "${generated}")
+    # scalar.cpp is produced by the existing custom command in the parent.
+    set_source_files_properties("${generated}" PROPERTIES GENERATED TRUE)
+    add_dependencies(bm401 aot_test)
+    novaclr_configure_target(bm401)
+    target_link_libraries(bm401 PRIVATE novaclr_aot_bridge)
+    add_test(NAME bm401_routes COMMAND bm401 "${dll}")
+    set_tests_properties(bm401_routes PROPERTIES TIMEOUT 30)
+endif()

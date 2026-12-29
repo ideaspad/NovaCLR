@@ -1,0 +1,206 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    // The pair provides two distinct, same-width framework TypeRefs for
+    // the isolated metadata test. Neither value is a test result.
+    private static int EnumPair(SeekOrigin first, StringComparison second) => (int)first + (int)second;
+
+    public static int Origins(int x)
+    {
+        var data = new byte[12];
+        for (var i = 0; i < data.Length; ++i) data[i] = (byte)(x + 11 * i);
+        var stream = new MemoryStream(data, 3, 7, false);
+        long first = stream.Seek(2, SeekOrigin.Begin);
+        int value = stream.ReadByte();
+        long second = stream.Seek(-2, SeekOrigin.Current);
+        long third = stream.Seek(-1, SeekOrigin.End);
+        return (int)(first * 1000000 + second * 100000 + third * 10000 + stream.Position * 1000) + value;
+    }
+
+    public static int Limits(int x)
+    {
+        var s = new MemoryStream(new byte[9], 3, 5, false);
+        s.Position = 2;
+        int flags = 0;
+        try { s.Seek(int.MaxValue - 2, SeekOrigin.Begin); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset") flags += 1; }
+        catch (IOException) { flags += 9; }
+        try { s.Seek(int.MaxValue - 4, SeekOrigin.Current); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset") flags += 10; }
+        catch (IOException) { flags += 90; }
+        try { s.Seek(int.MaxValue - 7, SeekOrigin.End); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset") flags += 100; }
+        catch (IOException) { flags += 900; }
+        return flags + (int)s.Position * 1000 + (x & 1) * 10000;
+    }
+
+    public static int Back(int x)
+    {
+        var s = new MemoryStream(new byte[10], 3, 4, false);
+        s.Position = 3;
+        int score = 0;
+        try { s.Seek(-1, SeekOrigin.Begin); }
+        catch (IOException e) { score = e.Message.Length; }
+        try { s.Seek(x < 0 ? long.MinValue : -4, SeekOrigin.Current); }
+        catch (IOException e) { score += e.Message.Length * 100; }
+        try { s.Seek(-5, SeekOrigin.End); }
+        catch (IOException e) { score += e.Message.Length * 10000; }
+        return score + (int)s.Position;
+    }
+
+    public static int Invalid(int x)
+    {
+        var s = new MemoryStream(new byte[10], 2, 4, false);
+        s.Position = 1;
+        try { s.Seek(long.MaxValue, (SeekOrigin)(x < 0 ? -1 : 3)); return -1; }
+        catch (ArgumentOutOfRangeException) { return -2; }
+        catch (ArgumentException e) { return e.Message.Length * 10 + (int)s.Position; }
+    }
+
+    public static int UpperEdge(int x)
+    {
+        var s = new MemoryStream(new byte[9], 4, 3, false);
+        long limit = int.MaxValue - 4L;
+        if (s.Seek(limit, SeekOrigin.Begin) != limit || s.Position != limit) return -1;
+        if (s.ReadByte() != -1 || s.Position != limit) return -2;
+        if (s.Seek(-limit, SeekOrigin.Current) != 0 || s.Position != 0) return -3;
+        if (s.Seek(limit - 3, SeekOrigin.End) != limit) return -4;
+        return (int)s.Position ^ x;
+    }
+
+    public static int FailAndRecover(int x)
+    {
+        var data = new byte[8];
+        data[5] = (byte)x;
+        var s = new MemoryStream(data, 3, 4, false);
+        s.Position = 2;
+        int score = 0;
+        try { s.Seek(x < 0 ? long.MinValue : -3, SeekOrigin.Current); }
+        catch (IOException e) { if (e.Message.Length == 76) score = 1; }
+        if (s.Position != 2) return -1;
+        try { s.Seek(long.MaxValue, SeekOrigin.End); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "offset" && e.ActualValue == null) score += e.Message.Length * 10;
+        }
+        if (s.Position != 2) return -2;
+        try { s.Seek(0, (SeekOrigin)17); }
+        catch (ArgumentException e) { if (e.ParamName == null) score += e.Message.Length * 1000; }
+        if (s.Position != 2 || s.Seek(0, SeekOrigin.Current) != 2) return -3;
+        return score * 1000 + s.ReadByte();
+    }
+
+    public static int Rewind(int x)
+    {
+        var data = new byte[18];
+        for (int i = 0; i < data.Length; ++i) data[i] = (byte)(x + i * 13);
+        var s = new MemoryStream(data, 3, 12, false);
+        var output = new byte[14];
+        s.Position = 4;
+        long p = s.Seek(-2, SeekOrigin.Current);
+        int n = s.Read(output, 1, 10);
+        long q = s.Seek(-1, SeekOrigin.End);
+        int v = s.ReadByte();
+        long r = s.Seek(-12, SeekOrigin.Current);
+        return (int)(p * 1000000 + n * 100000 + q * 10000 + r * 1000 + s.Position * 100 + v + output[1] + output[10]);
+    }
+
+    public static int Closed(int x)
+    {
+        var s = new MemoryStream(new byte[9], 1, 5, false);
+        s.Close();
+        int score = 0;
+        try { s.Seek(long.MaxValue, (SeekOrigin)77); }
+        catch (ObjectDisposedException e)
+        {
+            if (string.IsNullOrEmpty(e.ObjectName)) score = e.Message.Length;
+        }
+        try { s.Seek(long.MinValue, SeekOrigin.Current); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 100; }
+        return score + (x & 3) * 10000;
+    }
+
+    public static int NullTarget(int x)
+    {
+        Stream s = null;
+        try { return (int)s.Seek(x, (SeekOrigin)99); }
+        catch (NullReferenceException) { return 47; }
+    }
+
+    public static int Mixed(int x)
+    {
+        var m = new MemoryStream(new byte[12], 2, 7, false);
+        int score = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 2) s = Stream.Synchronized(m);
+            score = score * 100 + (int)s.Seek(i + (x & 1), SeekOrigin.Begin) * 10 + (int)s.Position;
+        }
+        return score * 10 + (int)m.Position;
+    }
+
+    public static int Sparse(int x)
+    {
+        var s = new MemoryStream();
+        long first = s.Seek(6, SeekOrigin.End);
+        if (s.Length != 0 || s.Position != 6) return -1;
+        s.WriteByte((byte)x);
+        long second = s.Seek(-2, SeekOrigin.Current);
+        if (s.ReadByte() != 0) return -2;
+        int value = s.ReadByte();
+        long beyond = s.Seek(4, SeekOrigin.End);
+        return (int)(first * 1000000 + second * 100000 + value * 100 + beyond + s.Length + s.ReadByte());
+    }
+
+    public static int Empty(int x)
+    {
+        var s = new MemoryStream(new byte[9], 9, 0, false);
+        long a = s.Seek(0, SeekOrigin.End);
+        long b = s.Seek(7, SeekOrigin.Begin);
+        long c = s.Seek(-7, SeekOrigin.Current);
+        return (int)(a + b * 10 + c * 100 + s.Length + s.Position) ^ x;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(MemoryStream).Module;
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        var source = typeof(Entry).Module;
+        var pair = typeof(Entry).GetMethod(nameof(EnumPair), BindingFlags.Static | BindingFlags.NonPublic);
+        Console.Error.WriteLine($"enum\t{Convert.ToHexString(source.ResolveSignature(pair.MetadataToken))}");
+        foreach (var m in new[] { typeof(MemoryStream).GetMethod("Seek"),
+            typeof(MemoryStream).GetMethod("SeekCore", BindingFlags.Instance | BindingFlags.NonPublic) })
+        {
+            var code = m.GetMethodBody().GetILAsByteArray();
+            var sig = Convert.ToHexString(core.ResolveSignature(m.MetadataToken));
+            var locals = Convert.ToHexString(core.ResolveSignature(m.GetMethodBody().LocalSignatureMetadataToken));
+            Console.Error.WriteLine($"target\t{m.Name}\t{m.MetadataToken:X8}\t{sig}\t{locals}\t{Convert.ToHexString(code)}");
+        }
+        foreach (var run in new Converter<int, int>[]
+            { Origins, Limits, Back, Invalid, UpperEdge, FailAndRecover,
+              Rewind, Closed, NullTarget, Mixed, Sparse, Empty })
+        {
+            var caller = run.Method;
+            var bytes = caller.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.DeclaringType != typeof(Stream) || target.Name != "Seek") continue;
+                var sig = Convert.ToHexString(caller.Module.ResolveSignature(member));
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{pc:X4}\t" +
+                                        $"{member:X8}\t{target.DeclaringType}\t{target.Name}\t{sig}");
+                pc += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

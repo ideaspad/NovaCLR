@@ -1,0 +1,61 @@
+using System;
+using System.IO;
+
+public static class Entry
+{
+    static string Text(int x) => x == 0 ? "" : x == 1 ? "ababa" : x == -1 ? "a\0b\0c" :
+        x < 0 ? "\ud800\udc00\ud800" : "ababababababababababababababababababababababababaX";
+    static string Needle(int x) => x == 0 ? "" : x == 1 ? "aba" : x == -1 ? "\0b\0" :
+        x < 0 ? "\udc00\ud800" : "abababababaX";
+    static string Unit(int x) => x == 0 ? "x" : x == 1 ? "a" : x == -1 ? "\0" :
+        x < 0 ? "\ud800" : "X";
+    static string Repeated(int x) => new string('\uffff', x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 4 : x < 0 ? 15 : 173);
+
+    public static int Match(int x) => Text(x).Contains(Needle(x)) ? 1 : 0;
+    public static int Single(int x) => Text(x).Contains(Unit(x)) ? 1 : 0;
+    public static int Empty(int x) => Text(x).Contains("") ? 1 : 0;
+    public static int Miss(int x) => Text(x).Contains("abc") ? 1 : 0;
+    public static int Longer(int x) => Text(x).Contains(Text(x) + "Z") ? 1 : 0;
+    public static int Same(int x) => Text(x).Contains(Text(x)) ? 1 : 0;
+    public static int Absent(int x) => Repeated(x).Contains("\uffff\ufffe") ? 1 : 0;
+    public static int Suffix(int x) => (Repeated(x) + "Y").Contains("\uffffY") ? 1 : 0;
+    public static int Prefix(int x) => ("XY" + Repeated(x)).Contains("XY") ? 1 : 0;
+    public static int Long(int x) => ("Y" + Repeated(x) + "Z").Contains(Repeated(x) + "Z") ? 1 : 0;
+    public static int NullValue(int x)
+    {
+        try { return Text(x).Contains((string)null) ? 1 : 0; }
+        catch (ArgumentNullException ex) { return (ex.ParamName ?? "").Length; }
+    }
+    public static int NullThis(int x)
+    {
+        string text = null;
+        try { return text.Contains(Needle(x)) ? 1 : 0; }
+        catch (NullReferenceException) { return 101; }
+    }
+
+    static void Write(Func<int, int> test)
+    {
+        var m = test.Method;
+        var body = m.GetMethodBody().GetILAsByteArray();
+        int count = 0;
+        for (int i = 0; i + 4 < body.Length; i++)
+        {
+            if (body[i] != 0x6f || body[i + 4] != 0x0a) continue;
+            int member = BitConverter.ToInt32(body, i + 1);
+            var target = m.Module.ResolveMethod(member);
+            if (target.DeclaringType != typeof(string) || target.Name != "Contains") continue;
+            File.AppendAllText("sites.tsv", $"{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t" +
+                $"{member:X8}\t{target.MetadataToken:X8}\n");
+            count++;
+        }
+        if (count != 1) throw new InvalidDataException(m.Name);
+        Console.WriteLine($"Entry\t{m.Name}\t{test(0)}\t{test(1)}\t{test(-1)}\t" +
+            $"{test(int.MinValue)}\t{test(int.MaxValue)}");
+    }
+
+    public static void Main()
+    {
+        Write(Match); Write(Single); Write(Empty); Write(Miss); Write(Longer); Write(Same);
+        Write(Absent); Write(Suffix); Write(Prefix); Write(Long); Write(NullValue); Write(NullThis);
+    }
+}

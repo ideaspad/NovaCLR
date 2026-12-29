@@ -1,0 +1,9 @@
+task,module,type,name,signature,tokens,before,candidate_before,handler_ids_before,after,entries
+TASK-031,System.Private.CoreLib,System.Array,MaxLength,cc=08 arity=0 required=0 ()->Int32,060002EC,NATIVE,review_boundary,ArrayExtension/00000007,ORIGINAL,1
+TASK-047,System.Private.CoreLib,System.Convert,ToInt32,cc=00 arity=0 required=1 (Int32)->Int32,06000F76,NATIVE,review_managed_body,ConvertValue/00000808,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Int32,Max,"cc=00 arity=0 required=2 (Int32,Int32)->Int32",060016A7,NATIVE,review_managed_body,Integer/00000003,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Int32,Min,"cc=00 arity=0 required=2 (Int32,Int32)->Int32",060016A9,NATIVE,review_managed_body,Integer/00000004,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Int32,Sign,cc=00 arity=0 required=1 (Int32)->Int32,060016AB,NATIVE,review_managed_body,Integer/00000002,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Math,Max,"cc=00 arity=0 required=2 (Int32,Int32)->Int32",06000667,UNKNOWN,,,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Math,Min,"cc=00 arity=0 required=2 (Int32,Int32)->Int32",06000675,UNKNOWN,,,ORIGINAL,1
+TASK-034,System.Private.CoreLib,System.Math,Sign,cc=00 arity=0 required=1 (Int32)->Int32,0600068C,UNKNOWN,,,ORIGINAL,1

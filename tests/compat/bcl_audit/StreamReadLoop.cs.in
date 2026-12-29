@@ -1,0 +1,225 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Exact(int x)
+    {
+        var source = new byte[12];
+        source[4] = (byte)x;
+        source[7] = 41;
+        var output = new byte[7];
+        output[1] = 5;
+        output[6] = 55;
+        Stream s = new MemoryStream(source, 3, 7, false);
+        s.Position = 1;
+        s.ReadExactly(new Span<byte>(output, 2, 4));
+        if (output[1] != 5 || output[6] != 55 || output[5] != 41 || s.Position != 5) return -1;
+        return output[2] + output[5] * 1000;
+    }
+
+    public static int Array(int x)
+    {
+        var b = new byte[321];
+        for (int i = 0; i < b.Length; ++i) b[i] = (byte)(x + i);
+        var s = new MemoryStream(b, 1, 318, false);
+        s.ReadExactly(b, 3, 313);
+        if (s.Position != 313 || s.Length != 318 || b[316] != (byte)(x + 316)) return -1;
+        for (int i = 0; i < 313; ++i) if (b[i + 3] != (byte)(x + i + 1)) return -2;
+        return b[3] + b[315] * 1000;
+    }
+
+    public static int Minimum(int x)
+    {
+        var a = new byte[10];
+        a[3] = (byte)x;
+        a[7] = 71;
+        var s = new MemoryStream(a, 2, 6, false);
+        var b = new byte[10];
+        b[7] = 64;
+        int n = s.ReadAtLeast(new Span<byte>(b, 1, 7), 2);
+        if (n != 6 || s.Position != 6 || b[6] != 71 || b[7] != 64) return -1;
+        return n * 1000 + b[2];
+    }
+
+    public static int Short(int x)
+    {
+        var a = new byte[5];
+        a[2] = (byte)x;
+        Stream s = new MemoryStream(a, 1, 3, false);
+        var b = new byte[8];
+        b[5] = 14;
+        int n = s.ReadAtLeast(new Span<byte>(b, 2, 6), 5, false);
+        if (n != 3 || b[5] != 14 || s.Position != 3) return -1;
+        int e = s.ReadAtLeast(new Span<byte>(b, 2, 6), 1, false);
+        if (e != 0 || s.Position != 3) return -2;
+        return 1000 * n + b[3];
+    }
+
+    public static int Eof(int x)
+    {
+        var a = new byte[4];
+        a[1] = (byte)x;
+        Stream s = new MemoryStream(a);
+        var b = new byte[8];
+        b[6] = 91;
+        int result = 0;
+        try { s.ReadExactly(new Span<byte>(b, 2, 6)); }
+        catch (EndOfStreamException e)
+        {
+            if (e.HResult != unchecked((int)0x80070026)) return -3;
+            result = e.Message.Length;
+        }
+        if (result == 0 || b[3] != (byte)x || b[6] != 91 || s.Position != 4) return -1;
+        try { result += s.ReadAtLeast(new Span<byte>(b), 1); }
+        catch (EndOfStreamException e) { result += e.Message.Length * 100; }
+        s.Position = 3;
+        try { s.ReadExactly(b, 0, 2); }
+        catch (EndOfStreamException e) { result += e.Message.Length * 10000; }
+        if (s.Position != 4 || result < 10000) return -2;
+        s.Position = 1;
+        s.ReadExactly(b, 0, 1);
+        return result + b[0];
+    }
+
+    public static int Empty(int x)
+    {
+        var s = new MemoryStream(new byte[8]);
+        s.Position = 3;
+        Span<byte> dest = stackalloc byte[6];
+        dest[0] = (byte)x;
+        int n = s.ReadAtLeast(dest, 0);
+        if (n != 0 || s.Position != 3 || dest[0] != (byte)x) return -1;
+        s.Close();
+        s.ReadExactly(default(Span<byte>));
+        s.ReadExactly(new byte[2], 2, 0);
+        return dest[0] + 1000 * s.ReadAtLeast(default, 0, false);
+    }
+
+    public static int Limits(int x)
+    {
+        var s = new MemoryStream(new byte[4]);
+        var b = new byte[7];
+        b[1] = (byte)x;
+        int result = 0;
+        try { result = s.ReadAtLeast(new Span<byte>(b, 1, 3), -1, false); }
+        catch (ArgumentOutOfRangeException e) { result = e.ParamName.Length; }
+        if (s.Position != 0 || result == 0) return -1;
+        s.Close();
+        try { result += s.ReadAtLeast(new Span<byte>(b, 1, 3), 4); }
+        catch (ArgumentOutOfRangeException e) { result += 100 * e.ParamName.Length; }
+        try { s.ReadExactly(new Span<byte>(b, 1, 3)); }
+        catch (ObjectDisposedException e) { result += 10000 * e.Message.Length; }
+        return b[1] + result;
+    }
+
+    public static int InvalidArray(int x)
+    {
+        Stream s = new MemoryStream(new byte[3]);
+        var b = new byte[7];
+        b[2] = (byte)x;
+        int result = 0;
+        try { s.ReadExactly(null, -1, 2); }
+        catch (ArgumentNullException e) { result = e.ParamName.Length; }
+        try { s.ReadExactly(b, -1, 3); }
+        catch (ArgumentOutOfRangeException e) { result += e.ParamName.Length * 10; }
+        try { s.ReadExactly(b, 6, 2); }
+        catch (ArgumentOutOfRangeException e) { result += e.ParamName.Length * 100; }
+        try { s.ReadExactly(b, 0, int.MinValue); }
+        catch (ArgumentOutOfRangeException e) { result += e.ParamName.Length * 1000; }
+        if (s.Position != 0 || b[2] != (byte)x) return -1;
+        return result + b[2];
+    }
+
+    public static int Frame(int x)
+    {
+        var a = new byte[9];
+        a[0] = (byte)x;
+        a[8] = 31;
+        Stream s = new MemoryStream(a, false);
+        Span<byte> b = stackalloc byte[6];
+        s.ReadExactly(b);
+        if (s.Position != 6 || b[0] != (byte)x) return -1;
+        int n = s.ReadAtLeast(b, 5, false);
+        if (n != 3 || s.Position != 9 || b[2] != 31) return -2;
+        return n + b[2] * 1000;
+    }
+
+    public static int Beyond(int x)
+    {
+        Stream s = new MemoryStream(new byte[3], false);
+        s.Position = 11;
+        var b = new byte[5];
+        b[1] = (byte)x;
+        int n = s.ReadAtLeast(new Span<byte>(b, 1, 3), 3, false);
+        if (n != 0 || s.Position != 11 || b[1] != (byte)x) return -1;
+        try { s.ReadExactly(b, 1, 3); }
+        catch (IOException e) { n = e.Message.Length; }
+        if (n == 0 || s.Position != 11 || b[1] != (byte)x) return -2;
+        return n * 1000 + b[1];
+    }
+
+    public static int Mixed(int x)
+    {
+        var a = new byte[4];
+        a[0] = (byte)x;
+        var b = new byte[4];
+        var m = new MemoryStream(a);
+        int score = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 2) s = Stream.Synchronized(m);
+            s.Position = 0;
+            int n = s.ReadAtLeast(new Span<byte>(b), 2, false);
+            if (i == 1 ? n != 0 : n != 4) return -1;
+            score += n;
+        }
+        return b[0] + 1000 * score;
+    }
+
+    public static int Null(int x)
+    {
+        Stream s = null;
+        var b = new byte[4];
+        int score = 0;
+        try { s.ReadExactly(new Span<byte>(b)); }
+        catch (NullReferenceException) { score++; }
+        try { score += s.ReadAtLeast(new Span<byte>(b), 0); }
+        catch (NullReferenceException) { score += 10; }
+        try { s.ReadExactly(b, 0, 0); }
+        catch (NullReferenceException) { score += 100; }
+        return score + (byte)x;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(Stream).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        var method = typeof(Stream).GetMethod("ReadAtLeastCore", BindingFlags.NonPublic | BindingFlags.Instance);
+        var read = typeof(MemoryStream).GetMethod("Read", [typeof(Span<byte>)]);
+        Console.Error.WriteLine($"loop\t{method.MetadataToken:X8}\t{read.GetBaseDefinition().MetadataToken:X8}\t" +
+            $"{read.MetadataToken:X8}\t{Convert.ToHexString(method.GetMethodBody().GetILAsByteArray())}");
+        foreach (var run in new Converter<int, int>[] {
+            Exact, Array, Minimum, Short, Eof, Empty, Limits, InvalidArray, Frame, Beyond, Mixed, Null })
+        {
+            var caller = run.Method;
+            var il = caller.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= il.Length; ++i)
+            {
+                if (il[i] != 0x6f || il[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(il, i + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.Name is not ("ReadExactly" or "ReadAtLeast")) continue;
+                if (target.DeclaringType != typeof(Stream) || target.IsVirtual) throw new Exception();
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{target.Name}\t{target.MetadataToken:X8}\t{Convert.ToHexString(caller.Module.ResolveSignature(member))}");
+                i += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", System.Array.ConvertAll(inputs, run)));
+        }
+    }
+}

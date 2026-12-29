@@ -1,0 +1,89 @@
+10.0.14
+StreamVersionNames	EmptyName	961	960	-962	-2147482687	2147482686	<null>	<empty>	<null>	<null>
+StreamVersionNames	EntryName	962	963	-963	-2147482686	2147482685	StreamVersionNames	StreamVersionNames, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null	<empty>	1.0.0.0
+StreamVersionNames	LoadedName	994	995	-995	-2147482654	2147482653	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	RuntimeRef	996	997	-997	-2147482652	2147482651	System.Runtime	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	<empty>	10.0.0.0
+StreamVersionNames	ParseSimple	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload	<null>	<null>
+StreamVersionNames	ByContextSimple	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextSimple	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameSimple	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseTwo	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10	<null>	2.10.-1.-1
+StreamVersionNames	ByContextTwo	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextTwo	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameTwo	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseThree	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10.20	<null>	2.10.20.-1
+StreamVersionNames	ByContextThree	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextThree	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameThree	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseFour	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30	<null>	2.10.20.30
+StreamVersionNames	ByContextFour	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextFour	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameFour	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseLeading	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30	<null>	2.10.20.30
+StreamVersionNames	ByContextLeading	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextLeading	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameLeading	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseLeadingMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.11.20.30	<null>	2.11.20.30
+StreamVersionNames	ByContextLeadingMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.11.20.30
+StreamVersionNames	ByTextLeadingMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.11.20.30
+StreamVersionNames	ByNameLeadingMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.11.20.30
+StreamVersionNames	ParseNoToken	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.9, Culture=neutral	<empty>	2.9.-1.-1
+StreamVersionNames	ByContextNoToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextNoToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameNoToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseNoCulture	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10, PublicKeyToken=null	<null>	2.10.-1.-1
+StreamVersionNames	ByContextNoCulture	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextNoCulture	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameNoCulture	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseMixedToken	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10, PublicKeyToken=abcdef0123456789	<null>	2.10.-1.-1
+StreamVersionNames	ByContextMixedToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextMixedToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameMixedToken	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseMixedMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.11, PublicKeyToken=abcdef0123456789	<null>	2.11.-1.-1
+StreamVersionNames	ByContextMixedMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=abcdef0123456789	<empty>	2.11.-1.-1
+StreamVersionNames	ByTextMixedMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=abcdef0123456789	<empty>	2.11.-1.-1
+StreamVersionNames	ByNameMixedMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=abcdef0123456789	<empty>	2.11.-1.-1
+StreamVersionNames	ParseCultureMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10.20, Culture=fr-FR	fr-FR	2.10.20.-1
+StreamVersionNames	ByContextCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.20, Culture=fr-FR, PublicKeyToken=null	fr-FR	2.10.20.-1
+StreamVersionNames	ByTextCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.20, Culture=fr-FR, PublicKeyToken=null	fr-FR	2.10.20.-1
+StreamVersionNames	ByNameCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.20, Culture=fr-FR, PublicKeyToken=null	fr-FR	2.10.20.-1
+StreamVersionNames	ParseNeutral	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Culture=neutral	<empty>	<null>
+StreamVersionNames	ByContextNeutral	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextNeutral	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameNeutral	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseCultureOnly	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Culture=fr-FR	fr-FR	<null>
+StreamVersionNames	ByContextCultureOnly	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null	fr-FR	<null>
+StreamVersionNames	ByTextCultureOnly	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null	fr-FR	<null>
+StreamVersionNames	ByNameCultureOnly	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null	fr-FR	<null>
+StreamVersionNames	ParseTokenOnly	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, PublicKeyToken=0011abcd2345ef67	<null>	<null>
+StreamVersionNames	ByContextTokenOnly	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextTokenOnly	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameTokenOnly	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseNoVersion	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Culture=neutral, PublicKeyToken=null	<empty>	<null>
+StreamVersionNames	ByContextNoVersion	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextNoVersion	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameNoVersion	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseTrimBuild	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10	<null>	2.10.-1.-1
+StreamVersionNames	ByContextTrimBuild	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByTextTrimBuild	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ByNameTrimBuild	1000	1001	-1001	-2147482648	2147482647	StreamVersionPayload	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	2.10.20.30
+StreamVersionNames	ParseTrimRevision	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.10.21	<null>	2.10.21.-1
+StreamVersionNames	ByContextTrimRevision	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	<empty>	2.10.21.-1
+StreamVersionNames	ByTextTrimRevision	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	<empty>	2.10.21.-1
+StreamVersionNames	ByNameTrimRevision	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	<empty>	2.10.21.-1
+StreamVersionNames	ParseNeutralMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral	<empty>	2.11.-1.-1
+StreamVersionNames	ByContextNeutralMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ByTextNeutralMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ByNameNeutralMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ParseNoCultureMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.11, PublicKeyToken=null	<null>	2.11.-1.-1
+StreamVersionNames	ByContextNoCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ByTextNoCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ByNameNoCultureMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	<empty>	2.11.-1.-1
+StreamVersionNames	ParseMissingSimple	961	960	-962	-2147482687	2147482686	MissingStreamProbe	MissingStreamProbe	<null>	<null>
+StreamVersionNames	ByContextMissingSimple	1008	1009	-1009	-2147482640	2147482639	MissingStreamProbe	MissingStreamProbe, Culture=neutral, PublicKeyToken=null	<empty>	<null>
+StreamVersionNames	ByTextMissingSimple	1008	1009	-1009	-2147482640	2147482639	MissingStreamProbe	MissingStreamProbe, Culture=neutral, PublicKeyToken=null	<empty>	<null>
+StreamVersionNames	ByNameMissingSimple	1008	1009	-1009	-2147482640	2147482639	MissingStreamProbe	MissingStreamProbe, Culture=neutral, PublicKeyToken=null	<empty>	<null>
+StreamVersionNames	ParseFullMiss	961	960	-962	-2147482687	2147482686	StreamVersionPayload	StreamVersionPayload, Version=2.11.0.0, Culture=zh-Hans, PublicKeyToken=abcdef0123456789	zh-Hans	2.11.0.0
+StreamVersionNames	ByContextFullMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.0.0, Culture=zh-Hans, PublicKeyToken=abcdef0123456789	zh-Hans	2.11.0.0
+StreamVersionNames	ByTextFullMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.0.0, Culture=zh-Hans, PublicKeyToken=abcdef0123456789	zh-Hans	2.11.0.0
+StreamVersionNames	ByNameFullMiss	1008	1009	-1009	-2147482640	2147482639	StreamVersionPayload	StreamVersionPayload, Version=2.11.0.0, Culture=zh-Hans, PublicKeyToken=abcdef0123456789	zh-Hans	2.11.0.0

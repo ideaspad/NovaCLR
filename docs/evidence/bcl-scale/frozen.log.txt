@@ -1,0 +1,13 @@
+PASS bcl-scale summary e2ee7a88cf677b25a322bd2c3785e37edc0e339974b1141946e978e8c61ca805 and all report tables
+PASS bcl-scale instances and two independent reverse checks
+PASS bcl-values summary 672f8b8e5e03d1e81faba032a0528d70ff5f94178a24966329ba118d4fc99712 and all report tables
+PASS bcl-values instances and two independent reverse checks
+PASS bcl-phase3 summary 8a4ac1b47a6e34048f7621acf321b07be4f3fcb0c10fab52ce4cadc2378eea2f and all report tables
+PASS bcl-phase3 instances and two independent reverse checks
+PASS bcl-phase2 summary 4fd658ce389a37a745d182934ab3807e275f10555fc4856e494451431a2b7efc and all report tables
+PASS bcl-phase2 instances and two independent reverse checks
+PASS bcl-phase1 summary e229ce0d110e6c0db6476577c8d22bd7aa12913a152a9997454f0565ccd39a7e and all report tables
+PASS bcl-phase1 instances and two independent reverse checks
+PASS bcl-054 summary eb1e2693dc2be3d794479c0273d76f16f4362da48ce8e6694a2d4d4f321f3ecc and all report tables
+PASS bcl-054 instances and two independent reverse checks
+PASS frozen replay

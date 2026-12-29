@@ -1,0 +1,5 @@
+PASS rejected duplicate receipt
+PASS rejected unknown mode
+PASS rejected wrong result
+PASS rejected wrong input
+PASS rejected divergent steps

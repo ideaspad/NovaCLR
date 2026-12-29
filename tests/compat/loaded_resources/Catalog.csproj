@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyVersion Condition="'$(Flavor)' != 'lower'">2.0.0.0</AssemblyVersion>
+    <AssemblyVersion Condition="'$(Flavor)' == 'lower'">1.9.9.9</AssemblyVersion>
+    <DefineConstants Condition="'$(Flavor)' == 'alternate'">$(DefineConstants);ALTERNATE</DefineConstants>
+    <Flavor Condition="'$(Flavor)' == ''">original</Flavor>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(Flavor).resx" LogicalName="Labels.resources" />
+    <EmbeddedResource Include="entry.resx" LogicalName="Unused.resources" Condition="'$(Flavor)' == 'lower'" />
+    <EmbeddedResource Include="$(Flavor).txt" LogicalName="Neutral.bin" />
+    <EmbeddedResource Include="entry.txt" LogicalName="Catalog.bin" Condition="'$(Flavor)' == 'original'" />
+  </ItemGroup>
+</Project>

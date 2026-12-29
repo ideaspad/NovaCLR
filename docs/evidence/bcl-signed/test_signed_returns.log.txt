@@ -1,0 +1,13 @@
+test_cast_event_and_service (__main__.SignedReturns.test_cast_event_and_service) ... ok
+test_exact_image_and_il (__main__.SignedReturns.test_exact_image_and_il) ... ok
+test_exact_promotions (__main__.SignedReturns.test_exact_promotions) ... ok
+test_exact_site_even_if_dispatch_was_changed_too (__main__.SignedReturns.test_exact_site_even_if_dispatch_was_changed_too) ... ok
+test_order_and_multiplicity (__main__.SignedReturns.test_order_and_multiplicity) ... ok
+test_phase_gate_and_legacy_rows (__main__.SignedReturns.test_phase_gate_and_legacy_rows) ... ok
+test_predicate_requires_original_cast_return (__main__.SignedReturns.test_predicate_requires_original_cast_return) ... ok
+test_signed_and_mixed_routes_share_definitions (__main__.SignedReturns.test_signed_and_mixed_routes_share_definitions) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.861s
+
+OK

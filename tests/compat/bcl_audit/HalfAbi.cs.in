@@ -1,0 +1,152 @@
+// Appended to HalfConversions.cs.in by half_conversions.py --abi.
+// The Half-bearing method remains internal to this PE. Every ABI root is
+// i32(i32). Observe both halves of wider values through separate callers.
+public static class HalfAbi
+{
+    static Half Bits(int x) => BitConverter.UInt16BitsToHalf(unchecked((ushort)x));
+
+    public static int CheckedSingle(int x) => BitConverter.SingleToInt32Bits(HalfCalls.Checked<float>(Bits(x)));
+    public static int SaturatingSingle(int x) => BitConverter.SingleToInt32Bits(HalfCalls.Saturating<float>(Bits(x)));
+    public static int TruncatingSingle(int x) => BitConverter.SingleToInt32Bits(HalfCalls.Truncating<float>(Bits(x)));
+    public static int CheckedInt32(int x) => HalfCalls.Checked<int>(Bits(x));
+    public static int SaturatingInt32(int x) => HalfCalls.Saturating<int>(Bits(x));
+    public static int TruncatingInt32(int x) => HalfCalls.Truncating<int>(Bits(x));
+    public static int CheckedUInt32(int x) => unchecked((int)HalfCalls.Checked<uint>(Bits(x)));
+    public static int SaturatingUInt32(int x) => unchecked((int)HalfCalls.Saturating<uint>(Bits(x)));
+    public static int TruncatingUInt32(int x) => unchecked((int)HalfCalls.Truncating<uint>(Bits(x)));
+    public static int CheckedInt64(int x) => unchecked((int)HalfCalls.Checked<long>(Bits(x)));
+    public static int CheckedInt64High(int x) => unchecked((int)((long)HalfCalls.Checked<long>(Bits(x)) >> 32));
+    public static int SaturatingInt64(int x) => unchecked((int)HalfCalls.Saturating<long>(Bits(x)));
+    public static int SaturatingInt64High(int x) => unchecked((int)((long)HalfCalls.Saturating<long>(Bits(x)) >> 32));
+    public static int TruncatingInt64(int x) => unchecked((int)HalfCalls.Truncating<long>(Bits(x)));
+    public static int TruncatingInt64High(int x) => unchecked((int)((long)HalfCalls.Truncating<long>(Bits(x)) >> 32));
+    public static int CheckedUInt64(int x) => unchecked((int)HalfCalls.Checked<ulong>(Bits(x)));
+    public static int CheckedUInt64High(int x) => unchecked((int)((ulong)HalfCalls.Checked<ulong>(Bits(x)) >> 32));
+    public static int SaturatingUInt64(int x) => unchecked((int)HalfCalls.Saturating<ulong>(Bits(x)));
+    public static int SaturatingUInt64High(int x) => unchecked((int)((ulong)HalfCalls.Saturating<ulong>(Bits(x)) >> 32));
+    public static int TruncatingUInt64(int x) => unchecked((int)HalfCalls.Truncating<ulong>(Bits(x)));
+    public static int TruncatingUInt64High(int x) => unchecked((int)((ulong)HalfCalls.Truncating<ulong>(Bits(x)) >> 32));
+    public static int CheckedIntPtr(int x) => unchecked((int)HalfCalls.Checked<nint>(Bits(x)));
+    public static int CheckedIntPtrHigh(int x) => unchecked((int)((long)HalfCalls.Checked<nint>(Bits(x)) >> 32));
+    public static int SaturatingIntPtr(int x) => unchecked((int)HalfCalls.Saturating<nint>(Bits(x)));
+    public static int SaturatingIntPtrHigh(int x) => unchecked((int)((long)HalfCalls.Saturating<nint>(Bits(x)) >> 32));
+    public static int TruncatingIntPtr(int x) => unchecked((int)HalfCalls.Truncating<nint>(Bits(x)));
+    public static int TruncatingIntPtrHigh(int x) => unchecked((int)((long)HalfCalls.Truncating<nint>(Bits(x)) >> 32));
+    public static int CheckedUIntPtr(int x) => unchecked((int)HalfCalls.Checked<nuint>(Bits(x)));
+    public static int CheckedUIntPtrHigh(int x) => unchecked((int)((ulong)HalfCalls.Checked<nuint>(Bits(x)) >> 32));
+    public static int SaturatingUIntPtr(int x) => unchecked((int)HalfCalls.Saturating<nuint>(Bits(x)));
+    public static int SaturatingUIntPtrHigh(int x) => unchecked((int)((ulong)HalfCalls.Saturating<nuint>(Bits(x)) >> 32));
+    public static int TruncatingUIntPtr(int x) => unchecked((int)HalfCalls.Truncating<nuint>(Bits(x)));
+    public static int TruncatingUIntPtrHigh(int x) => unchecked((int)((ulong)HalfCalls.Truncating<nuint>(Bits(x)) >> 32));
+    public static int CheckedChar(int x) => HalfCalls.Checked<char>(Bits(x));
+    public static int CheckedSByte(int x) => HalfCalls.Checked<sbyte>(Bits(x));
+    public static int CheckedByte(int x) => HalfCalls.Checked<byte>(Bits(x));
+    public static int CheckedInt16(int x) => HalfCalls.Checked<short>(Bits(x));
+    public static int CheckedUInt16(int x) => HalfCalls.Checked<ushort>(Bits(x));
+
+    // For a batch of expected failures, report only OverflowException. Every
+    // probe calls the same observed entry as its ordinary successful batch.
+    public static int ThrowsCheckedInt32(int x)
+    {
+        try { _ = CheckedInt32(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUInt32(int x)
+    {
+        try { _ = CheckedUInt32(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedInt64(int x)
+    {
+        try { _ = CheckedInt64(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedInt64High(int x)
+    {
+        try { _ = CheckedInt64High(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUInt64(int x)
+    {
+        try { _ = CheckedUInt64(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUInt64High(int x)
+    {
+        try { _ = CheckedUInt64High(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedIntPtr(int x)
+    {
+        try { _ = CheckedIntPtr(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedIntPtrHigh(int x)
+    {
+        try { _ = CheckedIntPtrHigh(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUIntPtr(int x)
+    {
+        try { _ = CheckedUIntPtr(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUIntPtrHigh(int x)
+    {
+        try { _ = CheckedUIntPtrHigh(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedByte(int x)
+    {
+        try { _ = CheckedByte(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedSByte(int x)
+    {
+        try { _ = CheckedSByte(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedInt16(int x)
+    {
+        try { _ = CheckedInt16(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedUInt16(int x)
+    {
+        try { _ = CheckedUInt16(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+    public static int ThrowsCheckedChar(int x)
+    {
+        try { _ = CheckedChar(x); return 0; }
+        catch (OverflowException) { return 1; }
+    }
+
+    static class Projection<D> where D : INumberBase<D>
+    {
+        public static D Convert(Half value) => D.CreateSaturating(value);
+    }
+
+    static D Twice<D>(Half value) where D : INumberBase<D>
+    {
+        _ = D.CreateTruncating(value);
+        return D.CreateTruncating(value);
+    }
+
+    public static int ViaType(int x) => Projection<int>.Convert(Bits(x));
+    public static int Repeated(int x) => Twice<int>(Bits(x));
+    public static int Mixed(int x)
+    {
+        Half value = Bits(x);
+        return HalfCalls.Saturating<int>(value) ^ unchecked((int)HalfCalls.Saturating<uint>(value));
+    }
+
+    public static int ViaBytes(int x) =>
+        HalfCalls.Checked<int>(BitConverter.ToHalf(new byte[] {(byte)x, (byte)(x >> 8)}, 0));
+
+    public static int Caught(int x)
+    {
+        try { return HalfCalls.Checked<byte>(Bits(x)); }
+        catch (OverflowException) { return -301; }
+    }
+}

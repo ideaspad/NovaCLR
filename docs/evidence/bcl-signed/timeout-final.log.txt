@@ -1,0 +1,9 @@
+test_cmake_timeout_stops_install (test_build_timeouts.BuildTimeouts.test_cmake_timeout_stops_install) ... ok
+test_build_allows_setup_and_replay_around_cold_compile (test_package_timeout.PackageTimeoutTests.test_build_allows_setup_and_replay_around_cold_compile) ... ok
+test_stock_cold_build_timeout_stops_before_consumption (test_package_timeout.PackageTimeoutTests.test_stock_cold_build_timeout_stops_before_consumption) ... ok
+test_verify_and_early_rejection_keep_original_deadline (test_package_timeout.PackageTimeoutTests.test_verify_and_early_rejection_keep_original_deadline) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.132s
+
+OK

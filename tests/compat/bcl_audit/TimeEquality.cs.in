@@ -1,0 +1,54 @@
+using System;
+
+public static class Entry
+{
+    private static DateTime Date(int x) => new DateTime(638712864000000000L + x, DateTimeKind.Utc);
+    private static DateTime OtherDate(int x) =>
+        new DateTime(638712864000000000L + (x > 0 ? x - 1 : x), DateTimeKind.Local);
+    private static TimeSpan Span(int x) =>
+        new TimeSpan(x == int.MinValue ? long.MinValue : x == int.MaxValue ? long.MaxValue :
+                     (long)x * 4294967297L + 42);
+
+    public static int DateEqual(int x) => Date(x) == OtherDate(x) ? 1 : 0;
+    public static int DateDifferent(int x) => Date(x) != OtherDate(x) ? 1 : 0;
+    public static int DateStatic(int x) => DateTime.Equals(Date(x), OtherDate(x)) ? 1 : 0;
+    public static int DateTyped(int x) => Date(x).Equals(OtherDate(x)) ? 1 : 0;
+    public static int SpanStatic(int x) => TimeSpan.Equals(Span(x), Span(x > 0 ? 0 : x)) ? 1 : 0;
+    public static int SpanTyped(int x) => Span(x).Equals(Span(x > 0 ? 0 : x)) ? 1 : 0;
+    public static int DateHash(int x) => Date(x).GetHashCode();
+    public static int SpanHash(int x) => Span(x).GetHashCode();
+    public static int DateBox(int x) => Date(x).Equals((object)OtherDate(x)) ? 1 : 0;
+    public static int SpanBox(int x) => Span(x).Equals((object)Span(x > 0 ? 0 : x)) ? 1 : 0;
+    public static int DateForeign(int x) => Date(x).Equals((object)Span(x)) ? 1 : 0;
+    public static int SpanForeign(int x) => Span(x).Equals((object)Date(x)) ? 1 : 0;
+    public static int DateNull(int x) => Date(x).Equals(null) ? 1 : 0;
+    public static int SpanNull(int x) => Span(x).Equals(null) ? 1 : 0;
+    public static int BothHash(int x) => Date(x).GetHashCode() ^ Span(x).GetHashCode();
+    public static int BothBox(int x)
+    {
+        object value = Date(x);
+        return (Date(x).Equals(value) ? 1 : 0) + (Span(x).Equals(value) ? 2 : 0);
+    }
+    public static int DateLiteral(int x) => Date(x).Equals("unrelated") ? 1 : 0;
+    public static int SpanInteger(int x) => Span(x).Equals((object)x) ? 1 : 0;
+    public static int SpanReadOnly(int x) => TimeSpan.Zero.GetHashCode() ^ TimeSpan.MaxValue.GetHashCode() ^ x;
+    public static int DateReadOnly(int x) => DateTime.MinValue.GetHashCode() ^ DateTime.MaxValue.GetHashCode() ^ x;
+    public static int Retained(int x)
+    {
+        object date = OtherDate(x);
+        object span = Span(x);
+        GC.Collect();
+        return (Date(x).Equals(date) ? 1 : 0) + (Span(x).Equals(span) ? 2 : 0);
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            DateEqual, DateDifferent, DateStatic, DateTyped, SpanStatic, SpanTyped, DateHash, SpanHash,
+            DateBox, SpanBox, DateForeign, SpanForeign, DateNull, SpanNull, BothHash, BothBox,
+            DateLiteral, SpanInteger, SpanReadOnly, DateReadOnly, Retained })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

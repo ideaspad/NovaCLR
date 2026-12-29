@@ -1,0 +1,6 @@
+Microsoft .NET 10.0.14 (64-bit)
+CoreLib 69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28
+vectors 41a84c1796deb790cd647493979ba794edce5d555baf4669328e59f0f5eda28c
+Managed CoreLib rows 13824
+Compared 78336 .NET 10 integer results and exceptions
+TASK-016 integer checks OK

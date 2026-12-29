@@ -1,0 +1,115 @@
+using System;
+using System.Reflection;
+using System.Text.Json;
+
+public static class Entry
+{
+    public static int Final(int x)
+    {
+        var reader = new Utf8JsonReader("[0]"u8, x >= 0, default);
+        return reader.IsFinalBlock ? 1 : 0;
+    }
+
+    public static int Sequence(int x)
+    {
+        var reader = new Utf8JsonReader(x == 0 ? "null"u8 : "\"ab\""u8);
+        reader.Read();
+        return reader.HasValueSequence ? 1 : 0;
+    }
+
+    public static int Escape(int x)
+    {
+        var reader = new Utf8JsonReader(x < 0 ? "\"a\\nb\""u8 : "\"ab\""u8);
+        reader.Read();
+        return reader.ValueIsEscaped ? 1 : 0;
+    }
+
+    public static int Token(int x)
+    {
+        var reader = new Utf8JsonReader(x == 0 ? "null"u8 : x == 1 ? "true"u8 :
+            x == -1 ? "false"u8 : x < 0 ? "[]"u8 : "{}"u8);
+        reader.Read();
+        return (int)reader.TokenType;
+    }
+
+    public static int Offset(int x)
+    {
+        var reader = new Utf8JsonReader(x > 0 ? "[    22]"u8 : "[false]"u8);
+        reader.Read();
+        reader.Read();
+        return (int)reader.TokenStartIndex;
+    }
+
+    public static int Consumed(int x)
+    {
+        var reader = new Utf8JsonReader(x == 0 ? "  0"u8 : "  -8123"u8);
+        reader.Read();
+        return (int)reader.BytesConsumed;
+    }
+
+    public static int Copy(int x)
+    {
+        var current = new Utf8JsonReader(x < 0 ? "[1]"u8 : "[  987]"u8);
+        current.Read();
+        var copy = current;
+        current.Read();
+        return (int)(copy.BytesConsumed * 100 + current.BytesConsumed);
+    }
+
+    public static int Resume(int x)
+    {
+        var first = new Utf8JsonReader("[1,"u8, false, default);
+        first.Read();
+        first.Read();
+        var resumed = new Utf8JsonReader(x < 0 ? ", 22]"u8 : ",3]"u8, true, first.CurrentState);
+        resumed.Read();
+        return (int)(resumed.TokenStartIndex * 100 + resumed.BytesConsumed);
+    }
+
+    public static int DefaultValue(int x)
+    {
+        JsonEncodedText text = default;
+        return ReferenceEquals(text.Value, "") ? x : 7;
+    }
+
+    public static int Encoded(int x)
+    {
+        var text = JsonEncodedText.Encode(x >= 0 ? "alpha" : "a\\b");
+        string s = text.Value;
+        int hash = 0;
+        for (int i = 0; i < s.Length; ++i) hash = unchecked(hash * 31 + s[i]);
+        return hash;
+    }
+}
+
+internal static class Program
+{
+    private static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14")
+            throw new InvalidOperationException("This probe requires x64 .NET 10.0.14.");
+        Console.Error.WriteLine(typeof(Utf8JsonReader).Assembly.Location);
+        Console.Error.WriteLine(Enum.GetUnderlyingType(typeof(JsonTokenType)).FullName);
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            Console.Write($"Entry\t{method.Name}");
+            foreach (int x in new[] { 0, 1, -1, int.MinValue, int.MaxValue })
+                Console.Write($"\t{method.Invoke(null, new object[] { x })}");
+            Console.WriteLine();
+
+            byte[] il = method.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 4 < il.Length; ++i)
+            {
+                if ((il[i] != 0x28 && il[i] != 0x73) || il[i + 4] != 0x0A) continue;
+                int raw = BitConverter.ToInt32(il, i + 1);
+                var member = method.Module.ResolveMethod(raw);
+                bool reader = member.DeclaringType == typeof(Utf8JsonReader);
+                if ((!reader && member.DeclaringType != typeof(JsonEncodedText)) ||
+                    !(member.Name.StartsWith("get_") || (reader && member.IsConstructor)))
+                    continue;
+                Console.Error.WriteLine($"{method.Name}\t{method.MetadataToken:X8}\tIL_{i:X4}\t{raw:X8}\t" +
+                    $"{member.MetadataToken:X8}\t{member.DeclaringType.FullName}::{member.Name}");
+            }
+        }
+    }
+}

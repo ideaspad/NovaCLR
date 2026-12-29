@@ -1,0 +1,331 @@
+#nullable disable
+using System;
+using System.Text;
+
+public static class Entry
+{
+    private static int Mix(int h, int v) => unchecked(h * 313 + v);
+
+    private static int HashBytes(ReadOnlySpan<byte> data)
+    {
+        int h = data.Length;
+        for (int i = 0; i < data.Length; ++i) h = Mix(h, data[i]);
+        return h;
+    }
+
+    private static int HashChars(ReadOnlySpan<char> data)
+    {
+        int h = data.Length;
+        for (int i = 0; i < data.Length; ++i) h = Mix(h, data[i]);
+        return h;
+    }
+
+    private static string SmallSample(int x) =>
+        x == 0 ? "" :
+        x == 1 ? "Hello, UTF-8!" :
+        x == -1 ? "caf\u00E9 na\u00EFve \u03A9" :
+        x < 0 ? "\u65E5\u672C\u8A9E \u4E2D\u6587 \u2605" :
+        "A\U0001F600\U0001F680\U00010000\U0010FFFFz";
+
+    private static string LargeSample(int x) =>
+        x == 0 ? "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" :
+        x == 1 ? "0123456789abcdefghijklmnopqrstuvwxyz____caf\u00E9-\u03A9-\u65E5\u672C\u8A9E-\U0001F600!" :
+        x == -1 ? new string('\u4E2D', 24) + "\u00E9\u03A9\u007F\u0080\u07FF\u0800\uD7FF\uE000\uFFFF"
+                  + new string('a', 20) :
+        x < 0 ? "pre-\uD800-mid-\uDC00-pair-\U0001F603-dbl-\uD800\uD800-\uDC00\uD800-tail-0123456789abcdef" :
+        new string('A', 40) + "\0" + new string('\u00E9', 20) + "\U0001F600\U0010FFFF" + new string('Z', 40);
+
+    public static int Utf8Small(int x)
+    {
+        Encoding e = Encoding.UTF8;
+        string s = SmallSample(x);
+        int bc = e.GetByteCount(s);
+        byte[] bytes = e.GetBytes(s);
+        string back = e.GetString(bytes);
+        string fromSpan = e.GetString(bytes.AsSpan());
+        int cc = e.GetCharCount(bytes);
+        char[] chars = e.GetChars(bytes);
+        int h = Mix(bc, bytes.Length);
+        h = Mix(h, HashBytes(bytes));
+        h = Mix(h, cc);
+        h = Mix(h, HashChars(back));
+        h = Mix(h, HashChars(fromSpan));
+        h = Mix(h, HashChars(chars));
+        return h;
+    }
+
+    public static int Utf8Large(int x)
+    {
+        Encoding e = Encoding.UTF8;
+        string s = LargeSample(x);
+        int bc = e.GetByteCount(s);
+        byte[] bytes = e.GetBytes(s);
+        GC.Collect();
+        string back = e.GetString(bytes);
+        int cc = e.GetCharCount(bytes);
+        char[] chars = e.GetChars(bytes);
+        GC.Collect();
+        int h = Mix(bc, bytes.Length);
+        h = Mix(h, HashBytes(bytes));
+        h = Mix(h, cc);
+        h = Mix(h, HashChars(back));
+        h = Mix(h, HashChars(chars));
+        return h;
+    }
+
+    public static int Utf8ArraysAndSlices(int x)
+    {
+        Encoding e = Encoding.UTF8;
+        string s = "[" + SmallSample(x) + "]";
+        char[] ca = s.ToCharArray();
+        int len = ca.Length - 2;
+        int h = e.GetByteCount(ca);
+        h = Mix(h, e.GetByteCount(ca, 1, len));
+        h = Mix(h, e.GetByteCount(ca, ca.Length, 0));
+        h = Mix(h, e.GetByteCount(s, 1, len));
+        h = Mix(h, e.GetByteCount(s, s.Length, 0));
+        h = Mix(h, e.GetByteCount(s.AsSpan(1, len)));
+        byte[] b1 = e.GetBytes(ca);
+        byte[] b2 = e.GetBytes(ca, 1, len);
+        byte[] b3 = e.GetBytes(s, 1, len);
+        byte[] bEmpty = e.GetBytes(s, s.Length, 0);
+        h = Mix(h, HashBytes(b1));
+        h = Mix(h, HashBytes(b2));
+        h = Mix(h, HashBytes(b3));
+        h = Mix(h, bEmpty.Length);
+        byte[] dst = new byte[b2.Length + 6];
+        int w1 = e.GetBytes(s, 1, len, dst, 2);
+        int w2 = e.GetBytes(ca, 1, len, dst, 2);
+        int w3 = e.GetBytes(s.AsSpan(1, len), dst.AsSpan(2));
+        h = Mix(h, w1);
+        h = Mix(h, w2);
+        h = Mix(h, w3);
+        h = Mix(h, HashBytes(dst.AsSpan(2, w1)));
+        h = Mix(h, e.GetCharCount(dst, 2, w1));
+        h = Mix(h, e.GetCharCount(dst, dst.Length, 0));
+        h = Mix(h, e.GetCharCount(dst.AsSpan(2, w1)));
+        h = Mix(h, HashChars(e.GetString(dst, 2, w1)));
+        h = Mix(h, HashChars(e.GetString(dst, dst.Length, 0)));
+        h = Mix(h, HashChars(e.GetString(dst.AsSpan(2, w1))));
+        char[] c1 = e.GetChars(dst, 2, w1);
+        char[] cdst = new char[c1.Length + 5];
+        int cw1 = e.GetChars(dst, 2, w1, cdst, 3);
+        int cw2 = e.GetChars(dst.AsSpan(2, w1), cdst.AsSpan(3));
+        h = Mix(h, cw1);
+        h = Mix(h, cw2);
+        h = Mix(h, HashChars(cdst.AsSpan(3, cw1)));
+        return h;
+    }
+
+    public static int Utf8InvalidAndSurrogates(int x)
+    {
+        Encoding e = Encoding.UTF8;
+        byte[] bad = x == 0 ? new byte[] { 0x80, 0xBF, 0xC2 } :
+                     x == 1 ? new byte[] { 0xC0, 0xAF, 0xE0, 0x80, 0xAF, 0x41 } :
+                     x == -1 ? new byte[] { 0xED, 0xA0, 0x80, 0xED, 0xBF, 0xBF, 0x42 } :
+                     x < 0 ? new byte[] { 0xF0, 0x80, 0x80, 0xAF, 0xF4, 0x90, 0x80, 0x80, 0xF0, 0x9F, 0x98 } :
+                     new byte[] { 0x41, 0xE2, 0x82, 0x42, 0xFE, 0xFF, 0xF0, 0x9F, 0x98, 0x80, 0xC3 };
+        int cc = e.GetCharCount(bad);
+        string s = e.GetString(bad);
+        char[] c = e.GetChars(bad);
+        int h = Mix(cc, HashChars(s));
+        h = Mix(h, HashChars(c));
+        string lone = x == 0 ? "\uD800" :
+                      x == 1 ? "\uDC00" :
+                      x == -1 ? "a\uD800b\uDC00c" :
+                      x < 0 ? "\uD800\uD800\uDC00\uDC00" :
+                      "\uDC00\uD800\U0001F600\uD800";
+        byte[] lb = e.GetBytes(lone);
+        h = Mix(h, e.GetByteCount(lone));
+        h = Mix(h, HashBytes(lb));
+        h = Mix(h, HashChars(e.GetString(lb)));
+        return h;
+    }
+
+    public static int Utf8TryAndStackalloc(int x)
+    {
+        Encoding e = Encoding.UTF8;
+        string s = SmallSample(x);
+        Span<char> cbuf = new char[40];
+        for (int i = 0; i < s.Length; ++i) cbuf[i] = s[i];
+        ReadOnlySpan<char> cspan = cbuf.Slice(0, s.Length);
+        Span<byte> bbuf = stackalloc byte[80];
+        int bc = e.GetByteCount(cspan);
+        int bw0 = e.GetBytes(cspan, bbuf);
+        bool okB = e.TryGetBytes(cspan, bbuf.Slice(0, bc), out int bw1);
+        int h = Mix(bc, bw0);
+        h = Mix(h, okB ? 1 : 0);
+        h = Mix(h, bw1);
+        h = Mix(h, HashBytes(bbuf.Slice(0, bw0)));
+        ReadOnlySpan<byte> bspan = bbuf.Slice(0, bw0);
+        int cc = e.GetCharCount(bspan);
+        Span<char> outC = new char[40];
+        int cw0 = e.GetChars(bspan, outC);
+        bool okC = e.TryGetChars(bspan, outC.Slice(0, cc), out int cw1);
+        h = Mix(h, cc);
+        h = Mix(h, cw0);
+        h = Mix(h, okC ? 1 : 0);
+        h = Mix(h, cw1);
+        h = Mix(h, HashChars(outC.Slice(0, cw0)));
+        h = Mix(h, HashChars(e.GetString(bspan)));
+        Span<byte> tinyB = stackalloc byte[2];
+        tinyB[0] = 0x55;
+        tinyB[1] = 0xAA;
+        bool failB = e.TryGetBytes("A\U0001F600Z".AsSpan(), tinyB, out int bw2);
+        h = Mix(h, failB ? 1 : 0);
+        h = Mix(h, bw2);
+        Span<char> tinyC = new char[1];
+        tinyC[0] = 'X';
+        bool failC = e.TryGetChars(new byte[] { 0x41, 0xF0, 0x9F, 0x98, 0x80 }, tinyC, out int cw2);
+        h = Mix(h, failC ? 1 : 0);
+        h = Mix(h, cw2);
+        return h;
+    }
+
+    public static int AsciiSmallAndLarge(int x)
+    {
+        Encoding e = Encoding.ASCII;
+        string s = x == 0 ? "" :
+                   x == 1 ? "ASCII-small 0123!" :
+                   x == -1 ? "caf\u00E9 \u65E5\u672C\u8A9E \U0001F600" :
+                   x < 0 ? new string('k', 48) + "0123456789" :
+                   new string('A', 40) + "\u00E9\u4E2D\U0001F600" + new string('Z', 40);
+        int bc = e.GetByteCount(s);
+        byte[] b = e.GetBytes(s);
+        char[] ca = s.ToCharArray();
+        int h = Mix(bc, b.Length);
+        h = Mix(h, HashBytes(b));
+        h = Mix(h, e.GetByteCount(ca));
+        h = Mix(h, e.GetByteCount(ca, 0, ca.Length));
+        h = Mix(h, e.GetByteCount(s, 0, s.Length));
+        h = Mix(h, e.GetByteCount(s.AsSpan()));
+        byte[] b2 = e.GetBytes(ca);
+        byte[] b3 = e.GetBytes(ca, 0, ca.Length);
+        byte[] b4 = e.GetBytes(s, 0, s.Length);
+        h = Mix(h, HashBytes(b2));
+        h = Mix(h, HashBytes(b3));
+        h = Mix(h, HashBytes(b4));
+        byte[] raw = x == 0 ? Array.Empty<byte>() :
+                     x == 1 ? new byte[] { 0x41, 0x7F, 0x00, 0x20 } :
+                     x == -1 ? new byte[] { 0x41, 0x80, 0xFF, 0x42, 0xC3, 0xA9 } :
+                     x < 0 ? new byte[48] :
+                     new byte[] { 0x48, 0x69, 0x80, 0x81, 0x21, 0x99, 0x5A, 0xFF, 0x41, 0x42,
+                                  0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C,
+                                  0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56,
+                                  0x57, 0x58, 0x59, 0x5A, 0xFE, 0x7F };
+        if (x < 0)
+        {
+            for (int i = 0; i < raw.Length; ++i) raw[i] = (byte)(0x30 + (i % 40));
+        }
+        int cc = e.GetCharCount(raw);
+        string ds = e.GetString(raw);
+        char[] dc = e.GetChars(raw);
+        h = Mix(h, cc);
+        h = Mix(h, HashChars(ds));
+        h = Mix(h, HashChars(dc));
+        h = Mix(h, HashChars(e.GetString(raw.AsSpan())));
+        Span<byte> sb = stackalloc byte[120];
+        int sw = e.GetBytes(s.AsSpan(), sb);
+        bool tb = e.TryGetBytes(s.AsSpan(), sb.Slice(0, bc), out int tbw);
+        h = Mix(h, sw);
+        h = Mix(h, tb ? 1 : 0);
+        h = Mix(h, tbw);
+        Span<char> sc = new char[60];
+        int cw = e.GetChars(raw.AsSpan(), sc);
+        bool tc = e.TryGetChars(raw.AsSpan(), sc.Slice(0, cc), out int tcw);
+        h = Mix(h, cw);
+        h = Mix(h, tc ? 1 : 0);
+        h = Mix(h, tcw);
+        bool failB = e.TryGetBytes("ABCD".AsSpan(), sb.Slice(0, 2), out int fbw);
+        bool failC = e.TryGetChars(new byte[] { 65, 66, 67, 68 }, sc.Slice(0, 2), out int fcw);
+        h = Mix(h, failB ? 1 : 0);
+        h = Mix(h, fbw);
+        h = Mix(h, failC ? 1 : 0);
+        h = Mix(h, fcw);
+        return h;
+    }
+
+    public static int AsciiSlices(int x)
+    {
+        Encoding e = Encoding.ASCII;
+        string s = "(" + SmallSample(x) + ")";
+        char[] ca = s.ToCharArray();
+        int len = ca.Length - 2;
+        byte[] dst = new byte[len * 2 + 8];
+        int w1 = e.GetBytes(s, 1, len, dst, 3);
+        int w2 = e.GetBytes(ca, 1, len, dst, 3);
+        int h = Mix(w1, w2);
+        h = Mix(h, HashBytes(dst.AsSpan(3, w1)));
+        h = Mix(h, e.GetCharCount(dst, 3, w1));
+        h = Mix(h, e.GetCharCount(dst.AsSpan(3, w1)));
+        h = Mix(h, HashChars(e.GetString(dst, 3, w1)));
+        char[] c1 = e.GetChars(dst, 3, w1);
+        char[] cdst = new char[c1.Length + 6];
+        int cw = e.GetChars(dst, 3, w1, cdst, 2);
+        h = Mix(h, cw);
+        h = Mix(h, HashChars(cdst.AsSpan(2, cw)));
+        return h;
+    }
+
+    public static int ExceptionsAndRecovery(int x)
+    {
+        Encoding e = (x & 1) == 0 ? Encoding.UTF8 : Encoding.ASCII;
+        int score = 0;
+        try { e.GetByteCount((string)null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "s" ? 11 : -1); }
+        try { e.GetByteCount((char[])null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "chars" ? 13 : -2); }
+        try { e.GetBytes((string)null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "s" ? 17 : -3); }
+        try { e.GetBytes((char[])null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "chars" ? 19 : -4); }
+        try { e.GetCharCount((byte[])null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "bytes" ? 23 : -5); }
+        try { e.GetChars((byte[])null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "bytes" ? 29 : -6); }
+        try { e.GetString((byte[])null); }
+        catch (ArgumentNullException ex) { score = Mix(score, ex.ParamName == "bytes" ? 31 : -7); }
+        try { e.GetBytes("abc", -1, 1, new byte[8], 0); }
+        catch (ArgumentOutOfRangeException ex) { score = Mix(score, ex.ParamName == "charIndex" ? 37 : -8); }
+        try { e.GetBytes("abc", 2, 2, new byte[8], 0); }
+        catch (ArgumentOutOfRangeException ex) { score = Mix(score, ex.ParamName == "chars" ? 41 : -9); }
+        try { e.GetChars(new byte[3], 1, 5, new char[8], 0); }
+        catch (ArgumentOutOfRangeException ex) { score = Mix(score, ex.ParamName == "bytes" ? 43 : -10); }
+        try { e.GetString(new byte[3], -1, 1); }
+        catch (ArgumentOutOfRangeException ex) { score = Mix(score, ex.ParamName == "index" ? 47 : -11); }
+        try { e.GetBytes("abcdef", 0, 6, new byte[2], 0); }
+        catch (ArgumentException ex) { score = Mix(score, ex.ParamName == "bytes" ? 53 : -12); }
+        try { e.GetChars(new byte[] { 65, 66, 67, 68 }, 0, 4, new char[2], 0); }
+        catch (ArgumentException ex) { score = Mix(score, ex.ParamName == "chars" ? 59 : -13); }
+        try { e.GetBytes("abcdef".AsSpan(), new byte[2].AsSpan()); }
+        catch (ArgumentException ex) { score = Mix(score, ex.ParamName == "bytes" ? 61 : -14); }
+        try { e.GetChars(new byte[] { 65, 66, 67, 68 }.AsSpan(), new char[2].AsSpan()); }
+        catch (ArgumentException ex) { score = Mix(score, ex.ParamName == "chars" ? 67 : -15); }
+        Encoding none = null;
+        try { score = Mix(score, none.GetByteCount("x")); }
+        catch (NullReferenceException) { score = Mix(score, 71); }
+        GC.Collect();
+        byte[] ok = e.GetBytes("ok-\u00E9");
+        score = Mix(score, HashBytes(ok));
+        score = Mix(score, HashChars(e.GetString(ok)));
+        return score;
+    }
+
+    private static void Write(string name, Func<int, int> method)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, i => method(i))));
+    }
+
+    public static void Main()
+    {
+        Write(nameof(Utf8Small), Utf8Small);
+        Write(nameof(Utf8Large), Utf8Large);
+        Write(nameof(Utf8ArraysAndSlices), Utf8ArraysAndSlices);
+        Write(nameof(Utf8InvalidAndSurrogates), Utf8InvalidAndSurrogates);
+        Write(nameof(Utf8TryAndStackalloc), Utf8TryAndStackalloc);
+        Write(nameof(AsciiSmallAndLarge), AsciiSmallAndLarge);
+        Write(nameof(AsciiSlices), AsciiSlices);
+        Write(nameof(ExceptionsAndRecovery), ExceptionsAndRecovery);
+    }
+}

@@ -1,0 +1,174 @@
+{
+  "active_stages": [
+    "services",
+    "math",
+    "width",
+    "exception",
+    "exception_stack",
+    "mixed",
+    "depth",
+    "identity",
+    "callback",
+    "graph_limits",
+    "proof",
+    "mutations",
+    "proof-rejections",
+    "service-rejection"
+  ],
+  "complete": true,
+  "first_failure": "expected one external binding",
+  "first_stages": [
+    "services",
+    "math",
+    "width",
+    "exception",
+    "exception_stack",
+    "mixed",
+    "depth",
+    "identity",
+    "callback",
+    "graph_limits",
+    "proof"
+  ],
+  "math_managed": "f5a729368ebf15983e2f6cd0b6a80fea29f10ac2686a187d5d1bd8114321fb14",
+  "mixed_stages": [
+    "signature",
+    "bigmul",
+    "float",
+    "minmax",
+    "copy_to"
+  ],
+  "observations": {
+    "audit_including_service": {
+      "rows": 11420,
+      "status0": 6365,
+      "status5": 4990,
+      "status6": 29,
+      "status7": 36
+    },
+    "batches": [
+      "mixed",
+      "verified",
+      "suite",
+      "signed",
+      "observer"
+    ],
+    "capture": "$work",
+    "effect_reads": 40,
+    "formal_r8": true,
+    "hosts": {
+      "bcl_audit_host.exe": "8fd230a4bdbf747af98077fd80e0cb71d0964014a33e30e4a8a41cb276f8ccb4",
+      "priority_plain.exe": "c11672917cf92a41b90497a95780977cb31107d32c0208d69d9b254c5998a51d"
+    },
+    "inputs": 496,
+    "new_group_events": {
+      "observer": {
+        "dispatch": 5400,
+        "managed": 0,
+        "patterns": 100
+      },
+      "signed": {
+        "bitcast": 875,
+        "dispatch": 3500,
+        "managed": 3825
+      }
+    },
+    "paired_result_table_rows": 9950,
+    "per_host_log_pairs": 115,
+    "plain_including_extras": {
+      "rows": 14160,
+      "status0": 6365,
+      "status5": 7730,
+      "status6": 29,
+      "status7": 36
+    },
+    "plain_only_logs": 5,
+    "read_only": true,
+    "reexecuted": false,
+    "tallies": {
+      "mixed": {
+        "rows": 4465,
+        "status0": 1350,
+        "status5": 3100,
+        "status6": 15,
+        "status7": 0
+      },
+      "observer": {
+        "rows": 600,
+        "status0": 600,
+        "status5": 0,
+        "status6": 0,
+        "status7": 0
+      },
+      "plain-only": {
+        "rows": 2740,
+        "status0": 0,
+        "status5": 2740,
+        "status6": 0,
+        "status7": 0
+      },
+      "service": {
+        "rows": 15,
+        "status0": 10,
+        "status5": 5,
+        "status6": 0,
+        "status7": 0
+      },
+      "signed": {
+        "rows": 1500,
+        "status0": 750,
+        "status5": 750,
+        "status6": 0,
+        "status7": 0
+      },
+      "suite": {
+        "rows": 1410,
+        "status0": 1366,
+        "status5": 0,
+        "status6": 8,
+        "status7": 36
+      },
+      "verified": {
+        "rows": 3430,
+        "status0": 2289,
+        "status5": 1135,
+        "status6": 6,
+        "status7": 0
+      }
+    }
+  },
+  "remaining": [],
+  "revision": {
+    "new_binary": "9faf9bb399f4c29f8e622dd4c5f55c5db5e0a9b160f0c84ca1e008c2191920e5",
+    "new_source": "47022032689bc527cff752089b33591ab527485eb71c019a69b5f173013872b4",
+    "old_binary": "1a797f184fe7338c6fd5c78575ea3bb4d79515119978aac7fd4e11946aad2b8c",
+    "old_source": "58d21eee6a64e548e0afd82c8610930c6ecdac19dba14462989741d5eb6abbaf"
+  },
+  "shared_identical_files": 122,
+  "verified_stages": [
+    "core_field_data",
+    "core_signature",
+    "linked_span",
+    "sign",
+    "identity",
+    "ordinary",
+    "clamp",
+    "exceptions",
+    "scale",
+    "dispatch-mutations",
+    "exception-mutations",
+    "decimal_mutations",
+    "scale_mutations",
+    "proof",
+    "proof-mutations"
+  ],
+  "width": {
+    "bitcast": 25,
+    "client": "f45b94c4de3519f133d4f8f91b2aa2da197e50d32655dc426618bb0889131b9e",
+    "dispatch": 290,
+    "double_binding_callers": 5,
+    "managed": 495,
+    "middle": "0292b9e59a17cd737779ad8ce02d0b2d67886d63ea326bf5217c5f5892c6a30a",
+    "tail": "cfdae85c3d36a5f3c1b706049e248d4d8f979f05c3a9e4d69ac7a0cad94d5bb2"
+  }
+}

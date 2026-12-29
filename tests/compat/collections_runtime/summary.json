@@ -1,0 +1,34 @@
+{
+  "executor": "NovaCLR internal VM collection component",
+  "sdk": "10.0.403",
+  "reference": ".NET 10.0.14 X64",
+  "git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "seed": 39073,
+  "steps": 10605,
+  "operations": {
+    "L": 1211,
+    "D": 9394
+  },
+  "exceptions": {
+    "System.ArgumentOutOfRangeException/capacity": 37,
+    "System.InvalidOperationException/": 214,
+    "System.ArgumentOutOfRangeException/value": 6,
+    "System.ArgumentOutOfRangeException/index": 282,
+    "System.ArgumentOutOfRangeException/count": 27,
+    "System.ArgumentException/": 81,
+    "System.Collections.Generic.KeyNotFoundException/": 59
+  },
+  "sha256": {
+    "commands.txt": "52e07897d7b735b167be228fcf8184047751ed7dfd3264cba089db4b93496f15",
+    "Reference.dll": "c9e0427dab22737c7adf2fcb3e7454ac351d9fd1b53bedca562f37c78f081afd",
+    "compat_collections_runtime.exe": "c0787359fd6d8234e47576073999a26afe91bc8484e8c743f3aba222f2cd5759",
+    "native.tsv": "127244ad53070c31405e8f110164df7fb515dcffdb5203378cad7be7a25ba51f",
+    "reference.tsv": "127244ad53070c31405e8f110164df7fb515dcffdb5203378cad7be7a25ba51f",
+    "Reference.cs": "a458ceefe3442c9994a19799b635a17f401beb49389bab888aa9cb63303d222c",
+    "Reference.csproj": "bec63ae79ea39163ec08895e43c14bdb7edb4ac503cc3b9f1dc45d484bbf17f4",
+    "collections_runtime.cpp": "f7e3e8b60f9ea2b3899eb683a4736ef7c0cb72a72a272b9f29c953da8d59cc71",
+    "verify.py": "3ae05685985bb0bb01409fed352ac607f0f182109f280228ba3990e01c01650a",
+    "containers.cpp": "3fdba675dc30709b4ea4082d2a9f12c0922add7fe816372eefb87b86cfab99cd",
+    "containers.h": "fafe0c7b7fb92f8352b7f77d7fc4232e4f73b27fe70fbaa59be359ae6f55499d"
+  }
+}

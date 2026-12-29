@@ -1,0 +1,208 @@
+using System;
+using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+public interface IRoot
+{
+    int Read(int n) => n + 7;
+    int Read(uint n) => (int)n - 11;
+    int Spare(int n) => n - 13;
+    int Rank<U>(U x, int n) => n + 17;
+    object Snapshot() => this;
+}
+
+public interface IExact<T>
+{
+    int Apply(T n) => 97;
+}
+
+public interface IFixed : IExact<int>
+{
+    int IExact<int>.Apply(int n) => n + 101;
+}
+
+public struct OrdinaryImplicit : IFixed
+{
+    public int Data;
+    public readonly int Apply(uint n) => 103;
+    public readonly int Apply(int n) => n + Data;
+}
+
+public struct OrdinaryDefault : IFixed { public int Data; }
+
+public interface IShadow
+{
+    int Read(int n) => n - 19;
+}
+
+public interface IBranch : IRoot
+{
+    int IRoot.Read(int n) => n + 23;
+}
+
+public interface ILeft<T> : IRoot
+{
+    int IRoot.Read(int n) => n + 29;
+    int IRoot.Rank<U>(U x, int n) => n + 31;
+}
+
+public interface IRight<T> : IRoot
+{
+    int IRoot.Read(int n) => n - 37;
+}
+
+public interface IJoin<T> : ILeft<T>, IRight<T>
+{
+    int IRoot.Read(int n) => n - 41;
+}
+
+public interface IRemoved<T> : IRoot
+{
+    abstract int IRoot.Read(int n);
+}
+
+public interface IRestored<T> : IRemoved<T>
+{
+    int IRoot.Read(int n) => n - 83;
+}
+
+public interface ICount<T> : IRoot
+{
+    int IRoot.Read(int n) => Counter<T>.Next(n);
+}
+
+public static class Counter<T>
+{
+    private static int _visits;
+    public static int Next(int n) => n + ++_visits;
+}
+
+public struct Passive<T> : IRoot { public T Data; }
+public struct Branch<T> : IBranch { public T Data; }
+public struct Left<T> : ILeft<T> { public T Data; }
+public struct Joined<T> : IJoin<T> { public T Data; }
+public struct Restored<T> : IRestored<T> { public T Data; }
+public struct Counted<T> : ICount<T> { public T Data; }
+public struct Control : IRoot { public int Data; }
+
+public struct Implicit<T> : ILeft<T>, IRight<T>
+{
+    public T Data;
+    public int Offset;
+
+    // For T = int both overloads have identical evaluation stack types.
+    public readonly int Read(T n) => 113;
+    public readonly int Read(int n) => n + Offset;
+    public readonly int Rank<U>(int x, int n) => -127;
+    public readonly int Rank<U>(U x, int n) => n - Offset;
+}
+
+public struct Explicit<T> : IJoin<T>, IShadow
+{
+    public T Data;
+    public readonly int Read(int n) => n + 101;
+    readonly int IRoot.Read(int n) => n + 43;
+    readonly int IRoot.Read(uint n) => (int)n - 47;
+    readonly int IShadow.Read(int n) => n + 53;
+    readonly int IRoot.Rank<U>(U x, int n) => n - 59;
+}
+
+public static class Calls
+{
+    private static int Apply<S, T>(S value, T n) where S : struct, IExact<T> => value.Apply(n);
+    private static int Read<S>(S value, int n) where S : struct, IRoot => value.Read(n);
+    private static int Unsigned<S>(S value, uint n) where S : struct, IRoot => value.Read(n);
+    private static int Shadow<S>(S value, int n) where S : struct, IShadow => value.Read(n);
+    private static int Rank<S, U>(S value, U x, int n) where S : struct, IRoot => value.Rank<U>(x, n);
+
+    private static int Snapshots<S>(S value, int n) where S : struct, IRoot
+    {
+        object first = value.Snapshot();
+        object second = value.Snapshot();
+        return first == null || second == null || ReferenceEquals(first, second) ? n - 67 : n + 71;
+    }
+
+    public static int Root(int n) => Read(default(Passive<int>), n);
+    public static int Derived(int n) => Read(default(Branch<int>), n);
+    public static int Constructed(int n) => Read(default(Left<uint>), n);
+    public static int OtherSlot(int n) => Unsigned(default(Left<int>), (uint)n);
+    public static int Diamond(int n) => Read(default(Joined<int>), n);
+    public static int Reabstract(int n) => Read(default(Restored<int>), n);
+    public static int PreferImplicit(int n) => Read(new Implicit<int> { Offset = 73 }, n);
+    public static int PreferExplicit(int n) => Read(default(Explicit<int>), n);
+    public static int PreferUnsigned(int n) => Unsigned(default(Explicit<int>), (uint)n);
+    public static int OtherContract(int n) => Shadow(default(Explicit<int>), n);
+    public static int DefaultRank(int n) => Rank(default(Left<int>), n, n);
+    public static int ImplicitRank(int n) => Rank(new Implicit<int> { Offset = 79 }, n, n);
+    public static int ExplicitRank(int n) => Rank(default(Explicit<uint>), "x", n);
+    public static int TwoBoxes(int n) => Snapshots(default(Implicit<long>), n);
+    public static int Ordinary(int n) => Read(default(Control), n);
+
+    public static int FixedImplicit(int n) => Apply(new OrdinaryImplicit { Data = 107 }, n);
+    public static int FixedDefault(int n) => Apply(default(OrdinaryDefault), n);
+
+    public static int Shared(int n) => Read(default(Passive<int>), n) + Read(default(Control), n)
+        - Read(default(Explicit<int>), n) + Read(new Implicit<int> { Offset = 89 }, n);
+
+    public static int SeparateState(int n)
+    {
+        int first = Read(default(Counted<int>), n);
+        int second = Read(default(Counted<uint>), n);
+        return first * 3 - second + Read(default(Counted<int>), n);
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length > 0)
+        {
+            Sites();
+            return;
+        }
+        foreach (var method in new Func<int, int>[] { Root, Derived, Constructed, OtherSlot, Diamond,
+            Reabstract, PreferImplicit, PreferExplicit, PreferUnsigned, OtherContract, DefaultRank, ImplicitRank,
+            ExplicitRank, TwoBoxes, Ordinary, FixedImplicit, FixedDefault, Shared, SeparateState })
+        {
+            Console.Write($"Calls\t{method.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{method(n)}");
+            Console.WriteLine();
+        }
+    }
+
+    // Read only the unmodified input. Use its MethodImpl rows and IL operands
+    // to build isolated negative inputs for the native verifier.
+    private static void Sites()
+    {
+        using var file = File.OpenRead(typeof(Calls).Assembly.Location);
+        using var pe = new PEReader(file);
+        var md = pe.GetMetadataReader();
+        if (md.GetTableRowSize(TableIndex.MethodImpl) != 6)
+            throw new InvalidDataException("Expected small MethodImpl indices");
+        foreach (var handle in md.TypeDefinitions)
+        {
+            var type = md.GetTypeDefinition(handle);
+            string owner = md.GetString(type.Name);
+            foreach (var row in type.GetMethodImplementations())
+            {
+                var mapping = md.GetMethodImplementation(row);
+                if (mapping.MethodDeclaration.Kind != HandleKind.MethodDefinition) continue;
+                var body = (MethodDefinitionHandle)mapping.MethodBody;
+                var slot = (MethodDefinitionHandle)mapping.MethodDeclaration;
+                int pos = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(TableIndex.MethodImpl)
+                        + (MetadataTokens.GetRowNumber(row) - 1) * 6;
+                Console.WriteLine($"MAP {owner} {pos} {MetadataTokens.GetRowNumber(body)} {MetadataTokens.GetRowNumber(slot)}");
+            }
+            foreach (var row in type.GetMethods())
+            {
+                var method = md.GetMethodDefinition(row);
+                string name = md.GetString(method.Name);
+                if (owner is "IRoot" or "IShadow")
+                    Console.WriteLine($"SLOT {owner} {name} {Convert.ToHexString(md.GetBlobBytes(method.Signature))} {MetadataTokens.GetRowNumber(row)}");
+                if (owner == "Calls" && name is "Read" or "Unsigned" or "Rank" or "Snapshots")
+                    Console.WriteLine($"IL {name} {Convert.ToHexString(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!)}");
+            }
+        }
+    }
+}

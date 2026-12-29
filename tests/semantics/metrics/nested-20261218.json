@@ -1,0 +1,128 @@
+{
+  "format": "novaclr-nested-bm303-diagnostic-1",
+  "utc": "2026-12-17T22:39:54.629431+00:00",
+  "base": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+  "os": "Windows-10-10.0.19045-SP0",
+  "sdk": "10.0.403",
+  "runtime": "10.0.10",
+  "reference_value_trace": [
+    "0 12",
+    "-1 123"
+  ],
+  "sha256": {
+    "Wrapper.dll": "54a5d14d5babb571c0cc88dd868b34683e0780f4174f6edd721715b140c5b513",
+    "corelib": "76a49f17e83f613bc8a5b55fc98830b764e7838265aacbdbcc8f46707f80a3c9",
+    "exe": "61ea77a6ced726038cd3088eedaa70cc246b67eedd42843be9576737b3eb2f86",
+    "c04_test.cpp": "39cd1d389b2aab161bbdecad063091edeaa64881dcdcb60404ef3f01db85a257",
+    "collector": "0f26e483a66b7192a5b36209811c0bf2bc2f03f97b8d155caffc51c2c8626336"
+  },
+  "scope": [
+    "NovaCLR internal semantics::execute on Wrapper.Nested(int), no managed fallback.",
+    "Three processes, periods 0,1024,16 in order. No warmup exclusion.",
+    "Input length 2 except 0 on multiples of period; 65536 calls per period.",
+    "steady_clock around each execute, including verification and plan construction.",
+    "Checks, loading and explicit GC every 1024 calls outside timed region.",
+    "One Trace reset per call, two finally stores, one additional store per catch.",
+    "GC arrays and internal exception tags only, not full BCL exception objects.",
+    "Uncontrolled background load and power. No comparative performance claim."
+  ],
+  "runs": [
+    [
+      {
+        "period": 0,
+        "normal_ns": 854726200,
+        "caught_ns": 0,
+        "catches": 0,
+        "finally_entries": 131072,
+        "static_stores": 196608,
+        "arrays": 65536,
+        "reclaimed": 65536
+      },
+      {
+        "period": 1024,
+        "normal_ns": 869601500,
+        "caught_ns": 2160200,
+        "catches": 64,
+        "finally_entries": 131072,
+        "static_stores": 196672,
+        "arrays": 65536,
+        "reclaimed": 65600
+      },
+      {
+        "period": 16,
+        "normal_ns": 783884500,
+        "caught_ns": 93699700,
+        "catches": 4096,
+        "finally_entries": 131072,
+        "static_stores": 200704,
+        "arrays": 65536,
+        "reclaimed": 69632
+      }
+    ],
+    [
+      {
+        "period": 0,
+        "normal_ns": 836466200,
+        "caught_ns": 0,
+        "catches": 0,
+        "finally_entries": 131072,
+        "static_stores": 196608,
+        "arrays": 65536,
+        "reclaimed": 65536
+      },
+      {
+        "period": 1024,
+        "normal_ns": 837000300,
+        "caught_ns": 2065500,
+        "catches": 64,
+        "finally_entries": 131072,
+        "static_stores": 196672,
+        "arrays": 65536,
+        "reclaimed": 65600
+      },
+      {
+        "period": 16,
+        "normal_ns": 793589500,
+        "caught_ns": 90894000,
+        "catches": 4096,
+        "finally_entries": 131072,
+        "static_stores": 200704,
+        "arrays": 65536,
+        "reclaimed": 69632
+      }
+    ],
+    [
+      {
+        "period": 0,
+        "normal_ns": 1125516900,
+        "caught_ns": 0,
+        "catches": 0,
+        "finally_entries": 131072,
+        "static_stores": 196608,
+        "arrays": 65536,
+        "reclaimed": 65536
+      },
+      {
+        "period": 1024,
+        "normal_ns": 824895100,
+        "caught_ns": 2058300,
+        "catches": 64,
+        "finally_entries": 131072,
+        "static_stores": 196672,
+        "arrays": 65536,
+        "reclaimed": 65600
+      },
+      {
+        "period": 16,
+        "normal_ns": 811051200,
+        "caught_ns": 92375700,
+        "catches": 4096,
+        "finally_entries": 131072,
+        "static_stores": 200704,
+        "arrays": 65536,
+        "reclaimed": 69632
+      }
+    ]
+  ]
+}

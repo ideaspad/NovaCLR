@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "scope": "additional-protected-declarations",
+  "pack": "Microsoft.NETCore.App.Ref",
+  "sdk": "10.0.403",
+  "version": "10.0.14",
+  "pack_sha256": "bc0f6d6649266102de76bfdcd0cf08b38ffec316e5f0d4d73ba3ae7bdd34d42b",
+  "assemblies": 167,
+  "counts": {
+    "type": 6,
+    "members": 2160,
+    "constructor": 582,
+    "method": 1397,
+    "property": 116,
+    "event": 4,
+    "field": 61,
+    "Family": 1976,
+    "FamORAssem": 160,
+    "PublicOnProtected": 24,
+    "accessor": 162,
+    "accessorOnPublic": 30,
+    "storage": 0
+  },
+  "csv_sha256": "978b4c0a0243269cd09fe6f40519b386c82961ec1f8615059c4b12c8c2c78bb5",
+  "jsonl_sha256": "e4af22241abf9af98f19cd0c2c0b35f0edb3919f7e34fa4763a33a657e133832"
+}

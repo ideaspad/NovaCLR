@@ -1,0 +1,140 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Mix<T>(T x, T y, T z, int count) where T : IBinaryInteger<T>
+    {
+        var sum = x + y;
+        var difference = x - z;
+        var product = sum * difference;
+        var quotient = product / y;
+        var remainder = product % z;
+        var bits = (quotient & ~remainder) | (x ^ z);
+        var shifted = ((bits << count) ^ (x >>> count)) | (difference >> count);
+        var start = +shifted;
+        var end = -y;
+        return ++start ^ --end;
+    }
+
+    private static int Compare<T>(T x, T y) where T : INumber<T> =>
+        (x > y ? 1 : 0) | (x >= y ? 2 : 0) | (x < y ? 4 : 0) |
+        (x <= y ? 8 : 0) | (x == y ? 16 : 0) | (x != y ? 32 : 0);
+    private static T Checked<T>(T x) where T : INumber<T>
+    {
+        try
+        {
+            _ = checked(++x);
+            T lower = checked(--x);
+            return checked(-lower);
+        }
+        catch (OverflowException) { return x; }
+    }
+    private static T Div<T>(T x, T y) where T : IDivisionOperators<T,T,T> => x / y;
+    private static T Rem<T>(T x, T y) where T : IModulusOperators<T,T,T> => x % y;
+    private static V Bit<T,V>(T other, V x, V y) where V : IBitwiseOperators<V,V,V> => x & y;
+    private static int Value<T>(T x, T y, T z, int count) where T : IBinaryInteger<T> =>
+        Compare(Mix(x, y, z, count), x) ^ Compare(Checked(x), y);
+    private static int Fold(long value) => (int)value ^ (int)(value >> 32);
+    private static int Bits(ulong value) => (int)value ^ (int)(value >> 32);
+
+    public static int Signed8(int x) => Mix((sbyte)x, (sbyte)-5, (sbyte)17, x);
+    public static int Unsigned8(int x) => Mix((byte)x, (byte)5, (byte)17, x);
+    public static int Signed16(int x) => Mix((short)x, (short)-11, (short)1337, x);
+    public static int Unsigned16(int x) => Mix((ushort)x, (ushort)11, (ushort)1337, x);
+    public static int Signed32(int x) => Mix(x, -13, 17429, x);
+    public static int Unsigned32(int x) => (int)Mix((uint)x, 13U, 17429U, x);
+    public static int Signed64(int x) => Fold(Mix((long)x << 31, -17L, 0x1_1000_0003L, x));
+    public static int Unsigned64(int x) => Bits(Mix((ulong)x << 31, 17UL, 0x1_1000_0003UL, x));
+    public static int SignedPointer(int x) => Fold(Mix((nint)x << 31, (nint)(-23), (nint)3557, x));
+    public static int UnsignedPointer(int x) => Bits(Mix((nuint)x << 31, (nuint)23, (nuint)3557, x));
+    public static int NarrowPredicates(int x) =>
+        Value((sbyte)x, (sbyte)-5, (sbyte)17, x) ^ Value((byte)x, (byte)5, (byte)17, x) ^
+        Value((short)x, (short)-11, (short)1337, x) ^ Value((ushort)x, (ushort)11, (ushort)1337, x);
+    public static int WidePredicates(int x) =>
+        Value(x, -13, 17429, x) ^ Value((uint)x, 13U, 17429U, x) ^
+        Value((long)x, -17L, 0x1_1000_0003L, x) ^ Value((ulong)x, 17UL, 0x1_1000_0003UL, x);
+    public static int PointerPredicates(int x) =>
+        Value((nint)x, (nint)(-23), (nint)3557, x) ^ Value((nuint)x, (nuint)23, (nuint)3557, x);
+
+    // The aggregate has 250 distinct external bindings. The native probe
+    // checks the existing 128-site budget before any operator can execute.
+    public static int Predicates(int x) =>
+        NarrowPredicates(x) ^ WidePredicates(x) ^ PointerPredicates(x);
+
+    private static T Sum<T>(T x, T y) where T : IAdditionOperators<T,T,T> => x + y;
+    public static int Addition(int x) => Sum(x, 9);
+    public static int UnsignedAddition(int x) => (int)Sum((uint)x, 9U);
+    public static int Owners(int x) => Fold(Bound<nint>.Sub((nint)x, 19)) ^ Bits(Bound<nuint>.Sub((nuint)x, 5));
+    public static int Variables(int x) => Fold(Bit(1U, (long)x, 0x1_FFFE_0000L)) ^
+        Bits(Bit("", (ulong)x, 0x1_FFFF_FFFFUL));
+    public static int Callback(int x) => Relay(x, new Func<int,int>(Signed16));
+    private static int Relay(int x, Func<int,int> apply) => apply((int)Rem((long)x, 17L));
+    public static int FloatControl(int x) => (int)Div((float)x, 5f) ^ (int)Rem((double)x, 7.0);
+    public static int Fault(int x) => (int)Rem((nuint)x, (nuint)0);
+    public static int Overflow(int x) => Rem(int.MinValue, -1);
+    public static int RemFailure(int x)
+    {
+        try { return Fault(x); }
+        catch (DivideByZeroException) { return 7 ^ x; }
+    }
+    public static int SignedFailure(int x)
+    {
+        try { return Overflow(x); }
+        catch (OverflowException) { return 11 ^ x; }
+    }
+    public static int Narrow(int x) => Div(sbyte.MinValue, (sbyte)-1);
+    public static int Wrapped(int x) => Bound<int>.Sub(x, 37);
+    public static int DivideFailure(int x)
+    {
+        try { return (int)Div((long)x, 0L); }
+        catch (DivideByZeroException) { return x ^ 13; }
+    }
+
+    private static void Inspect(Type type)
+    {
+        foreach (var face in type.GetInterfaces().Where(f => f.Namespace == "System.Numerics" &&
+                     f.Name.Contains("Operators")).OrderBy(f => f.Name, StringComparer.Ordinal))
+        {
+            var map = type.GetInterfaceMap(face);
+            foreach (var slot in map.InterfaceMethods.Where(m => m.IsStatic && m.Name.StartsWith("op_") &&
+                     m.Name != "op_CheckedDivision"))
+            {
+                var implementation = map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+                var actual = implementation.DeclaringType;
+                if (actual != type || implementation.IsAbstract || !implementation.IsStatic ||
+                    implementation.Module != typeof(int).Module || slot.ReturnType != implementation.ReturnType ||
+                    !slot.GetParameters().Select(p => p.ParameterType)
+                        .SequenceEqual(implementation.GetParameters().Select(p => p.ParameterType)))
+                    throw new InvalidOperationException("unexpected operator mapping " + slot);
+                Console.Error.WriteLine($"{type.Name}\t{face.Name}\t{slot.Name}\t{slot.MetadataToken:X8}\t" +
+                    $"{slot.IsAbstract}\t{implementation.MetadataToken:X8}\t{implementation.Name}\t" +
+                    $"{Convert.ToHexString(implementation.GetMethodBody().GetILAsByteArray())}");
+            }
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        foreach (var type in new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int),
+                   typeof(uint), typeof(long), typeof(ulong), typeof(nint), typeof(nuint) }) Inspect(type);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int,int> op in new Func<int,int>[] {
+            Signed8, Unsigned8, Signed16, Unsigned16, Signed32, Unsigned32, Signed64, Unsigned64,
+            SignedPointer, UnsignedPointer, NarrowPredicates, WidePredicates, PointerPredicates,
+            Addition, UnsignedAddition, Owners, Variables, Callback, FloatControl,
+            RemFailure, SignedFailure, Narrow, Wrapped, DivideFailure
+        }) Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+    }
+}
+
+public static class Bound<T> where T : ISubtractionOperators<T,T,T>
+{
+    public static T Sub(T x, T y) => x - y;
+}

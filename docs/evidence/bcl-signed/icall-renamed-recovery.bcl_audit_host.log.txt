@@ -1,0 +1,45 @@
+PASS Entry::Scalar 5
+PASS Entry::Normal 5
+PASS Entry::Native 5
+PASS Entry::Recovered 5
+NovaCLR priority methods=8 rows=40 exceptions=0
+Entry::Present input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0007: unbound external method [OtherQueries.dll!Entry.Present]
+Entry::Present input=1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0007: unbound external method [OtherQueries.dll!Entry.Present]
+Entry::Present input=-1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0007: unbound external method [OtherQueries.dll!Entry.Present]
+Entry::Present input=-2147483648 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0007: unbound external method [OtherQueries.dll!Entry.Present]
+Entry::Present input=2147483647 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0007: unbound external method [OtherQueries.dll!Entry.Present]
+Entry::Count input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [OtherQueries.dll!Entry.Count]
+Entry::Count input=1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [OtherQueries.dll!Entry.Count]
+Entry::Count input=-1 expected=-1 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [OtherQueries.dll!Entry.Count]
+Entry::Count input=-2147483648 expected=-2147483648 actual=2147483647 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [OtherQueries.dll!Entry.Count]
+Entry::Count input=2147483647 expected=2147483647 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [OtherQueries.dll!Entry.Count]
+Entry::Volume input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [OtherQueries.dll!Entry.Volume]
+Entry::Volume input=1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [OtherQueries.dll!Entry.Volume]
+Entry::Volume input=-1 expected=-1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [OtherQueries.dll!Entry.Volume]
+Entry::Volume input=-2147483648 expected=-2147483648 actual=2147483647 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [OtherQueries.dll!Entry.Volume]
+Entry::Volume input=2147483647 expected=2147483647 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [OtherQueries.dll!Entry.Volume]
+Entry::State input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0009: unbound external method [OtherQueries.dll!Entry.State]
+Entry::State input=1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0009: unbound external method [OtherQueries.dll!Entry.State]
+Entry::State input=-1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0009: unbound external method [OtherQueries.dll!Entry.State]
+Entry::State input=-2147483648 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0009: unbound external method [OtherQueries.dll!Entry.State]
+Entry::State input=2147483647 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0009: unbound external method [OtherQueries.dll!Entry.State]

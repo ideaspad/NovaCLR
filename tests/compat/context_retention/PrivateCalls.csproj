@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PrivateCalls.cs" />
+    <EmbeddedResource Include="$(Original)" LogicalName="Initial.dll" />
+    <EmbeddedResource Include="$(Replacement)" LogicalName="Other.dll" />
+    <EmbeddedResource Include="$(Relay)" LogicalName="Relay.dll" />
+  </ItemGroup>
+</Project>

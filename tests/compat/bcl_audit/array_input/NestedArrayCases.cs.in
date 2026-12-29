@@ -1,0 +1,237 @@
+using System;
+
+public static class NestedArrayCases
+{
+    private struct Pair
+    {
+        public int Low;
+        public long Wide;
+    }
+
+    private struct Cell
+    {
+        public Pair Inner;
+        public short Extra;
+        public byte Code;
+    }
+
+    private struct Different
+    {
+        public Pair Inner;
+        public short Extra;
+        public byte Code;
+    }
+
+    private struct Small
+    {
+        public byte Code;
+    }
+
+    private struct Triple
+    {
+        public Small First;
+        public byte Second;
+        public Small Third;
+    }
+
+    private struct Message
+    {
+        public string Label;
+    }
+
+    private struct Record
+    {
+        public Message Nested;
+        public Pair Payload;
+    }
+
+    private static Cell Seed(int x)
+    {
+        Cell value = default;
+        value.Inner.Low = unchecked(x * 19 + 7);
+        value.Inner.Wide = ((long)x << 32) | 0x12345678;
+        value.Extra = unchecked((short)(x - 9));
+        value.Code = unchecked((byte)(x + 5));
+        return value;
+    }
+
+    private static int Read(Cell value)
+    {
+        return unchecked(value.Inner.Low * 3 + (int)(value.Inner.Wide >> 32) * 5 +
+                         (int)value.Inner.Wide * 7 + value.Extra * 11 + value.Code);
+    }
+
+    private static Cell[] Make(int x)
+    {
+        Cell[] a = new Cell[6];
+        for (int i = 0; i < a.Length; ++i) a[i] = Seed(unchecked(x + i));
+        return a;
+    }
+
+    private static int Fold(Cell[] a)
+    {
+        int sum = 0;
+        for (int i = 0; i < a.Length; ++i) sum = unchecked(sum * 37 + Read(a[i]));
+        return sum;
+    }
+
+    public static int Prefix(int x)
+    {
+        var source = Make(x);
+        Cell snapshot = source[0];
+        Cell[] copy = new Cell[7];
+        copy[6] = Seed(4);
+        Array.Copy(source, copy, source.Length);
+        source[0].Inner.Low = x;
+        copy[1].Inner.Wide = 0;
+        return unchecked(Fold(copy) * 7 + Read(snapshot) * 3 + Read(source[1]));
+    }
+
+    public static int Shift(int x)
+    {
+        var a = Make(x);
+        ref int alias = ref a[2].Inner.Low;
+        Array.Copy(a, 0, a, 1, 5);
+        int right = unchecked(Fold(a) + alias * 13);
+        Array.Copy(a, 2, a, 0, 4);
+        Array.Copy(a, 0, a, 0, 6);
+        Array.Copy(a, 6, a, 6, 0);
+        return unchecked(right * 17 + Fold(a) + alias);
+    }
+
+    public static int Erased(int x)
+    {
+        var a = Make(x);
+        var b = Make(unchecked(x + 3));
+        Transfer(a, b);
+        return unchecked(Fold(a) + Fold(b) * 19);
+    }
+
+    private static void Transfer(Array source, Array target)
+    {
+        Array.Copy(source, 2, target, 1, 3);
+        Array.Clear(source, 2, 2);
+    }
+
+    public static int Zero(int x)
+    {
+        var a = Make(x);
+        ref long alias = ref a[3].Inner.Wide;
+        Cell snapshot = a[3];
+        Array.Clear(a, 1, 3);
+        int sum = unchecked(Fold(a) + (int)(alias >> 32) + Read(snapshot) * 19);
+        a[3] = Seed(x);
+        Array.Clear(a);
+        return unchecked(sum * 7 + (int)alias + Fold(a));
+    }
+
+    public static int Empty(int x)
+    {
+        Cell[] a = new Cell[0];
+        Array.Copy(a, a, 0);
+        Array.Copy(a, 0, a, 0, 0);
+        Array.Clear(a);
+        Array.Clear(a, 0, 0);
+        return unchecked(x + a.Length);
+    }
+
+    public static int ByteWidths(int x)
+    {
+        Triple[] a = new Triple[26];
+        for (int i = 0; i < a.Length; ++i)
+        {
+            a[i].First.Code = unchecked((byte)(x + i));
+            a[i].Second = unchecked((byte)(x + 3 * i));
+            a[i].Third.Code = unchecked((byte)(x + 5 * i));
+        }
+        Array.Copy(a, 0, a, 23, 3);
+        Array.Clear(a, 1, 1);
+        Array.Clear(a, 4, 2);
+        Array.Clear(a, 9, 3);
+        Array.Clear(a, 14, 8);
+        int sum = 0;
+        for (int i = 0; i < a.Length; ++i)
+            sum = unchecked(sum * 31 + a[i].First.Code + a[i].Second * 7 + a[i].Third.Code * 13);
+        return sum;
+    }
+
+    public static int Large(int x)
+    {
+        Cell[] a = new Cell[132];
+        Cell[] b = new Cell[132];
+        for (int i = 0; i < a.Length; ++i) a[i] = Seed(unchecked(x - i));
+        Array.Copy(a, b, a.Length);
+        Array.Clear(a, 1, 17);
+        Array.Clear(b, 1, 130);
+        return unchecked(Fold(a) * 23 + Fold(b));
+    }
+
+    public static int Errors(int x)
+    {
+        var a = Make(x);
+        int flags = 0;
+        try { Array.Copy(null, -1, a, -1, -1); }
+        catch (ArgumentNullException) { flags += 1; }
+        try { Array.Copy(a, 7, a, -1, 1); }
+        catch (ArgumentOutOfRangeException) { flags += 2; }
+        catch (ArgumentException) { flags += 4; }
+        try { Array.Copy(a, 4, a, 5, 2); }
+        catch (ArgumentException) { flags += 8; }
+        try { Array.Copy(a, 0, a, 0, int.MaxValue); }
+        catch (ArgumentException) { flags += 16; }
+        try { Array.Clear(a, x, 7); }
+        catch (IndexOutOfRangeException) { flags += 32; }
+        try { Array.Clear(null, -1, -1); }
+        catch (ArgumentNullException) { flags += 64; }
+        return unchecked(Fold(a) * 7 + flags);
+    }
+
+    public static int WrongType(int x)
+    {
+        var a = Make(x);
+        Different[] b = new Different[2];
+        b[0].Inner = a[0].Inner;
+        b[0].Code = 5;
+        b[0].Extra = 9;
+        int flags = 0;
+        try { Array.Copy(b, 0, a, -1, 3); }
+        catch (ArgumentOutOfRangeException) { flags += 1; }
+        catch (ArgumentException) { flags += 2; }
+        try { Array.Copy(b, a, 0); }
+        catch (ArrayTypeMismatchException) { flags += 4; }
+        try { Array.Copy(a, 0, b, 0, -1); }
+        catch (ArgumentOutOfRangeException) { flags += 8; }
+        return unchecked(Fold(a) + flags + b[0].Code + b[0].Extra);
+    }
+
+    public static int ReferencesStayTyped(int x)
+    {
+        Record[] a = new Record[2];
+        a[0].Nested.Label = "label";
+        a[0].Payload.Low = x;
+        Array.Copy(a, 0, a, 1, 1);
+        a[0].Payload.Low = 7;
+        Array.Clear(a, 0, 1);
+        int flags = a[0].Nested.Label == null ? 1 : 0;
+        if (a[1].Nested.Label == "label") flags += 2;
+        return unchecked(a[1].Payload.Low + flags);
+    }
+
+    public static int Recover(int x)
+    {
+        var a = Make(x);
+        int flags = 0;
+        try { Array.Copy(a, int.MaxValue, a, -1, 1); }
+        catch (ArgumentOutOfRangeException) { flags += 1; }
+        catch (ArgumentException) { flags += 2; }
+        try { Array.Copy(a, 2, a, 0, -1); }
+        catch (ArgumentOutOfRangeException) { flags += 4; }
+        try { Array.Clear(a, int.MaxValue, int.MaxValue); }
+        catch (IndexOutOfRangeException) { flags += 8; }
+        ref int alias = ref a[1].Inner.Low;
+        Array.Copy(a, 0, a, 1, 5);
+        int saved = alias;
+        Array.Clear(a, 1, 3);
+        return unchecked(flags + saved * 7 + alias + Fold(a));
+    }
+}

@@ -1,0 +1,161 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Empty(int x)
+    {
+        var cursor = new StringBuilder(1).GetChunks();
+        if (!cursor.MoveNext()) return -1;
+        var first = cursor.Current;
+        if (cursor.MoveNext() || cursor.MoveNext()) return -2;
+        var last = cursor.Current;
+        if (!first.Equals(last)) return -3;
+        return first.Length + last.Span.Length + (x & 7);
+    }
+
+    public static int SmallCopy(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("A").Append("B\0").Append("\ud800\udffeZ");
+        b[3] = (char)x;
+        var cursor = b.GetChunks();
+        var twin = cursor.GetEnumerator();
+        if (!cursor.MoveNext() || !twin.MoveNext()) return -1;
+        var first = cursor.Current;
+        if (!first.Equals(twin.Current)) return -2;
+        int h = first.Span[0];
+        while (cursor.MoveNext())
+        {
+            var part = cursor.Current.Span;
+            for (int i = 0; i < part.Length; ++i) h = unchecked(h * 31 + part[i]);
+        }
+        if (cursor.MoveNext() || !twin.MoveNext()) return -3;
+        return unchecked(h + cursor.Current.Length * 101 + twin.Current.Span[0]);
+    }
+
+    public static int ManyCopy(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 10; ++i) b.Append((char)('a' + i), b.Capacity);
+        b[127] = (char)x;
+        var cursor = b.GetChunks();
+        var twin = cursor;
+        if (!cursor.MoveNext() || !twin.MoveNext()) return -1;
+        int h = cursor.Current.Span[0] * 31 + twin.Current.Span[0];
+        while (cursor.MoveNext())
+        {
+            var part = cursor.Current.Span;
+            h = unchecked(h * 31 + part.Length + part[part.Length - 1]);
+        }
+        if (cursor.MoveNext() || twin.MoveNext() || twin.MoveNext()) return -2;
+        return unchecked(h + cursor.Current.Length * 101 + twin.Current.Span[0]);
+    }
+
+    public static int BeforeStart(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append((char)x);
+        var cursor = b.GetChunks();
+        try
+        {
+            return -cursor.Current.Length;
+        }
+        catch (InvalidOperationException e)
+        {
+            if (!cursor.MoveNext()) return -1;
+            return e.Message.Length * 101 + cursor.Current.Span[0];
+        }
+    }
+
+    public static int Default(int x)
+    {
+        StringBuilder.ChunkEnumerator cursor = default;
+        if (cursor.MoveNext()) return -1;
+        try
+        {
+            return cursor.Current.Length;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e.Message.Length + (x & 1);
+        }
+    }
+
+    public static int Borrow(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 8; ++i) b.Append((char)('A' + i), b.Capacity);
+        b[39] = (char)x;
+        int h = 0;
+        foreach (var block in b.GetChunks())
+        {
+            GC.Collect();
+            var part = block.Span;
+            for (int i = 0; i < part.Length; ++i) h = unchecked(h * 31 + part[i]);
+        }
+        return h;
+    }
+
+    public static int LiveView(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("a").Append("bc").Append("def");
+        var cursor = b.GetChunks();
+        if (!cursor.MoveNext() || !cursor.MoveNext()) return -1;
+        var memory = cursor.Current;
+        var span = memory.Span;
+        b[1] = (char)x;
+        GC.Collect();
+        int first = span[0] * 31 + memory.Span[0];
+        if (!cursor.MoveNext()) return -2;
+        b[1] = '!';
+        return first + span[0] * 101 + memory.Span[0] + cursor.Current.Span[0];
+    }
+
+    public static int Nine(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 9; ++i) b.Append((char)('A' + i), b.Capacity);
+        var a = b.GetChunks();
+        var c = a.GetEnumerator();
+        if (!a.MoveNext() || !c.MoveNext()) return -1;
+        var other = b.GetChunks();
+        if (!other.MoveNext()) return -2;
+        return unchecked(a.Current.Span[0] * 101 + c.Current.Span[0] * 31 + other.Current.Span[0] + x);
+    }
+
+    public static int Recovery(int x)
+    {
+        var cursor = new StringBuilder("z").GetChunks();
+        try
+        {
+            return cursor.Current.Length;
+        }
+        catch (InvalidOperationException e)
+        {
+            if (!cursor.MoveNext()) return -1;
+            return unchecked(e.HResult + e.Message.Length + cursor.Current.Span[0] + x);
+        }
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Empty), Empty);
+        Row(nameof(SmallCopy), SmallCopy);
+        Row(nameof(ManyCopy), ManyCopy);
+        Row(nameof(BeforeStart), BeforeStart);
+        Row(nameof(Default), Default);
+        Row(nameof(Borrow), Borrow);
+        Row(nameof(LiveView), LiveView);
+        Row(nameof(Nine), Nine);
+        Row(nameof(Recovery), Recovery);
+    }
+}

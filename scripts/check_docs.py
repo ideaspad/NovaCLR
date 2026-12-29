@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs"
 CONTRACT = DOC / "contracts"
 EXAMPLES = DOC / "examples"
+ABI_SAMPLES = ("consumer.c", "context_consumer.c")
 
 
 def check(condition, message):
@@ -155,6 +156,137 @@ def documents():
           f"{len(rows)} trace rows")
 
 
+def abi_references(path):
+    """Collect direct calls or declarations in the small C contract examples."""
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', ' ', read(path), flags=re.S)
+    return re.findall(r"\b(novaclr_\w+)\s*\(", code)
+
+
+def check_scalar_abi():
+    # Scope the check to the base header. SDK extensions have separate consumers.
+    declarations = abi_references(CONTRACT / "novaclr.h")
+    names = set(declarations)
+    check(len(names) == len(declarations), "Duplicate ABI declaration")
+    table = unique(r"^\| (novaclr_\w+) \|", CONTRACT / "ABI.md")
+    check(names == table, f"ABI table mismatch: {sorted(names ^ table)}")
+    calls = {name for sample in ABI_SAMPLES for name in abi_references(EXAMPLES / sample)}
+    check(names == calls, f"ABI sample mismatch: {sorted(names ^ calls)}")
+    return names
+
+
+def bcl_audit_contracts():
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads(read(CONTRACT / "bcl-audit.schema.json"))
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    original = {"bcl-054", "bcl-phase1", "bcl-phase2"}
+    batches = original | {"bcl-phase3", "bcl-values", "bcl-scale", "bcl-mixed", "bcl-signed"}
+    for batch in sorted(batches):
+        folder = DOC / "evidence" / batch
+        summary = json.loads(read(folder / "summary.json"))
+        validator.validate(summary)
+        hashes = summary["hashes"]
+        if batch in original:
+            check("linked.json" not in hashes, f"{batch}: unexpected event summary")
+        else:
+            expected = hashlib.sha256((folder / "linked.json").read_bytes()).hexdigest()
+            check(hashes.get("linked.json") == expected, f"{batch}: missing or mismatched event summary")
+        for key, value in (("other.csv", "0" * 64), ("ledger.csv", "x" * 64),
+                           ("linked.json", "0" * 64 + "\n")):
+            bad = {**summary, "hashes": {**hashes, key: value}}
+            check(not validator.is_valid(bad), f"{batch}: invalid {key} accepted")
+    print(f"BCL audit summaries OK: {len(batches)} batches")
+
+
+def priority_evidence_contracts():
+    # Only the per-task changes are checked in. Full ledgers need raw host captures.
+    batches = (
+        ("transitions", "ledger", {"totals.csv"}),
+        ("widths", "widths", set()),
+        ("receivers", "receivers", {"profiles.csv"}),
+        ("indexing", "indexing", set()),
+        ("hex", "hex", set()),
+        ("signed-bigmul", "signed", set()),
+        ("product", "product", set()),
+        ("char-compare", "char_compare", set()),
+        ("rotate", "rotate", set()),
+        ("extrema", "extrema", set()),
+        ("readonly", "readonly", set()),
+        ("bit-operations", "bit_operations", set()),
+        ("number", "number", set()),
+        ("int-magnitude", "int_magnitude", set()),
+        ("magnitude", "magnitude", set()),
+        ("readonly-remaining", "readonly_remaining", set()),
+        ("whitespace", "whitespace", set()),
+        ("decimal-sign", "decimal_sign", set()),
+        ("float-steps", "float_steps", set()),
+        ("integer-extrema", "integer_extrema", set()),
+        ("float-powers", "float_powers", set()),
+        ("decimal-magnitude", "decimal_magnitude", set()),
+        ("char-categories", "char_categories", set()),
+        ("integer-bits", "integer_bits", set()),
+        ("span-getters", "span_getters", {"sites.csv"}),
+        ("float-signs", "float_signs", set()),
+        ("span-slices", "span_slices", {"sites.csv"}),
+        ("writable-span", "writable_span", {"sites.csv"}),
+        ("decimal-object", "decimal_object", set()),
+        ("char-predicates", "char_predicates", set()),
+        ("integer-power", "integer_power", set()),
+        ("span-elements", "span_elements", set()),
+        ("wrapped-signs", "wrapped_signs", set()),
+        ("constrained-order", "constrained_order", set()),
+        ("decimal-integer", "decimal_integer", set()),
+        ("integer-graph", "integer_graph", set()),
+        ("decimal-create", "decimal_create", set()),
+        ("wrapped-classifiers", "wrapped_classifiers", set()),
+        ("wide-create", "wide_create", set()),
+        ("half-destination", "half_destination", set()),
+    )
+    for batch, suite, extra in batches:
+        folder = DOC / "evidence" / f"bcl-{batch}"
+        required = {"by-task.csv", "changes.csv", "declarations.csv"} | extra
+        for line in read(folder / "outputs.sha256").splitlines():
+            fields = line.split()
+            check(len(fields) == 2 and re.fullmatch("[0-9a-f]{64}", fields[0]),
+                  f"{batch}: invalid output digest")
+            digest, name = fields
+            check(name in required, f"{batch}: unknown or duplicate output {name}")
+            required.remove(name)
+            if name != "declarations.csv":
+                check(hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest,
+                      f"{batch}: wrong digest for {name}")
+        check(not required, f"{batch}: missing output digests {sorted(required)}")
+        if suite in {"product", "char_compare", "rotate", "extrema", "readonly",
+                     "bit_operations", "number",
+                     "int_magnitude", "magnitude", "readonly_remaining",
+                     "whitespace", "decimal_sign",
+                     "float_steps", "integer_extrema", "float_powers",
+                     "decimal_magnitude", "char_categories", "integer_bits",
+                     "span_getters", "float_signs", "span_slices",
+                     "writable_span",
+                     "decimal_object", "char_predicates", "integer_power",
+                     "span_elements", "wrapped_signs", "constrained_order",
+                     "decimal_integer",
+                     "integer_graph", "decimal_create", "wrapped_classifiers",
+                     "wide_create", "half_destination"}:
+            run([sys.executable, "-B", str(ROOT / "tests/compat/bcl_audit" / f"priority_{suite}.py"),
+                 "--verify", str(folder)])
+        run([sys.executable, "-B", str(ROOT / "tests/compat/bcl_audit" / f"test_priority_{suite}.py")])
+    audit = ROOT / "tests/compat/bcl_audit"
+    run([sys.executable, "-B", str(audit / "priority_span_history.py"),
+         "--verify", str(DOC / "evidence/bcl-span-history")])
+    run([sys.executable, "-B", str(audit / "test_priority_span_history.py")])
+    run([sys.executable, "-B", str(audit / "priority_joint.py"), "--pair", "Y39-NY2",
+         "--verify", str(DOC / "evidence/bcl-joint-integer")])
+    run([sys.executable, "-B", str(audit / "test_priority_joint.py")])
+    for name in ("interpolation", "execution_paths"):
+        archive = DOC / "evidence" / ("bcl-" + name.replace("_", "-"))
+        run([sys.executable, "-B", str(audit / f"priority_{name}.py"), "--verify", str(archive)])
+        run([sys.executable, "-B", str(audit / f"test_priority_{name}.py"), "--archive", str(archive)])
+    print(f"BCL compact evidence OK: {len(batches)} batches (no raw trace replay)")
+
+
 def contracts():
     import yaml
     from jsonschema import Draft202012Validator
@@ -176,9 +308,9 @@ def contracts():
                 {**example, "status": "PASS"}, {**good, "status": "FAIL"},
                 {**example, "actual": "0"}, {**good, "unknown": True}]:
         check(not v.is_valid(bad), f"Schema accepted invalid case: {bad}")
-    header = read(CONTRACT / "novaclr.h")
-    names = set(re.findall(r"\b(novaclr_\w+)\(", header))
-    check(names == unique(r"^\| (novaclr_\w+) \|", CONTRACT / "ABI.md"), "ABI table")
+    bcl_audit_contracts()
+    priority_evidence_contracts()
+    names = check_scalar_abi()
     check(unique(r"^\| (\d+) \|", CONTRACT / "error-codes.md") ==
           set(map(str, range(10))), "ABI error catalog")
     run([sys.executable, "-B", str(ROOT / "tests/test_benchmark.py")])
@@ -194,12 +326,16 @@ def run(args, cwd=ROOT):
     return proc.stdout.decode("utf-8", "replace").strip()
 
 
-def native():
+def native(toolchain="gcc"):
+    sources = [str(EXAMPLES / name) for name in ABI_SAMPLES]
     for cc, lang, standard in [("gcc", "c", "c11"), ("g++", "c++", "c++17")]:
-        run([cc, "-x", lang, "-std=" + standard, "-Wall", "-Wextra", "-Werror",
-             "-fsyntax-only", "-I", str(CONTRACT), str(EXAMPLES / "consumer.c"),
-             str(EXAMPLES / "context_consumer.c")])
-    print("Native declarations OK: C11, C++17 (no linking)")
+        if toolchain == "msvc":
+            run(["cl", "/nologo", "/TC" if lang == "c" else "/TP", "/std:" + standard,
+                 "/W4", "/WX", "/Zs", "/utf-8", "/I", str(CONTRACT), *sources])
+        else:
+            run([cc, "-x", lang, "-std=" + standard, "-Wall", "-Wextra", "-Werror",
+                 "-fsyntax-only", "-I", str(CONTRACT), *sources])
+    print(f"Native declarations OK: C11, C++17 ({toolchain}, no linking)")
 
 
 def probe():
@@ -209,7 +345,8 @@ def probe():
             shutil.copyfile(EXAMPLES / "Probe" / name, path / name)
         sdk = run(["dotnet", "--version"], path)
         check(sdk.startswith("10."), f"Expected SDK 10, got {sdk}")
-        run(["dotnet", "build", "-c", "Release", "-p:NuGetAudit=false",
+        # vcvars64 sets Platform=x64 and would insert x64 in the output path.
+        run(["dotnet", "build", "-c", "Release", "-p:Platform=AnyCPU", "-p:NuGetAudit=false",
              "--disable-build-servers"], path)
         dll = path / "bin/Release/net10.0/Probe.dll"
         out = run(["dotnet", str(dll)], path).splitlines()
@@ -237,6 +374,8 @@ if __name__ == "__main__":
     for func in checks:
         parser.add_argument("--" + func.__name__, action="store_true")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--toolchain", choices=("gcc", "msvc"), default="gcc",
+                        help="compiler for --native or --all (default: gcc)")
     options = parser.parse_args()
     try:
         documents()
@@ -245,7 +384,10 @@ if __name__ == "__main__":
             print("Task handover regression tests OK")
         for func in checks:
             if options.all or getattr(options, func.__name__):
-                func()
+                if func is native:
+                    native(options.toolchain)
+                else:
+                    func()
     except Exception as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         sys.exit(1)

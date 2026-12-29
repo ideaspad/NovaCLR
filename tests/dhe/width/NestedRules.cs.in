@@ -1,0 +1,34 @@
+public static class Rules
+{
+#if MOVE || EDIT
+#if EDIT
+    public static int Armor(int p) => int.MinValue / (p >> 3);
+#else
+    public static int Armor(int p) => int.MinValue / (p >> 2);
+#endif
+#endif
+
+    // Both products to the left of the calls have a live high word.
+    public static int Tick(int p) => unchecked(
+        (int)(((long)p * 4294967297L + (long)Damage(p) * 4294967297L) >> 32)
+        ^ (int)((nuint)(uint)p >> 33));
+
+    public static int Damage(int p) => unchecked(
+        (int)(((long)p * 4294967297L +
+#if REBIND
+            (long)Other(checked((int)(((nint)p >> 33) + (nint)p * 2)))
+#else
+            (long)Armor(checked((int)(((nint)p >> 33) + (nint)p * 2)))
+#endif
+            * 4294967297L) >> 32));
+
+#if REBIND
+    public static int Other(int p) => int.MinValue / ((p >> 2) + 2);
+#endif
+#if !MOVE && !EDIT
+    public static int Armor(int p) => int.MinValue / (p >> 2);
+#endif
+#if !REBIND
+    public static int Other(int p) => int.MinValue / ((p >> 2) + 2);
+#endif
+}

@@ -1,0 +1,435 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public sealed class FillBox<T>
+{
+    public int Value;
+    public FillBox(int value) { Value = value; }
+}
+
+public static class Entry
+{
+    private interface IItem
+    {
+        int Id();
+    }
+
+    private class Base : IItem
+    {
+        public int Value;
+        public int Id() => Value;
+    }
+
+    private sealed class Derived : Base
+    {
+        public int Extra;
+    }
+
+    private sealed class Cell
+    {
+        public int Value;
+    }
+
+    private sealed class Other
+    {
+        public int Value;
+    }
+
+    private struct Pair
+    {
+        public int Low;
+        public long Wide;
+    }
+
+    private struct Links
+    {
+        public Cell Object;
+        public int[] Values;
+    }
+
+    private struct Record
+    {
+        public long Tag;
+        public Links Inner;
+        public string Label;
+    }
+
+    public static int PrimitivesSmall(int x)
+    {
+        bool[] b = [true, false, false, true, false, true, false, false, true, true];
+        Array.Fill(b, (x & 1) == 0, 1, 8);
+        sbyte[] sb = [1, 2, 3, 4, 5, 6];
+        Array.Fill(sb, unchecked((sbyte)(x - 3)), 1, 4);
+        byte[] u8 = new byte[19];
+        for (int i = 0; i < u8.Length; ++i) u8[i] = (byte)(i + 1);
+        Array.Fill(u8, unchecked((byte)(x + 7)), 1, 17);
+        char[] ch = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+        Array.Fill(ch, (char)('0' + ((uint)x % 10)), 2, 3);
+        short[] i16 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+        Array.Fill(i16, unchecked((short)x), 1, 8);
+        ushort[] u16 = [1, 2, 3, 4, 5, 6, 7];
+        Array.Fill(u16, unchecked((ushort)~x), 2, 4);
+        if (!b[0] || !b[9] || sb[0] != 1 || sb[5] != 6 || u8[0] != 1 || u8[18] != 19) return -1;
+        if (ch[0] != 'A' || ch[1] != 'B' || ch[5] != 'F' || ch[6] != 'G') return -2;
+        if (i16[0] != 10 || i16[9] != 100 || u16[0] != 1 || u16[1] != 2 || u16[6] != 7) return -3;
+        int h = b[1] ? 17 : 31;
+        h = unchecked(h * 31 + sb[2] + u8[17] * 3 + ch[3] * 5 + i16[8] * 7 + u16[5] * 11);
+        return h;
+    }
+
+    public static int PrimitivesWide(int x)
+    {
+        int[] i32 = new int[25];
+        for (int i = 0; i < i32.Length; ++i) i32[i] = unchecked(i * 13);
+        Array.Fill(i32, unchecked(x ^ 0x55aa), 1, 23);
+        if (i32[0] != 0 || i32[24] != 24 * 13) return -10;
+        for (int i = 1; i <= 23; ++i)
+            if (i32[i] != unchecked(x ^ 0x55aa)) return -11;
+
+        uint[] u32 = [1u, 2u, 3u, 4u, 5u];
+        Array.Fill(u32, unchecked((uint)x | 0x80000000u), 1, 3);
+        if (u32[0] != 1u || u32[4] != 5u) return -12;
+
+        long v64 = ((long)x << 32) | 0x12345678u;
+        long[] i64 = [1, 2, 3, 4, 5, 6, 7];
+        Array.Fill(i64, v64, 2, 4);
+        if (i64[0] != 1 || i64[1] != 2 || i64[6] != 7) return -13;
+
+        ulong uv64 = ((ulong)(uint)~x << 32) | 0xfedcba98u;
+        ulong[] u64 = [9, 8, 7, 6, 5];
+        Array.Fill(u64, uv64, 1, 3);
+        if (u64[0] != 9 || u64[4] != 5) return -14;
+
+        float fval = (x & 1) == 0 ? -0f : BitConverter.Int32BitsToSingle(0x7fc01234);
+        float[] f32 = [1.5f, 2.5f, 3.5f, 4.5f, 5.5f];
+        Array.Fill(f32, fval, 1, 3);
+        int fbits = BitConverter.SingleToInt32Bits(f32[2]);
+        if (f32[0] != 1.5f || f32[4] != 5.5f || fbits != BitConverter.SingleToInt32Bits(fval)) return -15;
+
+        double dval = (x & 1) == 0 ? -0d : BitConverter.Int64BitsToDouble(0x7ff80000abcdef01L);
+        double[] f64 = [1.25d, 2.25d, 3.25d, 4.25d, 5.25d];
+        Array.Fill(f64, dval, 1, 3);
+        long dbits = BitConverter.DoubleToInt64Bits(f64[3]);
+        if (f64[0] != 1.25d || f64[4] != 5.25d || dbits != BitConverter.DoubleToInt64Bits(dval)) return -16;
+
+        return unchecked(i32[12] + (int)u32[2] * 3 + (int)(i64[5] >> 32) * 5 + (int)u64[2] * 7 + fbits + (int)dbits);
+    }
+
+    public static int UnmanagedStruct(int x)
+    {
+        Pair[] a = new Pair[14];
+        for (int i = 0; i < a.Length; ++i)
+        {
+            a[i].Low = unchecked(i + 1);
+            a[i].Wide = unchecked((long)(i + 1) << 32);
+        }
+        ref int alias = ref a[5].Low;
+        Pair fill = new Pair { Low = unchecked(x + 19), Wide = ((long)x << 32) | 0x55aa };
+        Array.Fill(a, fill, 2, 10);
+        fill.Low = -999;
+        a[3].Low = unchecked(x - 7);
+        if (a[0].Low != 1 || a[1].Low != 2 || a[12].Low != 13 || a[13].Low != 14) return -20;
+        if (a[2].Low != unchecked(x + 19) || a[4].Low != unchecked(x + 19) || alias != unchecked(x + 19)) return -21;
+        if (a[11].Wide != (((long)x << 32) | 0x55aa)) return -22;
+        Array.Fill(a, default, 4, 3);
+        if (a[4].Low != 0 || a[5].Low != 0 || a[6].Wide != 0 || alias != 0 || a[7].Low != unchecked(x + 19)) return -23;
+        return unchecked(a[2].Low * 3 + a[3].Low * 5 + a[7].Low * 7 + (int)(a[11].Wide >> 32));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SeedTracked(Record[] a, int x, int watchIndex)
+    {
+        for (int i = 0; i < a.Length; ++i)
+        {
+            a[i].Tag = i + 1;
+            a[i].Inner.Object = new Cell { Value = unchecked(x + i * 11) };
+            a[i].Inner.Values = [unchecked(x + i)];
+            a[i].Label = "seed";
+        }
+        return new WeakReference(a[watchIndex].Inner.Object);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FillTracked(Record[] a, int x)
+    {
+        var shared = new Cell { Value = unchecked(x + 77) };
+        Record rec = default;
+        rec.Tag = ((long)x << 32) | 0x22;
+        rec.Inner.Object = shared;
+        rec.Inner.Values = [unchecked(x ^ 13)];
+        rec.Label = "filled";
+        Array.Fill(a, rec, 1, 4);
+        return new WeakReference(shared);
+    }
+
+    public static int TrackedStructRoots(int x)
+    {
+        Record[] a = new Record[6];
+        WeakReference dropOld = SeedTracked(a, x, 2);
+        WeakReference keepOld = new WeakReference(a[0].Inner.Object);
+        WeakReference watchFilled = FillTracked(a, x);
+        GC.Collect();
+        int bits = 0;
+        if (keepOld.IsAlive) bits += 1;
+        if (!dropOld.IsAlive) bits += 2;
+        if (watchFilled.IsAlive) bits += 4;
+        a[1].Tag = 999;
+        a[1].Inner.Object.Value = unchecked(x + 101);
+        if (a[2].Tag != (((long)x << 32) | 0x22) || a[2].Inner.Object.Value != unchecked(x + 101)) return -30;
+        if (a[0].Inner.Object.Value != x || a[5].Inner.Object.Value != unchecked(x + 55)) return -31;
+        if (a[3].Label != "filled" || a[4].Inner.Values[0] != unchecked(x ^ 13)) return -32;
+        Array.Fill(a, default, 1, 4);
+        GC.Collect();
+        if (!watchFilled.IsAlive) bits += 8;
+        if (keepOld.IsAlive) bits += 16;
+        if (a[2].Inner.Object != null || a[2].Label != null || a[2].Tag != 0) return -33;
+        return unchecked(bits * 13 + a[0].Inner.Object.Value + a[5].Inner.Object.Value);
+    }
+
+    public static int Strings(int x)
+    {
+        string v = (x & 1) == 0 ? "even" : "odd";
+        string[] a = ["a", "bb", "ccc", "dddd", "eeeee", "ffffff"];
+        string[] alias = a;
+        Array.Fill(alias, v, 1, 4);
+        GC.Collect();
+        if (a[0] != "a" || a[5] != "ffffff" || a[1] != v || a[4] != v) return -40;
+        Array.Fill(a, null, 2, 2);
+        GC.Collect();
+        if (alias[1] != v || alias[2] != null || alias[3] != null || alias[4] != v) return -41;
+        return a[0].Length + a[1].Length * 3 + a[4].Length * 5 + a[5].Length * 7;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FillObjectCell(object[] a, int x)
+    {
+        var c = new Cell { Value = unchecked(x + 5) };
+        Array.Fill<object>(a, c, 1, 3);
+        return new WeakReference(c);
+    }
+
+    public static int ObjectExact(int x)
+    {
+        object[] a = new object[6];
+        a[0] = new Cell { Value = x };
+        a[5] = "tail";
+        WeakReference keep = new WeakReference(a[0]);
+        WeakReference filled = FillObjectCell(a, x);
+        GC.Collect();
+        int bits = (keep.IsAlive ? 1 : 0) + (filled.IsAlive ? 2 : 0);
+        if (!object.ReferenceEquals(a[1], a[3]) || ((Cell)a[2]).Value != unchecked(x + 5)) return -50;
+        Array.Fill<object>(a, "mid", 1, 3);
+        GC.Collect();
+        if (!filled.IsAlive) bits += 4;
+        if (keep.IsAlive) bits += 8;
+        object boxed = new Pair { Low = unchecked(x + 2), Wide = 9 };
+        Array.Fill<object>(a, boxed, 2, 2);
+        if (!object.ReferenceEquals(a[2], a[3]) || ((Pair)a[2]).Low != unchecked(x + 2)) return -51;
+        Array.Fill<object>(a, null, 1, 4);
+        GC.Collect();
+        if (a[1] != null || a[4] != null || a[5] as string != "tail") return -52;
+        return unchecked(bits * 17 + ((Cell)a[0]).Value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SeedCells(Cell[] a, int x, int watchIndex)
+    {
+        for (int i = 0; i < a.Length; ++i) a[i] = new Cell { Value = unchecked(x + i * 7) };
+        return new WeakReference(a[watchIndex]);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FillCells(Cell[] a, int x)
+    {
+        var c = new Cell { Value = unchecked(x + 91) };
+        Array.Fill(a, c, 1, 4);
+        return new WeakReference(c);
+    }
+
+    public static int ClassExactAndClosed(int x)
+    {
+        var a = new Cell[6];
+        WeakReference drop = SeedCells(a, x, 2);
+        WeakReference keep = new WeakReference(a[0]);
+        WeakReference filled = FillCells(a, x);
+        GC.Collect();
+        int bits = (keep.IsAlive ? 1 : 0) + (!drop.IsAlive ? 2 : 0) + (filled.IsAlive ? 4 : 0);
+        if (a[0].Value != x || a[5].Value != unchecked(x + 35) || !object.ReferenceEquals(a[1], a[4])) return -60;
+        Array.Fill(a, null, 1, 4);
+        GC.Collect();
+        if (!filled.IsAlive) bits += 8;
+        if (keep.IsAlive) bits += 16;
+
+        var boxes = new FillBox<int>[5];
+        boxes[0] = new FillBox<int>(x);
+        var shared = new FillBox<int>(unchecked(x + 3));
+        Array.Fill(boxes, shared, 1, 3);
+        GC.Collect();
+        if (boxes[0].Value != x || !object.ReferenceEquals(boxes[1], boxes[3]) || boxes[4] != null) return -61;
+        return unchecked(bits * 19 + boxes[0].Value + boxes[2].Value * 3);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FillDerivedCovariant(Base[] view, int x)
+    {
+        var d = new Derived { Value = unchecked(x + 41), Extra = 7 };
+        Array.Fill(view, d, 1, 3);
+        return new WeakReference(d);
+    }
+
+    public static int CovariantSuccess(int x)
+    {
+        Derived[] concrete = new Derived[6];
+        concrete[0] = new Derived { Value = x, Extra = 1 };
+        concrete[5] = new Derived { Value = unchecked(x + 5), Extra = 2 };
+        Base[] asBase = concrete;
+        WeakReference filled = FillDerivedCovariant(asBase, x);
+        GC.Collect();
+        int bits = filled.IsAlive ? 1 : 0;
+        if (concrete[1].Value != unchecked(x + 41) || concrete[3].Extra != 7 || concrete[4] != null) return -70;
+        // Zero-count covariant fill with an incompatible element must not throw.
+        Array.Fill<Base>(asBase, new Base { Value = 99 }, 2, 0);
+        Array.Fill<Base>(asBase, null, 1, 3);
+        GC.Collect();
+        if (!filled.IsAlive) bits += 2;
+
+        IItem[] asIface = concrete;
+        var item = new Derived { Value = unchecked(x + 12), Extra = 3 };
+        Array.Fill<IItem>(asIface, item, 2, 2);
+        if (concrete[2].Id() != unchecked(x + 12) || concrete[3].Id() != unchecked(x + 12)) return -71;
+
+        Cell[] cells = new Cell[4];
+        cells[0] = new Cell { Value = x };
+        object[] asObj = cells;
+        Array.Fill<object>(asObj, "ignored-zero-count", 1, 0);
+        Array.Fill<object>(asObj, new Cell { Value = unchecked(x + 9) }, 1, 2);
+        GC.Collect();
+        if (cells[0].Value != x || cells[1].Value != unchecked(x + 9) || cells[2].Value != unchecked(x + 9) || cells[3] != null)
+            return -72;
+        return unchecked(bits * 23 + concrete[0].Value + concrete[2].Value + cells[1].Value);
+    }
+
+    public static int CovariantMismatchAndRecover(int x)
+    {
+        Derived[] concrete = [new Derived { Value = x }, new Derived { Value = 11 }, new Derived { Value = 22 }, new Derived { Value = 33 }];
+        Base[] asBase = concrete;
+        int flags = 0;
+        try { Array.Fill<Base>(asBase, new Base { Value = 99 }, 1, 2); return -80; }
+        catch (ArrayTypeMismatchException) { flags += 1; }
+        if (concrete[1].Value != 11 || concrete[2].Value != 22) return -81;
+
+        Cell[] cells = [new Cell { Value = x }, new Cell { Value = 44 }, new Cell { Value = 55 }];
+        object[] asObj = cells;
+        try { Array.Fill<object>(asObj, new Other { Value = 88 }, 1, 2); return -82; }
+        catch (ArrayTypeMismatchException) { flags += 2; }
+        if (cells[1].Value != 44 || cells[2].Value != 55) return -83;
+
+        try { Array.Fill<object>(asObj, new Pair { Low = 1 }, 0, 1); return -84; }
+        catch (ArrayTypeMismatchException) { flags += 4; }
+        if (cells[0].Value != x) return -85;
+
+        // Recover on the same covariant arrays after all caught mismatches.
+        Array.Fill<Base>(asBase, new Derived { Value = unchecked(x + 3) }, 1, 2);
+        Array.Fill<object>(asObj, new Cell { Value = unchecked(x + 4) }, 1, 2);
+        GC.Collect();
+        return unchecked(flags * 29 + concrete[1].Value + concrete[2].Value + cells[1].Value + cells[2].Value);
+    }
+
+    public static int NullAndBoundsAndRecover(int x)
+    {
+        int flags = 0;
+        try { Array.Fill<int>(null, x, -1, -1); return -90; }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message.Length > 0) flags += 1; }
+
+        try { Array.Fill<Cell>(null, null, -5, -5); return -91; }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message.Length > 0) flags += 2; }
+
+        int[] a = [10, 20, 30, 40];
+        try { Array.Fill(a, x, -1, -1); return -92; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "startIndex" && e.Message.Length > 0) flags += 4; }
+
+        try { Array.Fill(a, x, int.MinValue, 0); return -93; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "startIndex") flags += 8; }
+
+        try { Array.Fill(a, x, 5, 0); return -94; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "startIndex") flags += 16; }
+
+        try { Array.Fill(a, x, 1, -1); return -95; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count" && e.Message.Length > 0) flags += 32; }
+
+        try { Array.Fill(a, x, 2, 3); return -96; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") flags += 64; }
+
+        try { Array.Fill(a, x, 1, int.MaxValue); return -97; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") flags += 128; }
+
+        try { Array.Fill(a, x, 4, 1); return -98; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") flags += 256; }
+
+        Pair[] p = [new Pair { Low = 7 }, new Pair { Low = 8 }];
+        try { Array.Fill(p, default, 1, 2); return -99; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") flags += 512; }
+
+        Derived[] d = [new Derived { Value = 5 }];
+        Base[] dv = d;
+        try { Array.Fill<Base>(dv, new Base(), -1, 1); return -100; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "startIndex") flags += 1024; }
+
+        if (a[0] != 10 || a[1] != 20 || a[2] != 30 || a[3] != 40 || p[0].Low != 7 || p[1].Low != 8 || d[0].Value != 5)
+            return -101;
+        // Recovery after all caught exceptions.
+        Array.Fill(a, unchecked(x + 1), 1, 2);
+        Array.Fill(p, new Pair { Low = unchecked(x + 2) }, 0, 1);
+        return unchecked(flags * 7 + a[0] + a[1] + a[2] + a[3] + p[0].Low + p[1].Low);
+    }
+
+    public static int DegenerateAndEmpty(int x)
+    {
+        int[] e0 = new int[0];
+        Array.Fill(e0, x, 0, 0);
+        Array.Fill(Array.Empty<int>(), x, 0, 0);
+        Array.Fill(Array.Empty<string>(), "s", 0, 0);
+        Array.Fill(Array.Empty<Cell>(), null, 0, 0);
+        Array.Fill(new Pair[0], default, 0, 0);
+        int[] a = [x, unchecked(x + 1)];
+        Array.Fill(a, 99, 2, 0);
+        int caught = 0;
+        try { Array.Fill(Array.Empty<int>(), x, 0, 1); return -110; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") caught = 1; }
+        if (a[0] != x || a[1] != unchecked(x + 1)) return -111;
+        return unchecked(caught * 31 + a[0] + a[1]);
+    }
+
+    public static int LoopTails(int x)
+    {
+        int[] counts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 23];
+        int[] a = new int[25];
+        int hash = 17;
+        for (int c = 0; c < counts.Length; ++c)
+        {
+            int n = counts[c];
+            for (int i = 0; i < a.Length; ++i) a[i] = i;
+            int fill = unchecked(x + c * 13 + 3);
+            Array.Fill(a, fill, 1, n);
+            if (a[0] != 0 || a[24] != 24) return -120;
+            for (int i = 1; i <= n; ++i)
+                if (a[i] != fill) return -121;
+            for (int i = 1 + n; i < a.Length; ++i)
+                if (a[i] != i) return -122;
+            hash = unchecked(hash * 31 + a[1] + a[1 + n]);
+        }
+        return hash;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            PrimitivesSmall, PrimitivesWide, UnmanagedStruct, TrackedStructRoots, Strings,
+            ObjectExact, ClassExactAndClosed, CovariantSuccess, CovariantMismatchAndRecover,
+            NullAndBoundsAndRecover, DegenerateAndEmpty, LoopTails })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

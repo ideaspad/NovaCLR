@@ -1,0 +1,2000 @@
+{
+  "inputs": {
+    "consumer.c": "8a70b953063dc10f729d76db9bb715f3911b85f0e2d695f26ed075865c3f3738",
+    "verify.py": "22171dcddca0e983aec6818a4135a7017b7e7e555cd9d2eb31e4f3bf2ad63c77"
+  },
+  "native": "0527941bcbb889b4a8e5cdeb0ffd99dad08a4f551809a703aa3a87936a487c22",
+  "plain": "320b826a20cfa1a3c4c42735c4da5ba503a66ffef9e8e91c5b1e5cebb09512d2",
+  "runtime": "10.0.14",
+  "sdk": "10.0.403",
+  "suites": {
+    "attribute_refs": {
+      "raw": "4352813dd0e91e57470a4c1b6ee7cb450b6b58939968fb7a2b1ec4d10e2d0623",
+      "reference": {
+        "AttributeRefs.dll": "5e54f247eaa21201731cc3d7676eed940d20479fec8ed3b03d4db16c7f2b73c5",
+        "cases.tsv": "ee97b26bd1d3d138b30614c2ac52f7fea0d0a03bbf65ecbc8d275ea521e6c141",
+        "sites.tsv": "4110ea683ff7dd07952871fb46a70ad503decc54f7c92900e10bcf03059edd04"
+      },
+      "sites": [
+        {
+          "binding": "72a512b7e12ee00edb29fb18adcc68abfa752b49372d042ec798fb85ec83d0d7",
+          "caller": "AttributeRefs::DefaultEventEquals",
+          "entry": "AttributeRefs::DefaultEventEquals",
+          "method": "06000001",
+          "opcode": "6F",
+          "site": "IL_001C",
+          "token": "0A000004"
+        },
+        {
+          "binding": "e1297d008107f3406698d089d1137bed5e90ae816d36fa4aa62b0a8261350a34",
+          "caller": "AttributeRefs::DefaultEventHash",
+          "entry": "AttributeRefs::DefaultEventHash",
+          "method": "06000002",
+          "opcode": "6F",
+          "site": "IL_001B",
+          "token": "0A000005"
+        }
+      ],
+      "source": "47dc76d328edfcc126cff3dd2a1963eff7b35fa784392a70bb8e5e52b284f04d",
+      "target": "af07503b0b6439e78a60023387779531933eb73bf69cfccf22e74f0529287027"
+    },
+    "base_refs": {
+      "raw": "de47c243cdd5dcecf8397ea16c802d6d305c3ac6e381dcbdf3cfd8c6340b48cb",
+      "reference": {
+        "BaseRefs.dll": "36dfc873401c91a4312da7e8c259289f550b1c54be42d14b6c4b3091120ce123",
+        "cases.tsv": "0a9d1f0a6645b8f03fb88f326e924d765c5e4328abcaf2d91375dcdae330a1f8",
+        "sites.tsv": "e6cce6db87e03d5526efc05105699c0ab716938c38290d8a345d7136002f040c"
+      },
+      "sites": [
+        {
+          "binding": "5042221001c4463732d70dddabf63a2f0f0eec42cedbb3af9e1ab06f650fed01",
+          "caller": "EnumBase+Inside::Exercise",
+          "entry": "EnumBase+Inside::Exercise",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000002"
+        },
+        {
+          "binding": "8bb864674cfd55922c94d0ef4868f54357de8356eded2e38bb54f83cab12973a",
+          "caller": "ValueTypeBase::Exercise",
+          "entry": "ValueTypeBase::Exercise",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_000F",
+          "token": "0A000001"
+        }
+      ],
+      "source": "4538f25039f1d2fe279f709adec8735567afee9c8fbb7815499fdfc2c4f90a8e",
+      "target": "074210ca9ec5645aeadad69c2e13842f44c6e94271cf6a1d5e167d2d3e684c89"
+    },
+    "binder_refs": {
+      "raw": "d736e537e1b45dd84156f1ac5d6bbb2912ff2e97fa7f80e5b43677836bacfe81",
+      "reference": {
+        "BinderRefs.dll": "d6daf1e710d5688e517f87cc468626471d24e24631116b0c6fb0c8d05f9eee1f",
+        "cases.tsv": "6b68e6d1f617684f30d5cc6a0fdb9b8a743995199d874b1853b2d0e1c11b71d1",
+        "sites.tsv": "9b274231d04ebdc264dd48437479a4e515b969e04307484932edf5626f65598b"
+      },
+      "sites": [
+        {
+          "binding": "79bfe05e9a2d2bf6fa307f6c5581c03b224624f6e1fda70b7884319fb8bd92a7",
+          "caller": "BinderRefs::BindConvert",
+          "entry": "BinderRefs::BindConvert",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_005E",
+          "token": "0A000001"
+        }
+      ],
+      "source": "e08b3e0d73d524ce3dcc4740a10bf3f761ded6c25ca37a20df377e4dbfa7757e",
+      "target": "001a12a79edbcc0dc4679c0920a47edad43e12cc0a1638b24649884b71b97084"
+    },
+    "contract_refs": {
+      "raw": "d0a3345cc55bbdf666a75504760c315a44ec13c7043c3c95bbf42296226e681c",
+      "reference": {
+        "ContractRefs.dll": "44784215ccc265f9025b5c88866d92d0d69fc196fcbc82ef317f28419b7972ef",
+        "cases.tsv": "60d1884645d375d1a7440758b637874aae228eef27a4e260b4c86c3d68cdbd92",
+        "sites.tsv": "b0d73ce5acd542e937b91fc73ae0add6edef68dffbce56f88a0fe49ee8558568"
+      },
+      "sites": [
+        {
+          "binding": "65514c774845ac3d82181e3b267e33d8f603dd1e2f9f66869de2a9547285da7b",
+          "caller": "ContractCases::ListenerFailure",
+          "entry": "ContractCases::ListenerFailure",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_003D",
+          "token": "0A000012"
+        }
+      ],
+      "source": "fc14b15e2586f3188468b1eaf9c32b835be4b5e7aafc20ca67fedd9075c4f919",
+      "target": "9df0526b66c1d4cc3128cecb68554b7658e0442e68a54e2776b3a82809cdb2f6"
+    },
+    "date_refs": {
+      "raw": "8a56515e4cd7ac39e3a57059acbf29c36cec28033a3f82c8acd0d3a7c0ac0b96",
+      "reference": {
+        "DateRefs.dll": "1f87348ca59623abd2cee1f16f124af42b1c8ba92b3c0d7aa67bf36e1d7537cb",
+        "cases.tsv": "2c456318b7c0ab5365cc91d26c2d3d2d2f463ce0f4c86353cc6b277969866f1a",
+        "sites.tsv": "5ac6ea375555c9dd47aa94bf205d8aaf450454f555a9de5d0fa781b9dbdf9ced"
+      },
+      "sites": [
+        {
+          "binding": "a2949902f10767a322a0275934f45a6901cdfc27d08887b6739e0cc79a772f60",
+          "caller": "DateRefs::Ticks",
+          "entry": "DateRefs::Ticks",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000001"
+        }
+      ],
+      "source": "00f1ce9bedbb5812bd43081a11c549987fc037869c71c198f6582925bb0d94fe",
+      "target": "bfc4dbf46209d3b96f0df7e124a3c9ea166919afe9ac38b862b57666450cdc17"
+    },
+    "decimal_operator_refs": {
+      "raw": "a2e8cfc70bc3604e1bcd517987bb7b2dee0edd285e1b7664e0e3b74dff310468",
+      "reference": {
+        "DecimalOperatorRefs.dll": "9097f5028d52ce22741149bdf9c8c93f08f562ed8d008204cee7b2eeb6bf38d9",
+        "cases.tsv": "5197b206696395e9a4409a28d915c6ef8e2b7dde281a5035d4590bc5edbf5b46",
+        "sites.tsv": "6d95631d6dab9114bc94fb6c6cbd8f951c158346d1dc9e8c0551466e73167c73"
+      },
+      "sites": [
+        {
+          "binding": "d533081e51ad7d4b586cd7c962e2b1f99b9679f21989cc3d44ed7303249aa6c4",
+          "caller": "DecimalOperatorRefs::FromByte",
+          "entry": "DecimalOperatorRefs::FromByte",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000003"
+        },
+        {
+          "binding": "6614b4d997d0ea4bf2ce00b9a4c94325869bb5eaf45698c70d8d4aa6c016607d",
+          "caller": "DecimalOperatorRefs::FromChar",
+          "entry": "DecimalOperatorRefs::FromChar",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000004"
+        },
+        {
+          "binding": "58dc4fe46ce880ac0fbb1b9eacd382b9d5e679c99430e18f18a5b1f94bff3bd7",
+          "caller": "DecimalOperatorRefs::FromInt16",
+          "entry": "DecimalOperatorRefs::FromInt16",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000005"
+        },
+        {
+          "binding": "dd153d6fe727552089223ae8b0f33d935fda40aca99fd118a59457c582ba04a9",
+          "caller": "DecimalOperatorRefs::FromInt64",
+          "entry": "DecimalOperatorRefs::FromInt64",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000006"
+        },
+        {
+          "binding": "272ff5a195558a077da15df7547d0c6ddeab7cc61a5ec07ba0efc97cf3b332be",
+          "caller": "DecimalOperatorRefs::FromSByte",
+          "entry": "DecimalOperatorRefs::FromSByte",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000007"
+        },
+        {
+          "binding": "e344d033c29b709f02cdf1a803a8bcbce5de1a96ef0341b62ae9f0517790303f",
+          "caller": "DecimalOperatorRefs::FromUInt16",
+          "entry": "DecimalOperatorRefs::FromUInt16",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000008"
+        },
+        {
+          "binding": "b27904e951e8237bd2496de52558527cbd8e7f25ebb7ec50f3ffe7df86a33693",
+          "caller": "DecimalOperatorRefs::FromUInt32",
+          "entry": "DecimalOperatorRefs::FromUInt32",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000009"
+        },
+        {
+          "binding": "636dc8e7309a98376b44fa4a4d1a5873b46abe229532bdea4b5e1f10c0e66c20",
+          "caller": "DecimalOperatorRefs::FromUInt64",
+          "entry": "DecimalOperatorRefs::FromUInt64",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "ff5cdef9a333ee3f5aa361b0dc9942df311e8d3d32502a844ff3d08b1bf39119",
+          "caller": "DecimalOperatorRefs::UnaryPlus",
+          "entry": "DecimalOperatorRefs::UnaryPlus",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A00000B"
+        }
+      ],
+      "source": "8bf06f6f8a2010bf2c8669ca1ac1d1f34be00676e56636670f59ce3731ca6fa8",
+      "target": "df6ec37904b7625eac190df39ea8d59f8bb1a8f486e8377269b6a4a907623a4f"
+    },
+    "decimal_refs": {
+      "raw": "8b8c989261f09c360f40ef1fa320044f711c790dc5348fff1cdd997c98dcb7d5",
+      "reference": {
+        "DecimalRefs.dll": "2b8904cbd22ed49a12225c428ecb4736f9fb225f94dc32d3235c96e570f4ff66",
+        "cases.tsv": "0bb47b0e378014a2adb7be42877ef22982781e910c4bdd678431b261230c1717",
+        "sites.tsv": "2ccb56db6a3a2763d3c1130daa07211191ee635d69518c7d583e6a2626dfbda9"
+      },
+      "sites": [
+        {
+          "binding": "610e04ab14cd45edb21a7b73dc699f345d85a9d3bb559b2814d00bfd3681f207",
+          "caller": "DecimalRefs::MaxValue",
+          "entry": "DecimalRefs::MaxValue",
+          "method": "06000004",
+          "opcode": "7E",
+          "site": "IL_0000",
+          "token": "0A000005"
+        },
+        {
+          "binding": "238b67a1162cadf43b9b4f4110e425a03b11e79bb606940b6cc2f4f81a07f3e5",
+          "caller": "DecimalRefs::MinValue",
+          "entry": "DecimalRefs::MinValue",
+          "method": "06000005",
+          "opcode": "7E",
+          "site": "IL_0000",
+          "token": "0A000006"
+        },
+        {
+          "binding": "6fc6a740d0c9511af9f661eb86919e52cd01d1d8e4c052d9b709ce7e7cb09ca3",
+          "caller": "DecimalRefs::MinusOne",
+          "entry": "DecimalRefs::MinusOne",
+          "method": "06000003",
+          "opcode": "7E",
+          "site": "IL_0000",
+          "token": "0A000004"
+        },
+        {
+          "binding": "3cf30d7443079bab927e9d0a7655067fc304410fac0b67052f724014e9563eea",
+          "caller": "DecimalRefs::One",
+          "entry": "DecimalRefs::One",
+          "method": "06000002",
+          "opcode": "7E",
+          "site": "IL_0000",
+          "token": "0A000003"
+        },
+        {
+          "binding": "a3ddabc6636a03033277b763c0ff783d9fb769ce1fa6372447c69a7018b225ac",
+          "caller": "DecimalRefs::Zero",
+          "entry": "DecimalRefs::Zero",
+          "method": "06000001",
+          "opcode": "7E",
+          "site": "IL_0000",
+          "token": "0A000002"
+        }
+      ],
+      "source": "e1c3553985980a5a77adb8a10c9ad410b9b28a7db1968b491d1af40fdb9f3404",
+      "target": "83928a562d7ed80f249e500a7d9b9fefa1e4950f6bc9a44009676d012c4e1008"
+    },
+    "delegate_protected": {
+      "family_raw": "336d6a0ec10e4aac45c4f7833b439ad0d98d52296428eca86239592ac1082a95",
+      "raw": "0703fa32a44916c4258960cf47328a6f26274e21260bb3690a647864535698a0",
+      "reference": {
+        "DelegateAccess.dll": "5193731374772f972c72bc2b4c0e2e73e00cb3db2af4cb773eace935c9744c20",
+        "cases.tsv": "39e55cf134036236a5b8dbdfeb88455298297951b62529ee0594858e7fbece87",
+        "family-sites.tsv": "97809f73c3421afe59535aac16b9b2833700e3491c431d9f4cf2607bd5f424d1",
+        "family.tsv": "84ea9f51057b95fdb0669dff101dc74d370cb111cdaeb1fc71b0da06ca3cb54d",
+        "sites.tsv": "52967761a9e5fbceecddb085744e0be95837517b5f3748573e495feaa51a9822"
+      },
+      "sites": [
+        {
+          "binding": "05f928d401a7b5433e848b8b107ae09d0cd0aa615d427c0d0ca0135cfd6511f7",
+          "caller": "Callback+Nested::DelegateCombineImpl",
+          "entry": "DelegateAccess::AllowDelegateCombineImpl",
+          "method": "0600002E",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A000005"
+        },
+        {
+          "binding": "30aca428e027153bdb1b5f670fe9b71201cbaddbb3d89f060c9a35f666856aa2",
+          "caller": "Callback+Nested::DelegateDynamic",
+          "entry": "DelegateAccess::AllowDelegateDynamic",
+          "method": "06000036",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "3d9c74991a3cabe98bab436df3bb4718030866bfcf38a8e912d785720bde1648",
+          "caller": "Callback+Nested::DelegateMethod",
+          "entry": "DelegateAccess::AllowDelegateMethod",
+          "method": "06000030",
+          "opcode": "6F",
+          "site": "IL_000C",
+          "token": "0A000007"
+        },
+        {
+          "binding": "269c4bea1ca6df4b8e21ca651539113177afb34ccaebf4620d0b19151e11e74b",
+          "caller": "Callback+Nested::DelegateObjectCtor",
+          "entry": "DelegateAccess::AllowDelegateObjectCtor",
+          "method": "0600002C",
+          "opcode": "28",
+          "site": "IL_0017",
+          "token": "0A000003"
+        },
+        {
+          "binding": "7ae275757a6c9d9255e57b1d2698063e68f2f062ca360ed7d314de868e075de7",
+          "caller": "Callback+Nested::DelegateRemoveImpl",
+          "entry": "DelegateAccess::AllowDelegateRemoveImpl",
+          "method": "0600002F",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A000006"
+        },
+        {
+          "binding": "15b119881de949b219609d3d86cb12b106185b9fb00411494fb5817425c6c7c5",
+          "caller": "Callback+Nested::DelegateTypeCtor",
+          "entry": "DelegateAccess::AllowDelegateTypeCtor",
+          "method": "0600002D",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A000004"
+        },
+        {
+          "binding": "c2d4bef31b265ae8563c818165b61f37027663f02275c833aabb8ccf891cf72c",
+          "caller": "Callback+Nested::MulticastDelegateCombineImpl",
+          "entry": "DelegateAccess::AllowMulticastDelegateCombineImpl",
+          "method": "06000033",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "afabb1f1f357622ee1b4c2f7d206394262e65453d5d10da4086c05857622e84b",
+          "caller": "Callback+Nested::MulticastDelegateMethod",
+          "entry": "DelegateAccess::AllowMulticastDelegateMethod",
+          "method": "06000035",
+          "opcode": "6F",
+          "site": "IL_000C",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "3b40aa30edb496beffbc1e5fe8da4a6a5aec90f464ea048bdcfa7057f961b461",
+          "caller": "Callback+Nested::MulticastDelegateObjectCtor",
+          "entry": "DelegateAccess::AllowMulticastDelegateObjectCtor",
+          "method": "06000031",
+          "opcode": "28",
+          "site": "IL_0017",
+          "token": "0A000009"
+        },
+        {
+          "binding": "e94ad6390df9bf594a189da90fa6caefb6df71b9d2aa552851c96af1fe41780c",
+          "caller": "Callback+Nested::MulticastDelegateRemoveImpl",
+          "entry": "DelegateAccess::AllowMulticastDelegateRemoveImpl",
+          "method": "06000034",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "aa92c2e49408c08212410518f81878e10defd22263ab4d5d6af35206dd164daf",
+          "caller": "Callback+Nested::MulticastDelegateTypeCtor",
+          "entry": "DelegateAccess::AllowMulticastDelegateTypeCtor",
+          "method": "06000032",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "655df0a4a3e2c75e1c0c52f7aa756267bc5ee47391807bb2db37a5de1a6e907d",
+          "caller": "DelegateAccess::DelegateSerialize",
+          "entry": "DelegateAccess::DelegateSerialize",
+          "method": "06000002",
+          "opcode": "6F",
+          "site": "IL_000E",
+          "token": "0A000002"
+        },
+        {
+          "binding": "127ffa8cbbe25cf4adceaaec786a572db981695956f5e61db44261af3aa26bc4",
+          "caller": "DelegateAccess::MulticastDelegateSerialize",
+          "entry": "DelegateAccess::MulticastDelegateSerialize",
+          "method": "06000008",
+          "opcode": "6F",
+          "site": "IL_000E",
+          "token": "0A000008"
+        }
+      ],
+      "source": "3302a10d8d43ab7c2a259d26538505cbeba3ea5ca16c2dbff6ad527acdeae79e",
+      "target": "219e3c4c4f1742326055829a0c762333dc756a887d37d7e40e4d25d65d668dbf"
+    },
+    "domain_refs": {
+      "controls": "10a706f7ddc612074a6599dc460a75dc84bf75bf47fd7768572b95b377e49e38",
+      "raw": "3609536a4cd418e86dfc5e31861d2b52db1e57ef87631662c806301f21835720",
+      "reference": {
+        "DomainRefs.dll": "3768c963a63ee2327636d99a9c76e267ac3430c1f229e74f18b963f637e3ad76",
+        "cases.tsv": "83b9a02e63aa5c083c485dcbefd9cd7fb5c46214018a776b3c9126eaaf007f66",
+        "sites.tsv": "57317b4db0d8b56d0d3020dc8e72901194d76e461f378210f0cac0e1845adc8c",
+        "slots.tsv": "56786e56bb0888034b78f18d3f1f8ee3ff49d35b26c3aab0d31d1fa9bad78ed9"
+      },
+      "sites": [
+        {
+          "binding": "3a2067f3b3c967dede3391141f00877d8feb6b993e116f08cfe88b1e7afd881a",
+          "caller": "DomainRefs::Context",
+          "entry": "DomainRefs::Context",
+          "method": "06000002",
+          "opcode": "6F",
+          "site": "IL_0005",
+          "token": "0A000002"
+        },
+        {
+          "binding": "2d86c26456d810429dec7eef04a7babdfe5c6175bf816d4938fcb2cb4f9ac1a4",
+          "caller": "DomainRefs::Domain",
+          "entry": "DomainRefs::Domain",
+          "method": "06000001",
+          "opcode": "6F",
+          "site": "IL_0005",
+          "token": "0A000001"
+        }
+      ],
+      "source": "824888d97213c0af7e2fb884158b4dc4f5dceaa36a20400de62afb1aaecc43b6",
+      "target": "2edca3c5e098855b7cc6118e0bedfeff409bd6ec74634f4487b814689f87fef6"
+    },
+    "dynamic_refs": {
+      "raw": "da0cfcaea2482c6e5046e1efb275bbeddf36e33134745640af31c895e31853c4",
+      "reference": {
+        "DynamicRefs.dll": "8cabf7bcc9f419faa454fbf52edc6c96e84e8f6a3d4141c959c62ab267c654cf",
+        "cases.tsv": "b53053383e3e3c90faa7e2139766f275ba0f43d848e975e75ea81a0ec0800558",
+        "sites.tsv": "9b9f28a0f6b128d0a13836028c5a102c37b896356331e44f848ea15c1236c1e6"
+      },
+      "sites": [
+        {
+          "binding": "a27a7c2a6585d2dbb78a5fc5b945d1fdeffd69f3e4ec89c6a4e896096c7a4867",
+          "caller": "DynamicRefs::BinaryOperationBind",
+          "entry": "DynamicRefs::BinaryOperationBind",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A000001"
+        },
+        {
+          "binding": "9ecad2c223019852bea11ab4225e0e6339566f27e6e36491f845811f917b579d",
+          "caller": "DynamicRefs::BinaryOperationget_ReturnType",
+          "entry": "DynamicRefs::BinaryOperationget_ReturnType",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000002"
+        },
+        {
+          "binding": "007a54ffd8a3939eb00451c636059ae0ba654be6fd2eff612019320f56000577",
+          "caller": "DynamicRefs::CallInfoEquals",
+          "entry": "DynamicRefs::CallInfoEquals",
+          "method": "06000019",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A000019"
+        },
+        {
+          "binding": "f78bed89e74ffdaeab72c14c9087a45cdb13e1724c82eaa8e2b1f0f8b1e056fc",
+          "caller": "DynamicRefs::CallInfoGetHashCode",
+          "entry": "DynamicRefs::CallInfoGetHashCode",
+          "method": "0600001A",
+          "opcode": "28",
+          "site": "IL_000E",
+          "token": "0A00001A"
+        },
+        {
+          "binding": "f6e30c11b1769f47e8861d4722072acab35724813705f3947b754edb40655153",
+          "caller": "DynamicRefs::ConvertBind",
+          "entry": "DynamicRefs::ConvertBind",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A000003"
+        },
+        {
+          "binding": "4c7043a3aa17d543719bc7295f80e25917b1f8d2330ea2edcf81abd05dbf1d1d",
+          "caller": "DynamicRefs::Convertget_ReturnType",
+          "entry": "DynamicRefs::Convertget_ReturnType",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000004"
+        },
+        {
+          "binding": "54a492106c8984ee6a24f64b5247c5b259ae4c79aff432ce34068f4cb6e7af61",
+          "caller": "DynamicRefs::CreateInstanceBind",
+          "entry": "DynamicRefs::CreateInstanceBind",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A000005"
+        },
+        {
+          "binding": "1686a458cbc39932f53a4024e32f1c3516284ee068eeee3ab4eafd19dadbbbbe",
+          "caller": "DynamicRefs::CreateInstanceget_ReturnType",
+          "entry": "DynamicRefs::CreateInstanceget_ReturnType",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000006"
+        },
+        {
+          "binding": "ae39150d58dd4188d78ffd68576e1e8dd5c9494ca428714896d2a7c5af9de0a3",
+          "caller": "DynamicRefs::DeleteIndexBind",
+          "entry": "DynamicRefs::DeleteIndexBind",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A000007"
+        },
+        {
+          "binding": "ecb50548c661aa85de67be04873f9d6070c6c2f5d4c5b92ed87fd105d59ccac6",
+          "caller": "DynamicRefs::DeleteIndexget_ReturnType",
+          "entry": "DynamicRefs::DeleteIndexget_ReturnType",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000008"
+        },
+        {
+          "binding": "b2c05c97f6ed410028b1b0d33bad7ebdf79a3166787ac6ac47ebdbc427377d57",
+          "caller": "DynamicRefs::DeleteMemberBind",
+          "entry": "DynamicRefs::DeleteMemberBind",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A000009"
+        },
+        {
+          "binding": "e592332d11cea23560be9e7e900c40f73f81d32d3408828c840d70cd9de1af66",
+          "caller": "DynamicRefs::DeleteMemberget_ReturnType",
+          "entry": "DynamicRefs::DeleteMemberget_ReturnType",
+          "method": "0600000A",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "e0dcacc1099e5cc8a2ba56b7b237b31ae48ec5f9dec4f605ed668b3e0c9776ef",
+          "caller": "DynamicRefs::GetIndexBind",
+          "entry": "DynamicRefs::GetIndexBind",
+          "method": "0600000B",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "accbf7da29835003cd6980250b4b2a517ae203b683415b7491034107e3dd6178",
+          "caller": "DynamicRefs::GetIndexget_ReturnType",
+          "entry": "DynamicRefs::GetIndexget_ReturnType",
+          "method": "0600000C",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "3cc27c0537fc5cea1c572d4e4b1e80bf3f85e2e3d44f15c20a8eea1a3087bfa3",
+          "caller": "DynamicRefs::GetMemberBind",
+          "entry": "DynamicRefs::GetMemberBind",
+          "method": "0600000D",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "661529e8544f6cb4ff7ac6d8fac609b02e4ab91e72692556bae9a78927ba8eb7",
+          "caller": "DynamicRefs::GetMemberget_ReturnType",
+          "entry": "DynamicRefs::GetMemberget_ReturnType",
+          "method": "0600000E",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "34c278df03eab3d2157e7e7d5c66b60ac9736e8b3503b345d28635072e49795b",
+          "caller": "DynamicRefs::InvokeBind",
+          "entry": "DynamicRefs::InvokeBind",
+          "method": "0600000F",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A00000F"
+        },
+        {
+          "binding": "1a54a749b0bdc3fb92356c13027940a3bd876c1af3ba022c4a48ff942adec663",
+          "caller": "DynamicRefs::InvokeMemberBind",
+          "entry": "DynamicRefs::InvokeMemberBind",
+          "method": "06000011",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A000011"
+        },
+        {
+          "binding": "7e203779a4557c96062815743eaebcc03ea677e2c4cd1d1711ed97df6710b26c",
+          "caller": "DynamicRefs::InvokeMemberget_ReturnType",
+          "entry": "DynamicRefs::InvokeMemberget_ReturnType",
+          "method": "06000012",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000012"
+        },
+        {
+          "binding": "939e732d2b09cfe938b242db5781c23c79ce3eb1533c466edc4348cda864c172",
+          "caller": "DynamicRefs::Invokeget_ReturnType",
+          "entry": "DynamicRefs::Invokeget_ReturnType",
+          "method": "06000010",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000010"
+        },
+        {
+          "binding": "bac528d393ab83f4ecdc877f7123d7591e79d3c971717cc17b6a0ff9c0ad32d8",
+          "caller": "DynamicRefs::SetIndexBind",
+          "entry": "DynamicRefs::SetIndexBind",
+          "method": "06000013",
+          "opcode": "28",
+          "site": "IL_0045",
+          "token": "0A000013"
+        },
+        {
+          "binding": "033726c47861671d93c2b0ebf67b3bbb32938f0e85f28820620fbb71d021d2fe",
+          "caller": "DynamicRefs::SetIndexget_ReturnType",
+          "entry": "DynamicRefs::SetIndexget_ReturnType",
+          "method": "06000014",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000014"
+        },
+        {
+          "binding": "85c6aec8f7307455eeb17b404c0835b8d5cf2118b42d248b9ec30eb46d1764aa",
+          "caller": "DynamicRefs::SetMemberBind",
+          "entry": "DynamicRefs::SetMemberBind",
+          "method": "06000015",
+          "opcode": "28",
+          "site": "IL_0031",
+          "token": "0A000015"
+        },
+        {
+          "binding": "a11221216df85e7e6fb91d86d9a55f3b29b3a8165739a91094627cc41c9cb5fb",
+          "caller": "DynamicRefs::SetMemberget_ReturnType",
+          "entry": "DynamicRefs::SetMemberget_ReturnType",
+          "method": "06000016",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000016"
+        },
+        {
+          "binding": "ec49c0ba2647714441cff69cf3e4cfa449dbf0515794d6e48f8b002c5a96342e",
+          "caller": "DynamicRefs::UnaryOperationBind",
+          "entry": "DynamicRefs::UnaryOperationBind",
+          "method": "06000017",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A000017"
+        },
+        {
+          "binding": "dc16383cd56b6bfcd790f80c9162513f967b74dc0508592952526f1b3b833152",
+          "caller": "DynamicRefs::UnaryOperationget_ReturnType",
+          "entry": "DynamicRefs::UnaryOperationget_ReturnType",
+          "method": "06000018",
+          "opcode": "28",
+          "site": "IL_0005",
+          "token": "0A000018"
+        }
+      ],
+      "source": "45d5050a63a0af4149d65be50413f6cc39387acbeb1050530a9e56109e14eabd",
+      "target": "ce438198205346834751852ecb2553c482875f364b1059afad88123963ddb15d"
+    },
+    "exception_refs": {
+      "raw": "ebcae704cea2dbab41aa117b7e6194280a850f3747d520013c29331a87424324",
+      "reference": {
+        "ExceptionRefs.dll": "d28ae385f5bbdd21a3d87d2f0491407f828835816bd19f97ae8c64f80df2d064",
+        "cases.tsv": "4fc92e1a38acea090b359ee4cf7ffcd8bf5eb1977fca131acdca5fc392d6d0d6",
+        "sites.tsv": "0c49b0e485dcda574dd70088cde640f99a887a7b8de1c7ee3af89eb1b9793486"
+      },
+      "sites": [
+        {
+          "binding": "324b58e83d97423aa3be260883002b2414f9b2c610a2372f680e364ee5194341",
+          "caller": "ExceptionRefs::RuntimeWrapped",
+          "entry": "ExceptionRefs::RuntimeWrapped",
+          "method": "06000002",
+          "opcode": "6F",
+          "site": "IL_002C",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "ef0f0581e81b552574d59d1faa8b71f0f26bb4ab36b7384a9c26e7b19cc30b82",
+          "caller": "ExceptionRefs::SwitchMessage",
+          "entry": "ExceptionRefs::SwitchMessage",
+          "method": "06000004",
+          "opcode": "6F",
+          "site": "IL_000B",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "4bbf163b5363437ec0816a59786a3d4680159fe1d0815c42bc63c6b68dd24897",
+          "caller": "ExceptionRefs::SwitchSerialize",
+          "entry": "ExceptionRefs::SwitchSerialize",
+          "method": "06000003",
+          "opcode": "6F",
+          "site": "IL_002C",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "c1185511fd3390cec4d48fdc56ef7029d67699c179941100f1616c9e15a9d7fb",
+          "caller": "ExceptionRefs::TypeInitialization",
+          "entry": "ExceptionRefs::TypeInitialization",
+          "method": "06000001",
+          "opcode": "6F",
+          "site": "IL_002C",
+          "token": "0A000008"
+        }
+      ],
+      "source": "828fe3be98b5a9e44d57df3da5f56a18cbb02514b094347781c2e71288bfca96",
+      "target": "6d1e8fbcaf784a06e3e9228bea0bd9b299826128e2f7d45731a5b510be7626cd"
+    },
+    "memory_refs": {
+      "raw": "78f9e38304dbeb63eeb249ea0df2bad0e8e0231125a304d086ce215d2750ba7b",
+      "reference": {
+        "MemoryRefs.dll": "4ac50b8a3c063790c118a1903cb0a3f1c00326861b4a6d988458dd02d9cc8c9c",
+        "cases.tsv": "3912ecd908f002d74882228ededc517da77e36016dc07e3d8b6b2f2d7de238ec",
+        "sites.tsv": "581f43468693a42178e11b42e7e7f1c00dc7d1417edfadf493443f709491c5c5"
+      },
+      "sites": [
+        {
+          "binding": "b0761a5d6b960aced4ea2ca7a9e4867a54e2e71b950599d74ae2ae41eb93a074",
+          "caller": "MemoryRefs::MemoryEquals",
+          "entry": "MemoryRefs::MemoryEquals",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A000007"
+        },
+        {
+          "binding": "90e941a381ddcd2af53d63856dc2963eec8aa891405d4da0a941ba7901a6a2b0",
+          "caller": "MemoryRefs::MemoryGetHashCode",
+          "entry": "MemoryRefs::MemoryGetHashCode",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000008"
+        },
+        {
+          "binding": "7a16d8f08067db04bda382537e7dd28928beacb96f244f9c866df6bb75ed9584",
+          "caller": "MemoryRefs::MemoryToString",
+          "entry": "MemoryRefs::MemoryToString",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000009"
+        },
+        {
+          "binding": "cec461dd5ad843863fa9b333626e7b0dbe6edc08962196a75998dc9acf2e6480",
+          "caller": "MemoryRefs::ReadOnlyMemoryEquals",
+          "entry": "MemoryRefs::ReadOnlyMemoryEquals",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "fc7f1b290d3848de6c0a96558cb39850b8601bedd7e11bae3822aa1af32727bf",
+          "caller": "MemoryRefs::ReadOnlyMemoryGetHashCode",
+          "entry": "MemoryRefs::ReadOnlyMemoryGetHashCode",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "6ef6828c52aff4f0bb67e64f7267ac77d61197cd7a214c09d61e31f3849d1720",
+          "caller": "MemoryRefs::ReadOnlyMemoryToString",
+          "entry": "MemoryRefs::ReadOnlyMemoryToString",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "812424eb67db77d47b02b436769b0cac5ae95adac7fc26f262fc5d973bf10725",
+          "caller": "MemoryRefs::ReadOnlySpanEquals",
+          "entry": "MemoryRefs::ReadOnlySpanEquals",
+          "method": "0600000A",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A000013"
+        },
+        {
+          "binding": "35bea206f6bd39ea261d531ee70f55ed3cc5dfb8f301489b23e50070e134de82",
+          "caller": "MemoryRefs::ReadOnlySpanGetHashCode",
+          "entry": "MemoryRefs::ReadOnlySpanGetHashCode",
+          "method": "0600000B",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000014"
+        },
+        {
+          "binding": "ac826d5649da5360816f6ad4253332713b45246f6dd92d66e17cd128026ac165",
+          "caller": "MemoryRefs::ReadOnlySpanToString",
+          "entry": "MemoryRefs::ReadOnlySpanToString",
+          "method": "0600000C",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000015"
+        },
+        {
+          "binding": "959b54b221ef7a9d2c84d0e1c39b23fea2319d02dc70e03b0056a8904877fd43",
+          "caller": "MemoryRefs::SpanEquals",
+          "entry": "MemoryRefs::SpanEquals",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00000F"
+        },
+        {
+          "binding": "6c08f6213ef6211e5d78c7ec7e766471bc9c16b798daff52060450d2fd9b6247",
+          "caller": "MemoryRefs::SpanGetHashCode",
+          "entry": "MemoryRefs::SpanGetHashCode",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000010"
+        },
+        {
+          "binding": "a4b9be8f192fce5fe06ef114c281cbc9f010d7080d017ca20681fcb6d9ba2ec8",
+          "caller": "MemoryRefs::SpanToString",
+          "entry": "MemoryRefs::SpanToString",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000011"
+        }
+      ],
+      "source": "4c093319d8bdf91f856ab4c757d6966a50fc676fab0c3acad27afefa517769ef",
+      "target": "afd1c74b7b35590f56c9393fc6a7c7c441db8354ce6ee406104386c4b7d0df5c"
+    },
+    "native_null": {
+      "raw": "b0dbc1a74b7d18ffadae98ee91c3b799a02e2a539bef3753a838c8b14370de00",
+      "reference": {
+        "NativeNull.dll": "541fdf8f7a1458bd0800610bff7e198f225864e2cfb17829333ca6559e996a5c",
+        "cases.tsv": "bd43fe4c2cc3034d2290679f011ce11fafdc30b127aa37867ff1ea45dc4a77c8",
+        "sites.tsv": "c36be097942bc30efac10371ef788bce9de5b597ed42bba64e253793e8f30748"
+      },
+      "sites": [
+        {
+          "binding": "ad71a46e38c4f4ea6ca510743664fd92c82a636e88a9a9fcae5b505b481dc747",
+          "caller": "NativeNull::SignedFrom",
+          "entry": "NativeNull::SignedFrom",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000001"
+        },
+        {
+          "binding": "270deb489fb4bec6c148740d6c027b9023a9414ceca92eb15ffa9b508c00bf7e",
+          "caller": "NativeNull::SignedTo",
+          "entry": "NativeNull::SignedTo",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000002"
+        },
+        {
+          "binding": "bf17d38234fc5e37b491c71d477b2dc0e11c326d737e201dcb3cd1d3d2b54031",
+          "caller": "NativeNull::UnsignedFrom",
+          "entry": "NativeNull::UnsignedFrom",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000003"
+        },
+        {
+          "binding": "f74d46b6dc8f417d29b3fe9e078a43b56b19b620b443eb4b154a0d5545419c9b",
+          "caller": "NativeNull::UnsignedTo",
+          "entry": "NativeNull::UnsignedTo",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000004"
+        }
+      ],
+      "source": "d0b7b8b260d33878a96b4fca72dfb6503d4d2e35cca9bef4ccf07c436bc5163f"
+    },
+    "native_ops": {
+      "raw": "a473e03af0eaf2d7b7a6b1e3606baa4604222975a5374cd1d41ff2b5cad1c5b9",
+      "reference": {
+        "NativeOps.dll": "bc7d2a6bab3af5ea808c3a7763755851fbeeef96b7005870d59dd5fa79f0f706",
+        "cases.tsv": "0eadb9e9ba745b37d7a49e0265e5ab412bf25ac04b639d56e66fa8efbd9039dc",
+        "sites.tsv": "41703953c03a3d6c3486018a3b8fa35d118b06d78b88fab38f0c2d41f02edb67"
+      },
+      "sites": [
+        {
+          "binding": "19d08e33b981ee8207db331e119a68e7f2a8e4a802d39f8314cd1ac404ba7d40",
+          "caller": "NativeOps::Addition",
+          "entry": "NativeOps::Addition",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A000001"
+        },
+        {
+          "binding": "20d14aa43b8ded921c46e012bbaa39076b72257f9dc559065b970f0cd13daa1b",
+          "caller": "NativeOps::Equality",
+          "entry": "NativeOps::Equality",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A000003"
+        },
+        {
+          "binding": "622b8647d2434fb6649d2b97288b4e76713f1ae3cdea4dcd06404ea2857aa888",
+          "caller": "NativeOps::From32",
+          "entry": "NativeOps::From32",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0001",
+          "token": "0A000005"
+        },
+        {
+          "binding": "b3bf32251c3752aa2a9aa31b15842dccda4f896aff7d8518ac03f0ec618edae8",
+          "caller": "NativeOps::From64",
+          "entry": "NativeOps::From64",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000007"
+        },
+        {
+          "binding": "9c42c9f14656b09c93ae8deca2972b8cc08cfcc258eff8595d6f7b6d0e6e005b",
+          "caller": "NativeOps::Inequality",
+          "entry": "NativeOps::Inequality",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A000004"
+        },
+        {
+          "binding": "2bd80a44aab2d8a39e6ca0028f2ffdf570b6651818c660b41cc57aee93e8c6d8",
+          "caller": "NativeOps::NarrowOverflow",
+          "entry": "NativeOps::NarrowOverflow",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A000006"
+        },
+        {
+          "binding": "c4a51c089764196e2bbdc3a0b8d43ea09c0fb3e378c22f0764dc6b95a32fd1e2",
+          "caller": "NativeOps::Subtraction",
+          "entry": "NativeOps::Subtraction",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A000002"
+        },
+        {
+          "binding": "2bd80a44aab2d8a39e6ca0028f2ffdf570b6651818c660b41cc57aee93e8c6d8",
+          "caller": "NativeOps::To32",
+          "entry": "NativeOps::To32",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000006"
+        },
+        {
+          "binding": "7c1ad925f3da50fa4487aa4739f3d38e78cdf6656f6256e7d213df2dcc70c96b",
+          "caller": "NativeOps::To64",
+          "entry": "NativeOps::To64",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000008"
+        },
+        {
+          "binding": "6e986ed26bc3e15dee7fe5a613c8be57b12d554e9b8f05e66972639657206f35",
+          "caller": "NativeOps::UAddition",
+          "entry": "NativeOps::UAddition",
+          "method": "0600000A",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A000009"
+        },
+        {
+          "binding": "8e4cc9697687da91442fdf955b2299950a6ed6cdd50513d495016e78d0405e66",
+          "caller": "NativeOps::UEquality",
+          "entry": "NativeOps::UEquality",
+          "method": "0600000C",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "7a92d457001fe7cc1c565f3881eef659150f9ecffb72b932c418ed0a83121d92",
+          "caller": "NativeOps::UFrom32",
+          "entry": "NativeOps::UFrom32",
+          "method": "0600000E",
+          "opcode": "28",
+          "site": "IL_0001",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "55a36691b93677ea483b077d5c20261f0e4aa0e1049059689fa611f866917950",
+          "caller": "NativeOps::UFrom64",
+          "entry": "NativeOps::UFrom64",
+          "method": "06000011",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A00000F"
+        },
+        {
+          "binding": "5049a42ef613509ec5a78a84d5bfbadbf392c84e18d07d17f18e4155b233cf23",
+          "caller": "NativeOps::UInequality",
+          "entry": "NativeOps::UInequality",
+          "method": "0600000D",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "9ad8880c3cad4210cf9abb97a5be27bcf6d9d742d8ebf81759cf592222aa3b06",
+          "caller": "NativeOps::UNarrowOverflow",
+          "entry": "NativeOps::UNarrowOverflow",
+          "method": "06000010",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "ad0c00aae1a270eadee44dcd5416a029cfbc3714b3641bc61d69133a06e179f0",
+          "caller": "NativeOps::USubtraction",
+          "entry": "NativeOps::USubtraction",
+          "method": "0600000B",
+          "opcode": "28",
+          "site": "IL_0004",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "9ad8880c3cad4210cf9abb97a5be27bcf6d9d742d8ebf81759cf592222aa3b06",
+          "caller": "NativeOps::UTo32",
+          "entry": "NativeOps::UTo32",
+          "method": "0600000F",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "97b5b61d3ab74f1229aaeb92b8c5841aa339a7a57b98576155fd042b91278c97",
+          "caller": "NativeOps::UTo64",
+          "entry": "NativeOps::UTo64",
+          "method": "06000012",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000010"
+        }
+      ],
+      "source": "737f6c5e08dff9a9ac222b378e3ef6abb2852975e247287f83ef0aca02be74e6"
+    },
+    "object_refs": {
+      "raw": "7fe8101393e84c25afff037aa116eafbdd7ae37b2c61ec00de8febc7bcd6dd5f",
+      "reference": {
+        "ObjectRefs.dll": "98ba6f5fbea3f2b39c26b191e662393f9afa57435f472c79b33506a4fc8a674c",
+        "cases.tsv": "e37df926c7113aa9152cda6126d0368a3f14c2e8f3d097602acabe6508981308",
+        "sites.tsv": "f4432c322a539846e0a941777babdc3ec0b1ef7c81d3bbff368249fd270bf272"
+      },
+      "sites": [
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::Alias",
+          "entry": "ObjectRefs::Alias",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::BothNull",
+          "entry": "ObjectRefs::BothNull",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::ConditionalAlias",
+          "entry": "ObjectRefs::ConditionalAlias",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0011",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::EqualValueBoxes",
+          "entry": "ObjectRefs::EqualValueBoxes",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_000C",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::FreshArrays",
+          "entry": "ObjectRefs::FreshArrays",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_000C",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::NullLeft",
+          "entry": "ObjectRefs::NullLeft",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::NullRight",
+          "entry": "ObjectRefs::NullRight",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000001"
+        },
+        {
+          "binding": "ebf849412e9b09b27bd7fab6df3bd61b77f74a8a77834df46b753d214357fe9d",
+          "caller": "ObjectRefs::RepeatedLiteral",
+          "entry": "ObjectRefs::RepeatedLiteral",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_000A",
+          "token": "0A000001"
+        }
+      ],
+      "source": "179d87e9f00e861ca5ad72200b3567ef18c2ee3f6a19e60a4b6eef8849938235"
+    },
+    "platform_refs": {
+      "raw": "c118008ea24a8edf66724c9ffe10d699f2e569a19a28f857e4245afe89c8d6ac",
+      "reference": {
+        "PlatformRefs.dll": "e786c8adc97cf48ee689ad9783d22eccbd7b146650ab5197c9573baa67ecc8d9",
+        "cases.tsv": "29631c4221958129b02e45c375f5170a7cea1f49930758542e03a3074bfb8795",
+        "sites.tsv": "38a63c5b82b96fd3b4410a929bd62333b413238012d8019ca33479deab503350"
+      },
+      "sites": [
+        {
+          "binding": "66a3929ec3e832f52ad5df043d8d6e3d55536920408b49d96d061be1af977216",
+          "caller": "PlatformRefs::PlatformEquals",
+          "entry": "PlatformRefs::PlatformEquals",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0012",
+          "token": "0A000003"
+        },
+        {
+          "binding": "4215ed84623070a02e11e863b6ee5a2f0bd2944a016293381498034fec1b98f5",
+          "caller": "PlatformRefs::PlatformHash",
+          "entry": "PlatformRefs::PlatformHash",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000002"
+        },
+        {
+          "binding": "c6497434df82af802bda6908daa919e96a980f76414e7953f7858c1a2cdfc55c",
+          "caller": "PlatformRefs::PlatformText",
+          "entry": "PlatformRefs::PlatformText",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0008",
+          "token": "0A000001"
+        },
+        {
+          "binding": "425ce7cacfc12a235fb99d26b3428a4e359d27c26384627435a617567bdce19e",
+          "caller": "PlatformRefs::SystemText",
+          "entry": "PlatformRefs::SystemText",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_000D",
+          "token": "0A000004"
+        },
+        {
+          "binding": "b5fa5fc3843db17749272ab327bfbfd4f0df0c79cafc5ef247b3e65826a656c7",
+          "caller": "PlatformRefs::VersionCompare",
+          "entry": "PlatformRefs::VersionCompare",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_000E",
+          "token": "0A000008"
+        },
+        {
+          "binding": "a640f3873db398d2fc75a267e80d2287e9bc38c2e99fbc1e54659b719d0ee374",
+          "caller": "PlatformRefs::VersionEquals",
+          "entry": "PlatformRefs::VersionEquals",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_000E",
+          "token": "0A000007"
+        },
+        {
+          "binding": "d6df0c90fe9644e80df82e7f8410991aed135fb46d76bda786f00546e69d4279",
+          "caller": "PlatformRefs::VersionHash",
+          "entry": "PlatformRefs::VersionHash",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000006"
+        },
+        {
+          "binding": "244c9917f76689e2f272c7950ae33d1310762855fcda97d765ac5cb9a422ce62",
+          "caller": "PlatformRefs::VersionText",
+          "entry": "PlatformRefs::VersionText",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0007",
+          "token": "0A000005"
+        }
+      ],
+      "source": "2072956fd2bb28abba54a3cc15e3bf40873791c4d8160af06d0837c46a2ff701",
+      "target": "7b1e0f5df801a154dc89adbadfe0ad75c2522fbee63a6fc53a0cf57b5d95b552"
+    },
+    "search_refs": {
+      "raw": "41768afe22ed6c7bc088502b4ffeae6b9ea5c53ea2868babf13bdbcd5f3da3ce",
+      "reference": {
+        "SearchRefs.dll": "062ed6bd0b5ba4e3a7624abf457f7303ebe1dd9399fb0efbf5d5919619b57c4f",
+        "cases.tsv": "404ab9f6ca295ebafff0444ada682e098c64d52e06aeb4884c88d3d1a938b7c1",
+        "sites.tsv": "39364e8ed7cd05f5284c9c01753ea7477f831795eed3c8cc26c42f09f130dfe8"
+      },
+      "sites": [
+        {
+          "binding": "490945c0a2708e3fa82b7ac5d206281e5eedb2d85da0398f129a83c372a58a5d",
+          "caller": "SearchRefs::ContainsAny",
+          "entry": "SearchRefs::ContainsAny",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0040",
+          "token": "0A000001"
+        },
+        {
+          "binding": "30661c4fab49763bc48080bf78baffc8dc15e385d2d661f996163defbc66b457",
+          "caller": "SearchRefs::IndexOfAny",
+          "entry": "SearchRefs::IndexOfAny",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0040",
+          "token": "0A000002"
+        }
+      ],
+      "source": "d6f3ee664ab8e2de2586b2d6af9918d87fd2db5746e365a680a861e2991364bb",
+      "target": "32e55bdd932216872e0b6e57dde9f3834628e2291dff19f9c86af4b588877acf"
+    },
+    "text_refs": {
+      "raw": "6225b167c1c91571ed92ca517c3a7182afa1d292938300b048b9287075c58a50",
+      "reference": {
+        "TextRefs.dll": "436ebf9646da7278b96f07a55b3b43e1061feee01fc5bbf791a22480b02a81d7",
+        "cases.tsv": "f17ea8782c4ebb5a77e8e6b222b841cf6ed944d7d515a5ffa297f820eb523e41",
+        "sites.tsv": "6365f120eebcf1d700bd7bef641bcb76fab492208c8df861049d99fbbcd96700"
+      },
+      "sites": [
+        {
+          "binding": "3331c99eda2c8f72f6f8d63f4e186172056dfb23fb55d624d098366664aae325",
+          "caller": "TextRefs::DefaultInterpolatedStringHandlerToString",
+          "entry": "TextRefs::DefaultInterpolatedStringHandlerToString",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_001E",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "347ac944366ad719d1ce5b717961416e7f6e29f19ee1234c4e8444a52398bbaf",
+          "caller": "TextRefs::RuneEquals",
+          "entry": "TextRefs::RuneEquals",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "9e1a6d96e80d586fb098282750ea62d75672a4c6acf2af5d856998ba3e438757",
+          "caller": "TextRefs::RuneGetHashCode",
+          "entry": "TextRefs::RuneGetHashCode",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_000F",
+          "token": "0A000008"
+        },
+        {
+          "binding": "255998be88a6509ca217c42659a4f58331ac1a698e2de58eab92be61916f6ec4",
+          "caller": "TextRefs::RuneToString",
+          "entry": "TextRefs::RuneToString",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_000F",
+          "token": "0A000009"
+        },
+        {
+          "binding": "b37e2a3a490c7a9596900f777b37a8b0ba5f1c8c4107c9043cca49bfb3325db2",
+          "caller": "TextRefs::StringBuilderToString",
+          "entry": "TextRefs::StringBuilderToString",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0012",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "d6eeeec6ea905a0dc22e5ee27048479ef9de0a851aa2d37a0798cfd343c7dace",
+          "caller": "TextRefs::StringEquals",
+          "entry": "TextRefs::StringEquals",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0012",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "813df7062a1d62946524aab208e563fb2e82649f7b9063b094183cd0420bd4fd",
+          "caller": "TextRefs::StringGetHashCode",
+          "entry": "TextRefs::StringGetHashCode",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0015",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "bcf8a7474513f362a9fa563d7621a8441af052d7d63ea85a6e0390dd08c3e399",
+          "caller": "TextRefs::StringImplicit",
+          "entry": "TextRefs::StringImplicit",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_000D",
+          "token": "0A000011"
+        },
+        {
+          "binding": "bc9f52f320903c80fed05e3271c07ada8a5fe43eb35cdc9f78735a3d06bbaff2",
+          "caller": "TextRefs::StringToString",
+          "entry": "TextRefs::StringToString",
+          "method": "06000008",
+          "opcode": "6F",
+          "site": "IL_000D",
+          "token": "0A000010"
+        }
+      ],
+      "source": "304e1e9563490434a9d15054da29666f766198bf35bf75d823a8f52f3072b329",
+      "target": "bb63da9ad82dc6f26fc157112b3988d26cb7c3cc3fdd9fed2c964b90621f90e3"
+    },
+    "tuple_refs": {
+      "raw": "be4ac243ce5bc1aaefbd85c204e96b5b89143e56e82b6d9bf84b24b8643ef0de",
+      "reference": {
+        "TupleRefs.dll": "2fb93f237200fee263e17f68efc6338f2ff75e33dcb1bac21f81dcb48281829a",
+        "cases.tsv": "384a36bf187b6908bfc0adc112ef5b5e0952ae9cdffc184b67c7f7eebcc62da7",
+        "sites.tsv": "0ef08c1aa85325b9c09c48106dc6a0c2653f5f6cc661592774602891d6f148f8"
+      },
+      "sites": [
+        {
+          "binding": "a866ee79b0f5ea34218b570d042cec2272e97af603c5cba41937e62d26913ada",
+          "caller": "TupleRefs::Tuple1Equals",
+          "entry": "TupleRefs::Tuple1Equals",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_0010",
+          "token": "0A000004"
+        },
+        {
+          "binding": "222a03cc5ed47f94f9848d53b0c3cdc1daf272ebe0010d7868e119e52e9c3a4b",
+          "caller": "TupleRefs::Tuple1GetHashCode",
+          "entry": "TupleRefs::Tuple1GetHashCode",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_000A",
+          "token": "0A000005"
+        },
+        {
+          "binding": "a45d77a8743808d34a0d7e1c37ba6f3d303193cf5ac41b92804040c3f46787c3",
+          "caller": "TupleRefs::Tuple1ToString",
+          "entry": "TupleRefs::Tuple1ToString",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_000A",
+          "token": "0A000006"
+        },
+        {
+          "binding": "19de1b3fada939ba4f3327043aaf87b7a815dadeede02a005c83cba5ce4d044f",
+          "caller": "TupleRefs::Tuple2Equals",
+          "entry": "TupleRefs::Tuple2Equals",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0014",
+          "token": "0A000008"
+        },
+        {
+          "binding": "eadc278939146def5721129311fdc91c5a7c27703f3e87ea45a4b06fd2a5b620",
+          "caller": "TupleRefs::Tuple2GetHashCode",
+          "entry": "TupleRefs::Tuple2GetHashCode",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_000D",
+          "token": "0A000009"
+        },
+        {
+          "binding": "16d7e88d5870b5635b255c3df539ef371a67ed1299b8f40e7970096ca0314736",
+          "caller": "TupleRefs::Tuple2ToString",
+          "entry": "TupleRefs::Tuple2ToString",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_000D",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "eca89f7bdbdd65b828e2943ec27d6c215ba5105c1bb61f762838a015d85eaeb6",
+          "caller": "TupleRefs::Tuple3Equals",
+          "entry": "TupleRefs::Tuple3Equals",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_0018",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "746740091be0da945880494772d595d2b84c7720c2c7c1b0f1c239f7e3901e6f",
+          "caller": "TupleRefs::Tuple3GetHashCode",
+          "entry": "TupleRefs::Tuple3GetHashCode",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0010",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "545a8ea403d0b08b079a1a55c38242d4490b0b6036f8362311fc2981d856d9c2",
+          "caller": "TupleRefs::Tuple3ToString",
+          "entry": "TupleRefs::Tuple3ToString",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_0010",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "75a32e91295d1f458691a51f8c6edbccac93c2de647826e5505768cf78be9e3c",
+          "caller": "TupleRefs::Tuple4Equals",
+          "entry": "TupleRefs::Tuple4Equals",
+          "method": "0600000A",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A000010"
+        },
+        {
+          "binding": "6d64f2f670645cdc6452a47be231d7d628c358a0b0a60a5d137a6421e1b12cb4",
+          "caller": "TupleRefs::Tuple4GetHashCode",
+          "entry": "TupleRefs::Tuple4GetHashCode",
+          "method": "0600000B",
+          "opcode": "28",
+          "site": "IL_0013",
+          "token": "0A000011"
+        },
+        {
+          "binding": "fe2f62e48c3faa06aa09b3dbc2c72241aa3535c8de2411b0c3b3d78476c34c5c",
+          "caller": "TupleRefs::Tuple4ToString",
+          "entry": "TupleRefs::Tuple4ToString",
+          "method": "0600000C",
+          "opcode": "28",
+          "site": "IL_0013",
+          "token": "0A000012"
+        },
+        {
+          "binding": "58e59779218d904e90f2aab898caa8f875fba2661a028dc9d7614d3da1e4fd40",
+          "caller": "TupleRefs::Tuple5Equals",
+          "entry": "TupleRefs::Tuple5Equals",
+          "method": "0600000D",
+          "opcode": "28",
+          "site": "IL_0020",
+          "token": "0A000014"
+        },
+        {
+          "binding": "877bf2aa45b6923b6cd543b4a04e0bb624b3c12fd763eeac33777428e06b6490",
+          "caller": "TupleRefs::Tuple5GetHashCode",
+          "entry": "TupleRefs::Tuple5GetHashCode",
+          "method": "0600000E",
+          "opcode": "28",
+          "site": "IL_0016",
+          "token": "0A000015"
+        },
+        {
+          "binding": "a690ae2a80b3ce0d2b84906ac56f73fea5e4b81ccaa41cb3b6f628c40d2d4b69",
+          "caller": "TupleRefs::Tuple5ToString",
+          "entry": "TupleRefs::Tuple5ToString",
+          "method": "0600000F",
+          "opcode": "28",
+          "site": "IL_0016",
+          "token": "0A000016"
+        },
+        {
+          "binding": "cf07041f29dc503afd00e325df5fded1025c8225dfe9e60fb5a6129fdb1989a0",
+          "caller": "TupleRefs::Tuple6Equals",
+          "entry": "TupleRefs::Tuple6Equals",
+          "method": "06000010",
+          "opcode": "28",
+          "site": "IL_0024",
+          "token": "0A000018"
+        },
+        {
+          "binding": "07e8c4a26ae8053cd29a9e87a1bd9cc498cb333a3d7e1a3991ba3267d0ee782e",
+          "caller": "TupleRefs::Tuple6GetHashCode",
+          "entry": "TupleRefs::Tuple6GetHashCode",
+          "method": "06000011",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A000019"
+        },
+        {
+          "binding": "783cab834d4854cadc13a7f8a19d4fd99ed6ca56ab0bf1f577b3b64be4849947",
+          "caller": "TupleRefs::Tuple6ToString",
+          "entry": "TupleRefs::Tuple6ToString",
+          "method": "06000012",
+          "opcode": "28",
+          "site": "IL_0019",
+          "token": "0A00001A"
+        },
+        {
+          "binding": "17b97afa52309e9df53b4cbf9b84f1279021c90498206411c729da997309f044",
+          "caller": "TupleRefs::Tuple7Equals",
+          "entry": "TupleRefs::Tuple7Equals",
+          "method": "06000013",
+          "opcode": "28",
+          "site": "IL_0028",
+          "token": "0A00001C"
+        },
+        {
+          "binding": "d5bc788d897d8a6f81ca89a6bf28fa8115411d7b4a2af2a66d2b1fa52c2eab35",
+          "caller": "TupleRefs::Tuple7GetHashCode",
+          "entry": "TupleRefs::Tuple7GetHashCode",
+          "method": "06000014",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A00001D"
+        },
+        {
+          "binding": "dd151378476278fcfa25fcfe47a44d9ff1dca4dba30c4f162e9288591ed5b59d",
+          "caller": "TupleRefs::Tuple7ToString",
+          "entry": "TupleRefs::Tuple7ToString",
+          "method": "06000015",
+          "opcode": "28",
+          "site": "IL_001C",
+          "token": "0A00001E"
+        },
+        {
+          "binding": "af3282bdedc81aa259782b9297097ba1dcbe25167b28eecf9091dd7ca12ab54b",
+          "caller": "TupleRefs::Tuple8Equals",
+          "entry": "TupleRefs::Tuple8Equals",
+          "method": "06000016",
+          "opcode": "28",
+          "site": "IL_0036",
+          "token": "0A000020"
+        },
+        {
+          "binding": "fe93c617e6619f0bacb667870b67a7644957affe42492d3af660a97e624d1ab9",
+          "caller": "TupleRefs::Tuple8GetHashCode",
+          "entry": "TupleRefs::Tuple8GetHashCode",
+          "method": "06000017",
+          "opcode": "28",
+          "site": "IL_0024",
+          "token": "0A000021"
+        },
+        {
+          "binding": "4348d7357642447aeb6dcbe04c2e9a0db90e0af5e4735721f0a57e8c1374e7e2",
+          "caller": "TupleRefs::Tuple8ToString",
+          "entry": "TupleRefs::Tuple8ToString",
+          "method": "06000018",
+          "opcode": "28",
+          "site": "IL_0024",
+          "token": "0A000022"
+        },
+        {
+          "binding": "6b85f15641191d3e58d8e4cb31d39d99a80b32b48d609123ada1327ff2d396db",
+          "caller": "TupleRefs::ValueTuple0Equals",
+          "entry": "TupleRefs::ValueTuple0Equals",
+          "method": "06000019",
+          "opcode": "28",
+          "site": "IL_0008",
+          "token": "0A000023"
+        },
+        {
+          "binding": "bf2a57846b77cc3de11270770a8af91d1f171a5fa02f81a905ee356ad5ea3cbb",
+          "caller": "TupleRefs::ValueTuple0GetHashCode",
+          "entry": "TupleRefs::ValueTuple0GetHashCode",
+          "method": "0600001A",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000024"
+        },
+        {
+          "binding": "69eda6a9608a63af3dfb28c3463261bc7e9732c9973a94c4f8446e35da7250e2",
+          "caller": "TupleRefs::ValueTuple0ToString",
+          "entry": "TupleRefs::ValueTuple0ToString",
+          "method": "0600001B",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000025"
+        },
+        {
+          "binding": "7dde8f56827747aac166bd41a37ec6948a439e5c9cbe6dca6d8085e69cd6c4b0",
+          "caller": "TupleRefs::ValueTuple1Equals",
+          "entry": "TupleRefs::ValueTuple1Equals",
+          "method": "0600001C",
+          "opcode": "28",
+          "site": "IL_0016",
+          "token": "0A000027"
+        },
+        {
+          "binding": "b41372c436ef8ba7c524d8e14f60e1e181294645051dcb92fe95576cbe979de9",
+          "caller": "TupleRefs::ValueTuple1GetHashCode",
+          "entry": "TupleRefs::ValueTuple1GetHashCode",
+          "method": "0600001D",
+          "opcode": "28",
+          "site": "IL_000B",
+          "token": "0A000028"
+        },
+        {
+          "binding": "df6648e811467aa251a12238aff778e1de7b3fd0f7c6097465ca4d7e2a3992d1",
+          "caller": "TupleRefs::ValueTuple1ToString",
+          "entry": "TupleRefs::ValueTuple1ToString",
+          "method": "0600001E",
+          "opcode": "28",
+          "site": "IL_000B",
+          "token": "0A000029"
+        },
+        {
+          "binding": "a78f1723214123c581d4a904787d21d8f0da7be5ac0e11f70d24c224e4ca2973",
+          "caller": "TupleRefs::ValueTuple2Equals",
+          "entry": "TupleRefs::ValueTuple2Equals",
+          "method": "0600001F",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00002B"
+        },
+        {
+          "binding": "dbc4fff893c58248b301a697735e20cd41640709f369912ff16940a427be9aab",
+          "caller": "TupleRefs::ValueTuple2GetHashCode",
+          "entry": "TupleRefs::ValueTuple2GetHashCode",
+          "method": "06000020",
+          "opcode": "28",
+          "site": "IL_000E",
+          "token": "0A00002C"
+        },
+        {
+          "binding": "9c4bb39302f24b4b693cf9aa3f7883389003bdf089934e84d0216d886a0fb6e2",
+          "caller": "TupleRefs::ValueTuple2ToString",
+          "entry": "TupleRefs::ValueTuple2ToString",
+          "method": "06000021",
+          "opcode": "28",
+          "site": "IL_000E",
+          "token": "0A00002D"
+        },
+        {
+          "binding": "bc8ce59ab94f0f5ea96b2f00b2b1988ffc7b76035e042cf9532ddefdc7077da4",
+          "caller": "TupleRefs::ValueTuple3Equals",
+          "entry": "TupleRefs::ValueTuple3Equals",
+          "method": "06000022",
+          "opcode": "28",
+          "site": "IL_001E",
+          "token": "0A00002F"
+        },
+        {
+          "binding": "9b8005d6c1ac1c03e728f8ae809e8e624a5f55b586980e2bde5e39c834810df4",
+          "caller": "TupleRefs::ValueTuple3GetHashCode",
+          "entry": "TupleRefs::ValueTuple3GetHashCode",
+          "method": "06000023",
+          "opcode": "28",
+          "site": "IL_0011",
+          "token": "0A000030"
+        },
+        {
+          "binding": "ac95a097a37cea787190458cd395c15c97635e2e5f5c75c880c817d156d19795",
+          "caller": "TupleRefs::ValueTuple3ToString",
+          "entry": "TupleRefs::ValueTuple3ToString",
+          "method": "06000024",
+          "opcode": "28",
+          "site": "IL_0011",
+          "token": "0A000031"
+        },
+        {
+          "binding": "e8d162c4172d5b25e1b156621cec79894f073eddb8cfdcc9be8f4715e29f3162",
+          "caller": "TupleRefs::ValueTuple4Equals",
+          "entry": "TupleRefs::ValueTuple4Equals",
+          "method": "06000025",
+          "opcode": "28",
+          "site": "IL_0022",
+          "token": "0A000033"
+        },
+        {
+          "binding": "e2c38611a56c998c413c4f745e4544414af8a506b48d1f38709dcce636c072c3",
+          "caller": "TupleRefs::ValueTuple4GetHashCode",
+          "entry": "TupleRefs::ValueTuple4GetHashCode",
+          "method": "06000026",
+          "opcode": "28",
+          "site": "IL_0014",
+          "token": "0A000034"
+        },
+        {
+          "binding": "706396aa8fb58b65ed4df8cf9d3668e5e6450c8be4d62c383582628dbe98b246",
+          "caller": "TupleRefs::ValueTuple4ToString",
+          "entry": "TupleRefs::ValueTuple4ToString",
+          "method": "06000027",
+          "opcode": "28",
+          "site": "IL_0014",
+          "token": "0A000035"
+        },
+        {
+          "binding": "933343195323eb6e39034f940c74a8bad4453765b59df685aaf6c1a3fe79a5a0",
+          "caller": "TupleRefs::ValueTuple5Equals",
+          "entry": "TupleRefs::ValueTuple5Equals",
+          "method": "06000028",
+          "opcode": "28",
+          "site": "IL_0026",
+          "token": "0A000037"
+        },
+        {
+          "binding": "9b13215c75aa975c5197a09178631d1d714a78b2d1eb7458749f1707522410ec",
+          "caller": "TupleRefs::ValueTuple5GetHashCode",
+          "entry": "TupleRefs::ValueTuple5GetHashCode",
+          "method": "06000029",
+          "opcode": "28",
+          "site": "IL_0017",
+          "token": "0A000038"
+        },
+        {
+          "binding": "280792d252f207b4fe058e60ded1619ec031ca67e637141459e8e51dd6ed2817",
+          "caller": "TupleRefs::ValueTuple5ToString",
+          "entry": "TupleRefs::ValueTuple5ToString",
+          "method": "0600002A",
+          "opcode": "28",
+          "site": "IL_0017",
+          "token": "0A000039"
+        },
+        {
+          "binding": "72c6b95dcab0bfc050dde19dd10ff02ba6e25f4d26370fc9f427a6237531b7dd",
+          "caller": "TupleRefs::ValueTuple6Equals",
+          "entry": "TupleRefs::ValueTuple6Equals",
+          "method": "0600002B",
+          "opcode": "28",
+          "site": "IL_002A",
+          "token": "0A00003B"
+        },
+        {
+          "binding": "ee15cfba71d3711a8e9f8fb178f066c00bd3a760bfba9760bcb7e633fc190515",
+          "caller": "TupleRefs::ValueTuple6GetHashCode",
+          "entry": "TupleRefs::ValueTuple6GetHashCode",
+          "method": "0600002C",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00003C"
+        },
+        {
+          "binding": "08e02594b1aef7017c26dda3fa87316cf1740f71aef4e4c21bab73d5e1c4ee03",
+          "caller": "TupleRefs::ValueTuple6ToString",
+          "entry": "TupleRefs::ValueTuple6ToString",
+          "method": "0600002D",
+          "opcode": "28",
+          "site": "IL_001A",
+          "token": "0A00003D"
+        },
+        {
+          "binding": "002106d8e2c64c4087e04f6341dd8ae61027305c5539d8b23becc0039c0d4bb9",
+          "caller": "TupleRefs::ValueTuple7Equals",
+          "entry": "TupleRefs::ValueTuple7Equals",
+          "method": "0600002E",
+          "opcode": "28",
+          "site": "IL_002E",
+          "token": "0A00003F"
+        },
+        {
+          "binding": "37c11668abb0263beaddafd642e2bdb5e9654b47e295969f66c910f0980783ea",
+          "caller": "TupleRefs::ValueTuple7GetHashCode",
+          "entry": "TupleRefs::ValueTuple7GetHashCode",
+          "method": "0600002F",
+          "opcode": "28",
+          "site": "IL_001D",
+          "token": "0A000040"
+        },
+        {
+          "binding": "eeca90ff774845b1506cb5bf80e23e4cc4cb629b1de68a6052010f79c209f7d4",
+          "caller": "TupleRefs::ValueTuple7ToString",
+          "entry": "TupleRefs::ValueTuple7ToString",
+          "method": "06000030",
+          "opcode": "28",
+          "site": "IL_001D",
+          "token": "0A000041"
+        },
+        {
+          "binding": "63dcb8ced5f99282b5b416180ced9a097cd96e8c16f05f1ec820f6ce5f5ed586",
+          "caller": "TupleRefs::ValueTuple8Equals",
+          "entry": "TupleRefs::ValueTuple8Equals",
+          "method": "06000031",
+          "opcode": "28",
+          "site": "IL_003C",
+          "token": "0A000043"
+        },
+        {
+          "binding": "0f60eff4140c0b52e95e2f37fc031978f9ab92fb3d5223b49e3abb3bef583146",
+          "caller": "TupleRefs::ValueTuple8GetHashCode",
+          "entry": "TupleRefs::ValueTuple8GetHashCode",
+          "method": "06000032",
+          "opcode": "28",
+          "site": "IL_0025",
+          "token": "0A000044"
+        },
+        {
+          "binding": "e51ffcb2a96872f96416c30d3dcff5240d195786e96d6e7671c304b5320e9403",
+          "caller": "TupleRefs::ValueTuple8ToString",
+          "entry": "TupleRefs::ValueTuple8ToString",
+          "method": "06000033",
+          "opcode": "28",
+          "site": "IL_0025",
+          "token": "0A000045"
+        }
+      ],
+      "source": "514f367a0714ee883cb043d95eadbcf3a667d5751917ab9dad0bbc6614ef7846",
+      "target": "2530514c8f8733e29147cfb7137b2e8a80650cdfe2cef629d1dd9a5d48d0228c"
+    },
+    "value_refs": {
+      "raw": "66e6a2c9f91ee6fe859ba7938445c9d07a3f40c111251098879f001ac5dee02f",
+      "reference": {
+        "ValueRefs.dll": "bb0d1ad6c924dd2e2269fbcfa802bbec5b6034a3010f56a235a1e0dffc8ef570",
+        "cases.tsv": "336ca327aa1bc73f5d5b8afd2bc26c03b84b5c6adcc24b31c0f8dffb44e44388",
+        "sites.tsv": "57e06a8f9426fd9810bf3c5e44aa97e988c9b3cbabc4e27f963c1f8dbaad7597"
+      },
+      "sites": [
+        {
+          "binding": "c05351a39f80f98f33c1311417a07f7017c875b6e6bf116d94a17997ab93bdc2",
+          "caller": "ValueRefs::ArraySegmentEquals",
+          "entry": "ValueRefs::ArraySegmentEquals",
+          "method": "0600000C",
+          "opcode": "28",
+          "site": "IL_0008",
+          "token": "0A000011"
+        },
+        {
+          "binding": "b95fc442c3388dd971c1c2e0f88a9a10c0defcded6d670deaff5fcf745759d28",
+          "caller": "ValueRefs::ArraySegmentGetHashCode",
+          "entry": "ValueRefs::ArraySegmentGetHashCode",
+          "method": "0600000D",
+          "opcode": "28",
+          "site": "IL_0002",
+          "token": "0A000012"
+        },
+        {
+          "binding": "e2d0ca0a481be8300e8571ac8c95f3cd6420f49716c96b88078434275ad54cf2",
+          "caller": "ValueRefs::EnumEquals",
+          "entry": "ValueRefs::EnumEquals",
+          "method": "06000006",
+          "opcode": "28",
+          "site": "IL_000C",
+          "token": "0A00000B"
+        },
+        {
+          "binding": "68d84bbdca409728f6a6f3d43c90f23b318c15a24c20d403be5a7dbc7114e28e",
+          "caller": "ValueRefs::EnumGetHashCode",
+          "entry": "ValueRefs::EnumGetHashCode",
+          "method": "06000007",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A00000C"
+        },
+        {
+          "binding": "ab8aae8fee9e351a8d75210397c57227109bac97a779eb56f91f760d9e28e1fd",
+          "caller": "ValueRefs::EnumToString",
+          "entry": "ValueRefs::EnumToString",
+          "method": "06000008",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A00000D"
+        },
+        {
+          "binding": "c64f613c3436967e707c20ff372d3de523e3137449644b141ecaa072baca3e35",
+          "caller": "ValueRefs::IndexEquals",
+          "entry": "ValueRefs::IndexEquals",
+          "method": "0600000E",
+          "opcode": "28",
+          "site": "IL_0016",
+          "token": "0A000013"
+        },
+        {
+          "binding": "a1636f18b863c6b209f1c1b5534a7670a1f0fdc90542d81114e5601e54df3fd2",
+          "caller": "ValueRefs::IndexGetHashCode",
+          "entry": "ValueRefs::IndexGetHashCode",
+          "method": "06000009",
+          "opcode": "28",
+          "site": "IL_0010",
+          "token": "0A00000E"
+        },
+        {
+          "binding": "cded2794ddf6ea3e91313e498f530f4a501d8d8861ea3faf61bcb0528393b65d",
+          "caller": "ValueRefs::IndexToString",
+          "entry": "ValueRefs::IndexToString",
+          "method": "0600000A",
+          "opcode": "28",
+          "site": "IL_0010",
+          "token": "0A00000F"
+        },
+        {
+          "binding": "dcd8bcbac88d85e71760f6109d1ca9cf48083415ab92d9acde40490be41b6140",
+          "caller": "ValueRefs::NullableEquals",
+          "entry": "ValueRefs::NullableEquals",
+          "method": "06000001",
+          "opcode": "28",
+          "site": "IL_000F",
+          "token": "0A000006"
+        },
+        {
+          "binding": "2ebd40b332038369e24bf7af0deaa3030fe1fd9d235071221a0591c4ed80e17c",
+          "caller": "ValueRefs::NullableGetHashCode",
+          "entry": "ValueRefs::NullableGetHashCode",
+          "method": "06000002",
+          "opcode": "28",
+          "site": "IL_0009",
+          "token": "0A000007"
+        },
+        {
+          "binding": "c2afbc71ee339099864ce4b41b7526a797f0c7a3642e49eb07851e4f2eaab2a6",
+          "caller": "ValueRefs::NullableToString",
+          "entry": "ValueRefs::NullableToString",
+          "method": "06000003",
+          "opcode": "28",
+          "site": "IL_0009",
+          "token": "0A000008"
+        },
+        {
+          "binding": "a0a51850b480bdd7f5c6a767d04af635ac75553bfab38251e2a9672089d32da0",
+          "caller": "ValueRefs::Nullableop_Explicit",
+          "entry": "ValueRefs::Nullableop_Explicit",
+          "method": "06000005",
+          "opcode": "28",
+          "site": "IL_0006",
+          "token": "0A00000A"
+        },
+        {
+          "binding": "b4a6cf6182deb1bc8b46b8113090f98d279679f7520cf7765e4b823e24cfee95",
+          "caller": "ValueRefs::Nullableop_Implicit",
+          "entry": "ValueRefs::Nullableop_Implicit",
+          "method": "06000004",
+          "opcode": "28",
+          "site": "IL_0001",
+          "token": "0A000009"
+        },
+        {
+          "binding": "af788a9a65e51f7e2c10b2f8c2c482872aeb3f80aa7b936c7f7e502d3a304ea3",
+          "caller": "ValueRefs::RangeEquals",
+          "entry": "ValueRefs::RangeEquals",
+          "method": "0600000F",
+          "opcode": "28",
+          "site": "IL_0028",
+          "token": "0A000014"
+        },
+        {
+          "binding": "7f7ba6268b961c1a51626a9d6d57d99a87fbf23ab1b87a66ff88fada253da9b4",
+          "caller": "ValueRefs::RangeGetHashCode",
+          "entry": "ValueRefs::RangeGetHashCode",
+          "method": "06000010",
+          "opcode": "28",
+          "site": "IL_0022",
+          "token": "0A000015"
+        },
+        {
+          "binding": "23dddc5b1c1c2583ff0c3d3986b5b6808976989136c54dec1f4e6c51b554d610",
+          "caller": "ValueRefs::RangeToString",
+          "entry": "ValueRefs::RangeToString",
+          "method": "0600000B",
+          "opcode": "28",
+          "site": "IL_0022",
+          "token": "0A000010"
+        }
+      ],
+      "source": "17594d2dd0a9820ca9528c28a166766f30bffdb12748ee08c67355e12169f01e",
+      "target": "b9ee1fb9e6c4a6fc0c260ce1086904f3141c15e0da9e4042e399a015006b62e4"
+    }
+  }
+}

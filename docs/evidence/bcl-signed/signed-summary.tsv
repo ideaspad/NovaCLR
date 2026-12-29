@@ -1,0 +1,12 @@
+phase	group	passed	status5	dispatch_rows	managed_events	bitcast_services
+removed	direct	125	0	500	475	125
+removed	repeat	125	0	750	950	250
+removed	offset	125	0	750	475	125
+removed	foreign	125	0	500	725	125
+removed	absent	0	125	0	0	0
+removed	no-core	0	125	0	0	0
+removed	no-facade	0	125	0	0	0
+removed	no-bridge	0	125	0	0	0
+removed	bridge-only	0	125	0	0	0
+removed	mismatch	125	125	500	475	125
+removed	restored	125	0	500	725	125

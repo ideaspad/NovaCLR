@@ -1,0 +1,230 @@
+using System;
+using System.IO;
+
+public static class PathLinkedCases
+{
+    private static int H(string s)
+    {
+        if (s == null) return -77;
+        int h = 17;
+        for (int i = 0; i < s.Length; i++) h = unchecked(h * 31 + s[i]);
+        return h;
+    }
+
+    private static int HS(ReadOnlySpan<char> s)
+    {
+        int h = 23 + s.Length * 7;
+        for (int i = 0; i < s.Length; i++) h = unchecked(h * 31 + s[i]);
+        return h;
+    }
+
+    public static int FileNames(int x)
+    {
+        string s = x == 0 ? @"C:\dir\a.b.txt" :
+                   x == 1 ? @"\\server\share\目录/文件.测试" :
+                   x == -1 ? "folder/" :
+                   x < 0 ? null :
+                   @"C:rel.name";
+        int r = H(Path.GetFileName(s)) * 31 + H(Path.GetFileNameWithoutExtension(s));
+        string plain = "leafonly";
+        if (!object.ReferenceEquals(Path.GetFileName(plain), plain)) return -1;
+        if (!object.ReferenceEquals(Path.GetFileNameWithoutExtension(plain), plain)) return -2;
+
+        // Verify ReadOnlySpan<char> returns a live sub-slice of caller's char[].
+        char[] buf = "dir/ab.cd".ToCharArray();
+        ReadOnlySpan<char> file = Path.GetFileName(buf.AsSpan());
+        ReadOnlySpan<char> stem = Path.GetFileNameWithoutExtension(buf.AsSpan());
+        buf[4] = (char)('A' + (x & 7));
+        r = unchecked(r * 31 + HS(file) * 7 + HS(stem));
+        string dot = x == 0 ? "." : x == 1 ? ".." : x == -1 ? ".gitignore" : x < 0 ? "a." : "";
+        r = unchecked(r * 31 + H(Path.GetFileName(dot)) + H(Path.GetFileNameWithoutExtension(dot)));
+        return r;
+    }
+
+    public static int Extensions(int x)
+    {
+        string s = x == 0 ? "dir.d/file" :
+                   x == 1 ? "dir.d/.hidden" :
+                   x == -1 ? "a." :
+                   x < 0 ? null :
+                   "a/b.c.tar.gz";
+        int r = H(Path.GetExtension(s)) * 3 + (Path.HasExtension(s) ? 1 : 0);
+        ReadOnlySpan<char> sp = (s ?? "目录/名.扩展").AsSpan();
+        r = unchecked(r * 31 + HS(Path.GetExtension(sp)) * 3 + (Path.HasExtension(sp) ? 1 : 0));
+        char[] buf = "x/f.txt".ToCharArray();
+        ReadOnlySpan<char> ext = Path.GetExtension(buf.AsSpan());
+        buf[5] = (char)('a' + (x & 7));
+        return unchecked(r * 31 + HS(ext));
+    }
+
+    public static int ChangeExt(int x)
+    {
+        string p = x == 0 ? "a.b" :
+                   x == 1 ? "dir.d/file" :
+                   x == -1 ? "" :
+                   x < 0 ? null :
+                   ".gitignore";
+        string e = x == 0 ? "" :
+                   x == 1 ? "." :
+                   x == -1 ? "txt" :
+                   x < 0 ? "bak" :
+                   null;
+        int r = H(Path.ChangeExtension(p, e));
+        r = unchecked(r * 31 + H(Path.ChangeExtension("dir/sub.old", x < 0 ? null : "csv")));
+        r = unchecked(r * 31 + H(Path.ChangeExtension("dir/sub.old", ".new")));
+        r = unchecked(r * 31 + H(Path.ChangeExtension("tail.", x == 0 ? "x" : null)));
+        return r;
+    }
+
+    public static int Directories(int x)
+    {
+        string s = x == 0 ? @"C:\a//b\\\c\file.txt" :
+                   x == 1 ? @"\\server\share\dir\file" :
+                   x == -1 ? @"\\?\C:\a\b\c" :
+                   x < 0 ? @"\\?\UNC\srv\shr\d\f" :
+                   @"C:/x/y/z";
+        int r = H(Path.GetDirectoryName(s)) * 31 + H(Path.GetPathRoot(s));
+        ReadOnlySpan<char> sp = s.AsSpan();
+        r = unchecked(r * 31 + HS(Path.GetDirectoryName(sp)) * 7 + HS(Path.GetPathRoot(sp)));
+
+        string edge = x == 0 ? null : x == 1 ? "" : x == -1 ? "   " : x < 0 ? "single" : @"\??\C:\k\m";
+        r = unchecked(r * 31 + H(Path.GetDirectoryName(edge)) * 7 + H(Path.GetPathRoot(edge)));
+        ReadOnlySpan<char> esp = (edge ?? "   ").AsSpan();
+        r = unchecked(r * 31 + HS(Path.GetDirectoryName(esp)) * 7 + HS(Path.GetPathRoot(esp)));
+        return r;
+    }
+
+    public static int LongNormalized(int x)
+    {
+        string seg = new string((char)('a' + (x & 3)), 90);
+        string longPath = "C:/" + seg + "//" + seg + "/" + seg + "/" + seg + "/leaf.txt";
+        string dir = Path.GetDirectoryName(longPath);
+        string root = Path.GetPathRoot(longPath);
+        string[] parts = { "C:/" + seg, seg, seg, seg, "end.bin" };
+        string comb = Path.Combine(parts);
+        string joined = Path.Join(parts);
+        return unchecked(H(dir) * 31 + H(root) * 17 + H(comb) * 13 + H(joined));
+    }
+
+    public static int RootsAndTrims(int x)
+    {
+        string s = x == 0 ? @"C:\" :
+                   x == 1 ? @"C:\dir\" :
+                   x == -1 ? @"C:rel/" :
+                   x < 0 ? null :
+                   @"\\server\share\";
+        int flags = (Path.IsPathRooted(s) ? 1 : 0) |
+                    (Path.EndsInDirectorySeparator(s) ? 2 : 0) |
+                    (s != null && Path.IsPathFullyQualified(s) ? 4 : 0);
+        int r = unchecked(flags * 31 + H(Path.TrimEndingDirectorySeparator(s)));
+        ReadOnlySpan<char> sp = (s ?? @"//srv/shr/a/").AsSpan();
+        int sflags = (Path.IsPathRooted(sp) ? 1 : 0) |
+                     (Path.IsPathFullyQualified(sp) ? 2 : 0) |
+                     (Path.EndsInDirectorySeparator(sp) ? 4 : 0);
+        r = unchecked(r * 31 + sflags * 7 + HS(Path.TrimEndingDirectorySeparator(sp)));
+        char[] buf = "a/b/".ToCharArray();
+        ReadOnlySpan<char> trimmed = Path.TrimEndingDirectorySeparator(buf.AsSpan());
+        buf[0] = (char)('p' + (x & 7));
+        return unchecked(r * 31 + HS(trimmed));
+    }
+
+    public static int CombineOverloads(int x)
+    {
+        string tail = x == 0 ? "leaf" : x == 1 ? "/rooted" : x == -1 ? "" : x < 0 ? "C:drive" : "目录/文件";
+        string c2 = Path.Combine("a", tail);
+        string c3 = Path.Combine("a/", "b", tail);
+        string c4 = Path.Combine("a", "b/", "c", tail);
+        if (!object.ReferenceEquals(Path.Combine("", "keep"), "keep")) return -1;
+        string[] arr = { "skip", "p1", x == 0 ? "C:\\reset" : "", "p2/", tail, "extra" };
+        string ca = Path.Combine(arr);
+        string cs = Path.Combine(new ReadOnlySpan<string>(arr, 1, 4));
+        return unchecked(H(c2) * 31 + H(c3) * 17 + H(c4) * 13 + H(ca) * 7 + H(cs));
+    }
+
+    public static int JoinOverloads(int x)
+    {
+        string tail = x == 0 ? "leaf" : x == 1 ? "/slash" : x == -1 ? "" : x < 0 ? null : "目录";
+        string j2 = Path.Join("a", tail);
+        string j3 = Path.Join("a/", tail, "c");
+        string j4 = Path.Join("a", "b/", tail ?? "z", "d");
+        ReadOnlySpan<char> a = "x".AsSpan();
+        ReadOnlySpan<char> b = "y/".AsSpan();
+        ReadOnlySpan<char> c = (tail ?? "").AsSpan();
+        ReadOnlySpan<char> d = "w".AsSpan();
+        string js2 = Path.Join(a, c);
+        string js3 = Path.Join(a, b, c);
+        string js4 = Path.Join(a, b, c, d);
+        string[] arr = { "ignore", "p1", null, "", "/p2", tail ?? "q", "end" };
+        string ja = Path.Join(arr);
+        string jsp = Path.Join(new ReadOnlySpan<string>(arr, 1, 5));
+        return unchecked(H(j2) * 31 + H(j3) * 17 + H(j4) * 13 +
+                         H(js2) * 11 + H(js3) * 7 + H(js4) * 5 + H(ja) * 3 + H(jsp));
+    }
+
+    public static int TryJoinCases(int x)
+    {
+        ReadOnlySpan<char> a = x == 0 ? "dir".AsSpan() : x == 1 ? "dir/".AsSpan() : "".AsSpan();
+        ReadOnlySpan<char> b = x < 0 ? "/sub".AsSpan() : "sub".AsSpan();
+        ReadOnlySpan<char> c = "leaf.txt".AsSpan();
+        char[] dst = new char[x == -1 ? 3 : 32];
+        int n2 = -1, n3 = -1;
+        bool ok2 = Path.TryJoin(a, b, dst.AsSpan(), out n2);
+        int h2 = (ok2 ? 1 : 0) * 1000 + n2 * 17 + (ok2 ? HS(dst.AsSpan(0, n2)) : 0);
+        bool ok3 = Path.TryJoin(a, b, c, dst.AsSpan(), out n3);
+        int h3 = (ok3 ? 1 : 0) * 1000 + n3 * 17 + (ok3 ? HS(dst.AsSpan(0, n3)) : 0);
+        // Overlapping buffer test
+        char[] ov = "ab/cd_____".ToCharArray();
+        int nOv = -1;
+        bool okOv = Path.TryJoin(ov.AsSpan(0, 2), ov.AsSpan(3, 2), ov.AsSpan(1, 6), out nOv);
+        int hOv = (okOv ? 1 : 0) * 100 + nOv * 7 + (okOv ? HS(ov.AsSpan(1, nOv)) : 0);
+        return unchecked(h2 * 31 + h3 * 7 + hOv);
+    }
+
+    public static int NullExceptions(int x)
+    {
+        try
+        {
+            if (x == 0) return Path.IsPathFullyQualified((string)null) ? 1 : 0;
+            if (x == 1) return H(Path.Combine(null, "a"));
+            if (x == -1) return H(Path.Combine("a", null));
+            if (x < 0) return H(Path.Combine("a", "b", "c", null));
+            return H(Path.Combine(new[] { "a", null }));
+        }
+        catch (ArgumentNullException e)
+        {
+            return unchecked(H(e.ParamName) * 31 + H(e.Message) * 7 + e.HResult);
+        }
+    }
+
+    public static int NullArrayExceptions(int x)
+    {
+        try
+        {
+            if ((x & 1) == 0) return H(Path.Combine((string[])null));
+            return H(Path.Join((string[])null));
+        }
+        catch (ArgumentNullException e)
+        {
+            return unchecked(H(e.ParamName) * 31 + H(e.Message) * 7 + e.HResult);
+        }
+    }
+
+    public static int RecoveryAndGC(int x)
+    {
+        int acc = 0;
+        try { Path.Combine("a", null); }
+        catch (ArgumentNullException e) { acc = unchecked(acc * 31 + H(e.ParamName) + H(e.Message)); }
+        try { Path.IsPathFullyQualified((string)null); }
+        catch (ArgumentNullException e) { acc = unchecked(acc * 31 + H(e.ParamName) + e.HResult); }
+
+        GC.Collect();
+        string d = Path.GetDirectoryName(@"C:/dir//sub/file.txt");
+        string f = Path.GetFileName(@"C:/dir//sub/file.txt");
+        string c = Path.ChangeExtension(f, "md");
+        string j = Path.Combine(d, c);
+        char[] raw = "alpha/beta.txt".ToCharArray();
+        ReadOnlySpan<char> stem = Path.GetFileNameWithoutExtension(raw.AsSpan());
+        GC.Collect();
+        return unchecked(acc * 31 + H(d) * 17 + H(f) * 13 + H(c) * 7 + H(j) * 3 + HS(stem) + (x & 15));
+    }
+}

@@ -1,0 +1,17 @@
+emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.56 (57b21b8fdcbe3ebb523178b79465254668eab408)
+Copyright (C) 2014 the Emscripten authors (see AUTHORS.txt)
+This is free and open source software under the MIT license.
+There is NO warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+v26.13.0
+AOT generated 4 verified scalar entries
+verified call 06000001 IL_0002 -> 06000002 via Frame::call
+verified call 06000002 IL_0004 -> 06000003 via Frame::call
+AOT wasm32-emscripten PASS: 8 routes, exceptions, budgets, fallback, loop
+Wasm table: 4 i32 -> i32 slots, frame dispatch retained
+count bytes 1634624 sha256 73ee5561653ade5bafe44eaeafce867ac83e63d040b21a94e8cc7ff86f9ef780
+verified call 06000001 IL_0002 -> 06000002 via Frame::call
+verified call 06000002 IL_0004 -> 06000003 via Frame::call
+AOT wasm32-emscripten PASS: 8 routes, exceptions, budgets, fallback, loop
+Wasm table: 4 i32 -> i32 slots, frame dispatch retained
+final bytes 366713 sha256 aa507050ca7e634520dcb56f54ec8cc9a4b2705ef907b4120111f57aab132cfb

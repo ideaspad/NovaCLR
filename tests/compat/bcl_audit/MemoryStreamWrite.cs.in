@@ -1,0 +1,274 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Window(int x)
+    {
+        var data = new byte[12];
+        data[1] = 7;
+        data[8] = 9;
+        var s = new MemoryStream(data, 2, 6, true);
+        s.Position = 2;
+        s.WriteByte((byte)x);
+        var source = new byte[7];
+        source[1] = (byte)~x;
+        source[3] = 117;
+        s.Write(source, 1, 3);
+        int check = data[1] + data[8] * 10 + data[4] * 1000 + data[5] * 1000000;
+        s.Seek(-4, SeekOrigin.Current);
+        return check ^ s.ReadByte() ^ (int)s.Length ^ data[7];
+    }
+
+    public static int Expand(int x)
+    {
+        var s = new MemoryStream();
+        s.WriteByte((byte)x);
+        if (s.Capacity != 256 || s.Length != 1) return -1;
+        var old = s.GetBuffer();
+        s.Position = 256;
+        s.WriteByte((byte)~x);
+        old[0] = 13;
+        if (s.GetBuffer() == old) return -2;
+        return s.GetBuffer()[0] + s.GetBuffer()[256] * 1000 + s.Capacity * 1000000 + (int)s.Length;
+    }
+
+    public static int GrowSource(int x)
+    {
+        var s = new MemoryStream(4);
+        var a = new byte[14];
+        a[1] = (byte)x;
+        a[4] = (byte)~x;
+        s.Write(a, 1, 4);
+        var old = s.GetBuffer();
+        s.Seek(3, SeekOrigin.Begin);
+        s.Write(old, 0, 4);
+        old[0] = 11;
+        var b = s.GetBuffer();
+        return b[0] + b[3] * 1000 + b[6] * 1000000 + (int)s.Length + (int)s.Position;
+    }
+
+    public static int Alias(int x)
+    {
+        var a = new byte[16];
+        for (int i = 0; i < 16; i++) a[i] = (byte)(x + 3 * i);
+        var s = new MemoryStream(a, 1, 14, true);
+        s.Position = 2;
+        s.Write(a, 1, 7);
+        s.Position = 0;
+        s.Write(a, 4, 9);
+        int hash = (int)s.Position;
+        for (int i = 0; i < 16; i++) hash = unchecked(hash * 31 + a[i]);
+        return hash;
+    }
+
+    public static int Large(int x)
+    {
+        var a = new byte[321];
+        a[3] = (byte)x;
+        a[319] = 137;
+        var s = new MemoryStream(7);
+        s.Write(a, 3, 317);
+        if (s.Length != 317 || s.Capacity != 317 || s.Position != 317) return -1;
+        var b = new byte[320];
+        s.Position = 0;
+        int read = s.Read(b, 2, 317);
+        return b[2] + b[318] * 1000 + read * 100000;
+    }
+
+    public static int Sparse(int x)
+    {
+        var s = new MemoryStream(16);
+        var data = s.GetBuffer();
+        for (int i = 0; i < data.Length; ++i) data[i] = 199;
+        s.Position = 5;
+        s.WriteByte((byte)x);
+        s.Position = 10;
+        s.Write(new byte[0], 0, 0);
+        if (s.Position != 10 || s.Length != 10 || data != s.GetBuffer()) return -1;
+        s.Position = 13;
+        var source = new byte[3];
+        source[2] = (byte)~x;
+        s.Write(source, 1, 2);
+        int hash = (int)s.Position;
+        for (int i = 0; i < 16; ++i) hash = unchecked(hash * 31 + data[i]);
+        return hash;
+    }
+
+    public static int Last(int x)
+    {
+        var s = new MemoryStream(1);
+        s.WriteByte((byte)x);
+        if (s.Capacity != 1) return -1;
+        s.Write(new byte[0], 0, 0);
+        return s.GetBuffer()[0] + 1000 * (int)s.Position + 10000 * (int)s.Length;
+    }
+
+    public static int Fixed(int x)
+    {
+        var a = new byte[9];
+        var s = new MemoryStream(a, 2, 5, true);
+        s.Position = 5;
+        int score = 0;
+        try { s.WriteByte(9); }
+        catch (NotSupportedException e) { score += e.Message.Length; }
+        try { s.Write(new byte[1], 0, 1); }
+        catch (NotSupportedException e) { score += e.Message.Length * 100; }
+        if (s.Position != 5 || s.Length != 5 || s.Capacity != 5 || a[7] != 0) return -1;
+        s.Seek(-1, SeekOrigin.End);
+        s.WriteByte((byte)x);
+        return score * 1000 + a[6];
+    }
+
+    public static int Denied(int x)
+    {
+        var a = new byte[4];
+        a[1] = (byte)x;
+        var s = new MemoryStream(a, 1, 2, false);
+        int score = 0;
+        try { s.WriteByte(9); }
+        catch (NotSupportedException e) { score += e.Message.Length; }
+        try { s.Write(new byte[1], 0, 0); }
+        catch (NotSupportedException e) { score += e.Message.Length * 100; }
+        if (s.Position != 0 || s.Length != 2) return -1;
+        return score * 1000 + a[1];
+    }
+
+    public static int Closed(int x)
+    {
+        var s = new MemoryStream();
+        s.Close();
+        int score = 0;
+        try { s.WriteByte((byte)x); }
+        catch (ObjectDisposedException e) { score += e.Message.Length; }
+        try { s.Write(new byte[0], 0, 0); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 100; }
+        try { s.Write(null, -1, 9); }
+        catch (ArgumentNullException e) { if (e.ParamName == "buffer") score += 10000; }
+        return score;
+    }
+
+    public static int BadArgs(int x)
+    {
+        var s = new MemoryStream(4);
+        var a = new byte[4];
+        int score = 0;
+        try { s.Write(null, -1, -1); }
+        catch (ArgumentNullException e) { if (e.ParamName == "buffer") score++; }
+        try { s.Write(a, -1, 2); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset") score += 10; }
+        try { s.Write(a, 0, -1); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") score += 100; }
+        try { s.Write(a, 3, 2); }
+        catch (ArgumentException e) { score += e.Message.Length * 1000; }
+        if (s.Position != 0 || s.Length != 0 || s.Capacity != 4) return -1;
+        a[2] = (byte)x;
+        s.Write(a, 2, 1);
+        return score * 1000 + s.GetBuffer()[0];
+    }
+
+    public static int TooLong(int x)
+    {
+        var s = new MemoryStream(2);
+        s.Position = int.MaxValue;
+        int score = 0;
+        try { s.Write(new byte[1], 0, 1); }
+        catch (IOException e) { score += e.Message.Length; }
+        if (s.Length != 0 || s.Position != int.MaxValue) return -1;
+        s.Position = 0;
+        s.WriteByte((byte)x);
+        return score * 1000 + s.GetBuffer()[0];
+    }
+
+    public static int MaxByte(int x)
+    {
+        var s = new MemoryStream(3);
+        s.Position = int.MaxValue;
+        int score = 0;
+        try { s.WriteByte((byte)x); }
+        catch (IndexOutOfRangeException e) { score = e.Message.Length; }
+        catch (IOException e) { score = 1000 + e.Message.Length; }
+        if (s.Length != 0 || s.Position != int.MaxValue || s.Capacity != 3) return -1;
+        s.Position = 0;
+        s.WriteByte((byte)x);
+        return score * 1000 + s.GetBuffer()[0];
+    }
+
+    public static int Mixed(int x)
+    {
+        var m = new MemoryStream(new byte[12], 1, 10, true);
+        var a = new byte[2];
+        a[1] = (byte)x;
+        int score = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 2) s = Stream.Synchronized(m);
+            s.WriteByte((byte)(x + i));
+            s.Write(a, 1, 1);
+            score = score * 10 + (int)m.Position;
+        }
+        m.Position = 4;
+        return score * 1000 + m.ReadByte();
+    }
+
+    public static int Null(int x)
+    {
+        Stream s = null;
+        int score = 0;
+        try { s.WriteByte((byte)x); }
+        catch (NullReferenceException) { score += 11; }
+        try { s.Write(null, -1, -1); }
+        catch (NullReferenceException) { score += 101; }
+        return score ^ x;
+    }
+
+    public static void Main()
+    {
+        var type = typeof(MemoryStream);
+        var core = type.Module;
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
+                                   BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var m in type.GetMethods(flags))
+        {
+            if (m.Name is not ("Write" or "WriteByte" or "EnsureWriteable" or "EnsureCapacity" or "set_Capacity"))
+                continue;
+            if (m.Name == "Write" && m.GetParameters().Length != 3) continue;
+            var body = m.GetMethodBody();
+            var code = body.GetILAsByteArray();
+            var sig = Convert.ToHexString(core.ResolveSignature(m.MetadataToken));
+            var locals = body.LocalSignatureMetadataToken == 0 ? "-" :
+                Convert.ToHexString(core.ResolveSignature(body.LocalSignatureMetadataToken));
+            Console.Error.WriteLine($"body\t{m.Name}\t{m.MetadataToken:X8}\t{sig}\t{locals}\t{Convert.ToHexString(code)}");
+            if (m.Name is not ("EnsureWriteable" or "set_Capacity")) continue;
+            int pc = m.Name == "EnsureWriteable" ? 1 : 3;
+            var slot = core.ResolveMethod(BitConverter.ToInt32(code, pc + 1));
+            var impl = type.GetMethod(slot.Name, flags);
+            if (code[pc] != 0x6f || slot.DeclaringType != typeof(Stream) || impl.GetBaseDefinition() != slot)
+                throw new Exception();
+            Console.Error.WriteLine($"slot\t{m.MetadataToken:X8}\tIL_{pc:X4}\t{slot.MetadataToken:X8}\t{impl.MetadataToken:X8}\t{impl.Name}");
+        }
+        foreach (var run in new Converter<int, int>[]
+            { Window, Expand, GrowSource, Alias, Large, Sparse, Last, Fixed, Denied, Closed, BadArgs, TooLong, MaxByte, Mixed, Null })
+        {
+            var caller = run.Method;
+            var bytes = caller.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.DeclaringType != typeof(Stream) || target.Name is not ("Write" or "WriteByte")) continue;
+                var sig = Convert.ToHexString(caller.Module.ResolveSignature(member));
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{pc:X4}\t{member:X8}\t{target.Name}\t{sig}");
+                pc += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

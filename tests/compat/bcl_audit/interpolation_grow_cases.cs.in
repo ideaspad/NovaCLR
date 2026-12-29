@@ -1,0 +1,95 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Globalization;
+
+public static class Entry
+{
+    private static int Fingerprint(string s)
+    {
+        int hash = s.Length;
+        for (int i = 0; i < s.Length; ++i) hash = unchecked(31 * hash + s[i]);
+        return hash;
+    }
+
+    // A retry after GrowCore must preserve the caller's current initial
+    // buffer, including writes made through an alias before the retry.
+    public static int Early(int x)
+    {
+        Span<char> dst = new char[5];
+        dst[0] = '%'; dst[4] = '#';
+        var h = new DefaultInterpolatedStringHandler(1, 1, NumberFormatInfo.InvariantInfo, dst.Slice(1, 3));
+        h.AppendLiteral("<");
+        dst[1] = '!';
+        h.AppendFormatted(x, "D5");
+        int first = Fingerprint(h.ToString());
+        h.AppendLiteral(">");
+        return unchecked((first * 31 + Fingerprint(h.ToStringAndClear())) * 31 + Fingerprint(new string(dst)));
+    }
+
+    public static int Twice(int x)
+    {
+        Span<char> dst = new char[2];
+        var h = new DefaultInterpolatedStringHandler(0, 2, CultureInfo.InvariantCulture, dst);
+        h.AppendFormatted(x, "D5");
+        h.AppendFormatted(~x, 320, "D4");
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    public static int Recycle(int x)
+    {
+        Span<char> dst = new char[2];
+        var a = new DefaultInterpolatedStringHandler(0, 1, CultureInfo.InvariantCulture, dst);
+        a.AppendFormatted(x, "D9");
+        int first = Fingerprint(a.ToStringAndClear());
+        var b = new DefaultInterpolatedStringHandler(0, 1, CultureInfo.InvariantCulture, dst);
+        b.AppendFormatted(~x, "D5");
+        return unchecked(first * 31 + Fingerprint(b.ToStringAndClear()));
+    }
+
+    public static int Literal(int x)
+    {
+        Span<char> dst = new char[3];
+        return Fingerprint(string.Create(NumberFormatInfo.InvariantInfo, dst, $"prefix[{x:D5}]"));
+    }
+
+    public static int Mixed(int x)
+    {
+        Span<char> dst = new char[1];
+        var h = new DefaultInterpolatedStringHandler(0, 3, NumberFormatInfo.InvariantInfo, dst);
+        ReadOnlySpan<char> text = "unit";
+        h.AppendFormatted(text);
+        h.AppendFormatted<string>(x < 0 ? "minus" : "plus", -8);
+        h.AppendFormatted("tail", 5, null);
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    // The first allocation fits exactly. The second one must fail without
+    // publishing a new buffer or returning a still-referenced previous one.
+    public static int LateLimit(int x)
+    {
+        Span<char> dst = new char[(16 * 1024 * 1024 - 64 - (64 + 2 * 256)) / 2];
+        var h = new DefaultInterpolatedStringHandler(0, 2, CultureInfo.InvariantCulture, dst.Slice(0, 2));
+        h.AppendFormatted(x, "D5");
+        h.AppendFormatted(~x, 320, "D4");
+        return h.ToStringAndClear().Length;
+    }
+
+    public static int NoRoom(int x)
+    {
+        Span<char> dst = new char[(16 * 1024 * 1024 - 64) / 2];
+        return string.Create(CultureInfo.InvariantCulture, dst.Slice(1, 1), $"{x:D6}").Length;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

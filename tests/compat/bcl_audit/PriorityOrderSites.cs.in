@@ -1,0 +1,110 @@
+// Independent metadata reference only. Do not invoke Priority methods here.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
+static class Observe
+{
+    static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(OpCode))
+        .Select(f => (OpCode)f.GetValue(null)).ToDictionary(op => unchecked((ushort)op.Value));
+
+    static IEnumerable<(int At, int Constraint, int Operand)> Calls(MethodInfo method)
+    {
+        byte[] il = method.GetMethodBody().GetILAsByteArray();
+        int prefix = 0;
+        for (int i = 0; i < il.Length;)
+        {
+            int at = i;
+            ushort code = il[i++];
+            if (code == 0xfe) code = (ushort)(0xfe00 | il[i++]);
+            var op = Codes[code];
+            int size = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineI or OperandType.ShortInlineBrTarget or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => checked((BitConverter.ToInt32(il, i) + 1) * 4),
+                _ => 4
+            };
+            if (size < 0 || i + size > il.Length) throw new BadImageFormatException();
+            if (op == OpCodes.Call)
+                yield return (at, prefix, BitConverter.ToInt32(il, i));
+            prefix = op == OpCodes.Constrained ? BitConverter.ToInt32(il, i) : 0;
+            i += size;
+        }
+    }
+
+    static void Need(bool valid)
+    {
+        if (!valid) throw new InvalidOperationException("unexpected CLI metadata");
+    }
+
+    static MethodInfo Resolve(MethodInfo caller, int token) => (MethodInfo)caller.Module.ResolveMethod(
+        token, caller.DeclaringType.GetGenericArguments(), caller.GetGenericArguments());
+
+    static void Inspect(Type cases, string name)
+    {
+        MethodInfo entry = cases.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+        var edge = Calls(entry).Single();
+        var method = Resolve(entry, edge.Operand);
+        Need(method.Module == entry.Module && method.IsStatic && edge.Constraint == 0 &&
+             edge.Operand >> 24 == 0x2b && method.IsConstructedGenericMethod &&
+             method.GetGenericArguments().SequenceEqual(new[] {typeof(int)}));
+        var open = method.GetGenericMethodDefinition();
+        foreach (var call in Calls(method))
+        {
+            if (call.Constraint == 0) continue;
+            var slot = Resolve(method, call.Operand);
+            if (slot.DeclaringType != typeof(INumber<int>) ||
+                slot.Name is not ("Max" or "Min" or "Sign")) continue;
+            var owner = method.Module.ResolveType(call.Constraint, null, method.GetGenericArguments());
+            var variable = open.Module.ResolveType(call.Constraint, null, open.GetGenericArguments());
+            var template = Resolve(open, call.Operand);
+            Need(variable == open.GetGenericArguments().Single() &&
+                 template.DeclaringType.GetGenericArguments().Single() == variable &&
+                 template.MetadataToken == slot.MetadataToken && owner == typeof(int) &&
+                 call.Constraint >> 24 == 0x1b && call.Operand >> 24 == 0x0a);
+            var map = owner.GetInterfaceMap(slot.DeclaringType);
+            int index = Array.IndexOf(map.InterfaceMethods, slot);
+            MethodInfo target = map.TargetMethods[index];
+            var child = Calls(target).Single();
+            var helper = Resolve(target, child.Operand);
+            Need(target.DeclaringType == typeof(int) && helper.DeclaringType == typeof(Math) &&
+                 child.Constraint == 0 && child.Operand == helper.MetadataToken);
+            foreach (var m in new[] {slot, target, helper})
+            {
+                Need(m.Module == typeof(int).Module && m.IsStatic && m.Name == slot.Name &&
+                     m.ReturnType == typeof(int) && m.GetMethodBody().GetILAsByteArray().Length > 0 &&
+                     m.GetParameters().All(p => p.ParameterType == typeof(int)) &&
+                     m.GetParameters().Length == (slot.Name == "Sign" ? 1 : 2));
+            }
+            Console.WriteLine($"{entry.Name}\t{entry.MetadataToken:X8}\tIL_{edge.At:X4}\t{edge.Operand:X8}\t" +
+                $"{method.Name}\t{method.MetadataToken:X8}\t{call.Constraint:X8}\tIL_{call.At:X4}\t" +
+                $"{call.Operand:X8}\t{slot.Name}\t{slot.MetadataToken:X8}\t{target.MetadataToken:X8}\t" +
+                $"IL_{child.At:X4}\t{helper.MetadataToken:X8}");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        Need(OperatingSystem.IsWindows() && Environment.Version.ToString() == "10.0.14" &&
+             RuntimeInformation.ProcessArchitecture == Architecture.X64);
+        var client = Assembly.LoadFrom(args.Single());
+        var cases = client.GetType("NumericWide32Cases", true);
+        foreach (var assembly in new[] {client, typeof(int).Assembly, Assembly.Load("System.Runtime")})
+        {
+            using var input = System.IO.File.OpenRead(assembly.Location);
+            Console.Error.WriteLine($"{assembly.GetName().Name}\t{assembly.ManifestModule.ModuleVersionId:D}\t" +
+                Convert.ToHexStringLower(SHA256.HashData(input)));
+        }
+        Inspect(cases, "GenericPositive");
+        Inspect(cases, "GenericRange");
+    }
+}

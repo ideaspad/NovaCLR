@@ -1,0 +1,4 @@
+PASS List<Int32>.Add 0600A450: 25 baseline, 3 x 5 refusals only under removal, 10 controls, 25 restored
+PASS Object.GetType 060006EB: 75/105 match, 20 status 3, 10 status 5, 5 separate Type.GetType controls
+PASS ThrowIfNull 06000C99: 45 direct native + 5 pointers, 3 x 5 outer refusals, 2 escaped exceptions
+PASS Sum 0600010D: 60 native, 0 managed, software matches, 9 differences for width 8

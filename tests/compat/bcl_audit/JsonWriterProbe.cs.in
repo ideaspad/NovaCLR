@@ -1,0 +1,57 @@
+using System;
+using System.Buffers;
+using System.IO;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+public static class JsonWriterProbe
+{
+    public static int BufferWriterBasic(int x) => JsonWriterCases.BufferWriterBasic(x);
+    public static int StreamBasicAndGrowth(int x) => JsonWriterCases.StreamBasicAndGrowth(x);
+    public static int StringEscaping(int x) => JsonWriterCases.StringEscaping(x);
+    public static int IndentedAndOptions(int x) => JsonWriterCases.IndentedAndOptions(x);
+    public static int SkipValidationAndDeepStack(int x) => JsonWriterCases.SkipValidationAndDeepStack(x);
+    public static int SpanOverloadsAndUnsigned(int x) => JsonWriterCases.SpanOverloadsAndUnsigned(x);
+    public static int ResetAndDisposedAndOptionsValidation(int x) => JsonWriterCases.ResetAndDisposedAndOptionsValidation(x);
+    public static int InvalidStateAndRecovery(int x) => JsonWriterCases.InvalidStateAndRecovery(x);
+    public static int GcRootingAcrossFlushes(int x) => JsonWriterCases.GcRootingAcrossFlushes(x);
+
+    public static int LiteralTrueProbe(int x)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteBooleanValue(true);
+            writer.Flush();
+        }
+        var span = buffer.WrittenSpan;
+        int h = x;
+        for (int i = 0; i < span.Length; ++i) h = unchecked(h * 31 + span[i]);
+        return h;
+    }
+
+    public static void Main()
+    {
+        int[] inputs = { 0, 1, -1, int.MinValue, int.MaxValue };
+        (string name, Func<int, int> fn)[] cases =
+        {
+            ("BufferWriterBasic", BufferWriterBasic),
+            ("StreamBasicAndGrowth", StreamBasicAndGrowth),
+            ("StringEscaping", StringEscaping),
+            ("IndentedAndOptions", IndentedAndOptions),
+            ("SkipValidationAndDeepStack", SkipValidationAndDeepStack),
+            ("SpanOverloadsAndUnsigned", SpanOverloadsAndUnsigned),
+            ("ResetAndDisposedAndOptionsValidation", ResetAndDisposedAndOptionsValidation),
+            ("InvalidStateAndRecovery", InvalidStateAndRecovery),
+            ("GcRootingAcrossFlushes", GcRootingAcrossFlushes),
+            ("LiteralTrueProbe", LiteralTrueProbe),
+        };
+        foreach (var (name, fn) in cases)
+        {
+            Console.Write("JsonWriterProbe\t" + name);
+            foreach (int x in inputs)
+                Console.Write("\t" + fn(x));
+            Console.WriteLine();
+        }
+    }
+}

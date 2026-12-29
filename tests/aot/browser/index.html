@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>NovaCLR browser verification</title>
+<link rel="icon" href="data:,">
+<!-- Keep the load event pending until this page has sent its own result.
+     No DevTools port, external network asset or fixed sleep is required. -->
+<img alt="" src="hold">
+<script src="bundle.js"></script>
+<script>
+async function verify() {
+    const response = await fetch("bundle.wasm", { cache: "no-store" });
+    if (!response.ok) throw new Error("Wasm fetch failed");
+    const bytes = await response.arrayBuffer();
+    if (!WebAssembly.validate(bytes)) throw new Error("Invalid Wasm");
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const sha256 = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+    const runs = [];
+    for (const path of ["/Scalar.dll", "/missing.dll", "/dev/null", "/Scalar.dll"]) {
+        // One new Wasm instance and one fresh virtual file system per run.
+        const run = { out: [], err: [], exit: null };
+        const start = performance.now();
+        const instance = await loadNova({
+            wasmBinary: new Uint8Array(bytes),
+            print: text => run.out.push(text),
+            printErr: text => run.err.push(text),
+            onExit: status => { run.exit = status; }
+        });
+        const initialized = performance.now();
+        run.status = instance.callMain([path]);
+        run.mainMs = performance.now() - initialized;
+        run.initMs = initialized - start;
+        runs.push(run);
+    }
+    return { userAgent: navigator.userAgent, sha256, length: bytes.byteLength, runs };
+}
+verify().catch(error => ({ error: String(error) })).then(report =>
+    fetch("report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(report)
+    }));
+</script>
+</html>

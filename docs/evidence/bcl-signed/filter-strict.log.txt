@@ -1,0 +1,42 @@
+driver 2f3bdc2c3a3848f780dc8cdac058447dd3b25e9c5be74f6ca6bae36a4c13b4c2
+PASS 9 frozen inputs, 2 GuardLib copies 2
+PASS independent arithmetic ['0', '1', '1', '71', '2147483647'] Pre-call Read is repeated for controlled rejection only
+REJECT local.missing.log.0 ['NovaCLR priority methods=1 rows=5 exceptions=0']
+REJECT local.missing.log.1 ['PASS Guards.Probe::Filter 5']
+REJECT local.wrong.status ['PASS Guards.Probe::Filter 5', 'NovaCLR priority metho
+REJECT local.extra.failure ['PASS Guards.Probe::Filter 5', 'NovaCLR priority metho
+PASS local 10 19 Counter({'enter': 7, 'return': 5, 'service': 2, 'unwind': 2, 'throw': 1, 'suspend': 1, 'resume': 1})
+REJECT local.missing.dispatch.0 wrong field access, call or dispatch outcome
+REJECT local.missing.dispatch.1 wrong field access, call or dispatch outcome
+REJECT foreign.missing.log.0 ['PASS Entry::Read 5', 'PASS Entry::Read 5', 'PASS Entr
+REJECT foreign.missing.log.1 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.2 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.3 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.4 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.5 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.6 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.7 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.8 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.9 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.10 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.11 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.12 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.13 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.missing.log.14 ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.wrong.status ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+REJECT foreign.extra.failure ['PASS Entry::Before 5', 'PASS Entry::Read 5', 'PASS En
+PASS foreign 40 56 Counter({'enter': 24, 'return': 19, 'unwind': 5, 'service': 4, 'throw': 2, 'suspend': 1, 'resume': 1})
+REJECT foreign.missing.dispatch.0 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.1 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.15 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.20 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.25 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.29 wrong field access, call or dispatch outcome
+REJECT foreign.missing.dispatch.39 wrong field access, call or dispatch outcome
+REJECT foreign.wrong.dispatch.1 wrong field access, call or dispatch outcome
+REJECT foreign.wrong.dispatch.21 wrong field access, call or dispatch outcome
+REJECT foreign.wrong.dispatch.37 wrong field access, call or dispatch outcome
+REJECT foreign.missing.Abs.1 missing or extra Math.Abs
+missed 0 []
+PASS both hosts: 5 local, 5 foreign catch, 5 foreign filter refusals, 10 unchanged reads, 5 caller filter recoveries
+PASS simulated prepare and run compare 12 files with actual evidence, no dotnet or host

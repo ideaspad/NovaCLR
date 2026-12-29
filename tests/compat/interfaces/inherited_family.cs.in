@@ -1,0 +1,11 @@
+using System.Numerics;
+
+namespace Arithmetic;
+
+public interface IFamily<U, V, T> : IMultiplyOperators<T, U, V>, ISubtractionOperators<T, U, V>
+    where T : struct, IFamily<U, V, T>
+{ }
+
+public interface ILayer<V, T, U> : IFamily<U, V, T>
+    where T : struct, ILayer<V, T, U>
+{ }

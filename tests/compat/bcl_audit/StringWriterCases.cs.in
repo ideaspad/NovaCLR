@@ -1,0 +1,423 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+public static class Entry
+{
+    private static int Hash(string s)
+    {
+        unchecked
+        {
+            int h = 17;
+            for (int i = 0; i < s.Length; i++)
+                h = h * 31 + s[i];
+            return h ^ (s.Length * 131);
+        }
+    }
+
+    public static int ConstructorsAndIdentity(int x)
+    {
+        int acc = 0;
+        var w0 = new StringWriter();
+        w0.Write('A');
+        w0.Write(x == 0 ? "zero" : "nz");
+        if (w0.FormatProvider != null) acc += 1;
+        if (w0.NewLine == "\r\n") acc += 2;
+        acc ^= Hash(w0.ToString()) * 3;
+
+        var w1 = new StringWriter(CultureInfo.InvariantCulture);
+        if (w1.FormatProvider != null) acc += 4;
+        w1.Write("inv");
+        acc ^= Hash(w1.ToString()) * 5;
+
+        var w2 = new StringWriter((IFormatProvider)null);
+        if (w2.FormatProvider != null) acc += 8;
+        w2.Write("np");
+        acc ^= Hash(w2.ToString()) * 7;
+
+        var sb = new StringBuilder("init:");
+        var w3 = new StringWriter(sb);
+        if (object.ReferenceEquals(w3.GetStringBuilder(), sb)) acc += 16;
+        w3.Write("tail");
+        sb.Append('!');
+        acc ^= Hash(w3.ToString()) * 11;
+
+        var sb2 = new StringBuilder("p2:");
+        var w4 = new StringWriter(sb2, CultureInfo.InvariantCulture);
+        if (object.ReferenceEquals(w4.GetStringBuilder(), sb2)) acc += 32;
+        if (w4.FormatProvider != null) acc += 64;
+        w4.Write("ok");
+        acc ^= Hash(w4.ToString()) * 13;
+
+        var sb3 = new StringBuilder("p3:");
+        var w5 = new StringWriter(sb3, null);
+        if (object.ReferenceEquals(w5.GetStringBuilder(), sb3)) acc += 128;
+        if (w5.FormatProvider != null) acc += 256;
+        w5.Write('Z');
+        acc ^= Hash(w5.ToString()) * 17;
+
+        return acc + x;
+    }
+
+    public static int WriteOverloads(int x)
+    {
+        var w = new StringWriter();
+        char tag = (char)('a' + ((uint)x % 26));
+        w.Write(tag);
+        w.Write('\0');
+        w.Write('\u03A9');
+
+        char[] arr = new[] { '1', '2', '3', '4', '5' };
+        w.Write(arr);
+        w.Write(new char[0]);
+        w.Write((char[])null);
+
+        w.Write(arr, 1, 3);
+        w.Write(arr, 0, 0);
+        w.Write(arr, 5, 0);
+
+        w.Write("hello");
+        w.Write("");
+        w.Write((string)null);
+
+        w.Write("span_slice_text".AsSpan(5, 5));
+        w.Write(arr.AsSpan(2, 2));
+        w.Write(ReadOnlySpan<char>.Empty);
+
+        // Short StringBuilder, multi-chunk StringBuilder (> 16 chars), null, and self-append.
+        var sbShort = new StringBuilder("S1");
+        w.Write(sbShort);
+        var sbLong = new StringBuilder();
+        for (int i = 0; i < 6; i++)
+            sbLong.Append("chunk_" + i + ";");
+        w.Write(sbLong);
+        w.Write((StringBuilder)null);
+        w.Write(w.GetStringBuilder());
+
+        return Hash(w.ToString()) ^ x;
+    }
+
+    public static int WriteLineAndNewLine(int x)
+    {
+        var w = new StringWriter();
+        int acc = 0;
+        if (w.NewLine == "\r\n") acc |= 1;
+
+        w.WriteLine();
+        w.WriteLine((char)('A' + ((uint)x % 26)));
+
+        char[] buf = new[] { 'p', 'q', 'r', 's' };
+        w.WriteLine(buf);
+        w.WriteLine(new char[0]);
+        w.WriteLine((char[])null);
+        w.WriteLine(buf, 1, 2);
+        w.WriteLine(buf, 4, 0);
+
+        w.WriteLine("line1");
+        w.WriteLine("");
+        w.WriteLine((string)null);
+
+        w.WriteLine("abcdef".AsSpan(1, 4));
+        w.WriteLine(ReadOnlySpan<char>.Empty);
+
+        var sb = new StringBuilder();
+        for (int i = 0; i < 4; i++)
+            sb.Append("multi_chunk_piece;");
+        w.WriteLine(sb);
+        w.WriteLine((StringBuilder)null);
+
+        w.NewLine = "|";
+        if (w.NewLine == "|") acc |= 2;
+        w.WriteLine("pipe");
+        w.WriteLine("sp".AsSpan());
+        w.WriteLine(new StringBuilder("sb"));
+
+        w.NewLine = "<NL>";
+        if (w.NewLine == "<NL>") acc |= 4;
+        w.WriteLine('!');
+
+        w.NewLine = "";
+        if (w.NewLine == "") acc |= 8;
+        w.WriteLine("empty_nl");
+
+        w.NewLine = null;
+        if (w.NewLine == "\r\n") acc |= 16;
+        w.WriteLine("reset");
+
+        return (Hash(w.ToString()) ^ (acc * 997)) + x;
+    }
+
+    public static int CloseDisposeFlushAndUsing(int x)
+    {
+        int bits = 0;
+        var w1 = new StringWriter();
+        w1.Write("one");
+        w1.Flush();
+        w1.Close();
+        w1.Close();
+        w1.Flush();
+        if (w1.ToString() == "one" && w1.GetStringBuilder().ToString() == "one") bits |= 1;
+        try { w1.Write('x'); } catch (ObjectDisposedException) { bits |= 2; }
+
+        var w2 = new StringWriter();
+        w2.Write("two");
+        w2.Dispose();
+        w2.Dispose();
+        if (w2.ToString() == "two") bits |= 4;
+        try { w2.Write("more"); } catch (ObjectDisposedException) { bits |= 8; }
+
+        StringWriter w3;
+        using (w3 = new StringWriter())
+        {
+            w3.Write("scoped");
+            w3.Flush();
+        }
+        if (w3.ToString() == "scoped") bits |= 16;
+        try { w3.WriteLine(); } catch (ObjectDisposedException) { bits |= 32; }
+
+        // Direct IDisposable interface call
+        var w4 = new StringWriter();
+        w4.Write("iface");
+        IDisposable d = w4;
+        d.Dispose();
+        if (w4.ToString() == "iface") bits |= 64;
+        try { w4.Write('!'); } catch (ObjectDisposedException) { bits |= 128; }
+
+        return bits * 17 + x;
+    }
+
+    public static int PolymorphicTextWriter(int x)
+    {
+        var sw = new StringWriter();
+        TextWriter tw = sw;
+        tw.Write((char)('K' + ((uint)x % 5)));
+        char[] c = new[] { 'w', 'x', 'y', 'z' };
+        tw.Write(c);
+        tw.Write(c, 1, 2);
+        tw.Write("str");
+        tw.Write("vwxyz".AsSpan(1, 3));
+        tw.Write(new StringBuilder("sb_w"));
+        tw.NewLine = ";";
+        tw.WriteLine();
+        tw.WriteLine('Q');
+        tw.WriteLine(c);
+        tw.WriteLine(c, 0, 2);
+        tw.WriteLine("ln");
+        tw.WriteLine("01234".AsSpan(2, 2));
+        tw.WriteLine(new StringBuilder("sb_ln"));
+        tw.Flush();
+        string fp = tw.FormatProvider != null ? "P" : "N";
+        string nl = tw.NewLine;
+        string snap = tw.ToString() ?? "";
+        tw.Close();
+        tw.Dispose();
+        string res = fp + nl + snap;
+        int closed = 0;
+        try { sw.Write('!'); } catch (ObjectDisposedException) { closed = 1; }
+        string after = tw.ToString() ?? "";
+        return unchecked((Hash(res) ^ Hash(after) ^ (closed * 4099)) + x);
+    }
+
+    public static int NullAndSyncInterop(int x)
+    {
+        int bits = 0;
+        TextWriter nw = TextWriter.Null;
+        nw.Write('A');
+        nw.Write("ignored");
+        nw.WriteLine("ignored");
+        nw.Flush();
+        nw.Close();
+        nw.Dispose();
+        if (nw.ToString() == "System.IO.TextWriter+NullTextWriter") bits |= 1;
+
+        var sw = new StringWriter();
+        TextWriter sync = TextWriter.Synchronized(sw);
+        sync.Write("from_sync;");
+        sync.NewLine = "::";
+        sw.WriteLine("from_sw");
+        sync.WriteLine("tail");
+        if (sync.ToString() == "System.IO.TextWriter+SyncTextWriter") bits |= 2;
+        if (sw.ToString() == "from_sync;from_sw::tail::") bits |= 4;
+        sync.Close();
+        try { sw.Write('!'); } catch (ObjectDisposedException) { bits |= 8; }
+        return bits * 29 + Hash(sw.ToString()) + x;
+    }
+
+    public static int ExceptionsAndPrecedence(int x)
+    {
+        int bits = 0;
+        // 1. Ctor null StringBuilder
+        try { _ = new StringWriter((StringBuilder)null!); }
+        catch (ArgumentNullException e) { if (e.ParamName == "sb") bits |= 1; }
+
+        try { _ = new StringWriter((StringBuilder)null!, CultureInfo.InvariantCulture); }
+        catch (ArgumentNullException e) { if (e.ParamName == "sb") bits |= 2; }
+
+        // 2. Write(char[], int, int) argument validation
+        var w = new StringWriter();
+        char[] buf = new[] { 'a', 'b', 'c', 'd' };
+        try { w.Write((char[])null!, 0, 0); }
+        catch (ArgumentNullException e) { if (e.ParamName == "buffer") bits |= 4; }
+
+        try { w.Write(buf, -1, 1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "index" && e.ActualValue is int v && v == -1 && e.Message.Contains("non-negative"))
+                bits |= 8;
+        }
+
+        try { w.Write(buf, 0, -2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "count" && e.ActualValue is int v && v == -2 && e.Message.Contains("non-negative"))
+                bits |= 16;
+        }
+
+        try { w.Write(buf, 2, 5); }
+        catch (ArgumentException e) { if (e.Message.Contains("Offset and length")) bits |= 32; }
+
+        try { w.Write(buf, 10, 0); }
+        catch (ArgumentException e) { if (e.Message.Contains("Offset and length")) bits |= 64; }
+
+        // In-method recovery after caught exceptions
+        w.Write("recovered");
+        if (w.ToString() == "recovered") bits |= 128;
+
+        // 3. Closed writer: ObjectDisposedException details across write overloads
+        w.Close();
+        try { w.Write('x'); }
+        catch (ObjectDisposedException e)
+        {
+            if (e.HResult == unchecked((int)0x80131622) && e.ObjectName == "" && e.Message.Contains("closed TextWriter"))
+                bits |= 256;
+        }
+        try { w.Write("hi"); }
+        catch (ObjectDisposedException e) { if (e.Message.Contains("closed TextWriter")) bits |= 512; }
+
+        try { w.Write(buf, 0, 1); }
+        catch (ObjectDisposedException) { bits |= 1024; }
+
+        try { w.Write("ab".AsSpan()); }
+        catch (ObjectDisposedException) { bits |= 2048; }
+
+        try { w.Write(new StringBuilder("sb")); }
+        catch (ObjectDisposedException) { bits |= 4096; }
+
+        try { w.WriteLine("ln"); }
+        catch (ObjectDisposedException) { bits |= 8192; }
+
+        try { w.WriteLine("ab".AsSpan()); }
+        catch (ObjectDisposedException) { bits |= 16384; }
+
+        try { w.WriteLine(new StringBuilder("sb")); }
+        catch (ObjectDisposedException) { bits |= 32768; }
+
+        // 4. Precedence on closed writer: argument validation precedes disposed check in Write(char[],int,int)
+        try { w.Write((char[])null!, 0, 0); }
+        catch (ArgumentNullException e) { if (e.ParamName == "buffer") bits |= 65536; }
+
+        try { w.Write(buf, -3, 0); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index") bits |= 131072; }
+
+        try { w.Write(buf, 3, 4); }
+        catch (ArgumentException) { bits |= 262144; }
+
+        // 5. Write((string)null) and Write(char[], 0, 0) on closed writer
+        // Check exact .NET 10 semantics via oracle
+        bool nullStrThrew = false;
+        try { w.Write((string)null); } catch (ObjectDisposedException) { nullStrThrew = true; }
+        if (nullStrThrew) bits |= 524288;
+
+        // 6. Null receiver throws NullReferenceException
+        StringWriter nilSw = null;
+        try { nilSw.Write('z'); } catch (NullReferenceException) { bits |= 1048576; }
+        TextWriter nilTw = null;
+        try { nilTw.WriteLine(); } catch (NullReferenceException) { bits |= 2097152; }
+
+        return bits * 7 + x;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference TrackBuilder(StringBuilder sb) => new WeakReference(sb);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference TrackString(string s) => new WeakReference(s);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string MakeDynamicNewLine(int x)
+    {
+        char c = (char)('A' + ((uint)x % 26));
+        return new string(new[] { '[', c, ']' });
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static int GcRootLifecycle(int x)
+    {
+        int bits = 0;
+
+        // A. Internal StringBuilder owned by default StringWriter
+        StringWriter w1 = new StringWriter();
+        w1.Write("internal");
+        WeakReference wrInt = TrackBuilder(w1.GetStringBuilder());
+        GC.Collect();
+        if (wrInt.IsAlive) bits |= 1;
+        w1.Dispose();
+        GC.Collect();
+        if (wrInt.IsAlive && w1.ToString() == "internal") bits |= 2;
+        GC.KeepAlive(w1);
+        w1 = null;
+        GC.Collect();
+        if (!wrInt.IsAlive) bits |= 4;
+
+        // B. External StringBuilder passed into StringWriter(sb)
+        StringBuilder sb = new StringBuilder("ext");
+        StringWriter w2 = new StringWriter(sb);
+        WeakReference wrExt = TrackBuilder(sb);
+        sb = null;
+        GC.Collect();
+        if (wrExt.IsAlive) bits |= 8;
+        w2.Close();
+        GC.Collect();
+        if (wrExt.IsAlive && w2.ToString() == "ext") bits |= 16;
+        GC.KeepAlive(w2);
+        w2 = null;
+        GC.Collect();
+        if (!wrExt.IsAlive) bits |= 32;
+
+        // C. Dynamic NewLine string rooted by StringWriter until replaced/dropped
+        StringWriter w3 = new StringWriter();
+        w3.NewLine = MakeDynamicNewLine(x);
+        WeakReference wrNl = TrackString(w3.NewLine);
+        GC.Collect();
+        if (wrNl.IsAlive) bits |= 64;
+        w3.WriteLine("nl");
+        int len = w3.ToString().Length;
+        w3.NewLine = "X";
+        GC.Collect();
+        if (!wrNl.IsAlive) bits |= 128;
+        GC.KeepAlive(w3);
+
+        return unchecked(bits * 31 + len + x);
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Converter<int, int>[] cases =
+        [
+            ConstructorsAndIdentity,
+            WriteOverloads,
+            WriteLineAndNewLine,
+            CloseDisposeFlushAndUsing,
+            PolymorphicTextWriter,
+            NullAndSyncInterop,
+            ExceptionsAndPrecedence,
+            GcRootLifecycle,
+        ];
+        foreach (var fn in cases)
+            Console.WriteLine($"Entry\t{fn.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+    }
+}

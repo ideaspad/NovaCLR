@@ -1,0 +1,74 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using Arithmetic;
+
+// Only the valid MemberRef substitution is also executed by Microsoft.
+// Malformed copies of the application's adapter are NovaCLR inputs only.
+internal static class Variants
+{
+    public static void Write()
+    {
+        var owner = typeof(IChannel<,,>);
+        var bytes = File.ReadAllBytes(owner.Assembly.Location);
+        using var pe = new PEReader(new MemoryStream(bytes));
+        var md = pe.GetMetadataReader();
+
+        void Store(string name, int offset, ReadOnlySpan<byte> value)
+        {
+            var copy = (byte[])bytes.Clone();
+            value.CopyTo(copy.AsSpan(offset));
+            if (bytes.AsSpan().SequenceEqual(copy)) throw new InvalidDataException();
+            Directory.CreateDirectory(name);
+            File.WriteAllBytes(Path.Combine(name, "Channel.dll"), copy);
+            Console.WriteLine($"copy\t{name}\t{offset:X8}");
+        }
+
+        int Operand(MethodInfo method)
+        {
+            var token = (MethodDefinitionHandle)MetadataTokens.Handle(method.MetadataToken);
+            int rva = md.GetMethodDefinition(token).RelativeVirtualAddress;
+            var section = pe.PEHeaders.SectionHeaders[pe.PEHeaders.GetContainingSectionIndex(rva)];
+            int header = section.PointerToRawData + rva - section.VirtualAddress;
+            int start = header + ((bytes[header] & 3) == 2 ? 1 : (bytes[header + 1] >> 4) * 4);
+            var code = method.GetMethodBody()!.GetILAsByteArray()!;
+            int prefix = code.AsSpan().IndexOf(new byte[] { 0xfe, 0x16 });
+            if (prefix < 0 || code[prefix + 6] != 0x28 || !bytes.AsSpan(start, code.Length).SequenceEqual(code))
+                throw new InvalidDataException();
+            return start + prefix + 7;
+        }
+
+        int apply = Operand(owner.GetMethod("Apply")!);
+        int alternate = Operand(owner.GetMethod("Alternate")!);
+        int unrelated = Operand(typeof(IDetached<,,>).GetMethod("Invoke")!);
+        Store("changed", apply, bytes.AsSpan(alternate, 4));
+        Store("unrelated", apply, bytes.AsSpan(unrelated, 4));
+        Store("prefix", apply - 5, bytes.AsSpan(apply, 4));
+
+        int metadata = pe.PEHeaders.MetadataStartOffset;
+        var face = md.GetTypeDefinition((TypeDefinitionHandle)MetadataTokens.Handle(owner.MetadataToken));
+        var edges = face.GetInterfaceImplementations().ToArray();
+        if (edges.Length < 2 || md.GetTableRowSize(TableIndex.InterfaceImpl) != 4)
+            throw new InvalidDataException();
+        int Edge(InterfaceImplementationHandle edge) =>
+            metadata + md.GetTableMetadataOffset(TableIndex.InterfaceImpl) + (MetadataTokens.GetRowNumber(edge) - 1) * 4;
+        Store("duplicate", Edge(edges[^1]) + 2, bytes.AsSpan(Edge(edges[0]) + 2, 2));
+
+        int fixedOperand = Operand(typeof(IInteger<,>).GetMethod("Execute")!);
+        int member = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(fixedOperand));
+        var declaration = md.GetMemberReference((MemberReferenceHandle)MetadataTokens.Handle(member));
+        var signature = md.GetTypeSpecification((TypeSpecificationHandle)declaration.Parent).Signature;
+        var data = md.GetBlobBytes(signature);
+        int position = metadata + md.GetHeapMetadataOffset(HeapIndex.Blob) + MetadataTokens.GetHeapOffset(signature);
+        // The fixed RHS is ELEMENT_TYPE_I4 between !0 and !1 in this TypeSpec.
+        if (data.Length >= 128 || bytes[position] != data.Length ||
+            !bytes.AsSpan(position + 1, data.Length).SequenceEqual(data) ||
+            !data.AsSpan().EndsWith(new byte[] { 0x13, 0, 8, 0x13, 1 })) throw new InvalidDataException();
+        Store("rhs", position + 1 + data.Length - 3, new byte[] { 9 });
+    }
+}

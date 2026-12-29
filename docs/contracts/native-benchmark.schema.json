@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NovaCLR native scalar diagnostics v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "suite", "mode", "runtime", "backend", "target", "clock", "cache", "seed", "series_id", "created_utc", "host_label", "os", "cpu", "logical_cpus", "sdk", "revision", "runtime_sha256", "harness_sha256", "input_sha256", "artifacts", "build", "processes"],
+  "properties": {
+    "format": { "const": 1 },
+    "suite": { "const": "native-scalar-v1" },
+    "mode": { "const": "diagnostic" },
+    "runtime": { "const": "novaclr" },
+    "backend": { "const": "interpreter" },
+    "target": { "const": "windows-x64" },
+    "clock": { "const": "QPC" },
+    "cache": { "const": "fresh-process-disk-uncontrolled" },
+    "seed": { "const": 37 },
+    "series_id": { "$ref": "#/$defs/id" },
+    "created_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?\\+00:00$"
+    },
+    "host_label": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+    },
+    "os": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cpu": {
+      "type": "string",
+      "minLength": 1
+    },
+    "logical_cpus": { "$ref": "#/$defs/positive" },
+    "sdk": {
+      "type": "string",
+      "pattern": "^10\\.\\d+\\.\\d+$"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^(snapshot|[0-9a-f]{40})$"
+    },
+    "runtime_sha256": { "$ref": "#/$defs/hash" },
+    "harness_sha256": { "$ref": "#/$defs/hash" },
+    "input_sha256": { "$ref": "#/$defs/hash" },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Probe.dll", "Work.dll", "host.exe", "ir.exe", "build/novaclr.lib"],
+      "properties": {
+        "Probe.dll": { "$ref": "#/$defs/hash" },
+        "Work.dll": { "$ref": "#/$defs/hash" },
+        "host.exe": { "$ref": "#/$defs/hash" },
+        "ir.exe": { "$ref": "#/$defs/hash" },
+        "build/novaclr.lib": { "$ref": "#/$defs/hash" }
+      }
+    },
+    "build": { "const": "MSVC Release /O2 /MD no-LTO" },
+    "processes": {
+      "type": "array",
+      "minItems": 38,
+      "maxItems": 38,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/throughput" },
+          { "$ref": "#/$defs/startup" },
+          { "$ref": "#/$defs/ir" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "positive": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "throughput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round", "run_id", "frequency", "path", "ops", "ticks", "preflight", "checksum"],
+      "properties": {
+        "round": { "$ref": "#/$defs/positive" },
+        "run_id": { "$ref": "#/$defs/id" },
+        "frequency": { "$ref": "#/$defs/positive" },
+        "path": { "enum": ["interp", "c", "empty"] },
+        "ops": { "const": 65536 },
+        "ticks": { "$ref": "#/$defs/positive" },
+        "preflight": { "type": "integer" },
+        "checksum": { "type": "integer" }
+      }
+    },
+    "startup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round", "run_id", "frequency", "path", "ticks", "results", "peak_bytes"],
+      "properties": {
+        "round": { "$ref": "#/$defs/positive" },
+        "run_id": { "$ref": "#/$defs/id" },
+        "frequency": { "$ref": "#/$defs/positive" },
+        "path": { "const": "startup" },
+        "ticks": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/positive" }
+        },
+        "results": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer" }
+        },
+        "peak_bytes": { "$ref": "#/$defs/positive" }
+      }
+    },
+    "ir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round", "run_id", "frequency", "path", "short", "dense"],
+      "properties": {
+        "round": { "$ref": "#/$defs/positive" },
+        "run_id": { "$ref": "#/$defs/id" },
+        "frequency": { "$ref": "#/$defs/positive" },
+        "path": { "const": "ir" },
+        "short": { "$ref": "#/$defs/group" },
+        "dense": { "$ref": "#/$defs/group" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resolve_ticks", "repeat_resolve_ticks", "invoke_ticks", "repeat_invoke_ticks", "compile_ticks", "cache_hits", "ir_bytes", "rows"],
+      "properties": {
+        "resolve_ticks": { "$ref": "#/$defs/positive" },
+        "repeat_resolve_ticks": { "$ref": "#/$defs/positive" },
+        "invoke_ticks": { "$ref": "#/$defs/positive" },
+        "repeat_invoke_ticks": { "$ref": "#/$defs/positive" },
+        "compile_ticks": { "$ref": "#/$defs/positive" },
+        "cache_hits": { "const": 128 },
+        "ir_bytes": { "$ref": "#/$defs/positive" },
+        "rows": {
+          "type": "array",
+          "minItems": 128,
+          "maxItems": 128,
+          "items": {
+            "type": "array",
+            "minItems": 9,
+            "maxItems": 47,
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "items": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}

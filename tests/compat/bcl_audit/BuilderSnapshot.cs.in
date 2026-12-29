@@ -1,0 +1,92 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Empty(int x)
+    {
+        var b = new StringBuilder(1);
+        string first = b.ToString();
+        b.Append((char)x);
+        string middle = b.ToString();
+        b.Clear();
+        string last = b.ToString();
+        if (!object.ReferenceEquals(first, string.Empty)) return -1;
+        if (!object.ReferenceEquals(last, first)) return -2;
+        return middle[0] + last.Length;
+    }
+
+    public static int Chunks(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("\ud800").Append("\udfff\0").Append("x\udc00Z").Append("abcde");
+        var alias = b;
+        alias[5] = (char)x;
+        string first = b.ToString();
+        string second = alias.ToString();
+        if (object.ReferenceEquals(first, second)) return -1;
+        alias[5] = '!';
+        b.Append("UVW");
+        string third = b.ToString();
+        int hash = first.Length + third.Length;
+        for (int i = 0; i < first.Length; ++i)
+            hash = unchecked(hash * 31 + first[i] * 37 + second[i]);
+        for (int i = 0; i < third.Length; ++i) hash = unchecked(hash * 31 + third[i]);
+        return hash;
+    }
+
+    public static int Deep(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 10; ++i) b.Append((char)('a' + i), b.Capacity);
+        b[255] = (char)x;
+        string result = b.ToString();
+        int hash = result.Length;
+        foreach (var c in b.GetChunks()) hash = unchecked(hash * 31 + c.Length);
+        for (int i = 0; i < result.Length; ++i) hash = unchecked(hash * 31 + result[i]);
+        return hash;
+    }
+
+    public static int SharedSlot(int x)
+    {
+        var b = new StringBuilder("hello");
+        b[1] = (char)x;
+        string a = b.ToString();
+        string c = a.ToString();
+        return object.ReferenceEquals(a, c) ? c[1] : -1;
+    }
+
+    public static int Recover(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("xy").Append("abc");
+        try
+        {
+            StringBuilder absent = null;
+            return absent.ToString().Length;
+        }
+        catch (NullReferenceException)
+        {
+            b[1] = (char)x;
+            string result = b.ToString();
+            b.Clear();
+            return result[1] + result[4];
+        }
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Empty), Empty);
+        Row(nameof(Chunks), Chunks);
+        Row(nameof(Deep), Deep);
+        Row(nameof(SharedSlot), SharedSlot);
+        Row(nameof(Recover), Recover);
+    }
+}

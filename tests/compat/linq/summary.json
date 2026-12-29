@@ -1,0 +1,45 @@
+{
+  "executor": "NovaCLR internal IntQuery",
+  "reference": ".NET 10.0.14 X64",
+  "sdk": "10.0.403",
+  "git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "seed": 40017,
+  "cases": 526,
+  "events": {
+    "build": 526,
+    "built": 521,
+    "start": 862,
+    "open": 247,
+    "next": 511,
+    "dispose": 246,
+    "done": 723,
+    "read": 454,
+    "where": 929,
+    "select": 918,
+    "yield": 677,
+    "error": 144
+  },
+  "exceptions": {
+    "System.FormatException/": 72,
+    "System.ApplicationException/": 7,
+    "System.InvalidOperationException/": 60,
+    "System.ArgumentNullException/source": 3,
+    "System.ArgumentNullException/predicate": 1,
+    "System.ArgumentNullException/selector": 1
+  },
+  "sha256": {
+    "cases.txt": "27850b4519eae2a46aa6655406c44676c0d1315ce60548caec69c10c7fa42dc6",
+    "Reference.dll": "27edfbee2b001ffb8cc98db2383f7129b4ef7948d7ff6774a20f442bce5bb8a4",
+    "compat_linq.exe": "f1448143f9669b1014550224cc1944bff76e9aa4cb68e0c2126f04683bb726ae",
+    "reference.tsv": "9938edc1f685c0dc68299e88bbab0972b952f6c66d6878a31a11fd4c3a194bc8",
+    "native.tsv": "9938edc1f685c0dc68299e88bbab0972b952f6c66d6878a31a11fd4c3a194bc8",
+    "verify.py": "f021cb7dda14a72e8bf69bbe76c222efaa400f3fa1c7f7d21580f8ccebb88d2d",
+    "Reference.cs": "753e68dde181e1dfd12d4f007b6d7505194f1981980e111687aa12b47378838c",
+    "Reference.csproj": "2d6a7926cd06b0797188fe7580baaa5a6655840fb4d1e8faa790063378ff9b27",
+    "linq_test.cpp": "3913f43731b0cbe4b89fe3470cb2d09e4f358abde5cac1faff14458a671cfc5c",
+    "query.cpp": "21dff17b60166b4c1883a86878952996f9634184446ecc5111e0149265ceb4cb",
+    "query.h": "6edae07e0b10c628822fb424292cd7a227fa7c8f7477c690aa8c8a655408ab4f",
+    "containers.cpp": "3fdba675dc30709b4ea4082d2a9f12c0922add7fe816372eefb87b86cfab99cd",
+    "containers.h": "fafe0c7b7fb92f8352b7f77d7fc4232e4f73b27fe70fbaa59be359ae6f55499d"
+  }
+}

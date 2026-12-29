@@ -1,0 +1,2 @@
+dev.20261226.bcl3r7 TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+dev.20261226.bcl3r7 TASK-010 batch consumer OK

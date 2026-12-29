@@ -1,0 +1,131 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Whole(int x)
+    {
+        var b = new StringBuilder(3);
+        b.Append("ab").Append("a\0a").Append("\ud800a\udfff");
+        string saved = b.ToString();
+        char oldChar = x == 0 ? 'a' : x == 1 ? '\0' : x == -1 ? '\ud800' : 'z';
+        char newChar = x == 0 ? 'X' : x == 1 ? 'N' : x == -1 ? 'S' : 'Q';
+        var alias = b.Replace(oldChar, newChar);
+        if (!ReferenceEquals(alias, b)) return -1;
+        b.Replace('X', 'X');
+        var empty = new StringBuilder();
+        empty.Replace('a', 'b');
+        int code = b.Length * 31 + b.Capacity + empty.Length;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return unchecked(code * 31 + saved[0] + saved[3] + saved[5]);
+    }
+
+    public static int Range(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("aa").Append("aba").Append("aa").Append("ba");
+        int start = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 4 : x == int.MinValue ? b.Length : 2;
+        int count = x == 0 ? 2 : x == 1 ? 5 : x == -1 ? 3 : x == int.MinValue ? 0 : 0;
+        var alias = b.Replace('a', 'Z', start, count);
+        if (!ReferenceEquals(alias, b)) return -1;
+        int code = b.Length * 31 + b.Capacity;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int LiveView(int x)
+    {
+        var b = new StringBuilder(3);
+        b.Append("aba").Append("bab");
+        string snap = b.ToString();
+        var e = b.GetChunks();
+        if (!e.MoveNext()) return -1;
+        ReadOnlyMemory<char> first = e.Current;
+        if (!e.MoveNext()) return -2;
+        ReadOnlyMemory<char> second = e.Current;
+        if (x < 0) b.Replace('a', 'W');
+        else b.Replace('b', 'Y', 1, 4);
+        var s1 = first.Span;
+        var s2 = second.Span;
+        int code = snap[0] * 31 + snap[3];
+        for (int i = 0; i < s1.Length; ++i) code = unchecked(code * 31 + s1[i]);
+        for (int i = 0; i < s2.Length; ++i) code = unchecked(code * 31 + s2[i]);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int InvalidStart(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("ab").Append("cd");
+        int bad = x < 0 ? x : 5 + (x & 7);
+        try { b.Replace('a', 'Z', bad, 0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "startIndex" || e.Message.Length == 0 || e.ActualValue != null) return -1;
+            if (b.Length != 4 || b[0] != 'a' || b[3] != 'd') return -2;
+            b.Replace('a', 'K', 0, 2);
+            return unchecked(b[0] * 31 + b[3] + e.Message.Length);
+        }
+        return -3;
+    }
+
+    public static int InvalidCount(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("ab").Append("cd");
+        int start = x == 0 ? 0 : x == 1 ? 2 : 1;
+        int count = x < 0 ? x : x == 0 ? 5 : x == 1 ? 3 : int.MaxValue;
+        try { b.Replace('a', 'Z', start, count); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count" || e.Message.Length == 0 || e.ActualValue != null) return -1;
+            if (b.Length != 4 || b[0] != 'a' || b[3] != 'd') return -2;
+            b.Replace('b', 'M', 1, 2);
+            return unchecked(b[1] * 31 + b[2] + e.Message.Length);
+        }
+        return -3;
+    }
+
+    public static int Null(int x)
+    {
+        StringBuilder b = x == 0 ? null : new StringBuilder("aba");
+        try { b.Replace('a', 'z'); }
+        catch (NullReferenceException) { return -1; }
+        b.Replace('z', 'q', 0, 2);
+        return b[0] * 31 + b[1] * 7 + b[2];
+    }
+
+    public static int Large(int x)
+    {
+        int n = x < 0 ? 512 : x == 0 ? 1025 : 1030;
+        var b = new StringBuilder(1024);
+        b.Append('a', n);
+        b[0] = 'b';
+        b[n - 1] = 'c';
+        b.Replace('a', 'd', 1, n - 2);
+        int code = b.Length * 31 + b.Capacity + b[0] + b[1] + b[n - 2] + b[n - 1];
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        return code;
+    }
+
+    static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Whole), Whole);
+        Row(nameof(Range), Range);
+        Row(nameof(LiveView), LiveView);
+        Row(nameof(InvalidStart), InvalidStart);
+        Row(nameof(InvalidCount), InvalidCount);
+        Row(nameof(Null), Null);
+        Row(nameof(Large), Large);
+    }
+}

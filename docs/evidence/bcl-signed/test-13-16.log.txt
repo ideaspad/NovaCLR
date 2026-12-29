@@ -1,0 +1,8 @@
+13 PASS Windows x64 interpreted SignedClient 06000001. Five IL_002C native Int32BitsToSingle 100A3/3C, five IL_0031 original Single.IsNegative 06001D97 + original conversion + BitCast. Inputs and both hosts pinned.
+14 PASS one isolated List<Int32>.Add key, 3 observed sites x 5 inputs, one observed declaration and one static only, one dynamic unknown. Real hosts agree. Synthetic repeat/cycle and 12 negative checks recorded.
+15a PASS WriteCases 06000001. The reset is separate from the sole increment at IL_0020, Sum 1002F/6 at IL_0026 and read after the catch at IL_002F, 5/5. effect trace 1a020a4695f8c948161af01b0d779a4386db22cd962424ff7e03a84a485a58c4
+15b PASS Two distinct ISA images sharing 1756 caller/token pairs, 9014 non-overlapping declaration identities with 44878 platform exceptions and 192 argument exceptions per host. All remain UNKNOWN.
+15c PASS 13209 distinct ordinary managed-body entries in migration.csv. No inferred hotspot approvals.
+16a PASS seven rejection logs, no erroneous publication, interrupted edges prefix verified, all 3 x 7 reports match e31db595909a7cb5d4618576e6ef97ea1a97f25da9b8d2bf93013c50256a7a7e
+16b PASS 2 official SDK summaries, actual installations pinned, 22 rejections per batch, historical index digest distinct. 24168 direct gaps, release approval null.
+PASS TEST-054 rows 13-16 for saved Windows x64 evidence only. No replay of binary execution or crash induced here.

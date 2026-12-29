@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Outside</AssemblyName>
+    <PackageId>Wrong</PackageId>
+    <DefineConstants>$(DefineConstants);WRONG</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Outside/Outside.cs" />
+  </ItemGroup>
+</Project>

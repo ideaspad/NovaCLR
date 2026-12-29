@@ -1,0 +1,67 @@
+using System;
+using System.Reflection;
+
+public static class Entry
+{
+    private static string Pick(int x) => x == 0 ? "" : x == 1 ? "\0A" :
+        x == -1 ? "\ud800\udfff" : x < 0 ? "\udfff\ud800" : "\uffff";
+
+    public static int Starts(int x) => Pick(x).StartsWith(x == 1 ? '\0' :
+        x == -1 ? '\ud800' : '\uffff') ? 1 : 0;
+    public static int Ends(int x) => Pick(x).EndsWith(x == 1 ? 'A' :
+        x == -1 ? '\udfff' : '\uffff') ? 1 : 0;
+    public static int Dynamic(int x)
+    {
+        var text = string.Concat("A", Pick(x), "\uFFFF");
+        return (text.StartsWith(text[0]) ? 1 : 0) + (text.EndsWith(text[text.Length - 1]) ? 2 : 0);
+    }
+
+    public static int Mixed(int x)
+    {
+        string text = "\0\ud800\udfff\uffff";
+        return (text.StartsWith(unchecked((char)x)) ? 1 : 0) + (text.EndsWith(unchecked((char)x)) ? 2 : 0);
+    }
+
+    public static int Null(int x)
+    {
+        string text = null;
+        try { return (x > 0 ? text.StartsWith('A') : text.EndsWith('B')) ? 1 : 0; }
+        catch (NullReferenceException) { return -3; }
+    }
+
+    public static int Nul(int x)
+    {
+        string text = x == 0 ? "" : x == 1 ? "\0" : x < 0 ? "X\0" : "\0X";
+        return (text.StartsWith('\0') ? 1 : 0) + (text.EndsWith('\0') ? 2 : 0);
+    }
+
+    private static void Report(MethodBase method)
+    {
+        var body = method.GetMethodBody();
+        var locals = body.LocalSignatureMetadataToken;
+        Console.Error.WriteLine(string.Join(" ", method.DeclaringType.FullName + "::" + method.Name,
+            method.MetadataToken.ToString("X8"), Convert.ToHexString(method.Module.ResolveSignature(method.MetadataToken)),
+            method.Attributes.ToString("D"), method.MethodImplementationFlags.ToString("D"),
+            locals == 0 ? "-" : Convert.ToHexString(method.Module.ResolveSignature(locals)),
+            Convert.ToHexString(body.GetILAsByteArray())));
+    }
+
+    public static void Main()
+    {
+        var str = typeof(string);
+        Console.Error.WriteLine(str.Assembly.Location);
+        Console.Error.WriteLine(str.Module.ModuleVersionId);
+        var start = str.GetMethod("StartsWith", [typeof(char)]);
+        Report(start);
+        Report(str.GetMethod("EndsWith", [typeof(char)]));
+        Report(str.GetMethod("get_Chars"));
+        Report(str.GetMethod("get_Length"));
+        Report(str.Module.ResolveMethod(BitConverter.ToInt32(start.GetMethodBody().GetILAsByteArray(), 2)));
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var fn in new Converter<int,int>[] { Starts, Ends, Dynamic, Mixed, Null, Nul })
+        {
+            Report(fn.Method);
+            Console.WriteLine("Entry\t" + fn.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(values, fn)));
+        }
+    }
+}

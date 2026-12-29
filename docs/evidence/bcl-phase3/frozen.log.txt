@@ -1,0 +1,8 @@
+bcl-phase3 8a4ac1b47a6e34048f7621acf321b07be4f3fcb0c10fab52ce4cadc2378eea2f PASS five tables + summary and linked.json
+PASS 530824 sites, List<Int32>, Sum, non-generic candidates and two reverse reachability checks
+bcl-phase2 4fd658ce389a37a745d182934ab3807e275f10555fc4856e494451431a2b7efc PASS five tables + summary
+PASS 530824 sites, List<Int32>, Sum, non-generic candidates and two reverse reachability checks
+bcl-phase1 e229ce0d110e6c0db6476577c8d22bd7aa12913a152a9997454f0565ccd39a7e PASS five tables + summary
+PASS 530824 sites, List<Int32>, Sum, non-generic candidates and two reverse reachability checks
+bcl-054 eb1e2693dc2be3d794479c0273d76f16f4362da48ce8e6694a2d4d4f321f3ecc PASS five tables + summary
+PASS 530824 sites, List<Int32>, Sum, non-generic candidates and two reverse reachability checks

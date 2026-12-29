@@ -1,0 +1,11 @@
+PASS removed direct managed, 5 rows per host
+PASS removed foreign managed, 5 rows per host
+PASS removed mixed managed, 5 rows per host
+PASS removed byref reject, 5 rows per host
+PASS removed caller-return reject, 5 rows per host
+PASS removed caller-parameter reject, 5 rows per host
+PASS removed target-return reject, 5 rows per host
+PASS removed target-parameter reject, 5 rows per host
+PASS removed shadow-scope reject, 5 rows per host
+PASS removed wrong-version reject, 5 rows per host
+PASS removed restored managed, 5 rows per host

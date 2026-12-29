@@ -1,0 +1,24 @@
+PASS 23 groups {5: 390, 0: 300} calls, checks 3657 plus stale
+PASS 372 root/site pairs, 134 locations, 178 roots, 6651 direct visits
+PASS inputs and runtime identities 7
+PASS pair [178, 890, 0, 0, 0, 0, 59235, 22975, 6651, 20715]
+PASS reverse [178, 890, 0, 0, 0, 0, 59235, 22975, 6651, 20715]
+PASS none [0, 0, 890, 330, 25, 535, 0, 0, 0, 0]
+PASS facade [0, 0, 890, 330, 25, 535, 0, 0, 0, 0]
+PASS core [0, 0, 890, 330, 25, 535, 0, 0, 0, 0]
+PASS dupFacade [0, 0, 890, 330, 25, 535, 0, 0, 0, 0]
+PASS dupCore [0, 0, 890, 330, 25, 535, 0, 0, 0, 0]
+PASS all [178, 890, 0, 0, 0, 0, 59235, 22975, 6651, 20715]
+PASS restore [178, 890, 0, 0, 0, 0, 59235, 22975, 6651, 20715]
+PASS fixture Direct_NegativeS_0_0 06000001 IL_0031 System.Single::IsNegative [0, 1, 0, 1, 0]
+PASS fixture Direct_NegativeD_0_0 06000015 IL_003F System.Double::IsNegative [0, 1, 0, 1, 0]
+PASS fixture Direct_BitsS_1_0 0600002D IL_0039 System.BitConverter::SingleToInt32Bits [2143363909, -3840119, 2139095041, -8314043, -2147483647]
+PASS fixture Direct_BitsD_1_0 06000045 IL_004D System.BitConverter::DoubleToInt64Bits [-559038737, -1985229329, 1, 1985229328, 1]
+PASS fixture Direct_BitsD_1_1 06000046 IL_004D System.BitConverter::DoubleToInt64Bits [2146959360, -261853, 2146435072, -786432, -2147483648]
+PASS fixture Foreign_NegativeS_0_0 06000002 IL_0031 SignedBridge::NegativeS [0, 1, 0, 1, 0]
+PASS fixture Foreign_NegativeD_0_0 06000016 IL_003F SignedBridge::NegativeD [0, 1, 0, 1, 0]
+PASS fixture Foreign_BitsS_1_0 0600002E IL_0039 SignedBridge::BitsS [2143363909, -3840119, 2139095041, -8314043, -2147483647]
+PASS fixture Foreign_BitsD_1_0 06000047 IL_004D SignedBridge::BitsD [-559038737, -1985229329, 1, 1985229328, 1]
+PASS fixture Foreign_BitsD_1_1 06000048 IL_004D SignedBridge::BitsD [2146959360, -261853, 2146435072, -786432, -2147483648]
+PASS complete deps manifest 70
+PASS source C11 and compiled binary f7d64f6ff63241bc9092475f50a885b17b8d65c737e330905836093fac912400 79a85707512f9ab4c193d029b6a075ed71c2a364bf6d215137b8616413ce2092

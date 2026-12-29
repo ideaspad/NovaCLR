@@ -1,0 +1,11 @@
+NovaCLR priority methods=1 rows=5 exceptions=0
+Basic29Cases::Widthint input=0 expected=5060 actual=-2147483648 status=5
+  invoke: 0x060001F9 IL_0050: unbound external method [Priority.dll!Basic29Cases.Widthint]
+Basic29Cases::Widthint input=1 expected=5192 actual=-2147483648 status=5
+  invoke: 0x060001F9 IL_0050: unbound external method [Priority.dll!Basic29Cases.Widthint]
+Basic29Cases::Widthint input=-1 expected=-14073784 actual=-2147483648 status=5
+  invoke: 0x060001F9 IL_0050: unbound external method [Priority.dll!Basic29Cases.Widthint]
+Basic29Cases::Widthint input=-2147483648 expected=1487745331 actual=-2147483648 status=5
+  invoke: 0x060001F9 IL_0050: unbound external method [Priority.dll!Basic29Cases.Widthint]
+Basic29Cases::Widthint input=2147483647 expected=2115707383 actual=-2147483648 status=5
+  invoke: 0x060001F9 IL_0050: unbound external method [Priority.dll!Basic29Cases.Widthint]

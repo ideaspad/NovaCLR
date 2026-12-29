@@ -1,0 +1,17 @@
+caller,site,operand,target,name,ledger,instance,events
+0600045C,IL_0005,2B0000AF,0600812F,System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan,review_boundary,UInt32,4
+06000639,IL_0005,06001C30,06001C30,System.OverflowException::.ctor,review_managed_body,,10
+0600063E,IL_0000,060077FE,060077FE,System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported,review_boundary,,4
+06000644,IL_0000,06004F37,06004F37,System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated,review_boundary,,15
+06000693,IL_0011,06001F58,06001F58,System.SR::Format,nonpublic,,2
+06000693,IL_0016,06000C87,06000C87,System.ArgumentException::.ctor,review_managed_body,,2
+060006B9,IL_0000,06004F37,06004F37,System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated,review_boundary,,15
+06000D49,IL_0001,2B000235,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"Double,Int64",5
+06000D4B,IL_0001,2B000237,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"Single,Int32",5
+06000D4F,IL_0001,2B000239,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"Double,UInt64",65
+06000D50,IL_0001,2B00023A,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"UInt64,Double",50
+06000D51,IL_0001,2B00023B,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"Single,UInt32",70
+06000D52,IL_0001,2B00023C,06008369,System.Runtime.CompilerServices.Unsafe::BitCast,review_boundary,"UInt32,Single",55
+06001CD9,IL_0016,2B0004B3,06008364,System.Runtime.CompilerServices.Unsafe::Add,review_boundary,UInt32,4
+060020DB,IL_0005,06001F56,06001F56,System.SR::GetResourceString,nonpublic,,2
+060022EA,IL_0005,06001F56,06001F56,System.SR::GetResourceString,nonpublic,,10

@@ -1,0 +1,420 @@
+{
+  "executor": "NovaCLR public C ABI v1",
+  "backend": "interpreter",
+  "reference": "Microsoft .NET",
+  "git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "host_sha256": "5fc0ad87ed2f90b9447f42a0eb3970cfe4367616677d5ae77caf766a8e6dcb38",
+  "accepted": true,
+  "sdk": "10.0.403",
+  "reference_pack": "10.0.14",
+  "driver_sha256": "338c0e0f1139b2cc6e6af68880f92ee4a45463f7550a7f8145eb6440e4525751",
+  "source_sha256": {
+    "Common.cs": "c5bac900996a0408f645137eeec06d25b507ffc49d454e524b7bcc676d4e5665",
+    "V100.cs": "acdf3e73804d2f795e51a01bf3409abc02507deb2369610566320b01602311a9",
+    "V110.cs": "c625e10eee72cba2a5717baf1373c5de03cc2b8043a20a5edbe8e8c68c459417",
+    "V120.cs": "d689f0fbec6f9b5701120de6b7ad0b83af9cf34e599eb5c855d25c30515cd3eb",
+    "V130.cs": "62c8b7e3a0549ecf971ecfc3082d9ca685bf06db8c523a308cad9ab3563f1ef9",
+    "V140.cs": "be8f9a6d8e87ed5d29db6ba7ef5e02a3083376670651e38b382393237b3f6bfc",
+    "V73.cs": "6eb30ff13f5aac0b93b81729117bd0e54d203949f2a46db2207ae40ebba44dbd",
+    "V80.cs": "f71ce54ff574ca328425a7094394c2269a540eb4789c80d091e34e6430bd37b3",
+    "V90.cs": "df8072bd6447b204ca8a40b1358e65dea2055f4b0b7820e2d373b577940fdc82"
+  },
+  "downgrades": [
+    {
+      "language": "7.3",
+      "rejected_at": "7.2",
+      "codes": [
+        "CS8320"
+      ]
+    },
+    {
+      "language": "8.0",
+      "rejected_at": "7.3",
+      "codes": [
+        "CS8370"
+      ]
+    },
+    {
+      "language": "9.0",
+      "rejected_at": "8.0",
+      "codes": [
+        "CS8400"
+      ]
+    },
+    {
+      "language": "10.0",
+      "rejected_at": "9.0",
+      "codes": [
+        "CS8773"
+      ]
+    },
+    {
+      "language": "11.0",
+      "rejected_at": "10.0",
+      "codes": [
+        "CS8936"
+      ]
+    },
+    {
+      "language": "12.0",
+      "rejected_at": "11.0",
+      "codes": [
+        "CS9058"
+      ]
+    },
+    {
+      "language": "13.0",
+      "rejected_at": "12.0",
+      "codes": [
+        "CS8703"
+      ]
+    },
+    {
+      "language": "14.0",
+      "rejected_at": "13.0",
+      "codes": [
+        "CS1022",
+        "CS1513"
+      ]
+    }
+  ],
+  "assemblies": [
+    {
+      "language": "7.3",
+      "config": "Release",
+      "image_sha256": "d3af4381027f245fa588db6a0de37630347db663a8352ecb649e07d1b616c7f8",
+      "mvid": "7d4f64da-3d39-4be8-8376-18c38e7ceb44",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "91bf89b13053b1df670248938d1a82799821814bf9fd09b2acc968b7267603d5",
+      "host_output_sha256": "2159ef7aebe33229ed422450dc2f94df8f0ac33fa5d9b17bb61bfef609c8d100",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 6
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "7.3",
+      "config": "Debug",
+      "image_sha256": "529db0839baf1800644b6276aea718dfdb7ca390e8cbee5b7d60aac8f4bca714",
+      "mvid": "7b7cf1e1-b544-4ae5-b827-abcb3f152618",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "1a1965ef5d3bb6d7988947718ed4f5a02449d6db82806e271fec110824d34998",
+      "host_output_sha256": "2159ef7aebe33229ed422450dc2f94df8f0ac33fa5d9b17bb61bfef609c8d100",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 6
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "8.0",
+      "config": "Release",
+      "image_sha256": "eda028af6d32e4c687ac150775e2007fbae43c5ea0fae8a517236158e84d263f",
+      "mvid": "ca151e27-aa3e-4cb7-b550-f65eb929d0ac",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "94aea764003a9828054d57fe647c18804d0066d9f0d1c6bbf36fdebb2470146c",
+      "host_output_sha256": "9dbb9d615368584bd5d951221b38787436b31fdaa2f37266474fcb4b80e5f1ad",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 8
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "8.0",
+      "config": "Debug",
+      "image_sha256": "97bf7d20f46fb6694e472ebfabada1c4789f2fd6e16f4f80fe7c4b6df71cce75",
+      "mvid": "4af980dc-643a-4242-8afe-5461e739082b",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "452475e482785fd8438d2e97db8869c4b22d779c496b71003185e1299bfef17d",
+      "host_output_sha256": "9dbb9d615368584bd5d951221b38787436b31fdaa2f37266474fcb4b80e5f1ad",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 8
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "9.0",
+      "config": "Release",
+      "image_sha256": "39f18f0b19a25138427262c803ba372087a25704b65b390b15fb26ac78d22539",
+      "mvid": "a181a518-2e7b-4bbe-bb80-d72b5234533c",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "c341817305c72fdd9374a06a47f7e9b6b787a39515a8576ef697047f740f5672",
+      "host_output_sha256": "f00f6b95f87c8e2c3aa588d9c2db797f875524d90d2da107c4755baea7bb5566",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 11
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "9.0",
+      "config": "Debug",
+      "image_sha256": "15a035db8cb57992fe83a7b06a759c10fe95701bf64ffe5e208638c0455843fd",
+      "mvid": "b8127412-ce73-43a5-8a75-4a27dc7e1462",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "1529f4f7063dadb0c688de9bf0c5edbd94d77ceaecd3cfce8efb32132e009d68",
+      "host_output_sha256": "f00f6b95f87c8e2c3aa588d9c2db797f875524d90d2da107c4755baea7bb5566",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 11
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "10.0",
+      "config": "Release",
+      "image_sha256": "70f2026df42c48c239f79d3a74ca4ebef0c03215955929bb8c56f73a1bad0404",
+      "mvid": "300bdbda-aef9-4d5f-82ae-2d5b5f4b92c4",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "3c80a63a8cc315b8ba3998380784a3040ec665e54e44bc9579e5f072174361fa",
+      "host_output_sha256": "f1fe383aadeaecdd17515b1b5740438363096bd5f49c84dc567a19a22ee6ef02",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 13
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "10.0",
+      "config": "Debug",
+      "image_sha256": "0882da7e50801cb98245881bf74eb318d53471f0fbb99b5b426ebc236e6bf222",
+      "mvid": "151a6474-4834-478e-83b5-5a40ce2e700a",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "c04c2a21418fcb1ca9593390f6694711067ee2665cfd42ef98575c9ad07a4479",
+      "host_output_sha256": "f1fe383aadeaecdd17515b1b5740438363096bd5f49c84dc567a19a22ee6ef02",
+      "group_references": [
+        "ldftn",
+        "newobj",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 13
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "11.0",
+      "config": "Release",
+      "image_sha256": "6ad39f2261d1fa025f9ab97d962bb8eb9d642e769f92ff36ddf8f67fea759e65",
+      "mvid": "d9d7cbda-4416-43cb-be8d-57dba41b3465",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "9d592c43bda49017f58a8bfbc3e3a675ee5a6c846be159da785c2728315ea3f1",
+      "host_output_sha256": "d014e8f40a4de840fd98c4470daca3a33b8b1c925a814726840c60e8b27af667",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 15
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "11.0",
+      "config": "Debug",
+      "image_sha256": "36c0015759a9be47733d5fae7b9efd7337c427ce59687d38fe1e140a48d593ac",
+      "mvid": "5877117b-d937-4e74-b06c-f11846888f78",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "f8df3e8dc93bb73617ea068d34622530a69cf67c7f3c156fcad4889193dd1879",
+      "host_output_sha256": "d014e8f40a4de840fd98c4470daca3a33b8b1c925a814726840c60e8b27af667",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 15
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "12.0",
+      "config": "Release",
+      "image_sha256": "de47ec23486ab36b192824160efdc9d9677bea4ac4318efbacaa92ea8b4c0bba",
+      "mvid": "0e618781-b66e-42d0-8203-5926c139eac9",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "39ae8aef27832be1fa6faf186b5fdcd943a5979e9399f7e608cf558b54570a01",
+      "host_output_sha256": "b4c0b1a1f67befa2a82acc9a10a2be783ae6278ec0fa3ce8bb7ae3bde49f6730",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 17
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "12.0",
+      "config": "Debug",
+      "image_sha256": "b00242fe8ea2fa82ee3593f778f8b089d5540dcf1ed548f3ce2b74fc6e9c4d13",
+      "mvid": "883c2d2e-781c-4a46-b6df-7833a1c7ba7e",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "dd7a2bdad0c97a025533d051bf80a66ecddb21404741df9ce49e6de505e200ee",
+      "host_output_sha256": "b4c0b1a1f67befa2a82acc9a10a2be783ae6278ec0fa3ce8bb7ae3bde49f6730",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 17
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "13.0",
+      "config": "Release",
+      "image_sha256": "9a298e7f2f50cba6725f01bf10d31156834b3c8d035e21cd52d8423fda2c1d78",
+      "mvid": "b54cfd7d-56a8-4f26-a79e-5bbe8f38e789",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "36232332d6142277b1cf8116a96e20ea47f381c0483ff225eff27c1edd24b822",
+      "host_output_sha256": "5c9bf181c8f3f30c643513bae0f81bfb36d46d99db685a9715ea247ffb010a9d",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 19
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "13.0",
+      "config": "Debug",
+      "image_sha256": "067be570ca6ad5f3522443c4e4ef6e2dfa9521f1d7ae5d5a7b0c1db8e0878873",
+      "mvid": "020956fd-f158-485d-94e3-20f4b03e56e6",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "19de3f28b9ee2155648ccc1eb3a6bb817adc7b550fd369dc9ba551cd8a81c229",
+      "host_output_sha256": "5c9bf181c8f3f30c643513bae0f81bfb36d46d99db685a9715ea247ffb010a9d",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 19
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "14.0",
+      "config": "Release",
+      "image_sha256": "e180ab01a523277360d722a05700d9176360a70e43827d487d1a5e695218a6c4",
+      "mvid": "66579fdd-a6c9-4cd6-895c-72b3902aa4fe",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "745d89f40d61ba7481c92ee6c799ffc5b2969457f188df34aa9bc3567f8ce96c",
+      "host_output_sha256": "4a4de24703345b1844a513e31449111e22bc35bf7a43dbf35e0002a3c3b6cb1c",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 21
+      },
+      "missing_refused": true,
+      "accepted": true
+    },
+    {
+      "language": "14.0",
+      "config": "Debug",
+      "image_sha256": "87bedecf6242348b19817850fe8eed416c8ddb687cd04d8df58ee2da7ff4d8b2",
+      "mvid": "ab0e2f4a-82f2-4bd3-b18b-e1d8af58aa3d",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "reference_sha256": "6217771c472a83713d04a02dee2a0003a38f3b2ed47f58a9cd0343128f6e2c03",
+      "host_output_sha256": "4a4de24703345b1844a513e31449111e22bc35bf7a43dbf35e0002a3c3b6cb1c",
+      "group_references": [
+        "ldsfld",
+        "ldftn",
+        "newobj",
+        "stsfld",
+        "callvirt"
+      ],
+      "counts": {
+        "passed": 21
+      },
+      "missing_refused": true,
+      "accepted": true
+    }
+  ],
+  "passed": 220
+}

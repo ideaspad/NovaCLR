@@ -1,0 +1,83 @@
+TASK-016  直接外部成员引用
+
+范围和约束
+
+使用已持有完整字节的 Image。只读取指定模块的 MemberRef、TypeRef 和 AssemblyRef。
+PeView 与 Tables 检查 PE、实际表宽、编码索引与堆边界。仅沿直接的 TypeRef 到
+AssemblyRef 读取。返回独立副本，签名是去掉长度前缀后的完整原始 blob。
+读取成功不表示签名合法或方法可执行，绑定器仍须逐项核对程序集、类型、成员和
+完整签名，尤其不能忽略签名内的模块局部 Token。没有外部程序集探测和托管执行。
+
+程序集格式为 Name, Version=a.b.c.d, Culture=neutral, PublicKeyToken=null, Flags=0。
+四段版本与标志为十进制，空区域性写 neutral，公钥标记为八字节原序小写十六进制，
+缺少标记写 null。类型名按命名空间和简单名称用点连接，方法名区分大小写。
+单次读取时传入 Image。批量绑定时复用同一份不可变映像上的 PeView 和 Tables，
+避免每次查询重新构建视图并扫描元数据表。原生测试逐行比对两个接口的输出，
+还检查零 RID、TypeSpec 及失败后的输出保留。即使字节相同，混用不同映像上的
+PeView 与 Tables 也会返回 3。
+
+验收
+
+读取成功返回 0。错误 Token 类别、零或越界 RID、无效编码索引、表堆损坏、
+错误公钥标记长度返回 3。直接引用之外的父级或作用域、完整公钥和无法无歧义
+表示的名称返回 5。失败保留四个输出字段。资源分配异常由上层统一处理。
+通过真实 Probe.dll 检查两个不同程序集的引用、TypeSpec 拒绝和修改后副本。
+仅使用 System.Reflection.Metadata 读取参照，不能将参照 CLR 视为实际执行主体。
+
+复验命令
+
+Windows x64 的 VS 2022 Developer PowerShell，在仓库根执行。只链接元数据读取器。
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$work = Join-Path $env:TEMP ('novaclr-members-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
+Copy-Item docs/examples/Probe/Program.cs,docs/examples/Probe/Probe.csproj -Destination $work
+Push-Location $work
+try {
+    dotnet --version
+    dotnet build Probe.csproj -c Release -p:NuGetAudit=false -p:Platform=AnyCPU
+    if ($LASTEXITCODE) { throw 'Probe build failed' }
+    $dll = 'bin/Release/net10.0/Probe.dll'
+    Get-FileHash $dll
+    cl.exe /nologo /std:c++17 /W4 /WX /EHsc /utf-8 /I "$root/src" "$root/tests/metadata/member_ref/member_ref_test.cpp" "$root/src/metadata/pe.cpp" "$root/src/metadata/tables.cpp"
+    if ($LASTEXITCODE) { throw 'Native build failed' }
+    & .\member_ref_test.exe $dll
+    if ($LASTEXITCODE) { throw 'MemberRef test failed' }
+} finally {
+    Pop-Location
+}
+
+独立参照
+
+另用 PowerShell 7 的 System.Reflection.Metadata 检查同一输入。执行上段后运行。
+$dll = Join-Path $work 'bin/Release/net10.0/Probe.dll'
+$stream = [IO.File]::OpenRead($dll)
+$pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+try {
+  $md=[System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+  foreach($h in $md.AssemblyReferences) {
+    $a=$md.GetAssemblyReference($h); "assembly $($md.GetString($a.Name)), Version=$($a.Version), culture=$($md.GetString($a.Culture)), token=$([Convert]::ToHexString($md.GetBlobBytes($a.PublicKeyOrToken))), flags=$([int]$a.Flags)"
+  }
+  foreach($h in $md.MemberReferences) {
+    $def=$md.GetMemberReference($h)
+    $type=$def.Parent.Kind
+    if($type -eq 'TypeReference') {
+      $tr=$md.GetTypeReference([System.Reflection.Metadata.TypeReferenceHandle]$def.Parent)
+      $assembly=$md.GetAssemblyReference([System.Reflection.Metadata.AssemblyReferenceHandle]$tr.ResolutionScope)
+      $type="[$($md.GetString($assembly.Name))]$($md.GetString($tr.Namespace)).$($md.GetString($tr.Name))"
+    }
+    "$($type)::$($md.GetString($def.Name)) $([Convert]::ToHexString($md.GetBlobBytes($def.Signature)))"
+  }
+} finally { $pe.Dispose(); $stream.Dispose() }
+
+作者自检 2026-12-18
+
+先编译测试，缺少 metadata/member_ref.h 时 C1083。补实现后 MSVC x64、
+.NET SDK 10.0.403 上述隔离构建和原生测试退出 0，打印
+TASK-016 MemberRef identities and rejections OK。
+Probe.dll SHA-256 为 e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2。
+参照读出 [System.Runtime]System.Object::.ctor 200001 和
+[System.Console]System.Console::WriteLine 00010108。两个程序集均为 10.0.0.0，
+区域性为空、标记为 b03f5f7f11d50a3a、标志为 0。另有 TypeSpec 作用域的
+op_Implicit、get_Item，读取器按预期拒绝。测试还验证类型及成员相同时更改标记
+和签名字节会改变结果。附加测试只改内存中的样本副本。未执行 BCL 绑定或托管代码。

@@ -1,0 +1,114 @@
+using System;
+using System.Numerics;
+
+public static class Entry
+{
+    private static decimal DecimalLeft(int x) => x switch
+    {
+        0 => new decimal(0, 0, 0, true, 28),
+        1 => 1.00m,
+        -1 => -7.01m,
+        int.MinValue => decimal.MinValue,
+        _ => decimal.MaxValue
+    };
+
+    private static decimal DecimalRight(int x) => x switch
+    {
+        0 => 0.00m,
+        1 => 1.0m,
+        -1 => 7.010m,
+        _ => -8.009m
+    };
+
+    private static int Fold(decimal d)
+    {
+        int[] bits = decimal.GetBits(d);
+        return bits[0] ^ bits[1] * 3 ^ bits[2] * 7 ^ bits[3] * 11;
+    }
+
+    private static Int128 Int128Left(int x) => new Int128(Top(x), Bottom(x));
+    private static Int128 Int128Right(int x) => new Int128(OtherTop(x), OtherBottom(x));
+    private static UInt128 UInt128Left(int x) => new UInt128(Top(x), Bottom(x));
+    private static UInt128 UInt128Right(int x) => new UInt128(OtherTop(x), OtherBottom(x));
+    private static ulong Top(int x) => x switch
+    {
+        0 => 0, 1 => 77, -1 => ulong.MaxValue,
+        int.MinValue => 0x8000000000000000, _ => 0x7FFFFFFFFFFFFFFF
+    };
+    private static ulong OtherTop(int x) => x < -1 || x > 1 ? ~Top(x) : Top(x);
+    private static ulong Bottom(int x) => x switch
+    {
+        0 => 0, 1 => 0x8000000000000000, -1 => 0x7FFFFFFFFFFFFFFF,
+        int.MinValue => 0, _ => ulong.MaxValue
+    };
+    private static ulong OtherBottom(int x) => x == 0 ? 0 : ~Bottom(x);
+
+    private static int Fold(Int128 d) =>
+        (int)d ^ (int)(d >> 32) * 3 ^ (int)(d >> 64) * 7 ^ (int)(d >> 96) * 11;
+    private static int Fold(UInt128 d) =>
+        (int)d ^ (int)(d >> 32) * 3 ^ (int)(d >> 64) * 7 ^ (int)(d >> 96) * 11;
+
+    /*OPERATIONS*/
+
+    /*ROOTS*/
+
+    public static int Invalid(int x)
+    {
+        try { return Fold(ClampOf(DecimalLeft(x), 11m, DecimalRight(x))); }
+        catch (ArgumentException e) { return e.HResult ^ x; }
+    }
+
+    private static int Ordered<T>(int x) where T : INumber<T>
+    {
+        var first = T.CreateChecked(x);
+        var second = T.CreateChecked(0);
+        return T.MaxNumber(first, second) == first ? 1 : -1;
+    }
+    public static int CreateDecimal(int x) => Ordered<decimal>(x);
+    public static int CreateInt128(int x) => Ordered<Int128>(x);
+    public static int CreateUInt128(int x)
+    {
+        try { return Ordered<UInt128>(x); }
+        catch (OverflowException e) { return e.HResult ^ x; }
+    }
+
+    private static int Checked<T>(T x, T y) where T : INumber<T>
+    {
+        try { return (int)UInt128.CreateChecked(T.Min(x, y)); }
+        catch (OverflowException e) { return e.HResult; }
+    }
+
+    private static T Select<K, T>(K unused, T x, T y) where T : INumber<T> => T.Max(x, y);
+    private static bool ZeroOf<T>(T x) where T : INumberBase<T> => T.IsZero(x);
+    public static int MissingStatic(int x) => ZeroOf(DecimalLeft(x)) ? 1 : -1;
+
+    public static int CheckedInt(int x) => Checked(x, 1);
+    public static int Direct(int x) => Fold(decimal.Max(DecimalLeft(x), DecimalRight(x)));
+    public static int ScopeDecimal(int x) => Fold(Range<decimal>.Limit(DecimalLeft(x), DecimalRight(x)));
+    public static int ScopeInt128(int x) => Fold(Range<Int128>.Limit(Int128Left(x), Int128Right(x)));
+    public static int ScopeUInt128(int x) => Fold(Range<UInt128>.Limit(UInt128Left(x), UInt128Right(x)));
+    public static int Multiple(int x) => Fold(AbsOf(MinOf(DecimalLeft(x), DecimalRight(x))));
+    public static int Choose(int x) => Fold(Select(Int128Right(x), Int128Left(x), Int128Right(x)));
+    public static int Shared(int x) =>
+        Fold(MinOf(Int128Left(x), Int128Right(x))) ^ Fold(MinOf(UInt128Left(x), UInt128Right(x)));
+
+    private static void Row(string name, Func<int, int> f)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine($"Entry\t{name}\t{string.Join('\t', Array.ConvertAll(values, f.Invoke))}");
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        /*ROWS*/
+    }
+}
+
+public static class Range<T> where T : INumber<T>
+{
+    public static T Limit(T x, T y) => T.Max(x, T.Min(x, y));
+}

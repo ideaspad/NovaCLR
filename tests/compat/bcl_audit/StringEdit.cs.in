@@ -1,0 +1,258 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    static int Hash(string s)
+    {
+        int h = s.Length * 31;
+        for (int i = 0; i < s.Length; ++i) h = unchecked(h * 31 + s[i]);
+        return h;
+    }
+
+    public static int ReplaceChar(int x)
+    {
+        string src = x == 0 ? "ab\0a\ud800a\udfff" : x == 1 ? "" : x == -1 ? "zzzz" : "hello world a";
+        string same = src.Replace('a', 'a');
+        if (!ReferenceEquals(same, src)) return -1;
+        string miss = src.Replace('Q', 'Z');
+        if (!ReferenceEquals(miss, src)) return -2;
+        char oldCh = x == 0 ? '\0' : x == -1 ? 'z' : 'a';
+        char newCh = x == 0 ? '\ud800' : x == -1 ? '!' : 'X';
+        string r1 = src.Replace(oldCh, newCh);
+        if (x == 1 && !ReferenceEquals(r1, src)) return -3;
+        GC.Collect();
+        string big = new string('m', 120) + "a" + new string('m', 120);
+        string r2 = big.Replace('m', x < 0 ? '\0' : 'k');
+        return unchecked(Hash(r1) * 31 + Hash(r2) + Hash(src));
+    }
+
+    public static int ReplaceString(int x)
+    {
+        string src = x == 0 ? "aaaa" : x == 1 ? "ababa\0aba" : x == -1 ? "x\ud800y\udfffx" : "a-b-a-b-a";
+        string miss = src.Replace("NOPE", "YES");
+        if (!ReferenceEquals(miss, src)) return -1;
+        string r1 = src.Replace("a", "b"); // 1-to-1 fast path -> Replace(char, char)
+        string r2 = src.Replace("a", "XYZ"); // 1-to-N path -> NonPackedIndexOfChar
+        string r3 = src.Replace("a", ""); // 1-to-0 deletion
+        string r4 = src.Replace("aa", "Q"); // overlapping multi-char
+        string r5 = src.Replace("aba", (string)null); // null newValue == empty deletion
+        string r6 = src.Replace("\ud800", "\0\0");
+        GC.Collect();
+        return unchecked(Hash(r1) * 3 + Hash(r2) * 5 + Hash(r3) * 7 + Hash(r4) * 11 + Hash(r5) * 13 + Hash(r6) * 17);
+    }
+
+    public static int ReplaceMany(int x)
+    {
+        // > 128 matches triggers ValueListBuilder<int>.Grow -> ArrayPool<int>.Shared.Rent/Return.
+        int n = x < 0 ? 135 : x == 0 ? 128 : 270;
+        var sb = new StringBuilder(n * 2);
+        for (int i = 0; i < n; ++i) sb.Append(x < 0 ? "ab" : "a");
+        string s = sb.ToString();
+        string r = x < 0 ? s.Replace("ab", "XYZ") : s.Replace("a", x == 0 ? "bc" : "");
+        GC.Collect();
+        return unchecked(Hash(r) * 31 + r.Length + s.Length);
+    }
+
+    public static int ReplaceErrors(int x)
+    {
+        string s = "abc";
+        if (x == 0)
+        {
+            try { s.Replace((string)null, "x"); }
+            catch (ArgumentNullException e)
+            {
+                if (e.ParamName != "oldValue" || e.Message.Length == 0) return -1;
+                return Hash(s.Replace("b", "B")) * 31 + e.Message.Length;
+            }
+            return -2;
+        }
+        if (x == 1 || x == -1)
+        {
+            try { s.Replace("", x == 1 ? "z" : null); }
+            catch (ArgumentException e)
+            {
+                if (e.ParamName != "oldValue" || e.Message.Length == 0) return -3;
+                return Hash(s.Replace("a", "AA")) * 31 + e.Message.Length;
+            }
+            return -4;
+        }
+        string n = null;
+        try
+        {
+            if (x == int.MinValue) n.Replace('a', 'b');
+            else n.Replace("a", "b");
+        }
+        catch (NullReferenceException)
+        {
+            return Hash(s.Replace('c', 'C'));
+        }
+        return -5;
+    }
+
+    public static int InsertBasic(int x)
+    {
+        string empty = "";
+        string payload = x == 0 ? "hi\0\ud800" : x == 1 ? "" : "XYZ";
+        string fromEmpty = empty.Insert(0, payload);
+        if (!ReferenceEquals(fromEmpty, payload)) return -1;
+        string s = "01234";
+        string same = s.Insert(2, "");
+        if (!ReferenceEquals(same, s)) return -2;
+        int idx = x < 0 ? 0 : x == 0 ? 2 : s.Length;
+        string ins = s.Insert(idx, payload);
+        GC.Collect();
+        return unchecked(Hash(ins) * 31 + Hash(s) + Hash(fromEmpty));
+    }
+
+    public static int InsertErrors(int x)
+    {
+        string s = "abcd";
+        if (x == 0)
+        {
+            // Null value check precedes startIndex bounds check!
+            try { s.Insert(-5, null); }
+            catch (ArgumentNullException e)
+            {
+                if (e.ParamName != "value" || e.Message.Length == 0) return -1;
+                return Hash(s.Insert(1, "!")) * 31 + e.Message.Length;
+            }
+            return -2;
+        }
+        if (x == 1 || x == -1)
+        {
+            int bad = x == 1 ? 5 : -1;
+            try { s.Insert(bad, "x"); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "startIndex" || e.Message.Length == 0 || e.ActualValue == null) return -3;
+                if ((uint)e.ActualValue != (uint)bad) return -4;
+                return Hash(s.Insert(0, "ok")) * 31 + e.Message.Length;
+            }
+            return -5;
+        }
+        string n = null;
+        try { n.Insert(0, "a"); }
+        catch (NullReferenceException)
+        {
+            return Hash(s.Insert(4, "Z"));
+        }
+        return -6;
+    }
+
+    public static int CopyToBasic(int x)
+    {
+        string s = "a\0\ud800bc\udfff";
+        char[] dst = ['S', '1', '2', '3', '4', '5', '6', 'E'];
+        if (x == 0) s.CopyTo(s.Length, dst, dst.Length, 0);
+        else if (x == 1) s.CopyTo(0, dst, 1, s.Length);
+        else if (x == -1) s.CopyTo(1, dst, 2, 3);
+        else s.CopyTo(2, dst, 0, 4);
+        GC.Collect();
+        int code = dst.Length;
+        for (int i = 0; i < dst.Length; ++i) code = unchecked(code * 31 + dst[i]);
+        return code;
+    }
+
+    public static int CopyToErrors(int x)
+    {
+        string s = "abcde";
+        char[] dst = ['X', 'Y', 'Z', 'W', 'V'];
+        if (x == 0)
+        {
+            try { s.CopyTo(-1, null, -1, -1); }
+            catch (ArgumentNullException e)
+            {
+                if (e.ParamName != "destination" || e.Message.Length == 0) return -1;
+                s.CopyTo(0, dst, 0, 2);
+                return dst[0] * 31 + dst[1] + e.Message.Length;
+            }
+            return -2;
+        }
+        if (x == 1)
+        {
+            // count < 0 checked before sourceIndex < 0!
+            try { s.CopyTo(-2, dst, -3, -4); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "count" || e.ActualValue == null || (int)e.ActualValue != -4) return -3;
+                s.CopyTo(1, dst, 1, 2);
+                return dst[1] * 31 + dst[2] + e.Message.Length;
+            }
+            return -4;
+        }
+        if (x == -1)
+        {
+            try { s.CopyTo(-3, dst, 0, 1); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "sourceIndex" || e.ActualValue == null || (int)e.ActualValue != -3) return -5;
+                return dst[0] * 31 + e.Message.Length;
+            }
+            return -6;
+        }
+        if (x == int.MinValue)
+        {
+            try { s.CopyTo(3, dst, 0, 4); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "sourceIndex" || e.ActualValue == null || (int)e.ActualValue != 4) return -7;
+                return dst[0] * 31 + e.Message.Length;
+            }
+            return -8;
+        }
+        try { s.CopyTo(0, dst, 4, 2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "destinationIndex" || e.ActualValue == null || (int)e.ActualValue != 4) return -9;
+            s.CopyTo(2, dst, 2, 2);
+            return dst[2] * 31 + dst[3] + e.Message.Length;
+        }
+        return -10;
+    }
+
+    public static int CopyToEdge(int x)
+    {
+        string s = "abcde";
+        char[] dst = ['A', 'B', 'C', 'D'];
+        if (x == 0 || x == 1)
+        {
+            try { s.CopyTo(0, dst, -2, x == 0 ? 1 : 0); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "destinationIndex" || e.ActualValue == null || (int)e.ActualValue != -2) return -1;
+                s.CopyTo(0, dst, 0, 0);
+                return dst[0] * 31 + dst[1] + e.Message.Length;
+            }
+            return -2;
+        }
+        string n = null;
+        try { n.CopyTo(0, dst, 0, 0); }
+        catch (NullReferenceException)
+        {
+            s.CopyTo(1, dst, 1, 2);
+            return dst[0] * 31 + dst[1] * 7 + dst[2];
+        }
+        return -3;
+    }
+
+    static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(string).Assembly.Location);
+        Row(nameof(ReplaceChar), ReplaceChar);
+        Row(nameof(ReplaceString), ReplaceString);
+        Row(nameof(ReplaceMany), ReplaceMany);
+        Row(nameof(ReplaceErrors), ReplaceErrors);
+        Row(nameof(InsertBasic), InsertBasic);
+        Row(nameof(InsertErrors), InsertErrors);
+        Row(nameof(CopyToBasic), CopyToBasic);
+        Row(nameof(CopyToErrors), CopyToErrors);
+        Row(nameof(CopyToEdge), CopyToEdge);
+    }
+}

@@ -1,0 +1,655 @@
+using System;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+public static class Entry
+{
+    private static int CtorCallInt(int[] a, int off, int cnt)
+    {
+        ArraySegment<int> s;
+        s = new ArraySegment<int>(a);
+        int h = s.Count * 17 + s.Offset;
+        s = new ArraySegment<int>(a, off, cnt);
+        return unchecked(h * 31 + s.Offset * 7 + s.Count * 11 + (s.Array == a ? 1 : 0));
+    }
+
+    private static int CtorCallByte(byte[] a, int off, int cnt)
+    {
+        ArraySegment<byte> s;
+        s = new ArraySegment<byte>(a);
+        int h = s.Count * 17 + s.Offset;
+        s = new ArraySegment<byte>(a, off, cnt);
+        return unchecked(h * 31 + s.Offset * 7 + s.Count * 11 + (s.Array == a ? 1 : 0));
+    }
+
+    private static int CtorCallString(string[] a, int off, int cnt)
+    {
+        ArraySegment<string> s;
+        s = new ArraySegment<string>(a);
+        int h = s.Count * 17 + s.Offset;
+        s = new ArraySegment<string>(a, off, cnt);
+        return unchecked(h * 31 + s.Offset * 7 + s.Count * 11 + (s.Array == a ? 1 : 0));
+    }
+
+    public static int IntCore(int x)
+    {
+        int[] data = new int[8];
+        for (int i = 0; i < data.Length; i++) data[i] = unchecked(x + i * 13);
+
+        var full = new ArraySegment<int>(data);
+        ArraySegment<int> implicitSeg = data;
+        ArraySegment<int> nullImplicit = (int[])null;
+        var mid = new ArraySegment<int>(data, 2, 4);
+        var s1 = full.Slice(2);
+        var s2 = s1.Slice(0, 4);
+        var emptyEdge1 = mid.Slice(4);
+        var emptyEdge2 = mid.Slice(4, 0);
+        var empty = ArraySegment<int>.Empty;
+        ArraySegment<int> def = default;
+
+        // Shared backing mutation visible across array and overlapping slices.
+        mid[0] = unchecked(x ^ 0x1357);
+        data[4] = unchecked(x + 99);
+        s2[3] = unchecked(~x);
+
+        int flags = 0;
+        if (full.Array == data && full.Offset == 0 && full.Count == 8) flags |= 1;
+        if (mid == s2 && s2.Equals(mid) && !(mid != s2)) flags |= 2;
+        if (full == implicitSeg && nullImplicit == def && nullImplicit.Array == null) flags |= 4;
+        if (empty != def && empty.Offset == 0 && empty.Count == 0) flags |= 8;
+        if (empty.Array == ArraySegment<int>.Empty.Array && empty.Array != Array.Empty<int>()) flags |= 16;
+        if (emptyEdge1.ToArray() == empty.Array && emptyEdge2.ToArray() == empty.Array) flags |= 32;
+        if (emptyEdge1.Count == 0 && emptyEdge1.Offset == 6 && emptyEdge2 == emptyEdge1) flags |= 64;
+        if (mid != s1 && mid != new ArraySegment<int>(new int[8], 2, 4)) flags |= 128;
+
+        int[] snap = mid.ToArray();
+        mid[1] = unchecked(x ^ 0x2468);
+        int[] dst = new int[7];
+        mid.CopyTo(dst);
+        mid.CopyTo(dst, 3);
+        empty.CopyTo(dst, 0);
+
+        int ctorBits = CtorCallInt(data, 1, 5);
+        return unchecked(flags ^ (snap[0] * 3) ^ (snap[1] * 5) ^ (snap[2] * 7) ^ (snap[3] * 11) ^
+                         (dst[0] * 13) ^ (dst[3] * 17) ^ (dst[6] * 19) ^ (s2[1] * 23) ^ ctorBits);
+    }
+
+    public static int IntOverlap(int x)
+    {
+        int[] data = new int[12];
+        for (int i = 0; i < data.Length; i++) data[i] = unchecked((x ^ (i * 37)) + i);
+        var seg = new ArraySegment<int>(data);
+        // Forward overlapping (dst > src) then backward overlapping (dst < src) then same-offset.
+        seg.Slice(1, 7).CopyTo(seg.Slice(3, 7));
+        seg.Slice(4, 7).CopyTo(seg.Slice(2, 7));
+        seg.Slice(2, 5).CopyTo(seg.Slice(2, 5));
+        int acc = 17;
+        for (int i = 0; i < data.Length; i++) acc = unchecked(acc * 31 + data[i]);
+        return acc;
+    }
+
+    public static int ByteCore(int x)
+    {
+        byte[] data = new byte[10];
+        for (int i = 0; i < data.Length; i++) data[i] = unchecked((byte)(x + i * 7));
+
+        var full = new ArraySegment<byte>(data);
+        ArraySegment<byte> implicitSeg = data;
+        ArraySegment<byte> nullImplicit = (byte[])null;
+        var mid = new ArraySegment<byte>(data, 2, 5);
+        var s1 = full.Slice(2);
+        var s2 = s1.Slice(0, 5);
+        var emptyEdge = mid.Slice(5, 0);
+        var empty = ArraySegment<byte>.Empty;
+        ArraySegment<byte> def = default;
+
+        mid[0] = unchecked((byte)(x ^ 0x5A));
+        data[5] = unchecked((byte)(x + 19));
+        s2[4] = unchecked((byte)(~x));
+
+        int flags = 0;
+        if (full.Array == data && full.Offset == 0 && full.Count == 10) flags |= 1;
+        if (mid == s2 && s2.Equals(mid) && !(mid != s2)) flags |= 2;
+        if (full == implicitSeg && nullImplicit == def && nullImplicit.Array == null) flags |= 4;
+        if (empty != def && empty.Offset == 0 && empty.Count == 0) flags |= 8;
+        if (empty.Array == ArraySegment<byte>.Empty.Array && empty.Array != Array.Empty<byte>()) flags |= 16;
+        if (emptyEdge.ToArray() == empty.Array && empty.Slice(0).ToArray() == empty.Array) flags |= 32;
+        if (mid != s1 && mid != new ArraySegment<byte>(new byte[10], 2, 5)) flags |= 64;
+
+        byte[] snap = mid.ToArray();
+        mid[1] = unchecked((byte)(x ^ 0xA5));
+        byte[] dst = new byte[10];
+        mid.CopyTo(dst);
+        mid.CopyTo(dst, 4);
+        empty.CopyTo(dst, 10);
+
+        // Overlapping self-copy both directions.
+        full.Slice(0, 6).CopyTo(full.Slice(3, 6));
+        full.Slice(4, 6).CopyTo(full.Slice(1, 6));
+
+        int acc = flags ^ CtorCallByte(data, 2, 4);
+        for (int i = 0; i < snap.Length; i++) acc = unchecked(acc * 31 + snap[i]);
+        for (int i = 0; i < dst.Length; i++) acc = unchecked(acc * 31 + dst[i]);
+        for (int i = 0; i < data.Length; i++) acc = unchecked(acc * 31 + data[i]);
+        return acc;
+    }
+
+    public static int StringCore(int x)
+    {
+        string[] data = new string[8];
+        for (int i = 0; i < data.Length; i++)
+            data[i] = i == 3 ? null : ("s" + unchecked(x + i).ToString());
+
+        var full = new ArraySegment<string>(data);
+        ArraySegment<string> implicitSeg = data;
+        ArraySegment<string> nullImplicit = (string[])null;
+        var mid = new ArraySegment<string>(data, 1, 5);
+        var s1 = full.Slice(1);
+        var s2 = s1.Slice(0, 5);
+        var emptyEdge = mid.Slice(5);
+        var empty = ArraySegment<string>.Empty;
+        ArraySegment<string> def = default;
+
+        mid[0] = "m" + x.ToString();
+        data[4] = null;
+        s2[4] = "e" + unchecked(~x).ToString();
+
+        int flags = 0;
+        if (full.Array == data && full.Offset == 0 && full.Count == 8) flags |= 1;
+        if (mid == s2 && s2.Equals(mid) && !(mid != s2)) flags |= 2;
+        if (full == implicitSeg && nullImplicit == def && nullImplicit.Array == null) flags |= 4;
+        if (empty != def && empty.Offset == 0 && empty.Count == 0) flags |= 8;
+        if (empty.Array == ArraySegment<string>.Empty.Array && empty.Array != Array.Empty<string>()) flags |= 16;
+        if (emptyEdge.ToArray() == empty.Array && empty.Slice(0, 0).ToArray() == empty.Array) flags |= 32;
+        if (mid[2] == null && mid[3] == null) flags |= 64;
+        if (mid != s1 && mid != new ArraySegment<string>(new string[8], 1, 5)) flags |= 128;
+
+        string[] snap = mid.ToArray();
+        mid[1] = "changed";
+        string[] dst = new string[10];
+        mid.CopyTo(dst);
+        mid.CopyTo(dst, 5);
+        empty.CopyTo(dst, 10);
+
+        // Small overlapping self-copy both directions.
+        full.Slice(0, 5).CopyTo(full.Slice(2, 5));
+        full.Slice(3, 5).CopyTo(full.Slice(0, 5));
+
+        int acc = flags ^ CtorCallString(data, 2, 4);
+        for (int i = 0; i < snap.Length; i++) acc = unchecked(acc * 31 + (snap[i] == null ? 7 : snap[i].Length + snap[i][0]));
+        for (int i = 0; i < dst.Length; i++) acc = unchecked(acc * 31 + (dst[i] == null ? 13 : dst[i].Length + dst[i][0]));
+        for (int i = 0; i < data.Length; i++) acc = unchecked(acc * 31 + (data[i] == null ? 19 : data[i].Length + data[i][0]));
+        return acc;
+    }
+
+    public static int StringLargeBatchOverlap(int x)
+    {
+        // > 2048 elements * 8 bytes = > 16384 bytes -> exercises Buffer.BulkMoveWithWriteBarrierBatch
+        // on BOTH backward overlap (dst > src), forward overlap (dst < src), and same-offset no-op.
+        const int n = 2300;
+        const int count = 2150;
+        string[] data = new string[n];
+        string a = "A" + (x & 7).ToString();
+        string b = "B" + ((x >> 3) & 7).ToString();
+        string c = "C" + ((x >> 6) & 7).ToString();
+        for (int i = 0; i < n; i++)
+        {
+            int r = i % 4;
+            data[i] = r == 0 ? a : r == 1 ? b : r == 2 ? c : null;
+        }
+        var seg = new ArraySegment<string>(data);
+        // 1. dst > src overlapping (> 16384B -> backward batch loop in BulkMoveWithWriteBarrierBatch)
+        seg.Slice(10, count).CopyTo(seg.Slice(80, count));
+        // 2. dst < src overlapping (> 16384B -> forward batch loop in BulkMoveWithWriteBarrierBatch)
+        seg.Slice(90, count).CopyTo(seg.Slice(20, count));
+        // 3. dst == src (> 16384B -> Unsafe.AreSame early exit in BulkMoveWithWriteBarrierBatch)
+        seg.Slice(50, count).CopyTo(seg.Slice(50, count));
+
+        int acc = 29;
+        for (int i = 0; i < n; i += 17)
+        {
+            string v = data[i];
+            acc = unchecked(acc * 31 + (v == null ? 3 : v[0] * 13 + v[1]));
+        }
+        // Check exact boundary indices too.
+        int[] probes = [0, 19, 20, 21, 79, 80, 1000, 2047, 2048, 2049, 2169, 2170, 2229, 2299];
+        for (int k = 0; k < probes.Length; k++)
+        {
+            string v = data[probes[k]];
+            acc = unchecked(acc * 37 + (v == null ? 5 : v[0] * 11 + v[1]));
+        }
+        return acc;
+    }
+
+    public static int BoxingAndHashCode(int x)
+    {
+        int[] ia = new int[4];
+        byte[] ba = new byte[4];
+        string[] sa = new string[4];
+        ia[0] = x;
+        ba[0] = unchecked((byte)x);
+        sa[0] = "h";
+
+        var si = new ArraySegment<int>(ia, 1, 2);
+        var siSame = new ArraySegment<int>(ia, 1, 2);
+        var sb = new ArraySegment<byte>(ba, 1, 2);
+        var sbSame = new ArraySegment<byte>(ba, 1, 2);
+        var ss = new ArraySegment<string>(sa, 1, 2);
+        var ssSame = new ArraySegment<string>(sa, 1, 2);
+        ArraySegment<int> di = default;
+        ArraySegment<byte> db = default;
+        ArraySegment<string> ds = default;
+
+        object bi = si;
+        object bb = sb;
+        object bs = ss;
+        object bdi = di;
+        object bdb = db;
+        object bds = ds;
+
+        int flags = 0;
+        // Direct and constrained callvirt Equals(object) + cross-type isolation.
+        if (si.Equals(bi) && si.Equals((object)siSame)) flags |= 1;
+        if (!si.Equals(bb) && !si.Equals(bs) && !si.Equals((object)null) && !si.Equals((object)42) && !si.Equals("hi")) flags |= 2;
+        if (sb.Equals(bb) && sb.Equals((object)sbSame) && !sb.Equals(bi) && !sb.Equals(bs)) flags |= 4;
+        if (ss.Equals(bs) && ss.Equals((object)ssSame) && !ss.Equals(bi) && !ss.Equals(bb) && !ss.Equals((object)null)) flags |= 8;
+
+        // Default boxed semantics & cross-type default isolation.
+        if (bdi != null && di.Equals(bdi) && !di.Equals((object)null) && !di.Equals(bdb) && !di.Equals(bds)) flags |= 16;
+        if (bdb != null && db.Equals(bdb) && !db.Equals(bdi) && !db.Equals(bds)) flags |= 32;
+        if (bds != null && ds.Equals(bds) && !ds.Equals(bdi) && !ds.Equals(bdb)) flags |= 64;
+
+        // isinst, unbox.any, object.Equals, InvalidCastException, NullReferenceException.
+        if ((bi is ArraySegment<int>) && !(bi is ArraySegment<byte>) && !(bi is ArraySegment<string>)) flags |= 128;
+        if ((bb is ArraySegment<byte>) && !(bb is ArraySegment<int>) && !(bb is ArraySegment<string>)) flags |= 256;
+        if ((bs is ArraySegment<string>) && !(bs is ArraySegment<int>) && !(bs is ArraySegment<byte>)) flags |= 512;
+        if (((ArraySegment<int>)bi) == si && ((ArraySegment<byte>)bb) == sb && ((ArraySegment<string>)bs) == ss) flags |= 1024;
+        if (object.Equals(bi, (object)siSame) && !object.Equals(bi, bb) && object.Equals(bs, (object)ssSame)) flags |= 2048;
+
+        try { _ = (ArraySegment<byte>)bi; } catch (InvalidCastException) { flags |= 4096; }
+        try { _ = (ArraySegment<string>)bb; } catch (InvalidCastException) { flags |= 8192; }
+        try { _ = (ArraySegment<int>)bs; } catch (InvalidCastException) { flags |= 16384; }
+        try { object none = null; _ = (ArraySegment<int>)none; } catch (NullReferenceException) { flags |= 32768; }
+
+        // HashCode invariants (deterministic across processes regardless of random HashCode.s_seed).
+        if (di.GetHashCode() == 0 && db.GetHashCode() == 0 && ds.GetHashCode() == 0) flags |= 65536;
+        if (((ArraySegment<int>)bdi).GetHashCode() == 0 && ((ArraySegment<byte>)bdb).GetHashCode() == 0 && ((ArraySegment<string>)bds).GetHashCode() == 0) flags |= 131072;
+        if (si.GetHashCode() == siSame.GetHashCode() && si.GetHashCode() == new ArraySegment<int>(ia, 1, 2).GetHashCode()) flags |= 262144;
+        if (sb.GetHashCode() == sbSame.GetHashCode() && sb.GetHashCode() == new ArraySegment<byte>(ba, 1, 2).GetHashCode()) flags |= 524288;
+        if (ss.GetHashCode() == ssSame.GetHashCode() && ss.GetHashCode() == new ArraySegment<string>(sa, 1, 2).GetHashCode()) flags |= 1048576;
+        if (ArraySegment<int>.Empty.GetHashCode() == ArraySegment<int>.Empty.GetHashCode()) flags |= 2097152;
+        if (ArraySegment<string>.Empty.GetHashCode() == ArraySegment<string>.Empty.GetHashCode()) flags |= 4194304;
+
+        return unchecked(flags ^ x);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<object> StoreBoxedStringSegment(object[] holder, int slot, int x)
+    {
+        string bs = "boxed_" + x.ToString();
+        var wb = new WeakReference<object>(bs);
+        holder[slot] = new ArraySegment<string>(new string[] { bs });
+        return wb;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<int[]> StoreBoxedIntSegment(object[] holder, int slot, int x)
+    {
+        int[] ia2 = new int[2];
+        ia2[0] = unchecked(~x);
+        var wi2 = new WeakReference<int[]>(ia2);
+        holder[slot] = new ArraySegment<int>(ia2);
+        return wi2;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadBoxedInt0(object[] holder, int slot) => ((ArraySegment<int>)holder[slot])[0];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<object> ReplaceSegItem(ArraySegment<string> seg, int index, int x)
+    {
+        string replacement = "rep1_" + x.ToString();
+        var wr = new WeakReference<object>(replacement);
+        seg[index] = replacement;
+        return wr;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ArraySegment<string> MakeStringSeg(int x)
+    {
+        string[] arr = new string[3];
+        arr[0] = "live0_" + x.ToString();
+        arr[1] = "drop1_" + x.ToString();
+        arr[2] = "live2_" + x.ToString();
+        return new ArraySegment<string>(arr, 0, 3);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<object> WeakOf(ArraySegment<string> seg, int index) =>
+        new WeakReference<object>(seg[index]);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ArraySegment<int> MakeIntSeg(int x)
+    {
+        int[] ia = new int[3];
+        ia[1] = x;
+        return new ArraySegment<int>(ia, 1, 2);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<int[]> WeakOfIntArr(ArraySegment<int> seg) =>
+        new WeakReference<int[]>(seg.Array);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool AliveObj(WeakReference<object> w) => w.TryGetTarget(out _);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool AliveIntArr(WeakReference<int[]> w) => w.TryGetTarget(out _);
+
+    public static int GcRoots(int x)
+    {
+        int flags = 0;
+        // 1. Direct ArraySegment<string> roots fresh non-interned strings across GC.Collect;
+        //    replacing an element allows the overwritten string to be collected.
+        var seg = MakeStringSeg(x);
+        var w0 = WeakOf(seg, 0);
+        var w1 = WeakOf(seg, 1);
+        var w2 = WeakOf(seg, 2);
+
+        GC.Collect();
+        if (AliveObj(w0) && AliveObj(w1) && AliveObj(w2)) flags |= 1;
+
+        var wr = ReplaceSegItem(seg, 1, x);
+
+        GC.Collect();
+        if (AliveObj(w0) && !AliveObj(w1) && AliveObj(wr) && AliveObj(w2)) flags |= 2;
+
+        // 2. Boxed ArraySegment<string> inside object[] keeps its string rooted across GC.Collect.
+        object[] holder = new object[2];
+        var wb = StoreBoxedStringSegment(holder, 0, x);
+        GC.Collect();
+        if (AliveObj(wb)) flags |= 4;
+        holder[0] = null;
+        GC.Collect();
+        if (!AliveObj(wb)) flags |= 8;
+
+        // 3. Direct and boxed ArraySegment<int> root int[] across GC.Collect, and dead boxes sweep cleanly.
+        var iseg = MakeIntSeg(x);
+        var wi = WeakOfIntArr(iseg);
+        GC.Collect();
+        if (AliveIntArr(wi) && iseg[0] == x) flags |= 16;
+
+        var wi2 = StoreBoxedIntSegment(holder, 1, x);
+        GC.Collect();
+        if (AliveIntArr(wi2) && ReadBoxedInt0(holder, 1) == unchecked(~x)) flags |= 32;
+        holder[1] = null;
+        GC.Collect();
+        if (!AliveIntArr(wi2)) flags |= 64;
+
+        // Allocate fresh object after dead-box sweep to ensure no stale box ID aliasing.
+        object fresh = new object();
+        if (!(fresh is ArraySegment<int>) && !(fresh is ArraySegment<string>)) flags |= 128;
+
+        return unchecked(flags ^ seg[0].Length ^ seg[1].Length ^ iseg[0]);
+    }
+
+    private static int CheckExceptionsFor<T>(T[] arr, T sample, int x)
+    {
+        int flags = 0;
+        ArraySegment<T> def = default;
+        var seg = new ArraySegment<T>(arr, 1, 2);
+        T[] small = new T[1];
+        T[] exact = new T[2];
+
+        try { _ = new ArraySegment<T>(null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 1; }
+
+        try { _ = new ArraySegment<T>(null, -1, -1); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 2; }
+
+        try { _ = new ArraySegment<T>(arr, -1, 0); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset" && e.Message == "Non-negative number required. (Parameter 'offset')") flags |= 4; }
+
+        try { _ = new ArraySegment<T>(arr, 0, -1); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count" && e.Message == "Non-negative number required. (Parameter 'count')") flags |= 8; }
+
+        try { _ = new ArraySegment<T>(arr, int.MaxValue, 2); }
+        catch (ArgumentException e) { if (e.ParamName == null && e.Message == "Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.") flags |= 16; }
+
+        try { _ = def[0]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 32; }
+
+        try { def.Slice(0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 64; }
+
+        try { def.Slice(0, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 128; }
+
+        try { def.ToArray(); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 256; }
+
+        try { def.CopyTo(exact); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 512; }
+
+        try { def.CopyTo(exact, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 1024; }
+
+        try { def.CopyTo(seg); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 2048; }
+
+        try { seg.CopyTo(def); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 4096; }
+
+        try { _ = seg[-1]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 8192; }
+
+        try { seg[2] = sample; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 16384; }
+
+        try { seg.Slice(3); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 32768; }
+
+        try { seg.Slice(1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 65536; }
+
+        try { seg.CopyTo((T[])null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "destinationArray" && e.Message == "Value cannot be null. (Parameter 'destinationArray')") flags |= 131072; }
+
+        try { seg.CopyTo(exact, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "destinationIndex" && e.ActualValue is int av && av == -1 &&
+                e.Message == "destinationIndex ('-1') must be greater than or equal to '0'. (Parameter 'destinationIndex')\r\nActual value was -1.")
+                flags |= 262144;
+        }
+
+        try { seg.CopyTo(small); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destinationArray" &&
+                e.Message == "Destination array was not long enough. Check the destination index, length, and the array's lower bounds. (Parameter 'destinationArray')")
+                flags |= 524288;
+        }
+
+        try { seg.CopyTo(seg.Slice(1)); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destination" &&
+                e.Message == "Destination is too short. (Parameter 'destination')")
+                flags |= 1048576;
+        }
+
+        // Verify in-method recovery after all exceptions.
+        seg[0] = sample;
+        if (seg.Count == 2) flags |= 2097152;
+        return unchecked(flags ^ x);
+    }
+
+    public static int IntExceptions(int x) => CheckExceptionsFor(new int[4], x, x);
+
+    public static int ByteExceptions(int x)
+    {
+        int flags = 0;
+        byte[] arr = new byte[4];
+        byte sample = unchecked((byte)x);
+        ArraySegment<byte> def = default;
+        var seg = new ArraySegment<byte>(arr, 1, 2);
+        byte[] small = new byte[1];
+        byte[] exact = new byte[2];
+
+        try { _ = new ArraySegment<byte>(null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 1; }
+        try { _ = new ArraySegment<byte>(null, -1, -1); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 2; }
+        try { _ = new ArraySegment<byte>(arr, -1, 0); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset" && e.Message == "Non-negative number required. (Parameter 'offset')") flags |= 4; }
+        try { _ = new ArraySegment<byte>(arr, 0, -1); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count" && e.Message == "Non-negative number required. (Parameter 'count')") flags |= 8; }
+        try { _ = new ArraySegment<byte>(arr, int.MaxValue, 2); }
+        catch (ArgumentException e) { if (e.ParamName == null && e.Message == "Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.") flags |= 16; }
+        try { _ = def[0]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 32; }
+        try { def.Slice(0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 64; }
+        try { def.Slice(0, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 128; }
+        try { def.ToArray(); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 256; }
+        try { def.CopyTo(exact); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 512; }
+        try { def.CopyTo(exact, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 1024; }
+        try { def.CopyTo(seg); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 2048; }
+        try { seg.CopyTo(def); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 4096; }
+        try { _ = seg[-1]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 8192; }
+        try { seg[2] = sample; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 16384; }
+        try { seg.Slice(3); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 32768; }
+        try { seg.Slice(1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 65536; }
+        try { seg.CopyTo((byte[])null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "destinationArray" && e.Message == "Value cannot be null. (Parameter 'destinationArray')") flags |= 131072; }
+        try { seg.CopyTo(exact, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "destinationIndex" && e.ActualValue is int av && av == -1 &&
+                e.Message == "destinationIndex ('-1') must be greater than or equal to '0'. (Parameter 'destinationIndex')\r\nActual value was -1.")
+                flags |= 262144;
+        }
+        try { seg.CopyTo(small); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destinationArray" &&
+                e.Message == "Destination array was not long enough. Check the destination index, length, and the array's lower bounds. (Parameter 'destinationArray')")
+                flags |= 524288;
+        }
+        try { seg.CopyTo(seg.Slice(1)); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destination" &&
+                e.Message == "Destination is too short. (Parameter 'destination')")
+                flags |= 1048576;
+        }
+        seg[0] = sample;
+        if (seg.Count == 2) flags |= 2097152;
+        return unchecked(flags ^ x);
+    }
+
+    public static int StringExceptions(int x)
+    {
+        int flags = 0;
+        string[] arr = new string[4];
+        string sample = "ok";
+        ArraySegment<string> def = default;
+        var seg = new ArraySegment<string>(arr, 1, 2);
+        string[] small = new string[1];
+        string[] exact = new string[2];
+
+        try { _ = new ArraySegment<string>(null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 1; }
+        try { _ = new ArraySegment<string>(null, -1, -1); }
+        catch (ArgumentNullException e) { if (e.ParamName == "array" && e.Message == "Value cannot be null. (Parameter 'array')") flags |= 2; }
+        try { _ = new ArraySegment<string>(arr, -1, 0); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "offset" && e.Message == "Non-negative number required. (Parameter 'offset')") flags |= 4; }
+        try { _ = new ArraySegment<string>(arr, 0, -1); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count" && e.Message == "Non-negative number required. (Parameter 'count')") flags |= 8; }
+        try { _ = new ArraySegment<string>(arr, int.MaxValue, 2); }
+        catch (ArgumentException e) { if (e.ParamName == null && e.Message == "Offset and length were out of bounds for the array or count is greater than the number of elements from index to the end of the source collection.") flags |= 16; }
+        try { _ = def[0]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 32; }
+        try { def.Slice(0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 64; }
+        try { def.Slice(0, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 128; }
+        try { def.ToArray(); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 256; }
+        try { def.CopyTo(exact); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 512; }
+        try { def.CopyTo(exact, 0); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 1024; }
+        try { def.CopyTo(seg); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 2048; }
+        try { seg.CopyTo(def); }
+        catch (InvalidOperationException e) { if (e.Message == "The underlying array is null.") flags |= 4096; }
+        try { _ = seg[-1]; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 8192; }
+        try { seg[2] = sample; }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')") flags |= 16384; }
+        try { seg.Slice(3); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 32768; }
+        try { seg.Slice(1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index" && e.Message == "Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter 'index')") flags |= 65536; }
+        try { seg.CopyTo((string[])null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "destinationArray" && e.Message == "Value cannot be null. (Parameter 'destinationArray')") flags |= 131072; }
+        try { seg.CopyTo(exact, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "destinationIndex" && e.ActualValue is int av && av == -1 &&
+                e.Message == "destinationIndex ('-1') must be greater than or equal to '0'. (Parameter 'destinationIndex')\r\nActual value was -1.")
+                flags |= 262144;
+        }
+        try { seg.CopyTo(small); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destinationArray" &&
+                e.Message == "Destination array was not long enough. Check the destination index, length, and the array's lower bounds. (Parameter 'destinationArray')")
+                flags |= 524288;
+        }
+        try { seg.CopyTo(seg.Slice(1)); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destination" &&
+                e.Message == "Destination is too short. (Parameter 'destination')")
+                flags |= 1048576;
+        }
+        seg[0] = sample;
+        if (seg.Count == 2) flags |= 2097152;
+        return unchecked(flags ^ x);
+    }
+
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception("wrong runtime");
+        Console.Error.WriteLine(typeof(object).Assembly.Location + "\t" + typeof(object).Module.ModuleVersionId);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        (string name, Converter<int, int> fn)[] cases =
+        [
+            (nameof(IntCore), IntCore),
+            (nameof(IntOverlap), IntOverlap),
+            (nameof(ByteCore), ByteCore),
+            (nameof(StringCore), StringCore),
+            (nameof(StringLargeBatchOverlap), StringLargeBatchOverlap),
+            (nameof(BoxingAndHashCode), BoxingAndHashCode),
+            (nameof(GcRoots), GcRoots),
+            (nameof(IntExceptions), IntExceptions),
+            (nameof(ByteExceptions), ByteExceptions),
+            (nameof(StringExceptions), StringExceptions),
+        ];
+        foreach (var (name, fn) in cases)
+            Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+    }
+}

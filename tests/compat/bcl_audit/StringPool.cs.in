@@ -1,0 +1,95 @@
+using System;
+using System.Globalization;
+
+public static class Entry
+{
+    // Construct each value at run time, with no matching ldstr in this image.
+    static char Unit(int x) => x == 0 ? '\0' : x == 1 ? 'Q' : x == -1 ? '\u4e2d' :
+        x < 0 ? '\ud800' : '\udfff';
+    static string Make(int x, int count) => new string(Unit(x), count);
+
+    public static int Miss(int x) => string.IsInterned(Make(x, 37)) is null ? 1 : 0;
+
+    public static int Publish(int x)
+    {
+        string text = Make(x, 37);
+        return (object)string.Intern(text) == text ? 1 : 0;
+    }
+
+    // This is a separate entry point in the same host context.
+    public static int Lookup(int x)
+    {
+        string text = Make(x, 37);
+        string known = string.IsInterned(text);
+        return known is null ? -1 : (object)known == text ? -2 : 1;
+    }
+
+    public static int Repeat(int x)
+    {
+        string first = Make(x, 83);
+        string copy = Make(x, 83);
+        string saved = string.Intern(first);
+        string next = string.Intern(copy);
+        string found = string.IsInterned(copy);
+        return ((object)first == saved ? 1 : 0) | ((object)next == saved ? 2 : 0) |
+               ((object)found == saved ? 4 : 0) | ((object)copy != next ? 8 : 0);
+    }
+
+    public static int Collect(int x)
+    {
+        string.Intern(Make(x, 91));
+        GC.Collect();
+        string found = string.IsInterned(Make(x, 91));
+        return found is null ? -1 : (object)found == string.Intern(Make(x, 91)) ? 1 : 0;
+    }
+
+    public static int Literal(int x)
+    {
+        string text = x == 0 ? "" : x < 0 ? "literal\0suffix" : "\ud801Q\udfff";
+        return ((object)text == string.IsInterned(text) ? 1 : 0) |
+               ((object)text == string.Intern(text) ? 2 : 0);
+    }
+
+    static int Error(ArgumentNullException e) => e.ParamName == "str" ? e.HResult : 0;
+
+    public static int NullIntern(int x)
+    {
+        try { return string.Intern(null) is null ? 1 : 2; }
+        catch (ArgumentNullException e) { return Error(e); }
+    }
+
+    public static int NullQuery(int x)
+    {
+        try { return string.IsInterned(null) is null ? 1 : 2; }
+        catch (ArgumentNullException e) { return Error(e); }
+    }
+
+    public static int Recover(int x)
+    {
+        int status;
+        try { string.Intern(null); return -1; }
+        catch (ArgumentNullException e) { status = Error(e); }
+        string first = string.Intern(Make(x, 42));
+        return (object)first == string.IsInterned(Make(x, 42)) ? status : 0;
+    }
+
+    static void Write(Func<int, int> probe)
+    {
+        Console.WriteLine($"Entry\t{probe.Method.Name}\t{probe(0)}\t{probe(1)}\t{probe(-1)}\t" +
+                          $"{probe(int.MinValue)}\t{probe(int.MaxValue)}");
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Write(Miss);
+        Write(Publish);
+        Write(Lookup);
+        Write(Repeat);
+        Write(Collect);
+        Write(Literal);
+        Write(NullIntern);
+        Write(NullQuery);
+        Write(Recover);
+    }
+}

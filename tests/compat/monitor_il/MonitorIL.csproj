@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$([System.IO.Path]::GetDirectoryName('$(MSBuildProjectDirectory)'))=/_/MonitorIL</PathMap>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../monitor_taken/Taken.cs" Link="Taken.cs" />
+  </ItemGroup>
+</Project>

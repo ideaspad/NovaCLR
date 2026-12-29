@@ -1,0 +1,106 @@
+using System;
+using System.Globalization;
+using System.Text;
+
+public static class Entry
+{
+    // Include both directions of a signed delta, surrogate code units,
+    // and multiple Unicode planes. Input selection runs under both hosts.
+    static int Pick(int x, int a, int b, int c, int d, int e)
+    {
+        if (x == 0) return a;
+        if (x == 1) return b;
+        if (x == -1) return c;
+        return x < 0 ? d : e;
+    }
+
+    static int Points(int x) => Pick(x, 'A', 'é', 'Σ', 0x10428, 0x1E900);
+    static int Boundaries(int x) => Pick(x, 0x7F, 0x80, 0xFFFF, 0x10000, 0x10FFFF);
+    static int Units(int x) => Pick(x, 'z', 'ẞ', 'σ', 'K', 'Ж');
+    static int Special(int x) => Pick(x, 'ı', 'İ', 'ß', 0xD800, 0xDFFF);
+
+    public static int RuneUpper(int x) => Rune.ToUpperInvariant(new Rune(Points(x))).Value;
+    public static int RuneLower(int x) => Rune.ToLowerInvariant(new Rune(Points(x))).Value;
+    public static int UpperBoundary(int x) => Rune.ToUpperInvariant(new Rune(Boundaries(x))).Value;
+    public static int LowerBoundary(int x) => Rune.ToLowerInvariant(new Rune(Boundaries(x))).Value;
+    public static int CharUpper(int x) => char.ToUpperInvariant((char)Units(x));
+    public static int CharLower(int x) => char.ToLowerInvariant((char)Units(x));
+    public static int UpperSpecial(int x) => char.ToUpperInvariant((char)Special(x));
+    public static int LowerSpecial(int x) => char.ToLowerInvariant((char)Special(x));
+    public static int Shared(int x)
+    {
+        var c = (char)Units(x);
+        var rune = new Rune(c);
+        var upper = Rune.ToUpperInvariant(rune);
+        var lower = Rune.ToLowerInvariant(rune);
+        if (char.ToUpperInvariant(c) != upper.Value || char.ToLowerInvariant(c) != lower.Value) return -1;
+        return ((int)Rune.GetUnicodeCategory(upper) << 8) | (int)Rune.GetUnicodeCategory(lower);
+    }
+
+    public static int Providers(int x)
+    {
+        var c = (char)Units(x);
+        var rune = new Rune(c);
+        var ci = CultureInfo.InvariantCulture;
+        if (Rune.ToUpper(rune, ci).Value != char.ToUpper(c, ci)) return -1;
+        if (Rune.ToLower(rune, ci).Value != char.ToLower(c, ci)) return -2;
+        return (char.ToUpper(c) << 16) | char.ToLower(c);
+    }
+
+    public static int NullCulture(int x)
+    {
+        int count = 0;
+        var c = (char)Units(x);
+        var rune = new Rune(c);
+        try { return Rune.ToLower(rune, null!).Value; } catch (ArgumentNullException) { count++; }
+        try { return Rune.ToUpper(rune, null!).Value; } catch (ArgumentNullException) { count++; }
+        try { return char.ToUpper(c, null!); } catch (ArgumentNullException) { count++; }
+        try { return char.ToLower(c, null!); } catch (ArgumentNullException) { count++; }
+        return count;
+    }
+
+    static char Letters(int x) => (char)Pick(x, 'i', 'I', 'İ', 'ı', 'a');
+
+    public static int Invariant(int x)
+    {
+        var c = Letters(x);
+        return (char.ToUpperInvariant(c) << 16) | Rune.ToLowerInvariant(new Rune(c)).Value;
+    }
+
+    public static int Current(int x)
+    {
+        var c = Letters(x);
+        return (char.ToUpper(c) << 16) | Rune.ToLower(new Rune(c), CultureInfo.CurrentCulture).Value;
+    }
+
+    public static int Turkish(int x)
+    {
+        var ci = CultureInfo.GetCultureInfo("tr-TR");
+        var c = Letters(x);
+        return (char.ToUpper(c, ci) << 16) | Rune.ToLower(new Rune(c), ci).Value;
+    }
+
+    static void Emit(Func<int, int> f)
+    {
+        Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                          + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        if (args.Length == 1 && args[0] == "tr-TR")
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            Emit(Current);
+            Emit(Invariant);
+            Emit(Turkish);
+            return;
+        }
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        foreach (var f in new Func<int, int>[] { RuneUpper, RuneLower, UpperBoundary, LowerBoundary, CharUpper,
+                                               CharLower, UpperSpecial, LowerSpecial, Shared, Providers, NullCulture,
+                                               Invariant, Current })
+            Emit(f);
+    }
+}

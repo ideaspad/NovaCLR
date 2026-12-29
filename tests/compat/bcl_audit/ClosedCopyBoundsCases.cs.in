@@ -1,0 +1,331 @@
+using System;
+
+public sealed class Cell<T>
+{
+    public readonly T Item;
+    public int Value;
+    public Cell(T item, int value)
+    {
+        Item = item;
+        Value = value;
+    }
+}
+
+public sealed class Tag
+{
+    public int Value;
+    public Tag(int value)
+    {
+        Value = value;
+    }
+}
+
+public static class ClosedCopyBoundsCases
+{
+    private static Cell<int>[] New(int x)
+    {
+        var cells = new Cell<int>[3];
+        cells[0] = new Cell<int>(x, x + 1);
+        cells[1] = new Cell<int>(x + 7, x + 9);
+        cells[2] = new Cell<int>(x + 15, x + 21);
+        return cells;
+    }
+
+    private static int Digest(Cell<int>[] array)
+    {
+        int sum = 17;
+        for (int i = 0; i < array.Length; ++i)
+            sum = unchecked(sum * 31 + (array[i] == null ? 53 : array[i].Value * 13 + array[i].Item));
+        return sum;
+    }
+
+    public static int Wide(int x)
+    {
+        var values = New(x);
+        var dest = new Cell<int>[5];
+        values.CopyTo(dest, 1L);
+        values[0].Value = x + 31;
+        GC.Collect();
+        return Digest(dest);
+    }
+
+    public static int Offsets(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {5}, new int[] {-4});
+        values.CopyTo(dest, -3L);
+        GC.Collect();
+        return (dest.GetValue(-3) == values[0] ? 7 : 0) + (dest.GetValue(-1) == values[2] ? 41 : 0);
+    }
+
+    public static int FromBounds(int x)
+    {
+        var values = New(x);
+        Array source = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {4});
+        source.SetValue(values[0], 4);
+        source.SetValue(values[2], 6);
+        var dest = New(x + 17);
+        source.CopyTo(dest, 0);
+        GC.Collect();
+        return Digest(dest);
+    }
+
+    public static int NullInt(int x)
+    {
+        var values = New(x);
+        try { values.CopyTo(null, -1); }
+        catch (ArgumentNullException e)
+        {
+            return e.ParamName == "destinationArray" ? e.Message.Length + e.HResult : -2;
+        }
+        return -1;
+    }
+
+    public static int NullLong(int x)
+    {
+        var values = New(x);
+        try { values.CopyTo(null, 0L); }
+        catch (ArgumentNullException e)
+        {
+            return e.ParamName == "destinationArray" ? e.Message.Length + e.HResult : -2;
+        }
+        return -1;
+    }
+
+    public static int WidePriority(int x)
+    {
+        var values = New(x);
+        try { values.CopyTo(null, 2147483648L); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName == "index" && e.ActualValue == null ? e.Message.Length + e.HResult : -2;
+        }
+        return -1;
+    }
+
+    public static int RankPriority(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), 2, 3);
+        try { values.CopyTo(dest, -1); }
+        catch (ArgumentException e) { return (e.ParamName == null ? 12 : 0) + e.HResult; }
+        return -1;
+    }
+
+    public static int Negative(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {5}, new int[] {-4});
+        try { values.CopyTo(dest, -5L); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            object actual = e.ActualValue;
+            GC.Collect();
+            if (e.ParamName != "destinationIndex" || actual != e.ActualValue) return -2;
+            return (int)actual + e.Message.Length + e.HResult;
+        }
+        return -1;
+    }
+
+    public static int ShortRecover(int x)
+    {
+        var values = New(x);
+        var dest = New(x + 11);
+        int flags = 0;
+        try { values.CopyTo(dest, 1L); }
+        catch (ArgumentException e)
+        {
+            flags = e.ParamName == "destinationArray" ? e.Message.Length : -2;
+        }
+        int prefix = Digest(dest);
+        values.CopyTo(dest, 0L);
+        GC.Collect();
+        return unchecked(prefix * 7 + Digest(dest) + flags);
+    }
+
+    public static int WideRank(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), 2, 3);
+        try { values.CopyTo(dest, -2147483649L); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName == "index" && e.ActualValue == null ? e.Message.Length + e.HResult : -2;
+        }
+        return -1;
+    }
+
+    public static int WidePartial(int x)
+    {
+        var good = New(x);
+        object[] source = { good[0], good[1], new Cell<string>("bad", x) };
+        var dest = New(x + 27);
+        try { source.CopyTo(dest, 0L); }
+        catch (InvalidCastException) { return Digest(dest); }
+        return 1;
+    }
+
+    public static int LowLimit(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {int.MinValue});
+        values.CopyTo(dest, (long)int.MinValue);
+        GC.Collect();
+        return (dest.GetValue(int.MinValue) == values[0] ? 1 : 0)
+             + (dest.GetValue(int.MinValue + 2) == values[2] ? 17 : 0);
+    }
+
+    public static int HighLimit(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {-4});
+        dest.SetValue(values[1], -2);
+        try { values.CopyTo(dest, (long)int.MaxValue); }
+        catch (ArgumentOutOfRangeException) { return -2; }
+        catch (ArgumentException e)
+        {
+            return (dest.GetValue(-2) == values[1] ? 1 : 0) + e.ParamName.Length;
+        }
+        return -1;
+    }
+
+    public static int RankSource(int x)
+    {
+        Array values = Array.CreateInstance(typeof(object), 2, 2);
+        var dest = New(x);
+        try { values.CopyTo(dest, -1L); }
+        catch (RankException e) { return unchecked(Digest(dest) + e.HResult); }
+        return -1;
+    }
+
+    public static int RoundTrip(int x)
+    {
+        var values = New(x);
+        Array first = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {7});
+        Array last = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {-5});
+        var dest = new Cell<int>[3];
+        values.CopyTo(first, 7);
+        first.CopyTo(last, -5L);
+        last.CopyTo(dest, 0L);
+        values[1].Value += 89;
+        GC.Collect();
+        return Digest(dest);
+    }
+
+    public static int ShortBound(int x)
+    {
+        var values = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {6});
+        dest.SetValue(values[1], 7);
+        try { values.CopyTo(dest, 7); }
+        catch (ArgumentException e)
+        {
+            return (dest.GetValue(7) == values[1] ? 1 : 0) + e.ParamName.Length;
+        }
+        return -1;
+    }
+
+    public static int LimitsRecover(int x)
+    {
+        var values = New(x);
+        var dest = New(x + 43);
+        int flags = 0;
+        try { values.CopyTo(dest, long.MinValue); }
+        catch (ArgumentOutOfRangeException e) { flags = e.ParamName.Length; }
+        try { values.CopyTo(dest, long.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { flags += e.Message.Length; }
+        int before = Digest(dest);
+        values.CopyTo(dest, 0L);
+        GC.Collect();
+        return unchecked(flags + before * 7 + Digest(dest));
+    }
+
+    public static int VectorNegative(int x)
+    {
+        var values = New(x);
+        var dest = New(x + 35);
+        try { values.CopyTo(dest, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return unchecked(Digest(dest) + (int)e.ActualValue + e.ParamName.Length);
+        }
+        return -1;
+    }
+
+    public static int Empty(int x)
+    {
+        var values = new Cell<int>[0];
+        var other = New(x);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {-7});
+        dest.SetValue(other[2], -5);
+        values.CopyTo(dest, -4L);
+        return dest.GetValue(-5) == other[2] ? other[2].Item : -1;
+    }
+
+    public static int PartialBounds(int x)
+    {
+        var values = New(x);
+        Array source = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {-2});
+        source.SetValue(values[0], -2);
+        source.SetValue(new Cell<string>("bad", x), 0);
+        var dest = New(x + 17);
+        int flags = 0;
+        try { source.CopyTo(dest, 0L); }
+        catch (InvalidCastException) { flags = 1; }
+        GC.Collect();
+        int prefix = Digest(dest);
+        source.SetValue(values[2], 0);
+        source.CopyTo(dest, 0);
+        return unchecked(prefix * 19 + Digest(dest) + flags);
+    }
+
+    public static int NullSourceBounds(int x)
+    {
+        Array values = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {9});
+        try { values.CopyTo(null, -1); }
+        catch (ArgumentNullException e) { return e.Message.Length + e.ParamName.Length; }
+        return -1;
+    }
+
+    public static int TypedBounds(int x)
+    {
+        var src = new Tag[3];
+        src[0] = new Tag(x + 3);
+        src[1] = new Tag(x + 11);
+        src[2] = new Tag(x + 29);
+        Array first = Array.CreateInstance(typeof(Tag), new int[] {3}, new int[] {-3});
+        Array middle = Array.CreateInstance(typeof(object), new int[] {4}, new int[] {5});
+        Array last = Array.CreateInstance(typeof(Tag), new int[] {4}, new int[] {10});
+        src.CopyTo(first, -3L);
+        first.CopyTo(middle, 6);
+        middle.CopyTo(last, 10L);
+        src[1].Value = unchecked(src[1].Value + 71);
+        GC.Collect();
+        int sum = 0;
+        if (last.GetValue(10) != null) return -1;
+        sum = unchecked(sum + ((Tag)last.GetValue(11)).Value * 3);
+        sum = unchecked(sum + ((Tag)last.GetValue(12)).Value * 7);
+        sum = unchecked(sum + ((Tag)last.GetValue(13)).Value * 13);
+        return sum;
+    }
+
+    public static int DisjointBounds(int x)
+    {
+        Array source = Array.CreateInstance(typeof(Tag), new int[] {2}, new int[] {4});
+        var first = new Tag(x + 5);
+        var second = new Tag(x + 19);
+        source.SetValue(first, 4);
+        source.SetValue(second, 5);
+        var wrong = New(x + 31);
+        int flags = 0;
+        try { source.CopyTo(wrong, 0L); }
+        catch (ArrayTypeMismatchException) { flags = 1; }
+        int before = Digest(wrong);
+        Array dest = Array.CreateInstance(typeof(object), new int[] {3}, new int[] {-2});
+        source.CopyTo(dest, -1);
+        GC.Collect();
+        return unchecked(before * 11 + flags +
+                         (dest.GetValue(-1) == first ? 17 : 0) +
+                         (dest.GetValue(0) == second ? 43 : 0));
+    }
+}

@@ -1,0 +1,1486 @@
+{
+  "runtime": ".NET 10.0.14",
+  "architecture": "X64",
+  "assembly": "CSharp14, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+  "mvid": "22b707fc-d2db-41f6-ba27-9929def568c2",
+  "sha256": "D1E4E0DE50BB1378CCA5D313E8C0A04128570762BD20A64C670AEBFC42629429",
+  "results": {
+    "NullAssignment": 19,
+    "NullIndex": 26,
+    "PartialConstructor": 13,
+    "PartialEvent": 111,
+    "ExtensionProperty": 18,
+    "ExtensionMethod": 13,
+    "ExtensionStatic": 42,
+    "ExtensionOperator": 27,
+    "LambdaModifiers": 38,
+    "UnboundNameof": 14,
+    "CompoundAssignment": 9,
+    "Increment": 53,
+    "FieldProperty": 120,
+    "SpanReadOnly": 11,
+    "SpanInference": 12,
+    "SpanWritable": 31,
+    "SpanEmpty": 41
+  },
+  "methods": [
+    {
+      "type": "Counter",
+      "method": "Int32 Next()",
+      "token": 100663297,
+      "il": "02027B0200000417587D02000004027B020000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108866,
+          "type": "Counter",
+          "target": "Int32 Calls",
+          "definition": 67108866
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108866,
+          "type": "Counter",
+          "target": "Int32 Calls",
+          "definition": 67108866
+        },
+        {
+          "offset": 15,
+          "opcode": "ldfld",
+          "token": 67108866,
+          "type": "Counter",
+          "target": "Int32 Calls",
+          "definition": 67108866
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Counter",
+      "method": "Void .ctor()",
+      "token": 100663298,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Void Set(Counter, Counter)",
+      "token": 100663299,
+      "il": "022C0E02036F010000061E587D010000042A",
+      "references": [
+        {
+          "offset": 5,
+          "opcode": "callvirt",
+          "token": 100663297,
+          "type": "Counter",
+          "target": "Int32 Next()",
+          "definition": 100663297
+        },
+        {
+          "offset": 12,
+          "opcode": "stfld",
+          "token": 67108865,
+          "type": "Counter",
+          "target": "Int32 Value",
+          "definition": 67108865
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 NullAssignment()",
+      "token": 100663300,
+      "il": "73020000060A1406280300000606062803000006067B020000041F0A5A067B01000004582A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663298,
+          "type": "Counter",
+          "target": "Void .ctor()",
+          "definition": 100663298
+        },
+        {
+          "offset": 8,
+          "opcode": "call",
+          "token": 100663299,
+          "type": "Language14",
+          "target": "Void Set(Counter, Counter)",
+          "definition": 100663299
+        },
+        {
+          "offset": 15,
+          "opcode": "call",
+          "token": 100663299,
+          "type": "Language14",
+          "target": "Void Set(Counter, Counter)",
+          "definition": 100663299
+        },
+        {
+          "offset": 21,
+          "opcode": "ldfld",
+          "token": 67108866,
+          "type": "Counter",
+          "target": "Int32 Calls",
+          "definition": 67108866
+        },
+        {
+          "offset": 30,
+          "opcode": "ldfld",
+          "token": 67108865,
+          "type": "Counter",
+          "target": "Int32 Value",
+          "definition": 67108865
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Void Add(Int32[], Counter)",
+      "token": 100663301,
+      "il": "022C1802036F0100000617598F20000001254A036F0100000658542A",
+      "references": [
+        {
+          "offset": 5,
+          "opcode": "callvirt",
+          "token": 100663297,
+          "type": "Counter",
+          "target": "Int32 Next()",
+          "definition": 100663297
+        },
+        {
+          "offset": 20,
+          "opcode": "callvirt",
+          "token": 100663297,
+          "type": "Counter",
+          "target": "Int32 Next()",
+          "definition": 100663297
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 NullIndex()",
+      "token": 100663302,
+      "il": "178D2000000125161A9E0A73020000060B1407280500000606072805000006077B020000041F0A5A061694582A",
+      "references": [
+        {
+          "offset": 11,
+          "opcode": "newobj",
+          "token": 100663298,
+          "type": "Counter",
+          "target": "Void .ctor()",
+          "definition": 100663298
+        },
+        {
+          "offset": 19,
+          "opcode": "call",
+          "token": 100663301,
+          "type": "Language14",
+          "target": "Void Add(Int32[], Counter)",
+          "definition": 100663301
+        },
+        {
+          "offset": 26,
+          "opcode": "call",
+          "token": 100663301,
+          "type": "Language14",
+          "target": "Void Add(Int32[], Counter)",
+          "definition": 100663301
+        },
+        {
+          "offset": 32,
+          "opcode": "ldfld",
+          "token": 67108866,
+          "type": "Counter",
+          "target": "Int32 Calls",
+          "definition": 67108866
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 PartialConstructor()",
+      "token": 100663303,
+      "il": "1E73170000067B030000042A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "newobj",
+          "token": 100663319,
+          "type": "Sample",
+          "target": "Void .ctor(Int32)",
+          "definition": 100663319
+        },
+        {
+          "offset": 6,
+          "opcode": "ldfld",
+          "token": 67108867,
+          "type": "Sample",
+          "target": "Int32 Value",
+          "definition": 67108867
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 PartialEvent()",
+      "token": 100663304,
+      "il": "731D0000060A0606FE061C000006731700000A6F19000006066F1B0000060606FE061C000006731700000A6F1A000006066F1B000006067B050000041F645A067B060000041F0A5A58067B07000004582A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663325,
+          "type": "Source",
+          "target": "Void .ctor()",
+          "definition": 100663325
+        },
+        {
+          "offset": 8,
+          "opcode": "ldftn",
+          "token": 100663324,
+          "type": "Source",
+          "target": "Void OnChanged()",
+          "definition": 100663324
+        },
+        {
+          "offset": 14,
+          "opcode": "newobj",
+          "token": 167772183,
+          "type": "System.Action",
+          "target": "Void .ctor(System.Object, IntPtr)",
+          "definition": 100666256
+        },
+        {
+          "offset": 19,
+          "opcode": "callvirt",
+          "token": 100663321,
+          "type": "Source",
+          "target": "Void add_Changed(System.Action)",
+          "definition": 100663321
+        },
+        {
+          "offset": 25,
+          "opcode": "callvirt",
+          "token": 100663323,
+          "type": "Source",
+          "target": "Void Raise()",
+          "definition": 100663323
+        },
+        {
+          "offset": 32,
+          "opcode": "ldftn",
+          "token": 100663324,
+          "type": "Source",
+          "target": "Void OnChanged()",
+          "definition": 100663324
+        },
+        {
+          "offset": 38,
+          "opcode": "newobj",
+          "token": 167772183,
+          "type": "System.Action",
+          "target": "Void .ctor(System.Object, IntPtr)",
+          "definition": 100666256
+        },
+        {
+          "offset": 43,
+          "opcode": "callvirt",
+          "token": 100663322,
+          "type": "Source",
+          "target": "Void remove_Changed(System.Action)",
+          "definition": 100663322
+        },
+        {
+          "offset": 49,
+          "opcode": "callvirt",
+          "token": 100663323,
+          "type": "Source",
+          "target": "Void Raise()",
+          "definition": 100663323
+        },
+        {
+          "offset": 55,
+          "opcode": "ldfld",
+          "token": 67108869,
+          "type": "Source",
+          "target": "Int32 Adds",
+          "definition": 67108869
+        },
+        {
+          "offset": 64,
+          "opcode": "ldfld",
+          "token": 67108870,
+          "type": "Source",
+          "target": "Int32 Removes",
+          "definition": 67108870
+        },
+        {
+          "offset": 74,
+          "opcode": "ldfld",
+          "token": 67108871,
+          "type": "Source",
+          "target": "Int32 Hits",
+          "definition": 67108871
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 ExtensionProperty()",
+      "token": 100663305,
+      "il": "1F09281E0000062A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "call",
+          "token": 100663326,
+          "type": "NumberExtensions",
+          "target": "Int32 get_Twice(Int32)",
+          "definition": 100663326
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 ExtensionMethod()",
+      "token": 100663306,
+      "il": "1E1B281F0000062A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "call",
+          "token": 100663327,
+          "type": "NumberExtensions",
+          "target": "Int32 Shift(Int32, Int32)",
+          "definition": 100663327
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 ExtensionStatic()",
+      "token": 100663307,
+      "il": "282000000628210000062A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "call",
+          "token": 100663328,
+          "type": "NumberExtensions",
+          "target": "Int32 get_Unit()",
+          "definition": 100663328
+        },
+        {
+          "offset": 5,
+          "opcode": "call",
+          "token": 100663329,
+          "type": "NumberExtensions",
+          "target": "Int32 Scale(Int32)",
+          "definition": 100663329
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 ExtensionOperator()",
+      "token": 100663308,
+      "il": "732300000625187D080000041D28220000062A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663331,
+          "type": "Digit",
+          "target": "Void .ctor()",
+          "definition": 100663331
+        },
+        {
+          "offset": 7,
+          "opcode": "stfld",
+          "token": 67108872,
+          "type": "Digit",
+          "target": "Int32 Value",
+          "definition": 67108872
+        },
+        {
+          "offset": 13,
+          "opcode": "call",
+          "token": 100663330,
+          "type": "NumberExtensions",
+          "target": "Int32 op_Addition(Digit, Int32)",
+          "definition": 100663330
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 LambdaModifiers()",
+      "token": 100663309,
+      "il": "7E0E000004252D17267E0D000004FE0633000006732D00000625800E000004190A1F0A0B1E0C12001201120312026F2E000006091F0A5A06582A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "ldsfld",
+          "token": 67108878,
+          "type": "Language14+<>c",
+          "target": "Update <>9__11_0",
+          "definition": 67108878
+        },
+        {
+          "offset": 9,
+          "opcode": "ldsfld",
+          "token": 67108877,
+          "type": "Language14+<>c",
+          "target": "<>c <>9",
+          "definition": 67108877
+        },
+        {
+          "offset": 14,
+          "opcode": "ldftn",
+          "token": 100663347,
+          "type": "Language14+<>c",
+          "target": "Void <LambdaModifiers>b__11_0(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef)",
+          "definition": 100663347
+        },
+        {
+          "offset": 20,
+          "opcode": "newobj",
+          "token": 100663341,
+          "type": "Language14+Update",
+          "target": "Void .ctor(System.Object, IntPtr)",
+          "definition": 100663341
+        },
+        {
+          "offset": 26,
+          "opcode": "stsfld",
+          "token": 67108878,
+          "type": "Language14+<>c",
+          "target": "Update <>9__11_0",
+          "definition": 67108878
+        },
+        {
+          "offset": 46,
+          "opcode": "callvirt",
+          "token": 100663342,
+          "type": "Language14+Update",
+          "target": "Void Invoke(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef)",
+          "definition": 100663342
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 UnboundNameof()",
+      "token": 100663310,
+      "il": "1F0E2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 CompoundAssignment()",
+      "token": 100663311,
+      "il": "732700000625177D09000004250A1A6F24000006067B090000042A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663335,
+          "type": "Score",
+          "target": "Void .ctor()",
+          "definition": 100663335
+        },
+        {
+          "offset": 7,
+          "opcode": "stfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 15,
+          "opcode": "callvirt",
+          "token": 100663332,
+          "type": "Score",
+          "target": "Void op_AdditionAssignment(Int32)",
+          "definition": 100663332
+        },
+        {
+          "offset": 21,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 Increment()",
+      "token": 100663312,
+      "il": "732700000625187D090000040A060B066F25000006077B09000004066F260000061F0A5A077B09000004582A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663335,
+          "type": "Score",
+          "target": "Void .ctor()",
+          "definition": 100663335
+        },
+        {
+          "offset": 7,
+          "opcode": "stfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 16,
+          "opcode": "callvirt",
+          "token": 100663333,
+          "type": "Score",
+          "target": "Void op_IncrementAssignment()",
+          "definition": 100663333
+        },
+        {
+          "offset": 22,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 28,
+          "opcode": "callvirt",
+          "token": 100663334,
+          "type": "Score",
+          "target": "Void op_DecrementAssignment()",
+          "definition": 100663334
+        },
+        {
+          "offset": 37,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 FieldProperty()",
+      "token": 100663313,
+      "il": "732A000006251C6F290000060A066F2800000606156F290000061F0A5A066F28000006582A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663338,
+          "type": "Gauge",
+          "target": "Void .ctor()",
+          "definition": 100663338
+        },
+        {
+          "offset": 7,
+          "opcode": "callvirt",
+          "token": 100663337,
+          "type": "Gauge",
+          "target": "Void set_Level(Int32)",
+          "definition": 100663337
+        },
+        {
+          "offset": 14,
+          "opcode": "callvirt",
+          "token": 100663336,
+          "type": "Gauge",
+          "target": "Int32 get_Level()",
+          "definition": 100663336
+        },
+        {
+          "offset": 21,
+          "opcode": "callvirt",
+          "token": 100663337,
+          "type": "Gauge",
+          "target": "Void set_Level(Int32)",
+          "definition": 100663337
+        },
+        {
+          "offset": 30,
+          "opcode": "callvirt",
+          "token": 100663336,
+          "type": "Gauge",
+          "target": "Int32 get_Level()",
+          "definition": 100663336
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "T SelectFirst[T](System.ReadOnlySpan`1[T])",
+      "token": 100663314,
+      "il": "0F0016281800000A710200001B2A",
+      "references": [
+        {
+          "offset": 3,
+          "opcode": "call",
+          "token": 167772184,
+          "type": null,
+          "target": "T& get_Item(Int32)",
+          "definition": 100670681
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 SpanReadOnly()",
+      "token": 100663315,
+      "il": "D00C000004280100002B282B0000062A",
+      "references": [
+        {
+          "offset": 5,
+          "opcode": "call",
+          "token": 721420289,
+          "type": "System.Runtime.CompilerServices.RuntimeHelpers",
+          "target": "System.ReadOnlySpan`1[System.Int32] CreateSpan[Int32](System.RuntimeFieldHandle)",
+          "definition": 100696367
+        },
+        {
+          "offset": 10,
+          "opcode": "call",
+          "token": 100663339,
+          "type": "BufferExtensions",
+          "target": "Int32 Head(System.ReadOnlySpan`1[System.Int32])",
+          "definition": 100663339
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 SpanInference()",
+      "token": 100663316,
+      "il": "D00B000004280100002B280200002B2A",
+      "references": [
+        {
+          "offset": 5,
+          "opcode": "call",
+          "token": 721420289,
+          "type": "System.Runtime.CompilerServices.RuntimeHelpers",
+          "target": "System.ReadOnlySpan`1[System.Int32] CreateSpan[Int32](System.RuntimeFieldHandle)",
+          "definition": 100696367
+        },
+        {
+          "offset": 10,
+          "opcode": "call",
+          "token": 721420290,
+          "type": "Language14",
+          "target": "Int32 SelectFirst[Int32](System.ReadOnlySpan`1[System.Int32])",
+          "definition": 100663314
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 SpanWritable()",
+      "token": 100663317,
+      "il": "178D2000000125161F1E9E25281A00000A282C00000616942A",
+      "references": [
+        {
+          "offset": 12,
+          "opcode": "call",
+          "token": 167772186,
+          "type": "System.Span`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+          "target": "System.Span`1[System.Int32] op_Implicit(Int32[])",
+          "definition": 100671103
+        },
+        {
+          "offset": 17,
+          "opcode": "call",
+          "token": 100663340,
+          "type": "BufferExtensions",
+          "target": "Void IncrementFirst(System.Span`1[System.Int32])",
+          "definition": 100663340
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14",
+      "method": "Int32 SpanEmpty()",
+      "token": 100663318,
+      "il": "168D20000001281B00000A282B0000060ADE06261F290ADE00062A",
+      "references": [
+        {
+          "offset": 6,
+          "opcode": "call",
+          "token": 167772187,
+          "type": "System.ReadOnlySpan`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+          "target": "System.ReadOnlySpan`1[System.Int32] op_Implicit(Int32[])",
+          "definition": 100670687
+        },
+        {
+          "offset": 11,
+          "opcode": "call",
+          "token": 100663339,
+          "type": "BufferExtensions",
+          "target": "Int32 Head(System.ReadOnlySpan`1[System.Int32])",
+          "definition": 100663339
+        }
+      ],
+      "catches": [
+        "System.IndexOutOfRangeException"
+      ]
+    },
+    {
+      "type": "Sample",
+      "method": "Void .ctor(Int32)",
+      "token": 100663319,
+      "il": "02281800000602027B0300000403587D030000042A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 100663320,
+          "type": "Sample",
+          "target": "Void .ctor()",
+          "definition": 100663320
+        },
+        {
+          "offset": 8,
+          "opcode": "ldfld",
+          "token": 67108867,
+          "type": "Sample",
+          "target": "Int32 Value",
+          "definition": 67108867
+        },
+        {
+          "offset": 15,
+          "opcode": "stfld",
+          "token": 67108867,
+          "type": "Sample",
+          "target": "Int32 Value",
+          "definition": 67108867
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Sample",
+      "method": "Void .ctor()",
+      "token": 100663320,
+      "il": "02281600000A021B7D030000042A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        },
+        {
+          "offset": 8,
+          "opcode": "stfld",
+          "token": 67108867,
+          "type": "Sample",
+          "target": "Int32 Value",
+          "definition": 67108867
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Source",
+      "method": "Void add_Changed(System.Action)",
+      "token": 100663321,
+      "il": "02027B0500000417587D0500000402027B0400000403281C00000A741B0000017D040000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108869,
+          "type": "Source",
+          "target": "Int32 Adds",
+          "definition": 67108869
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108869,
+          "type": "Source",
+          "target": "Int32 Adds",
+          "definition": 67108869
+        },
+        {
+          "offset": 16,
+          "opcode": "ldfld",
+          "token": 67108868,
+          "type": "Source",
+          "target": "System.Action listener",
+          "definition": 67108868
+        },
+        {
+          "offset": 22,
+          "opcode": "call",
+          "token": 167772188,
+          "type": "System.Delegate",
+          "target": "System.Delegate Combine(System.Delegate, System.Delegate)",
+          "definition": 100664498
+        },
+        {
+          "offset": 32,
+          "opcode": "stfld",
+          "token": 67108868,
+          "type": "Source",
+          "target": "System.Action listener",
+          "definition": 67108868
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Source",
+      "method": "Void remove_Changed(System.Action)",
+      "token": 100663322,
+      "il": "02027B0600000417587D0600000402027B0400000403281D00000A741B0000017D040000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108870,
+          "type": "Source",
+          "target": "Int32 Removes",
+          "definition": 67108870
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108870,
+          "type": "Source",
+          "target": "Int32 Removes",
+          "definition": 67108870
+        },
+        {
+          "offset": 16,
+          "opcode": "ldfld",
+          "token": 67108868,
+          "type": "Source",
+          "target": "System.Action listener",
+          "definition": 67108868
+        },
+        {
+          "offset": 22,
+          "opcode": "call",
+          "token": 167772189,
+          "type": "System.Delegate",
+          "target": "System.Delegate Remove(System.Delegate, System.Delegate)",
+          "definition": 100664515
+        },
+        {
+          "offset": 32,
+          "opcode": "stfld",
+          "token": 67108868,
+          "type": "Source",
+          "target": "System.Action listener",
+          "definition": 67108868
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Source",
+      "method": "Void Raise()",
+      "token": 100663323,
+      "il": "027B04000004252D02262A6F1E00000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "ldfld",
+          "token": 67108868,
+          "type": "Source",
+          "target": "System.Action listener",
+          "definition": 67108868
+        },
+        {
+          "offset": 11,
+          "opcode": "callvirt",
+          "token": 167772190,
+          "type": "System.Action",
+          "target": "Void Invoke()",
+          "definition": 100666257
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Source",
+      "method": "Void OnChanged()",
+      "token": 100663324,
+      "il": "02027B0700000417587D070000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108871,
+          "type": "Source",
+          "target": "Int32 Hits",
+          "definition": 67108871
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108871,
+          "type": "Source",
+          "target": "Int32 Hits",
+          "definition": 67108871
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Source",
+      "method": "Void .ctor()",
+      "token": 100663325,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions",
+      "method": "Int32 get_Twice(Int32)",
+      "token": 100663326,
+      "il": "02185A2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions",
+      "method": "Int32 Shift(Int32, Int32)",
+      "token": 100663327,
+      "il": "0203582A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions",
+      "method": "Int32 get_Unit()",
+      "token": 100663328,
+      "il": "1D2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions",
+      "method": "Int32 Scale(Int32)",
+      "token": 100663329,
+      "il": "021C5A2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions",
+      "method": "Int32 op_Addition(Digit, Int32)",
+      "token": 100663330,
+      "il": "027B080000041F0A5A03582A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "ldfld",
+          "token": 67108872,
+          "type": "Digit",
+          "target": "Int32 Value",
+          "definition": 67108872
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Digit",
+      "method": "Void .ctor()",
+      "token": 100663331,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Score",
+      "method": "Void op_AdditionAssignment(Int32)",
+      "token": 100663332,
+      "il": "02027B0900000403185A587D090000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 11,
+          "opcode": "stfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Score",
+      "method": "Void op_IncrementAssignment()",
+      "token": 100663333,
+      "il": "02027B0900000419587D090000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Score",
+      "method": "Void op_DecrementAssignment()",
+      "token": 100663334,
+      "il": "02027B0900000418597D090000042A",
+      "references": [
+        {
+          "offset": 2,
+          "opcode": "ldfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        },
+        {
+          "offset": 9,
+          "opcode": "stfld",
+          "token": 67108873,
+          "type": "Score",
+          "target": "Int32 Value",
+          "definition": 67108873
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Score",
+      "method": "Void .ctor()",
+      "token": 100663335,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Gauge",
+      "method": "Int32 get_Level()",
+      "token": 100663336,
+      "il": "027B0A0000042A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "ldfld",
+          "token": 67108874,
+          "type": "Gauge",
+          "target": "Int32 <Level>k__BackingField",
+          "definition": 67108874
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Gauge",
+      "method": "Void set_Level(Int32)",
+      "token": 100663337,
+      "il": "020316320503185A2B01167D0A0000042A",
+      "references": [
+        {
+          "offset": 11,
+          "opcode": "stfld",
+          "token": 67108874,
+          "type": "Gauge",
+          "target": "Int32 <Level>k__BackingField",
+          "definition": 67108874
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Gauge",
+      "method": "Void .ctor()",
+      "token": 100663338,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "BufferExtensions",
+      "method": "Int32 Head(System.ReadOnlySpan`1[System.Int32])",
+      "token": 100663339,
+      "il": "0F0016281F00000A4A2A",
+      "references": [
+        {
+          "offset": 3,
+          "opcode": "call",
+          "token": 167772191,
+          "type": "System.ReadOnlySpan`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+          "target": "Int32& get_Item(Int32)",
+          "definition": 100670681
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "BufferExtensions",
+      "method": "Void IncrementFirst(System.Span`1[System.Int32])",
+      "token": 100663340,
+      "il": "0F0016282000000A254A1758542A",
+      "references": [
+        {
+          "offset": 3,
+          "opcode": "call",
+          "token": 167772192,
+          "type": "System.Span`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+          "target": "Int32& get_Item(Int32)",
+          "definition": 100671097
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14+Update",
+      "method": "Void .ctor(System.Object, IntPtr)",
+      "token": 100663341,
+      "il": null,
+      "references": null,
+      "catches": null
+    },
+    {
+      "type": "Language14+Update",
+      "method": "Void Invoke(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef)",
+      "token": 100663342,
+      "il": null,
+      "references": null,
+      "catches": null
+    },
+    {
+      "type": "Language14+Update",
+      "method": "System.IAsyncResult BeginInvoke(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef, System.AsyncCallback, System.Object)",
+      "token": 100663343,
+      "il": null,
+      "references": null,
+      "catches": null
+    },
+    {
+      "type": "Language14+Update",
+      "method": "Void EndInvoke(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef, System.IAsyncResult)",
+      "token": 100663344,
+      "il": null,
+      "references": null,
+      "catches": null
+    },
+    {
+      "type": "Language14+<>c",
+      "method": "Void .cctor()",
+      "token": 100663345,
+      "il": "7332000006800D0000042A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 100663346,
+          "type": "Language14+<>c",
+          "target": "Void .ctor()",
+          "definition": 100663346
+        },
+        {
+          "offset": 5,
+          "opcode": "stsfld",
+          "token": 67108877,
+          "type": "Language14+<>c",
+          "target": "<>c <>9",
+          "definition": 67108877
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14+<>c",
+      "method": "Void .ctor()",
+      "token": 100663346,
+      "il": "02281600000A2A",
+      "references": [
+        {
+          "offset": 1,
+          "opcode": "call",
+          "token": 167772182,
+          "type": "System.Object",
+          "target": "Void .ctor()",
+          "definition": 100665069
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "Language14+<>c",
+      "method": "Void <LambdaModifiers>b__11_0(Int32 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef)",
+      "token": 100663347,
+      "il": "05034A5403034A044A580E044A3007034A044A582B030E044A542A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69",
+      "method": "Int32 get_Twice()",
+      "token": 100663348,
+      "il": "732100000A7A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 167772193,
+          "type": "System.NotSupportedException",
+          "target": "Void .ctor()",
+          "definition": 100670157
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69",
+      "method": "Int32 Shift(Int32)",
+      "token": 100663349,
+      "il": "732100000A7A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 167772193,
+          "type": "System.NotSupportedException",
+          "target": "Void .ctor()",
+          "definition": 100670157
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69",
+      "method": "Int32 get_Unit()",
+      "token": 100663350,
+      "il": "732100000A7A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 167772193,
+          "type": "System.NotSupportedException",
+          "target": "Void .ctor()",
+          "definition": 100670157
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69",
+      "method": "Int32 Scale(Int32)",
+      "token": 100663351,
+      "il": "732100000A7A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 167772193,
+          "type": "System.NotSupportedException",
+          "target": "Void .ctor()",
+          "definition": 100670157
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$A42F8E405492B946B4CBDD0A1AE17067",
+      "method": "Int32 op_Addition(Digit, Int32)",
+      "token": 100663352,
+      "il": "732100000A7A",
+      "references": [
+        {
+          "offset": 0,
+          "opcode": "newobj",
+          "token": 167772193,
+          "type": "System.NotSupportedException",
+          "target": "Void .ctor()",
+          "definition": 100670157
+        }
+      ],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69+<M>$DE9F57644BDC66EDA3F1FD365749DA9F",
+      "method": "Void <Extension>$(Int32)",
+      "token": 100663353,
+      "il": "2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$BA41CFE2B5EDAEB8C1B9062F59ED4D69+<M>$BA41CFE2B5EDAEB8C1B9062F59ED4D69",
+      "method": "Void <Extension>$(Int32)",
+      "token": 100663354,
+      "il": "2A",
+      "references": [],
+      "catches": []
+    },
+    {
+      "type": "NumberExtensions+<G>$A42F8E405492B946B4CBDD0A1AE17067+<M>$69EB8BEB8B4F124EB7C4C9A717EDDD36",
+      "method": "Void <Extension>$(Digit)",
+      "token": 100663355,
+      "il": "2A",
+      "references": [],
+      "catches": []
+    }
+  ],
+  "csharp13": {
+    "Conditional": [
+      "CS9260"
+    ],
+    "Constructor": [
+      "CS1073"
+    ],
+    "Event": [
+      "CS8703"
+    ],
+    "Extensions": [
+      "CS0106",
+      "CS1002",
+      "CS1022",
+      "CS1513",
+      "CS1525",
+      "CS8803"
+    ],
+    "Lambdas": [
+      "CS9260"
+    ],
+    "Names": [
+      "CS9260"
+    ],
+    "Operators": [
+      "CS9260"
+    ],
+    "Properties": [
+      "CS9260"
+    ],
+    "Spans": [
+      "CS0411",
+      "CS1929"
+    ]
+  },
+  "sdk": "10.0.403",
+  "compiler_ref_pack": "10.0.14",
+  "file_app": 70,
+  "executor": "Microsoft .NET",
+  "novaclr": {
+    "ExtensionProperty": "NOT_RUN",
+    "ExtensionMethod": "NOT_RUN",
+    "ExtensionStatic": "NOT_RUN",
+    "ExtensionOperator": "NOT_RUN",
+    "NullAssignment": "NOT_RUN",
+    "NullIndex": "NOT_RUN",
+    "UnboundNameof": "NOT_RUN",
+    "SpanReadOnly": "NOT_RUN",
+    "SpanInference": "NOT_RUN",
+    "SpanWritable": "NOT_RUN",
+    "SpanEmpty": "NOT_RUN",
+    "LambdaModifiers": "NOT_RUN",
+    "FieldProperty": "NOT_RUN",
+    "PartialConstructor": "NOT_RUN",
+    "PartialEvent": "NOT_RUN",
+    "CompoundAssignment": "NOT_RUN",
+    "Increment": "NOT_RUN"
+  }
+}

@@ -1,0 +1,17 @@
+ExtensionProperty	pass
+ExtensionMethod	pass
+ExtensionStatic	pass
+ExtensionOperator	IL_0000	unsupported IL opcode
+NullAssignment	IL_0000	unsupported method, sections or locals
+NullIndex	IL_0000	unsupported method, sections or locals
+UnboundNameof	pass
+SpanReadOnly	IL_0000	unsupported IL opcode
+SpanInference	IL_0000	unsupported IL opcode
+SpanWritable	IL_0001	unsupported IL opcode
+SpanEmpty	IL_0000	unsupported method, sections or locals
+LambdaModifiers	IL_0000	unsupported IL opcode
+FieldProperty	IL_0000	unsupported method, sections or locals
+PartialConstructor	IL_0001	unsupported IL opcode
+PartialEvent	IL_0000	unsupported method, sections or locals
+CompoundAssignment	IL_0000	unsupported method, sections or locals
+Increment	IL_0000	unsupported method, sections or locals

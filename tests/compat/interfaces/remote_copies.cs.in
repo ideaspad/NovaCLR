@@ -1,0 +1,129 @@
+extern alias Twin;
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using Remote;
+
+// Read intact files in the Microsoft process. Malformed copies go only to NovaCLR.
+internal static class RemoteCopies
+{
+    private static void Store(string name, Assembly image, byte[] bytes, int offset)
+    {
+        Directory.CreateDirectory(name);
+        var file = Path.GetFileName(image.Location);
+        File.WriteAllBytes(Path.Combine(name, file), bytes);
+        Console.WriteLine($"copy\t{name}\t{file}\t{offset:X8}");
+    }
+
+    private static void MapCopies()
+    {
+        var assembly = typeof(B).Assembly;
+        var bytes = File.ReadAllBytes(assembly.Location);
+        using var pe = new PEReader(new MemoryStream(bytes));
+        var md = pe.GetMetadataReader();
+        var type = md.GetTypeDefinition((TypeDefinitionHandle)MetadataTokens.Handle(typeof(B).MetadataToken));
+        var start = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(TableIndex.MethodImpl);
+        if (md.GetTableRowSize(TableIndex.MethodImpl) != 6) throw new InvalidDataException();
+        int weight = -1;
+        int bias = -1;
+        foreach (var h in type.GetMethodImplementations())
+        {
+            var row = md.GetMethodImplementation(h);
+            var declaration = md.GetMemberReference((MemberReferenceHandle)row.MethodDeclaration);
+            var name = md.GetString(declaration.Name);
+            var offset = start + (MetadataTokens.GetRowNumber(h) - 1) * 6;
+            if (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 2)) !=
+                (MetadataTokens.GetRowNumber((MethodDefinitionHandle)row.MethodBody) << 1))
+                throw new InvalidDataException();
+            if (name == "Weight") weight = offset;
+            if (name == "Bias") bias = offset;
+        }
+        if (weight < 0 || bias < 0) throw new InvalidDataException();
+        void Replace(string kind, MethodInfo method)
+        {
+            var copy = (byte[])bytes.Clone();
+            BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(weight + 2),
+                checked((ushort)((method.MetadataToken & 0xffffff) << 1)));
+            Store(kind, assembly, copy, weight + 2);
+        }
+        Replace("wrong-owner", typeof(A).GetMethod("Weight")!);
+        Replace("wrong-signedness", typeof(B).GetMethod("Unrelated")!);
+        var duplicate = (byte[])bytes.Clone();
+        bytes.AsSpan(weight + 4, 2).CopyTo(duplicate.AsSpan(bias + 4, 2));
+        Store("duplicate", assembly, duplicate, bias + 4);
+    }
+
+    private static void Trace(MethodInfo method)
+    {
+        var code = method.GetMethodBody()!.GetILAsByteArray()!;
+        Console.WriteLine($"il\t{method.Module.Name}\t{method.MetadataToken:X8}\t{method.Name}\t" +
+            Convert.ToHexString(code));
+    }
+
+    private static void BodyCopies()
+    {
+        var owner = typeof(IOp<>);
+        var alternate = typeof(Twin::Remote.IOp<>);
+        var method = owner.GetMethod("op_CheckedAddition")!;
+        if (method.MetadataToken != alternate.GetMethod(method.Name)!.MetadataToken ||
+            owner.Module == alternate.Module || owner.FullName != alternate.FullName ||
+            owner.MetadataToken != alternate.MetadataToken || !method.IsVirtual || method.IsAbstract ||
+            !owner.GetMethod("op_Addition")!.IsAbstract)
+            throw new InvalidDataException("unexpected default operator identity");
+        var standard = typeof(System.Numerics.IMultiplyOperators<,,>).GetMethod("op_CheckedMultiply")!;
+        Console.WriteLine($"bcl\t{standard.Module.Name}\t{standard.MetadataToken:X8}\t{standard.Name}\t" +
+            Convert.ToHexString(standard.GetMethodBody()!.GetILAsByteArray()!));
+        foreach (var type in new[] { owner, alternate, typeof(IProduct<,,>) })
+            foreach (var m in type.GetMethods())
+                if (!m.IsAbstract) Trace(m);
+        foreach (var m in typeof(Client).GetMethods(BindingFlags.NonPublic | BindingFlags.Static))
+            if (m.IsGenericMethodDefinition) Trace(m);
+
+        var bytes = File.ReadAllBytes(owner.Assembly.Location);
+        using var pe = new PEReader(new MemoryStream(bytes));
+        var md = pe.GetMetadataReader();
+        int Body(MethodInfo member)
+        {
+            var row = md.GetMethodDefinition((MethodDefinitionHandle)MetadataTokens.Handle(member.MetadataToken));
+            int rva = row.RelativeVirtualAddress;
+            var section = pe.PEHeaders.SectionHeaders[pe.PEHeaders.GetContainingSectionIndex(rva)];
+            int offset = section.PointerToRawData + rva - section.VirtualAddress;
+            int first = offset + ((bytes[offset] & 3) == 2 ? 1 : (bytes[offset + 1] >> 4) * 4);
+            var il = member.GetMethodBody()!.GetILAsByteArray()!;
+            if (!bytes.AsSpan(first, il.Length).SequenceEqual(il)) throw new InvalidDataException();
+            return first;
+        }
+        var code = method.GetMethodBody()!.GetILAsByteArray()!;
+        int prefix = code.AsSpan().IndexOf(new byte[] { 0xfe, 0x16 });
+        if (prefix < 0 || code[prefix + 6] != 0x28) throw new InvalidDataException();
+        int operand = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(prefix + 7));
+        var member = md.GetMemberReference((MemberReferenceHandle)MetadataTokens.Handle(operand));
+        int other = MetadataTokens.GetToken((TypeSpecificationHandle)member.Parent);
+        if (md.GetString(member.Name) != "op_Addition" ||
+            other == BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(prefix + 2)))
+            throw new InvalidDataException();
+        int position = Body(method) + prefix + 2;
+        var wrong = (byte[])bytes.Clone();
+        BinaryPrimitives.WriteInt32LittleEndian(wrong.AsSpan(position), other);
+        Store("wrong-prefix", owner.Assembly, wrong, position);
+
+        var bias = owner.GetMethod("Bias")!;
+        var original = bias.GetMethodBody()!.GetILAsByteArray()!;
+        int literal = original.AsSpan().IndexOf(new byte[] { 0x1f, 17 });
+        if (literal < 0) throw new InvalidDataException();
+        int edit = Body(bias) + literal + 1;
+        var changed = (byte[])bytes.Clone();
+        changed[edit] = 19;
+        Store("changed", owner.Assembly, changed, edit);
+    }
+
+    public static void Write()
+    {
+        MapCopies();
+        BodyCopies();
+    }
+}

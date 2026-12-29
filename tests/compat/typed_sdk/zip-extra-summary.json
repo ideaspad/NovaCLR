@@ -1,0 +1,110 @@
+{
+  "accepted": true,
+  "backend": "interpreter",
+  "fixtures_sha256": "ef2ee214f42eaae407945090635082c23948d82073e60cf1813989f935f33d08",
+  "subject": "NovaCLR installed C ABI v1",
+  "suites": {
+    "dynamic_strings": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "fixture_sha256": {
+        "fixture.dll": "a3a6873d1e184baba8ba901eeae35b850bf10d01a8111d679d3bac3920e0705b",
+        "rows.txt": "705c973de4f656e5c05d19b08b09fa425a9b0921dd9fe7b4f3c4c3d12bb4714c"
+      },
+      "host_sha256": "060c02dc8e06db0ea364eeb78c0a1dce49587de9a6480fd7376e8518a1cd359b",
+      "inputs_sha256": {
+        "host.c": "c8acba69b3718200914b7d758a883119fce8facc62f6c22087a7ec397d4bde64",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "a05c3ebefd7a2069aa0e30712aab873815c37a6e0b1868e4deff2b25581f6733"
+      },
+      "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "package_inputs_sha256": "a8f1f2f7c62519f87674e3ed0aa19dce37310288178e9bdcb330060809c6c099",
+      "package_sha256": "250d64e2a1d4eba0562b127c4b8e6bc77e5fb232cd379cbf2b18f4562a342f5c",
+      "returncode": 0
+    },
+    "statics": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "fixture_sha256": {
+        "direct.txt": "911cc17868e5b5be91f713d664d81307ed670e5553db16c6305ede4415c6e22b",
+        "fixture.dll": "b0165a54301aca0f9694bb200f6190fabff4a0deff5cfa84fa027c315af29d5b",
+        "forward.txt": "ed2c8c4ce47694fe20702ac8c2835f0db6d9e2dda8a15a7c60d20cd9a18de4f1"
+      },
+      "host_sha256": "b15fb1d6028fed03108bcd0c911c86eed224e465534bff562bad8c7ec292f8e7",
+      "inputs_sha256": {
+        "host.c": "d3fb0bacc0e1e94e59b0bbcef2063f27d4a509ef9d937d2f92e13d3d9e24bf1f",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "a05c3ebefd7a2069aa0e30712aab873815c37a6e0b1868e4deff2b25581f6733"
+      },
+      "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "package_inputs_sha256": "a8f1f2f7c62519f87674e3ed0aa19dce37310288178e9bdcb330060809c6c099",
+      "package_sha256": "250d64e2a1d4eba0562b127c4b8e6bc77e5fb232cd379cbf2b18f4562a342f5c",
+      "returncode": 0
+    },
+    "typed_handlers": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "fixture_sha256": {
+        "fault.dll": "7c85d135f3eaee2347ac11ed8184d5bea9f8368b05e1a2cc77bebdc47fc59aef",
+        "fixture.dll": "630122f25fa647a484b935100d8ee588b45954cc28f6288cfb23e082868b629e"
+      },
+      "host_sha256": "9d97ad9f40883c67cc0af80002ec0b4b724a975dc69919f1d365b4bd6b2f5619",
+      "inputs_sha256": {
+        "host.c": "7bf095e08889f7d32a54eb1909d870a7855bad468f59df0e353c379f63b2ebbe",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "a05c3ebefd7a2069aa0e30712aab873815c37a6e0b1868e4deff2b25581f6733"
+      },
+      "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "package_inputs_sha256": "a8f1f2f7c62519f87674e3ed0aa19dce37310288178e9bdcb330060809c6c099",
+      "package_sha256": "250d64e2a1d4eba0562b127c4b8e6bc77e5fb232cd379cbf2b18f4562a342f5c",
+      "returncode": 0
+    }
+  },
+  "toolchain": {
+    "VCToolsVersion": "14.44.35207",
+    "WindowsSDKVersion": "10.0.22621.0"
+  },
+  "verifier_git_head": "3b234c8a32865b00aeed15e7933c849a217d358e"
+}

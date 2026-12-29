@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+
+public static class Entry
+{
+    public static int Empty(int x)
+    {
+        int found = new List<int>().Contains(x) ? 1 : 0;
+        return found + 3 * new List<int>().IndexOf(x) + 7 * new List<int>().LastIndexOf(x);
+    }
+
+    public static int Forward(int x)
+    {
+        int a = new List<int>(new int[] { ~x, x, x }).IndexOf(x, 1);
+        int b = new List<int>(new int[] { x, ~x, x }).IndexOf(x, 1, 1);
+        return 31 * a + b + (new List<int>(new int[] { ~x, x }).Contains(x) ? 101 : -3);
+    }
+
+    public static int Backward(int x)
+    {
+        int a = new List<int>(new int[] { x, ~x, x, 13 }).LastIndexOf(x);
+        int b = new List<int>(new int[] { x, ~x, x, 13 }).LastIndexOf(x, 1);
+        return a * 17 + b + 31 * new List<int>(new int[] { x, ~x, x }).LastIndexOf(x, 1, 1);
+    }
+
+    public static int DirectFirst(int x)
+    {
+        int at = new List<int>(new int[] { x, ~x, x }).IndexOf(x, 1, 2);
+        var other = new List<int> { ~x, x, ~x };
+        return at * 3 + other.IndexOf(x, 1, 2);
+    }
+
+    public static int VirtualFirst(int x)
+    {
+        var other = new List<int> { ~x, x, ~x };
+        int at = other.LastIndexOf(x, 2, 3);
+        return at * 3 + new List<int>(new int[] { x, ~x, x }).LastIndexOf(x, 2, 3);
+    }
+
+    public static int Guard(int x)
+    {
+        try { return new List<int>(new int[] { x }).IndexOf(x, 1, 2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count") return -71;
+            return e.Message.Length + new List<int>(new int[] { ~x, x }).IndexOf(x, 1, 1);
+        }
+    }
+
+    private static bool Positive(int n)
+    {
+        GC.Collect();
+        return n > 0;
+    }
+
+    public static int Predicates(int x)
+    {
+        int i = new List<int>(new int[] { -11, x, 7 }).FindIndex(1, 2, Positive);
+        int j = new List<int>(new int[] { 13, x, -11 }).FindLastIndex(2, 3, Positive);
+        return i * 7 + j;
+    }
+
+    public static int NullMatch(int x)
+    {
+        try { return new List<int>(new int[] { x }).FindIndex(null); }
+        catch (ArgumentNullException e) { return e.ParamName == "match" ? e.Message.Length : -72; }
+    }
+
+    public static int PredicateRanges(int x)
+    {
+        int a = new List<int>(new int[] { x, 5 }).FindIndex(Positive);
+        int b = new List<int>(new int[] { x, 5 }).FindIndex(1, Positive);
+        int c = new List<int>(new int[] { 5, x }).FindLastIndex(Positive);
+        int d = new List<int>(new int[] { 5, x }).FindLastIndex(0, Positive);
+        return ((a * 3 + b) * 3 + c) * 3 + d;
+    }
+
+    private static bool Reject(int n)
+    {
+        GC.Collect();
+        throw new InvalidOperationException();
+    }
+
+    public static int ListenerThrows(int x)
+    {
+        try { return new List<int>(new int[] { x, 5 }).FindIndex(Reject); }
+        catch (InvalidOperationException)
+        {
+            return new List<int>(new int[] { 5, x }).FindLastIndex(Positive);
+        }
+    }
+
+    public static int Interface(int x)
+    {
+        IList<int> items = new List<int>(new int[] { ~x, x });
+        return items.IndexOf(x);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            Empty, Forward, Backward, DirectFirst, VirtualFirst, Guard, Predicates, NullMatch,
+            PredicateRanges, ListenerThrows, Interface })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

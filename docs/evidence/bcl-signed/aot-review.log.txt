@@ -1,0 +1,8 @@
+inputs 12 SHA256 matches
+artifacts 9 SHA256 matches
+First CoreLib frames and attribution controls {'rows': 357, 'frames': 582, 'aot_hits': 286, 'intrinsics': 10}
+Confirmed 7 AOT compiler rejection controls and 18 receipt mutation controls
+Ledger statuses Counter({'ORIGINAL': 8})
+Main group records Counter({'060002EC': 5, '06000F76': 5, '06000667': 5, '060016A7': 5, '06000675': 5, '060016A9': 5, '0600068C': 5, '060016AB': 5})
+All 8 original AOT methods already present in R8 original declarations
+PASS independent R8 read-only audit

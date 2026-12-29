@@ -1,0 +1,190 @@
+{
+  "accepted": false,
+  "backend": "interpreter",
+  "baseline_sha256": "6287569530f0dc57a368a4122b0fc0e45e0feb3e10e62cf300d264b065e11cb1",
+  "cases": 17,
+  "cases_sha256": "384cbd734b4e0a7a833b5b11cf0d5cd13427ce6b9da77cfd6bc58ac2f8a1b6f7",
+  "counts": {
+    "known-rejection": 13,
+    "passed": 4
+  },
+  "git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "host_sha256": "5c66d45bfb6ab779a75d0aa58521d79d9725f476852255041e1ea8b0e7c8e7ff",
+  "image_sha256": "d1e4e0de50bb1378cca5d313e8c0a04128570762bd20a64c670aebfc42629429",
+  "reference_sha256": "7eee4da1f56bbeed4a58e56e9bd6eca2e9c9f054d40689c1fa1093f1e2ac0fef",
+  "strict": true,
+  "subject": "NovaCLR public C ABI v1",
+  "worktree": "3b234c8 + local TASK-013 through TASK-026 work including linked i32, MSVC x64 Release",
+  "matrix": [
+    {
+      "method": "ExtensionProperty",
+      "reference_token": "0x06000009",
+      "expected": "18",
+      "stage": "invoke",
+      "status": "0",
+      "actual": "18",
+      "outcome": "passed",
+      "diagnostic": ""
+    },
+    {
+      "method": "ExtensionMethod",
+      "reference_token": "0x0600000A",
+      "expected": "13",
+      "stage": "invoke",
+      "status": "0",
+      "actual": "13",
+      "outcome": "passed",
+      "diagnostic": ""
+    },
+    {
+      "method": "ExtensionStatic",
+      "reference_token": "0x0600000B",
+      "expected": "42",
+      "stage": "invoke",
+      "status": "0",
+      "actual": "42",
+      "outcome": "passed",
+      "diagnostic": ""
+    },
+    {
+      "method": "ExtensionOperator",
+      "reference_token": "0x0600000C",
+      "expected": "27",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x0600000C IL_0000: unsupported IL opcode [CSharp14.dll!Language14.ExtensionOperator]"
+    },
+    {
+      "method": "NullAssignment",
+      "reference_token": "0x06000004",
+      "expected": "19",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000004 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.NullAssignment]"
+    },
+    {
+      "method": "NullIndex",
+      "reference_token": "0x06000006",
+      "expected": "26",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000006 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.NullIndex]"
+    },
+    {
+      "method": "UnboundNameof",
+      "reference_token": "0x0600000E",
+      "expected": "14",
+      "stage": "invoke",
+      "status": "0",
+      "actual": "14",
+      "outcome": "passed",
+      "diagnostic": ""
+    },
+    {
+      "method": "SpanReadOnly",
+      "reference_token": "0x06000013",
+      "expected": "11",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000013 IL_0000: unsupported IL opcode [CSharp14.dll!Language14.SpanReadOnly]"
+    },
+    {
+      "method": "SpanInference",
+      "reference_token": "0x06000014",
+      "expected": "12",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000014 IL_0000: unsupported IL opcode [CSharp14.dll!Language14.SpanInference]"
+    },
+    {
+      "method": "SpanWritable",
+      "reference_token": "0x06000015",
+      "expected": "31",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000015 IL_0001: unsupported IL opcode [CSharp14.dll!Language14.SpanWritable]"
+    },
+    {
+      "method": "SpanEmpty",
+      "reference_token": "0x06000016",
+      "expected": "41",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000016 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.SpanEmpty]"
+    },
+    {
+      "method": "LambdaModifiers",
+      "reference_token": "0x0600000D",
+      "expected": "38",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x0600000D IL_0000: unsupported IL opcode [CSharp14.dll!Language14.LambdaModifiers]"
+    },
+    {
+      "method": "FieldProperty",
+      "reference_token": "0x06000011",
+      "expected": "120",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000011 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.FieldProperty]"
+    },
+    {
+      "method": "PartialConstructor",
+      "reference_token": "0x06000007",
+      "expected": "13",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000007 IL_0001: unsupported IL opcode [CSharp14.dll!Language14.PartialConstructor]"
+    },
+    {
+      "method": "PartialEvent",
+      "reference_token": "0x06000008",
+      "expected": "111",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000008 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.PartialEvent]"
+    },
+    {
+      "method": "CompoundAssignment",
+      "reference_token": "0x0600000F",
+      "expected": "9",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x0600000F IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.CompoundAssignment]"
+    },
+    {
+      "method": "Increment",
+      "reference_token": "0x06000010",
+      "expected": "53",
+      "stage": "invoke",
+      "status": "5",
+      "actual": "",
+      "outcome": "known-rejection",
+      "diagnostic": "invoke: 0x06000010 IL_0000: unsupported method, sections or locals [CSharp14.dll!Language14.Increment]"
+    }
+  ]
+}

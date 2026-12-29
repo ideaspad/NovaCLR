@@ -1,0 +1,79 @@
+10.0.14
+StreamVersionLimits	ByContextMajorMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=65534.0.0.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=65534.0.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextMinorMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.65534.0.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.65534.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextBuildMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.65534.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.65534.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextRevisionMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.20.65534, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.65534, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextMajorSentinel	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextMinorSentinel	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextAllSentinels	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextBuildSentinel	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextBuildBeforeMax	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextRevisionSentinel	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.20, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextBothSentinels	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextEarlierMinor	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextEarlierBuild	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.19, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextLaterMinor	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextLaterBuild	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextMajorOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextMinorOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextBuildOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextRevisionOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextIgnoredOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextBuildText	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextRevisionText	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByContextTwoParts	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextThreeParts	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.20, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByContextTwoPartsMissing	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByContextThreePartsMissing	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextMajorMax	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=65534.0.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextMinorMax	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.65534.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextBuildMax	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.10.65534.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextRevisionMax	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.10.20.65534, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextMajorSentinel	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextMinorSentinel	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextAllSentinels	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextBuildSentinel	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextBuildBeforeMax	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextRevisionSentinel	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextBothSentinels	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextEarlierMinor	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextEarlierBuild	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextLaterMinor	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextLaterBuild	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextMajorOverflow	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextMinorOverflow	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextBuildOverflow	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextRevisionOverflow	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextIgnoredOverflow	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextBuildText	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextRevisionText	1696	1697	-1697	-2147481952	2147481951	-	-
+StreamVersionLimits	ByTextTwoParts	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextThreeParts	1665	1664	-1666	-2147481983	2147481982	-	-
+StreamVersionLimits	ByTextTwoPartsMissing	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByTextThreePartsMissing	1796	1797	-1797	-2147481852	2147481851	-	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameMajorMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=65534.0.0.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=65534.0.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameMinorMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.65534.0.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.65534.0.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameBuildMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.65534.0, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.65534.0, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameRevisionMax	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.20.65534, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.20.65534, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameMajorSentinel	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameMinorSentinel	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameAllSentinels	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameBuildSentinel	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameBuildBeforeMax	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameRevisionSentinel	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.20, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameBothSentinels	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameEarlierMinor	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameEarlierBuild	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.19, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameLaterMinor	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameLaterBuild	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameMajorOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameMinorOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameBuildOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameRevisionOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameIgnoredOverflow	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameBuildText	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameRevisionText	1672	1673	-1673	-2147481976	2147481975	-	-
+StreamVersionLimits	ByNameTwoParts	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameThreeParts	1729	1728	-1730	-2147481919	2147481918	StreamVersionPayload, Version=2.10.20, Culture=neutral, PublicKeyToken=null	-
+StreamVersionLimits	ByNameTwoPartsMissing	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionLimits	ByNameThreePartsMissing	1860	1861	-1861	-2147481788	2147481787	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null	StreamVersionPayload, Version=2.10.21, Culture=neutral, PublicKeyToken=null

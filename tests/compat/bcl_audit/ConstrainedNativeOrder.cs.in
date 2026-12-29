@@ -1,0 +1,100 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T High<T>(T x, T y) where T : INumber<T> => T.MaxNative(x, y);
+    private static T Low<T>(T x, T y) where T : INumber<T> => T.MinNative(x, y);
+    private static T Both<T>(T x, T lo, T hi) where T : INumber<T> => T.MinNative(T.MaxNative(x, lo), hi);
+    private static T Twice<T>(T x, T y, T z) where T : INumber<T> => T.MaxNative(T.MaxNative(x, y), z);
+    private static U Right<T, U>(T _, U x, U y) where U : INumber<U> => U.MinNative(x, y);
+    private static int Relay(int x, int y, Func<int, int> use) => use(High(x, y));
+    private static int Next(int x) => Low(x, 27) * 23 + High(x, 13) * 11 + 5;
+    private static int Checked(int x) => checked(x + int.MaxValue);
+
+    public static int Max(int x) => High(x, 7);
+    public static int Min(int x) => Low(x, -5);
+    public static int Nested(int x) => Both(x, -37, 92);
+    public static int Repeated(int x) => Twice(x, -27, 13);
+    public static int Scope(int x) => Right(1L, x, 5);
+    public static int Mixed(int x) => Right("text", x, 5);
+    public static int Tie(int x) => High(x, x) ^ Low(x, x);
+    public static int Floating(int x) => (int)High((double)x, -8.0) + (int)Low((float)x, 13f);
+    public static int Callback(int x) => Relay(x, -9, new Func<int, int>(Next));
+    public static int Fault(int x) => Relay(x, 1, new Func<int, int>(Checked));
+    public static int Caught(int x)
+    {
+        try { return Relay(x, -5, new Func<int, int>(Checked)); }
+        catch (OverflowException) { return Low(x, 49) * 11 + 3; }
+    }
+    public static int Before(int x)
+    {
+        try { return High(checked(x + 1), 41); }
+        catch (OverflowException) { return 83; }
+    }
+
+    private static void Sites(MethodInfo method)
+    {
+        var il = method.GetMethodBody().GetILAsByteArray();
+        var types = method.DeclaringType.GetGenericArguments();
+        var methods = method.GetGenericArguments();
+        for (int i = 0; i + 11 <= il.Length; ++i)
+        {
+            if (il[i] != 0xfe || il[i + 1] != 0x16 || il[i + 6] != 0x28) continue;
+            int constraint = BitConverter.ToInt32(il, i + 2);
+            int token = BitConverter.ToInt32(il, i + 7);
+            var receiver = method.Module.ResolveType(constraint, types, methods);
+            var slot = (MethodInfo)method.Module.ResolveMethod(token, types, methods);
+            if (slot.Name is not ("MaxNative" or "MinNative" or "op_GreaterThan" or "op_LessThan")) continue;
+            var map = receiver.GetInterfaceMap(slot.DeclaringType);
+            var body = map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+            if (body.Module != typeof(int).Module || !body.IsStatic || body.IsAbstract)
+                throw new InvalidOperationException("wrong body");
+            Console.Error.WriteLine($"{method.Name}\t{method.MetadataToken:X8}\t{constraint:X8}\tIL_{i:X4}\t" +
+                $"{token:X8}\t{slot.MetadataToken:X8}\t{slot.Name}\t{receiver.FullName}\t{body.MetadataToken:X8}\t" +
+                $"{body.DeclaringType.Name}\t{body.Name}");
+            if (receiver == typeof(int))
+            {
+                bool comparison = slot.ReturnType == typeof(bool);
+                if (comparison
+                    ? slot.DeclaringType != typeof(IComparisonOperators<int,int,bool>) || !slot.IsAbstract ||
+                      body.DeclaringType != receiver || !body.IsPrivate || body == slot
+                    : slot.DeclaringType != typeof(INumber<int>) || slot.IsAbstract || body != slot)
+                    throw new InvalidOperationException("wrong dispatch");
+            }
+            i += 10;
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        Console.Error.WriteLine(typeof(int).Assembly.Location);
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        if (args.Length == 1)
+        {
+            var host = Assembly.LoadFrom(args.Single()).GetType("NumericWide32Cases", true);
+            Sites(host.GetMethod("Range", flags).MakeGenericMethod(typeof(int)));
+            return;
+        }
+        foreach (string name in new[] { "High", "Low", "Both", "Twice", "Right" })
+        {
+            var method = typeof(Entry).GetMethod(name, flags);
+            Sites(method.MakeGenericMethod(name == "Right" ? [typeof(long), typeof(int)] : [typeof(int)]));
+        }
+        Sites(typeof(Entry).GetMethod("High", flags).MakeGenericMethod(typeof(double)));
+        Sites(typeof(Entry).GetMethod("Low", flags).MakeGenericMethod(typeof(float)));
+        Sites(typeof(INumber<int>).GetMethod("MaxNative"));
+        Sites(typeof(INumber<int>).GetMethod("MinNative"));
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int,int> op in new Func<int,int>[] {
+            Max, Min, Nested, Repeated, Scope, Mixed, Tie, Floating, Callback, Caught, Before
+        })
+            Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+    }
+}

@@ -1,0 +1,12 @@
+copy-to QueueEscape 06000008 IL_0007 10102 00000008 5
+copy-to StackEscape 06000009 IL_0007 10102 00000008 5
+copy-to BitsEscape 0600000A IL_0008 10102 00000008 5
+PASS T054.5: 25 caught/controls + 15 escapes + 5 recovery per host; 0 managed events
+PASS T054.6: all 6 sources and 8 table digests, 10878 closed roots, 2331 open, 31513 distinct instances, 4130 marker counts and 30749 stop counts, unions 7750/8261, 10 controls, one separately ablated binding
+stack peak marker None
+PASS T054.7: Release x64 stack reserve/commit 1048576/4096, 16 exact host pairs, 64 success + 16 depth status 7 with intact sentinels
+FilterSign ['0', '1', '1', '124', '2147483647'] 30
+FilterAbs ['0', '1', '1', '123', '2147483647'] 31
+FilterThrows ['0', '1', '1', '-2146233066', '2147483647'] 38
+FilterRethrow ['0', '1', '1', '125', '2147483647'] 33
+PASS T054.8: identity 40+5, distinct format and literal, 20 filtered calls, raw stack and paired reentry records {'enter': 53, 'return': 39, 'service': 10, 'throw': 5, 'suspend': 4, 'leaf': 2, 'resume': 4, 'unwind': 14, 'rethrow': 1}

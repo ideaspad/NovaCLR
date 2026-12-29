@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Reflection.Emit;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Higher<T>(T a, T b) where T : INumber<T> => T.Max(a, b);
+    private static T Lower<T>(T a, T b) where T : INumber<T> => T.Min(a, b);
+    private static int Way<T>(T x) where T : INumber<T> => T.Sign(x);
+    private static T Range<T>(T x, T lo, T hi) where T : INumber<T> => T.Max(T.Min(x, hi), lo);
+    private static T Again<T>(T x, T a, T b) where T : INumber<T> => T.Min(T.Min(x, a), b);
+    private static U Second<T, U>(T unused, U a, U b) where U : INumber<U> => U.Max(a, b);
+    private static int Relay<T>(T x, Func<int, int> fn) where T : INumber<T> => fn(T.Sign(x));
+    private static int Checked(int x) => checked(x + int.MaxValue);
+    private static int Next(int x) => (int)Higher((long)x, -17L) + (int)Lower((uint)x, 19U) * 23;
+    private static int Fold(long x) => (int)x ^ (int)(x >> 32);
+    private static int FoldUnsigned(ulong x) => (int)x ^ (int)(x >> 32);
+
+    public static int Signed(int x) => Fold(Higher((long)x << 32, -0x1_10000000L)) * 23 +
+        Fold(Lower((long)x << 32, 0x1_20000000L)) * 7 + Way((long)x) * 17;
+
+    public static int Unsigned(int x) => (int)Higher((uint)x, 0x80000001U) * 23 +
+        (int)Lower((uint)x, 0x7FFFFFFFU) * 7 + Way((uint)x) * 17;
+
+    public static int UnsignedLong(int x) => FoldUnsigned(Higher((ulong)x, 0x8000000000000001UL)) * 23 +
+        FoldUnsigned(Lower((ulong)x, 0x7FFFFFFFFFFFFFFFUL)) * 7 + Way((ulong)x) * 17;
+
+    public static int Narrow(int x) => Higher((sbyte)x, (sbyte)-17) * 23 + Lower((sbyte)x, (sbyte)31) * 7 +
+        Way((sbyte)x) * 17;
+    public static int Octet(int x) => Higher((byte)x, (byte)151) * 23 + Lower((byte)x, (byte)137) * 7 +
+        Way((byte)x) * 17;
+    public static int Short(int x) => Higher((short)x, (short)-2311) * 23 + Lower((short)x, (short)4754) * 7 +
+        Way((short)x) * 17;
+    public static int UnsignedShort(int x) => Higher((ushort)x, (ushort)33901) * 23 +
+        Lower((ushort)x, (ushort)32841) * 7 + Way((ushort)x) * 17;
+    public static int SignedNative(int x) => (int)Higher((nint)x, (nint)(-149)) * 23 +
+        (int)Lower((nint)x, (nint)177) * 7 + Way((nint)x) * 17;
+    public static int UnsignedNative(int x) => (int)Higher((nuint)x, (nuint)151) * 23 +
+        (int)Lower((nuint)x, (nuint)111) * 7 + Way((nuint)x) * 17;
+    public static int Closed(int x) => Fold(Range((long)x << 1, -79L, 280L)) * 29 +
+        (int)Range((uint)x, 27U, 0xEEEEEEEEU) + FoldUnsigned(Range((ulong)x, 19UL, 0xFFFFFFFFFFFFUL));
+    public static int Repeated(int x) => Fold(Again((long)x, -2L, 3L)) + (int)Again((uint)x, 0xFFFFF111U, 8U);
+    public static int Scope(int x) => Fold(Second(10U, (long)x << 32, -5L)) + (int)Second(-1L, (uint)x, 17U);
+
+    public static int Callback(int x) => Relay((long)x, new Func<int, int>(Next));
+    public static int Fault(int x) => Relay((long)x, new Func<int, int>(Checked));
+    public static int Caught(int x)
+    {
+        try { return Relay((uint)x, new Func<int, int>(Checked)); }
+        catch (OverflowException) { return (int)Lower((long)x, 9L) * 11 + 5; }
+    }
+    public static int Before(int x)
+    {
+        try { return (int)Higher((long)checked(x + 1), 37L); }
+        catch (OverflowException) { return 83; }
+    }
+    public static int Mixed(int x) => (int)Second("text", (long)x, 5L);
+
+    public static int IntControl(int x) => Higher(x, -7) + Lower(x, 3) * 5 + Way(x) * 17;
+    public static int FloatControl(int x) => (int)Higher((double)x, -5.0) + (int)Lower((float)x, 1.0f) * 3 +
+        Way((double)x) * 17;
+    public static int Direct(int x) => Fold(long.Max(x, 4)) + (int)uint.Min((uint)x, 0xFFFFFFFFU) * 7 +
+        ulong.Sign((ulong)x);
+
+    public static int Owner(int x) => (int)Bound<long>.Least((long)x, 0x80000001L) * 11 +
+        (int)Bound<uint>.Least((uint)x, 0x80000001U);
+    public static int SameSlots(int x) => (int)Second(1L, (long)x, -9L);
+    public static int SameOwner(int x) => (int)Bound<long>.Choose((long)x, 47L, -3L);
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        Console.Error.WriteLine(typeof(long).Assembly.Location);
+        if (args.Length == 1)
+        {
+            var priority = Assembly.LoadFrom(args.Single());
+            var wide = priority.GetType("NumericWide32Cases", true);
+            Inspect.Map(wide.GetMethod("GenericRange"));
+            Inspect.Map(wide.GetMethod("GenericPositive"));
+            Inspect.Map(priority.GetType("NamedMath32Cases", true).GetMethod("GenericScale"));
+            return;
+        }
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int, int> op in new Func<int, int>[] {
+            Signed, Unsigned, UnsignedLong, Narrow, Octet, Short, UnsignedShort, SignedNative, UnsignedNative,
+            Closed, Repeated, Scope, Callback, Caught, Before, Mixed, Owner, SameSlots, SameOwner,
+            IntControl, FloatControl, Direct
+        })
+        {
+            Inspect.Map(op.Method);
+            Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+        }
+        Inspect.Map(typeof(Entry).GetMethod(nameof(Next), BindingFlags.NonPublic | BindingFlags.Static));
+    }
+}
+
+public static class Bound<T> where T : INumber<T>
+{
+    public static T Least(T a, T b) => T.Min(a, b);
+    public static T Choose<U>(T a, T b, U unused) => T.Max(a, b);
+}
+
+static class Inspect
+{
+    static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.FieldType == typeof(OpCode))
+        .Select(f => (OpCode)f.GetValue(null)).ToDictionary(op => unchecked((ushort)op.Value));
+
+    static IEnumerable<(int At, int Constraint, int Operand)> Calls(MethodInfo method)
+    {
+        byte[] il = method.GetMethodBody().GetILAsByteArray();
+        int prefix = 0;
+        for (int i = 0; i < il.Length;)
+        {
+            int at = i;
+            ushort code = il[i++];
+            if (code == 0xfe) code = (ushort)(0xfe00 | il[i++]);
+            var op = Codes[code];
+            int size = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineI or OperandType.ShortInlineBrTarget or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => checked((BitConverter.ToInt32(il, i) + 1) * 4),
+                _ => 4
+            };
+            if (size < 0 || i + size > il.Length) throw new BadImageFormatException();
+            if (op == OpCodes.Call)
+                yield return (at, prefix, BitConverter.ToInt32(il, i));
+            prefix = op == OpCodes.Constrained ? BitConverter.ToInt32(il, i) : 0;
+            i += size;
+        }
+    }
+
+    static void Need(bool valid)
+    {
+        if (!valid) throw new InvalidOperationException("unexpected CLI metadata");
+    }
+
+    static MethodInfo Resolve(MethodInfo caller, int token) => (MethodInfo)caller.Module.ResolveMethod(
+        token, caller.DeclaringType.GetGenericArguments(), caller.GetGenericArguments());
+
+    public static void Map(MethodInfo outer)
+    {
+        foreach (var edge in Calls(outer))
+        {
+            if (outer.Module.ResolveMethod(edge.Operand) is not MethodInfo inner ||
+                inner.Module != outer.Module || inner.ContainsGenericParameters ||
+                !(inner.IsGenericMethod || inner.DeclaringType.IsGenericType)) continue;
+            Type[] declaring = inner.DeclaringType.GetGenericArguments(), method = inner.GetGenericArguments();
+            foreach (var call in Calls(inner))
+            {
+                if (call.Constraint == 0) continue;
+                var slot = Resolve(inner, call.Operand);
+                if (slot.Name is not ("Max" or "Min" or "Sign")) continue;
+                var self = inner.Module.ResolveType(call.Constraint, declaring, method);
+                Need(slot.DeclaringType == typeof(INumber<>).MakeGenericType(self));
+                var map = self.GetInterfaceMap(slot.DeclaringType);
+                var target = map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+                var parameters = target.GetParameters();
+                Need(outer.Module == inner.Module && target.Module == typeof(int).Module &&
+                     target != slot && target.DeclaringType == self && target.Name == slot.Name &&
+                     target.IsStatic && target.ReturnType == slot.ReturnType &&
+                     parameters.Length == (slot.Name == "Sign" ? 1 : 2) &&
+                     parameters.All(p => p.ParameterType == self));
+                var calls = new List<string>();
+                var caller = target;
+                while (self != typeof(float) && self != typeof(double))
+                {
+                    var child = Calls(caller).ToArray();
+                    if (child.Length == 0) break;
+                    Need(child.Length == 1 && calls.Count < 4 && child[0].Constraint == 0);
+                    var callee = Resolve(caller, child[0].Operand);
+                    Need(callee.Module == target.Module && callee.MetadataToken == child[0].Operand &&
+                         callee.Name == target.Name && callee.DeclaringType == typeof(Math));
+                    calls.Add($"IL_{child[0].At:X4}:{callee.MetadataToken:X8}:{callee.DeclaringType.FullName}");
+                    caller = callee;
+                }
+                string helper = calls.Count == 0 ? "-" : string.Join(',', calls);
+                Console.Error.WriteLine($"{outer.DeclaringType.FullName}::{outer.Name}\t{outer.MetadataToken:X8}\t" +
+                    $"IL_{edge.At:X4}\t{edge.Operand:X8}\t{inner.DeclaringType.Name}::{inner.Name}\t" +
+                    $"{inner.MetadataToken:X8}\t{call.Constraint:X8}\tIL_{call.At:X4}\t{call.Operand:X8}\t" +
+                    $"{slot.MetadataToken:X8}\t{slot.Name}\t{self.FullName}\t{target.MetadataToken:X8}\t{helper}");
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Generations.cs" />
+    <EmbeddedResource Include="$(Original)" LogicalName="Catalog.dll" />
+    <EmbeddedResource Include="$(Replacement)" LogicalName="Replacement.dll" />
+    <EmbeddedResource Include="$(Referenced)" LogicalName="Referenced.dll" />
+  </ItemGroup>
+</Project>

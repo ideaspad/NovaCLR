@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="VarianceApp.cs" />
+    <Compile Include="Sites.cs" />
+    <ProjectReference Include="VarianceLib.csproj" />
+    <ProjectReference Include="VarianceBridge.csproj" />
+    <ProjectReference Include="VarianceTwin.csproj" Aliases="Twin" />
+  </ItemGroup>
+</Project>

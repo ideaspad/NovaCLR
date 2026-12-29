@@ -1,0 +1,17 @@
+ExtensionProperty	18
+ExtensionMethod	13
+ExtensionStatic	42
+ExtensionOperator	27
+NullAssignment	19
+NullIndex	26
+UnboundNameof	14
+SpanReadOnly	11
+SpanInference	12
+SpanWritable	31
+SpanEmpty	41
+LambdaModifiers	38
+FieldProperty	120
+PartialConstructor	13
+PartialEvent	111
+CompoundAssignment	9
+Increment	53

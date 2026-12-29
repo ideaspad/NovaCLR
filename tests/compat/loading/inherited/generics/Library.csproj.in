@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>@assembly@</AssemblyName>
+    <PackageId>$(MSBuildProjectName)</PackageId>
+    <DefineConstants>$(DefineConstants);@symbols@</DefineConstants>
+    <ChainReferences>@references@</ChainReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../@source@.cs" />
+    <ProjectReference Include="$(ChainReferences)" Condition="'$(ChainReferences)' != ''" />
+  </ItemGroup>
+</Project>

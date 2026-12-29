@@ -1,0 +1,220 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public interface IMatrixValue { int Read(); }
+
+public class MatrixBase : IMatrixValue
+{
+    public int Value;
+    public MatrixBase(int x) { Value = x; }
+    public virtual int Read() => Value;
+}
+
+public sealed class MatrixChild : MatrixBase
+{
+    public MatrixChild(int x) : base(x) { }
+    public override int Read() => Value ^ 47;
+}
+
+public sealed class MatrixOther : IMatrixValue
+{
+    private int value;
+    public MatrixOther(int x) { value = x; }
+    public int Read() => value ^ 47;
+}
+
+public static class ReferenceTransferCases
+{
+    public static int ClearRange(int x)
+    {
+        var a = new MatrixBase[2, 3];
+        a[0, 0] = new MatrixChild(x);
+        a[0, 2] = a[1, 0] = a[1, 1] = a[1, 2] = a[0, 0];
+        ref MatrixBase alias = ref a[1, 0];
+        Array.Clear(a, 2, 3);
+        GC.Collect();
+        if (a[0, 2] != null || alias != null || a[1, 1] != null || a[1, 2] != a[0, 0]) return x;
+        alias = new MatrixBase(x);
+        Array.Clear(a);
+        GC.Collect();
+        return a[0, 0] == null && a[1, 2] == null && alias == null ? x ^ 47 : x;
+    }
+
+    public static int ClearBound(int x)
+    {
+        var a = (IMatrixValue[,])Array.CreateInstance(typeof(IMatrixValue), new[] { 2, 3 }, new[] { -7, 11 });
+        a[-7, 11] = new MatrixOther(x);
+        a[-7, 13] = a[-6, 11] = a[-6, 12] = a[-7, 11];
+        Array.Clear(a, -5, 2);
+        Array.Clear(a, -1, 0);
+        GC.Collect();
+        if (a[-7, 13] != null || a[-6, 11] != null || a[-7, 11] != a[-6, 12]) return x;
+        return a[-6, 12].Read();
+    }
+
+    public static int ClearLimits(int x)
+    {
+        var a = (MatrixBase[,])Array.CreateInstance(typeof(MatrixBase), new[] { 2, 2 }, new[] { int.MinValue, 4 });
+        a[int.MinValue, 4] = new MatrixChild(x);
+        a[int.MinValue + 1, 5] = a[int.MinValue, 4];
+        int errors = 0;
+        try { Array.Clear(a, int.MaxValue, 1); } catch (IndexOutOfRangeException) { ++errors; }
+        try { Array.Clear(a, int.MinValue + 1, 4); } catch (IndexOutOfRangeException) { ++errors; }
+        try { Array.Clear(a, int.MinValue, -1); } catch (IndexOutOfRangeException) { ++errors; }
+        Array.Clear(a, int.MinValue + 3, 1);
+        return errors == 3 && a[int.MinValue + 1, 5] == null ? a[int.MinValue, 4].Read() : x;
+    }
+
+    public static int ClearSingle(int x)
+    {
+        Array a = Array.CreateInstance(typeof(MatrixBase), new[] { 2 }, new[] { 19 });
+        a.SetValue(new MatrixChild(x), 19);
+        a.SetValue(new MatrixChild(x), 20);
+        try { Array.Clear(a, 18, 0); }
+        catch (IndexOutOfRangeException)
+        {
+            Array.Clear(a, 19, 1);
+            GC.Collect();
+            return a.GetValue(19) == null ? ((MatrixBase)a.GetValue(20)).Read() : x;
+        }
+        return x;
+    }
+
+    public static int ClearEmpty(int x)
+    {
+        var lengths = new int[32];
+        var lower = new int[32];
+        lower[0] = -1;
+        Array a = Array.CreateInstance(typeof(MatrixBase), lengths, lower);
+        Array.Clear(a, -1, 0);
+        Array.Clear(a);
+        try { Array.Clear(a, 0, 0); }
+        catch (IndexOutOfRangeException) { return x ^ 47; }
+        return x;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Fill(MatrixBase[,] a, int x)
+    {
+        a[1, 0] = new MatrixChild(x);
+        a[1, 1] = new MatrixChild(x);
+        return new WeakReference(a[1, 0]);
+    }
+
+    public static int ClearReclaim(int x)
+    {
+        var a = new MatrixBase[2, 2];
+        var watch = Fill(a, x);
+        GC.Collect();
+        if (!watch.IsAlive) return x;
+        Array.Clear(a, 2, 1);
+        GC.Collect();
+        return !watch.IsAlive && a[1, 0] == null ? a[1, 1].Read() : x;
+    }
+
+    public static int Prefix(int x)
+    {
+        var a = (MatrixChild[,])Array.CreateInstance(typeof(MatrixChild), new[] { 2, 3 }, new[] { -4, 7 });
+        var b = (MatrixChild[,])Array.CreateInstance(typeof(MatrixChild), new[] { 3, 2 }, new[] { 10, -2 });
+        a[-4, 9] = new MatrixChild(x);
+        a[-3, 7] = new MatrixChild(x + 1);
+        b[12, -1] = a[-4, 9];
+        Array.Copy(a, b, 5);
+        Array.Clear(a);
+        GC.Collect();
+        if (b[11, -2] != b[12, -1] || b[11, -1].Value != x + 1) return x;
+        return b[11, -2].Read();
+    }
+
+    public static int Overlap(int x)
+    {
+        var a = new MatrixBase[2, 1037];
+        a[0, 0] = new MatrixChild(x);
+        a[0, 1036] = new MatrixBase(x + 1);
+        a[1, 1035] = new MatrixBase(x + 2);
+        Array.Copy(a, 0, a, 1, a.Length - 1);
+        GC.Collect();
+        if (a[1, 0].Value != x + 1 || a[1, 1036].Value != x + 2) return x;
+        Array.Copy(a, 1, a, 0, a.Length - 1);
+        return a[1, 0] == null && a[0, 1036].Value == x + 1 ? a[0, 0].Read() : x;
+    }
+
+    public static int Widen(int x)
+    {
+        MatrixBase[,] a = new MatrixChild[2, 3];
+        var b = new IMatrixValue[3, 2];
+        a[0, 2] = new MatrixChild(x);
+        a[1, 0] = new MatrixChild(x + 1);
+        b[2, 0] = new MatrixOther(x);
+        Array.Copy(a, 1, b, 2, 4);
+        Array.Clear(a);
+        GC.Collect();
+        if (b[1, 0] != null || ((MatrixBase)b[2, 0]).Value != x + 1) return x;
+        return b[1, 1].Read();
+    }
+
+    public static int Partial(int x)
+    {
+        var a = (IMatrixValue[,])Array.CreateInstance(typeof(IMatrixValue), new[] { 2, 2 }, new[] { -2, 8 });
+        var b = (MatrixChild[,])Array.CreateInstance(typeof(MatrixChild), new[] { 2, 3 }, new[] { 4, -1 });
+        a[-2, 8] = new MatrixChild(x);
+        a[-1, 8] = new MatrixOther(x);
+        a[-1, 9] = new MatrixChild(x + 1);
+        b[4, 1] = b[5, -1] = b[5, 0] = new MatrixChild(x + 2);
+        try { Array.Copy(a, -2, b, 5, 4); }
+        catch (InvalidCastException)
+        {
+            Array.Clear(a);
+            GC.Collect();
+            if (b[4, 1] != null || b[5, -1].Value != x + 2 || b[5, 0] != b[5, -1]) return x;
+            return b[4, 0].Read();
+        }
+        return x;
+    }
+
+    public static int Errors(int x)
+    {
+        var a = new MatrixChild[2, 3];
+        var b = new MatrixChild[1, 2, 3];
+        a[0, 0] = new MatrixChild(x);
+        int errors = 0;
+        try { Array.Copy(a, b, -1); } catch (RankException) { ++errors; }
+        try { Array.Copy(a, -1, a, 0, 0); } catch (ArgumentOutOfRangeException) { ++errors; }
+        try { Array.Copy(a, 1, a, 0, 6); } catch (ArgumentException) { ++errors; }
+        Array.Copy(a, 6, a, 6, 0);
+        return errors == 3 ? a[0, 0].Read() : x;
+    }
+
+    public static int CrossZero(int x)
+    {
+        var a = (MatrixBase[,])Array.CreateInstance(typeof(MatrixBase), new[] { 3, 2 }, new[] { -3, 1 });
+        var b = (MatrixBase[,])Array.CreateInstance(typeof(MatrixBase), new[] { 2, 3 }, new[] { -2, -3 });
+        a[-2, 2] = new MatrixChild(x);
+        a[-1, 1] = new MatrixBase(x + 1);
+        Array.Copy(a, 0, b, 1, 2);
+        Array.Clear(a, 0, 2);
+        return b[-1, -2].Value == x + 1 && a[-2, 2] == null && a[-1, 1] == null ? b[-1, -3].Read() : x;
+    }
+
+    public static int RankOne(int x)
+    {
+        Array a = Array.CreateInstance(typeof(MatrixBase), new[] { 3 }, new[] { -2 });
+        Array b = Array.CreateInstance(typeof(MatrixBase), new[] { 4 }, new[] { 7 });
+        a.SetValue(new MatrixChild(x), -1);
+        Array.Copy(a, b, 3);
+        Array.Clear(a);
+        GC.Collect();
+        return ((MatrixBase)b.GetValue(8)).Read();
+    }
+
+    public static int Unrelated(int x)
+    {
+        var a = new MatrixChild[2, 1];
+        var b = new MatrixOther[1, 2];
+        a[0, 0] = new MatrixChild(x + 1);
+        b[0, 0] = new MatrixOther(x);
+        try { Array.Copy(a, b, 2); }
+        catch (ArrayTypeMismatchException) { return b[0, 0].Read(); }
+        return x;
+    }
+}

@@ -1,0 +1,9 @@
+owner	group	source	HResult	ParamName_or_length	length	message
+decimal	Sign	oracle	-2147024809	null	38	'1.0000' cannot be greater than -0.50.
+decimal	Sign	NovaCLR	-2147024809	null	38	'1.0000' cannot be greater than -0.50.
+decimal	Scaled	oracle	-2147024809	null	43	'1.0000000000' cannot be greater than 0.50.
+decimal	Scaled	NovaCLR	-2147024809	null	43	'1.0000000000' cannot be greater than 0.50.
+Math	Sign	oracle	-2147024809	null	38	'1.0000' cannot be greater than -0.50.
+Math	Sign	NovaCLR	-2147024809	null	38	'1.0000' cannot be greater than -0.50.
+Math	Scaled	oracle	-2147024809	null	43	'1.0000000000' cannot be greater than 0.50.
+Math	Scaled	NovaCLR	-2147024809	null	43	'1.0000000000' cannot be greater than 0.50.

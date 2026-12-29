@@ -1,0 +1,19 @@
+SELECT 178 roots, 372 root-sites, 134 locations, 6651 calls, 35 prior root-sites
+REJECT overwritten sentinel wrong rejection
+REJECT wrong status wrong rejection
+REJECT bad location unattributed refusal
+REJECT other legal site changed per-root rejection
+REJECT masked scalar rejection changed per-root rejection
+REJECT duplicate reported on empty load unattributed refusal
+REJECT wrong image invoke:
+REJECT host disagreement changed host output
+REJECT dispatch before refusal dispatch outside
+REJECT managed before refusal managed frame for rejected
+REJECT resurrect native dispatch outside
+REJECT extra site dispatch outside
+REJECT wrong root wrong entry
+REJECT wrong bitcast wrong nested frame
+REJECT service as return wrong nested frame
+REJECT return as unwind wrong nested frame
+REJECT swapped signed events changed event order
+PASS 17 rejections and restore

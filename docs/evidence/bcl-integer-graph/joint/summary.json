@@ -1,0 +1,74 @@
+{
+  "added": {
+    "direct": 320,
+    "legacy": 0,
+    "nested": 6935,
+    "rethrow": 0,
+    "return": 7195,
+    "service": 0,
+    "throw": 30,
+    "unwind": 60
+  },
+  "added_definitions": 81,
+  "added_entries": 36,
+  "delegate_invoke_dispatches": 910,
+  "direct_signature_witnesses": 10362,
+  "entry_qualified_sites": 59,
+  "images": {
+    "578203d4915aa43283a3d6fa1083f4b80f333ef544e39ff0fcfdada1b7499a7d": [
+      "Microsoft.VisualBasic.Core",
+      "15.0.0.0",
+      "fa288719-495b-40a1-b275-2142817f3d39"
+    ],
+    "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28": [
+      "System.Private.CoreLib",
+      "10.0.0.0",
+      "47f87616-cc44-40db-91db-a39140060003"
+    ],
+    "c024e216bd3dc56da2ff72e0b3be0b71fa6f367485f1f0c565cc342ab7153fc0": [
+      "Priority",
+      "1.0.0.0",
+      "2c107853-8ca9-4270-b221-f8cc0581189c"
+    ]
+  },
+  "inputs": {
+    "Priority.dll": "c024e216bd3dc56da2ff72e0b3be0b71fa6f367485f1f0c565cc342ab7153fc0",
+    "after": [
+      "60a25ac69e6654430c170537a1810844d5a8cfcda9a9045623e545ee35ed536d",
+      "fd8e911385e37903be29c1cc31f27c6064602fa8b9cf7d9459edfabdbd9edbcc",
+      "57447eeb4cf4b14ba5a6eb02b1b61c509bf00326cfc77c3d54da400a7e7f821a",
+      "e5dbb83b3f13b1761a4614a6dcbd9c1390babba64b9acd160f936b5f811bdacd"
+    ],
+    "before": [
+      "2f9765a4e51ee6072dc21d0b52465a57ff1260871713180955ab529fbbe9d5c4",
+      "e249e2b30e5e0244b746f9fa5cc246662acdd2fe146984bd285223c977840eef",
+      "faf00e4378e994ebb1ad75cea68ca3d8372b01da8864370665a4cb523c8635af",
+      "f9697b4e10c5e4c3abbdd992187d52c39e3045bf189bb681052d2c34a7afc1e1"
+    ],
+    "cases.tsv": "62dcd7023bce5af677fa2656d897c8df0d4ac5e100d90758207b2d043eafe69d",
+    "index": "e7d5c58474e1bd4bec5ba81dd9ecc9fd72e8558150e03cdd7d877a29254c91e9",
+    "inventory": "ac7bd97c28f51a9a451bcc0b860579723fc031409c405fca745a5c630acfc068",
+    "pair": "Y43-Y44",
+    "trace.tsv": "38f07b40a7d471e860d337e82adb15e1a68db1e722997a3e7563f609a716e6c5"
+  },
+  "mixed_definitions": 2,
+  "physical_sites": 50,
+  "records": {
+    "added_roots": 320,
+    "added_rows": 14540,
+    "after_rows": 1496899,
+    "audit_rows": 2912342,
+    "before_rows": 1482359
+  },
+  "renumbered": 0,
+  "retained": {
+    "direct": 581140,
+    "legacy": 83,
+    "nested": 15838,
+    "rethrow": 0,
+    "return": 596684,
+    "service": 288168,
+    "throw": 152,
+    "unwind": 294
+  }
+}

@@ -1,0 +1,130 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Runtime.Intrinsics.X86;
+
+// No backing array or list. The third element cancels the second only if
+// checked arithmetic reaches it. Observe cleanup after either exit.
+sealed class Cursor : IEnumerable<int>, IEnumerator<int>
+{
+    readonly int first;
+    public int Opens, Moves, Reads, Closes;
+
+    public Cursor(int x) => first = x;
+
+    public IEnumerator<int> GetEnumerator()
+    {
+        ++Opens;
+        return this;
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    public bool MoveNext() => ++Moves <= 3;
+    public int Current
+    {
+        get
+        {
+            ++Reads;
+            return Moves == 1 ? first : Moves == 2 ? 1 : -1;
+        }
+    }
+    object IEnumerator.Current => Current;
+    public void Reset() => throw new NotSupportedException();
+    public void Dispose() => ++Closes;
+}
+
+public static class SumPublic
+{
+    public static int Guard(int x) => x + 19;
+
+    /* GENERATED METHODS */
+
+    public static int Filtered(int x)
+    {
+        var a = new int[5];
+        a[0] = x;
+        a[1] = 72;
+        a[2] = -1;
+        a[3] = 72;
+        a[4] = 1;
+        return Enumerable.Sum(a.Where(v => v != 72));
+    }
+
+    public static int ReadOnly(int x)
+    {
+        var list = new List<int>();
+        list.Add(x);
+        list.Add(1);
+        list.Add(-1);
+        return Enumerable.Sum(list.AsReadOnly());
+    }
+
+    public static int Opaque(int x) => Enumerable.Sum(new Cursor(x));
+
+    public static int Cleanup(int x)
+    {
+        var source = new Cursor(x);
+        int escaped = 0;
+        try { _ = Enumerable.Sum(source); }
+        catch (OverflowException) { escaped = 1; }
+        return escaped * 10000 + source.Opens * 1000 + source.Moves * 100
+            + source.Reads * 10 + source.Closes;
+    }
+
+    public static int NullSource(int x) => Enumerable.Sum((IEnumerable<int>)null);
+
+    public static int CatchNull(int x)
+    {
+        try { return Enumerable.Sum((IEnumerable<int>)null); }
+        catch (ArgumentNullException e) { return e.HResult; }
+    }
+
+    public static int RecoverNull(int x)
+    {
+        var a = new int[1];
+        a[0] = x;
+        try { return Enumerable.Sum((IEnumerable<int>)null); }
+        catch (ArgumentNullException) { return Enumerable.Sum(a); }
+    }
+
+    public static int RecoverOverflow(int x)
+    {
+        var a = new int[32];
+        a[0] = x;
+        a[1] = 1;
+        try { return Enumerable.Sum(a); }
+        catch (OverflowException)
+        {
+            a[1] = -1;
+            return Enumerable.Sum(a);
+        }
+    }
+
+    static void Probe(string name, Func<int, int> method)
+    {
+        foreach (int value in new int[] { 0, 1, -1, int.MinValue, int.MaxValue, 2 })
+        {
+            try
+            {
+                int result = method(value);
+                Console.WriteLine($"{name}\t{value}\tok\t{result}");
+            }
+            catch (Exception ex) when (ex is OverflowException or ArgumentNullException)
+            {
+                Console.WriteLine($"{name}\t{value}\t{ex.GetType().FullName}\t{ex.HResult}");
+            }
+        }
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Console.Error.WriteLine($"{Environment.Version} {Vector.IsHardwareAccelerated} {Vector<int>.Count} {Avx2.IsSupported}");
+        Console.Error.WriteLine(typeof(Enumerable).Assembly.Location);
+        Console.Error.WriteLine(typeof(int).Assembly.Location);
+        /* GENERATED CALLS */
+    }
+}

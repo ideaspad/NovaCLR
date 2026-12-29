@@ -1,0 +1,55 @@
+using System;
+using System.IO;
+
+public static class Entry
+{
+    static string Left(int x) => x == 0 ? null : x == 1 ? "" : x == -1 ? "a\0b" :
+        x < 0 ? "\ud800XY\udfff" : "abcde\0fg\ud800hijklmnopqrstuvwxyz";
+    static string Right(int x) => x == 0 ? null : x == 1 ? null : x == -1 ? string.Concat("a\0", "b".ToString()) :
+        x < 0 ? "\ud800XY\udffe" : "abcde\0fg\ud800hijklmnopqrstuvwxyz";
+    static string Long(int x) => new string('a', x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 3 : x < 0 ? 18 : 151);
+    static string Search(int x) => x == 0 ? "" : x == 1 ? "a" : x == -1 ? "a\0b\0" :
+        x < 0 ? "\ud800\udfff\ud800" : "0123456789ABCDEFabc\0defghijklmnopq\udfff";
+    static char Item(int x) => x == 1 ? 'z' : x < -1 ? '\ud800' : x > 1 ? '\udfff' : '\0';
+
+    public static int Same(int x) => Left(x) == Right(x) ? 1 : 0;
+    public static int Different(int x) => Left(x) != Right(x) ? 1 : 0;
+    public static int Static(int x) => string.Equals(Left(x), Right(x)) ? 1 : 0;
+    public static int Instance(int x) => Search(x).Equals(Right(x)) ? 1 : 0;
+    public static int Repeated(int x) => Long(x).Equals(Long(x)) ? 1 : 0;
+    public static int Tail(int x) => string.Equals(Long(x) + "B", Long(x) + "C") ? 1 : 0;
+    public static int Head(int x) => string.Equals("X" + Long(x), "Y" + Long(x)) ? 1 : 0;
+    public static int DifferentSize(int x) => Long(x) != Long(x) + "a" ? 1 : 0;
+    public static int Contains(int x) => Search(x).Contains(Item(x)) ? 1 : 0;
+    public static int First(int x) => Search(x).IndexOf(Item(x));
+    public static int Last(int x) => Search(x).LastIndexOf(Item(x));
+    public static int LongFirst(int x) => (Long(x) + "AX").IndexOf('X');
+    public static int LongLast(int x) => ("A" + Long(x)).LastIndexOf('A');
+    public static int Empty(int x) => Long(x).Contains('\0') ? 1 : 0;
+    public static int Missing(int x)
+    {
+        string value = null;
+        try { return value.IndexOf(Item(x)); }
+        catch (NullReferenceException) { return 73; }
+    }
+
+    static void Write(Func<int, int> test, int offset = 12)
+    {
+        var m = test.Method;
+        var body = m.GetMethodBody().GetILAsByteArray();
+        int raw = BitConverter.ToInt32(body, offset + 1);
+        var target = m.Module.ResolveMethod(raw);
+        if (target.DeclaringType != typeof(string) || body[offset] != (target.IsStatic ? 0x28 : 0x6f))
+            throw new InvalidDataException(m.Name);
+        File.AppendAllText("sites.tsv", $"{m.Name}\t{m.MetadataToken:X8}\tIL_{offset:X4}\t" +
+            $"{body[offset]:X2}\t{raw:X8}\t{target.MetadataToken:X8}\tSystem.String::{target.Name}\n");
+        Console.WriteLine($"Entry\t{m.Name}\t{test(0)}\t{test(1)}\t{test(-1)}\t{test(int.MinValue)}\t{test(int.MaxValue)}");
+    }
+
+    public static void Main()
+    {
+        Write(Same); Write(Different); Write(Static); Write(Instance); Write(Repeated);
+        Write(Tail, 32); Write(Head, 32); Write(DifferentSize, 22); Write(Contains); Write(First);
+        Write(Last); Write(LongFirst, 18); Write(LongLast, 18); Write(Empty, 7); Write(Missing, 9);
+    }
+}

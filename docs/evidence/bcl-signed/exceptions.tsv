@@ -1,0 +1,13 @@
+throw_line	last_unwind	entry	caller_site	depth	fault_site	chain
+5647	5649	Decimal20Cases::Failures	IL_0013	2	IL_000A	06000633 System.Math::Abs -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+5657	5659	Decimal20Cases::Failures	IL_009D	2	IL_001B	06000657 System.Math::Clamp -> 06000693 System.Math::ThrowMinMaxException
+5666	5668	Decimal20Cases::Failures	IL_0013	2	IL_000A	06000633 System.Math::Abs -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+5676	5678	Decimal20Cases::Failures	IL_009D	2	IL_001B	06000657 System.Math::Clamp -> 06000693 System.Math::ThrowMinMaxException
+23810	23812	Numeric23Cases::Extremes	IL_000E	2	IL_000A	06001D48 System.SByte::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23819	23821	Numeric23Cases::Extremes	IL_002C	2	IL_000A	06001738 System.Int64::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23829	23832	Numeric23Cases::Extremes	IL_004A	3	IL_000A	0600161D System.Int16::Abs -> 06000631 System.Math::Abs -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23839	23841	Numeric23Cases::Extremes	IL_000E	2	IL_000A	06001D48 System.SByte::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23848	23850	Numeric23Cases::Extremes	IL_002C	2	IL_000A	06001738 System.Int64::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23869	23871	Numeric23Cases::Extremes	IL_000E	2	IL_000A	06001D48 System.SByte::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23881	23884	Numeric23Cases::Extremes	IL_004A	3	IL_000A	0600161D System.Int16::Abs -> 06000631 System.Math::Abs -> 06000639 System.Math::ThrowNegateTwosCompOverflow
+23893	23895	Numeric23Cases::Extremes	IL_002C	2	IL_000A	06001738 System.Int64::CopySign -> 06000639 System.Math::ThrowNegateTwosCompOverflow

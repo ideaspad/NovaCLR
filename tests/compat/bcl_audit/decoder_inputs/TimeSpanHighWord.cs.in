@@ -1,0 +1,45 @@
+using System;
+
+public static class Entry
+{
+    public static int StaticHigh(int x)
+    {
+        var left = new TimeSpan((long)x << 32);
+        var right = new TimeSpan(0L);
+        return TimeSpan.Compare(left, right);
+    }
+
+    public static int InstanceHigh(int x)
+    {
+        var left = new TimeSpan(x > 0 ? long.MaxValue : x < 0 ? long.MinValue : 0L);
+        var right = new TimeSpan(x > 0 ? -1L : 0L);
+        return left.CompareTo(right);
+    }
+
+    public static int Constant(int x) => TimeSpan.Zero.CompareTo(new TimeSpan((long)x << 32));
+
+    public static int SpanItem(int x)
+    {
+        TimeSpan[] values = [new TimeSpan((long)x << 32)];
+        ReadOnlySpan<TimeSpan> span = values;
+        return span[0].CompareTo(new TimeSpan(0L));
+    }
+
+    public static int Copy(int x)
+    {
+        var left = new TimeSpan(((long)x << 32) | 0x12345678L);
+        var copy = left;
+        left = new TimeSpan(((long)~x << 32) | 0x12345678L);
+        return copy.CompareTo(left) ^ (int)(copy.Ticks >> 32);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Converter<int, int>[] methods = [StaticHigh, InstanceHigh, Constant, SpanItem, Copy];
+        foreach (var run in methods)
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

@@ -1,0 +1,44 @@
+100% tests passed out of 29
+Debug H08: TASK-002 context smoke OK
+Debug H08: TASK-003 loader consumer OK
+Debug H08: TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+Debug H08: TASK-010 batch consumer OK
+100% tests passed out of 29
+Release H08: TASK-002 context smoke OK
+Release H08: TASK-003 loader consumer OK
+Release H08: TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+Release H08: TASK-010 batch consumer OK
+[Debug 1 MiB]
+PASS ForeignRun
+PASS ForeignRecurse
+PASS ForeignThrow
+PASS ForeignRecover
+PASS LocalValue
+PASS LocalFault
+PASS LocalHelper
+PASS LocalBridge
+PASS DelegateValue
+PASS DelegateThrow
+PASS CallbackValue
+PASS CallbackThrow
+PASS ListValue
+PASS ListThrow
+PASS ImmutableListValue
+PASS ImmutableArrayValue
+PASS 80 rows per host including 16 depth refusals and recovery
+PASS .NET 10.0.14 exception source, target and frames methods=14 rows=70 exceptions=0
+PASS checked MaxAbs 5 rows per host
+PASS checked AbsMax 5 rows per host
+PASS checked IntHelper 5 rows per host
+PASS checked MiddleCatchAll 5 rows per host
+PASS checked CallerCatchAll 5 rows per host
+PASS checked FilterRethrow 5 rows per host
+PASS checked FilterAbs 5 rows per host
+PASS checked FilterSign 5 rows per host
+PASS checked FilterThrows 5 rows per host
+PASS priority_plain 45 invocations including 5 expected failures
+PASS bcl_audit_host 45 invocations including 5 expected failures
+PASS .NET 10.0.14 collection callbacks on both hosts methods=6 rows=30 exceptions=0
+PASS 128/129 instances, 4096/4097 IL bytes and 128/129 mixed entries, status 7 and recovery
+source, host and test checks passed
+c28c97bf80302ed0478614852fd9f1d862a0609ee2828f465061444d68010fed  summary.json

@@ -1,0 +1,8 @@
+PASS all nine input digests, including both hosts, caller, implementation and original script
+PASS reference independently checked 640 signed pairs, 1280 exact words, 3200 projections
+PASS baseline 18 artifacts byte-identical
+REJECT wrong-result 'missing or incorrect reported value' 5 replayed process outputs
+REJECT wrong-source 'wrong dispatch' 3 replayed process outputs
+REJECT wrong-bitcast 'wrong managed trace' 5 replayed process outputs
+PASS recovery 18 artifacts byte-identical
+PASS original top-level files unmodified 18

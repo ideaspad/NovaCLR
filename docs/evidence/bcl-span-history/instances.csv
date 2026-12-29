@@ -1,0 +1,529 @@
+batch,token,target,element,member_ref,route,member_refs,physical_sites,entry_sites,native,returns,unwinds,handlers
+19,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+19,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+19,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+19,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,NATIVE,1,12,12,60,0,0,ReferenceSpan/00000007
+19,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,NATIVE,1,8,8,40,0,0,SingleBuffer/00000004
+19,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000007
+19,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+19,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+19,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,NATIVE,1,9,9,65,0,0,MemoryStatistics/00000011
+19,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,NATIVE,1,4,4,20,0,0,MemoryStatistics/00000011
+19,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+19,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+19,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+19,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+19,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+19,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+19,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+19,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+19,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+19,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+19,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+19,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+19,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+19,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+19,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+19,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+19,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+19,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+19,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+19,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+19,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+19,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+19,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+19,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+19,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+19,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+19,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+19,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+19,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+19,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+19,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+19,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+19,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+19,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+19,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+19,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+19,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+19,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+19,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+19,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+19,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+19,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+19,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+19,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+19,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+19,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+19,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+19,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+20,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+20,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+20,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+20,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,NATIVE,1,12,12,60,0,0,ReferenceSpan/00000007
+20,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,NATIVE,1,8,8,40,0,0,SingleBuffer/00000004
+20,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000007
+20,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+20,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+20,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,NATIVE,1,9,9,65,0,0,MemoryStatistics/00000011
+20,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,NATIVE,1,4,4,20,0,0,MemoryStatistics/00000011
+20,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+20,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+20,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+20,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+20,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+20,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+20,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+20,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+20,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+20,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+20,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+20,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+20,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+20,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+20,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+20,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+20,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+20,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+20,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+20,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+20,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+20,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+20,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+20,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+20,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+20,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+20,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+20,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+20,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+20,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+20,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+20,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+20,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+20,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+20,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+20,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+20,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+20,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+20,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+20,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+20,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+20,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+20,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+20,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+20,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+20,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+20,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+20,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+21,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+21,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+21,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+21,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,NATIVE,1,12,12,60,0,0,ReferenceSpan/00000007
+21,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,NATIVE,1,8,8,40,0,0,SingleBuffer/00000004
+21,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000007
+21,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+21,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+21,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,NATIVE,1,9,9,65,0,0,MemoryStatistics/00000011
+21,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,NATIVE,1,4,4,20,0,0,MemoryStatistics/00000011
+21,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+21,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+21,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+21,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+21,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+21,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+21,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+21,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+21,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+21,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+21,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+21,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+21,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+21,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+21,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+21,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+21,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+21,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+21,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+21,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+21,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+21,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+21,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+21,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+21,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+21,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+21,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+21,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+21,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+21,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+21,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+21,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+21,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+21,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+21,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+21,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+21,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+21,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+21,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+21,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+21,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+21,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+21,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+21,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+21,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+21,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+21,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+21,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+22,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+22,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+22,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+22,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,NATIVE,1,12,12,60,0,0,ReferenceSpan/00000007
+22,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,NATIVE,1,8,8,40,0,0,SingleBuffer/00000004
+22,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000007
+22,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+22,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+22,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,NATIVE,1,9,9,65,0,0,MemoryStatistics/00000011
+22,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,NATIVE,1,4,4,20,0,0,MemoryStatistics/00000011
+22,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+22,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+22,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+22,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+22,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+22,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+22,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+22,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+22,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+22,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+22,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+22,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+22,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+22,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+22,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+22,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+22,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+22,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+22,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+22,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+22,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+22,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+22,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+22,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+22,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+22,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+22,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+22,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+22,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+22,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+22,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+22,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+22,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+22,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+22,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+22,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+22,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+22,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+22,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+22,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+22,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+22,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+22,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+22,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+22,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+22,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+22,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+22,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+23,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+23,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+23,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+23,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,NATIVE,1,12,12,60,0,0,ReferenceSpan/00000007
+23,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,NATIVE,1,8,8,40,0,0,SingleBuffer/00000004
+23,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000007
+23,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+23,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,NATIVE,1,1,1,5,0,0,TaskSpan/00000006
+23,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,NATIVE,1,9,9,65,0,0,MemoryStatistics/00000011
+23,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,NATIVE,1,4,4,20,0,0,MemoryStatistics/00000011
+23,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+23,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+23,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+23,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+23,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+23,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+23,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+23,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+23,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+23,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+23,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+23,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+23,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+23,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+23,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+23,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+23,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+23,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+23,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+23,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+23,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+23,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+23,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+23,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+23,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+23,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+23,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+23,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+23,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+23,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+23,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+23,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+23,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+23,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+23,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+23,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+23,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+23,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+23,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+23,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+23,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+23,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+23,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+23,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+23,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+23,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+23,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+23,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+24,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,ORIGINAL,1,12,12,0,50,10,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,ORIGINAL,1,8,8,0,35,5,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,ORIGINAL,1,6,6,0,25,5,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,ORIGINAL,1,1,1,0,5,0,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,ORIGINAL,1,1,1,0,5,0,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,ORIGINAL,1,9,9,0,50,15,
+24,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,ORIGINAL,1,4,4,0,10,10,
+24,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+24,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+24,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+24,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+24,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+24,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+24,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+24,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+24,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+24,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+24,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+24,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+24,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+24,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+24,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+24,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+24,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+24,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+24,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+24,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+24,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+24,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+24,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+24,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+24,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+24,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+24,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+24,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+24,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+24,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+24,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+24,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+24,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+24,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+24,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+24,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+24,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+24,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+24,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+24,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+24,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+24,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+24,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+24,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+24,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+24,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+24,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+24,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+25,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,ORIGINAL,1,12,12,0,50,10,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,ORIGINAL,1,8,8,0,35,5,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,ORIGINAL,1,6,6,0,25,5,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,ORIGINAL,1,1,1,0,5,0,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,ORIGINAL,1,1,1,0,5,0,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,ORIGINAL,1,9,9,0,50,15,
+25,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,ORIGINAL,1,4,4,0,10,10,
+25,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+25,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+25,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+25,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+25,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+25,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+25,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+25,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+25,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+25,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+25,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+25,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+25,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+25,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+25,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+25,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+25,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+25,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+25,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+25,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+25,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+25,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+25,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+25,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+25,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+25,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+25,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+25,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+25,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+25,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+25,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+25,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+25,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+25,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+25,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+25,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+25,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+25,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+25,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+25,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+25,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+25,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+25,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+25,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+25,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+25,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+25,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+25,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A
+26,06001CD9,System.ReadOnlySpan`1::get_Item,Byte,0A00067B,ORIGINAL,1,66,75,0,1822,23,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,Char,0A00098E,ORIGINAL,1,23,24,0,1843,0,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,Int32,0A0000D9,ORIGINAL,1,61,61,0,495,0,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,Object,0A003C76,ORIGINAL,1,12,12,0,50,10,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,Single,0A00524E,ORIGINAL,1,8,8,0,35,5,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,String,0A003C6F,ORIGINAL,1,6,6,0,25,5,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,ORIGINAL,1,1,1,0,5,0,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,ORIGINAL,1,1,1,0,5,0,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,ORIGINAL,1,9,9,0,50,15,
+26,06001CD9,System.ReadOnlySpan`1::get_Item,valuetype [System.Runtime]System.TimeSpan,0A0030F0,ORIGINAL,1,4,4,0,10,10,
+26,06001CDA,System.ReadOnlySpan`1::get_Length,Byte,0A00061F,ORIGINAL,1,35,48,0,1930,0,
+26,06001CDA,System.ReadOnlySpan`1::get_Length,Char,0A00098D,NATIVE,1,29,30,2056,0,0,CharSpan/00000004
+26,06001CDA,System.ReadOnlySpan`1::get_Length,Int32,0A00272F,NATIVE,1,15,15,75,0,0,SpanLength/00000000
+26,06001CDA,System.ReadOnlySpan`1::get_Length,Object,0A003C78,NATIVE,1,6,6,30,0,0,ReferenceSpan/00000004
+26,06001CDA,System.ReadOnlySpan`1::get_Length,Single,0A00524F,NATIVE,1,1,1,5,0,0,SingleBuffer/00000002
+26,06001CDA,System.ReadOnlySpan`1::get_Length,String,0A003C70,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000004
+26,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task,0A0046D6,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+26,06001CDA,System.ReadOnlySpan`1::get_Length,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C7,NATIVE,1,1,1,5,0,0,TaskSpan/00000007
+26,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E7,NATIVE,1,3,3,40,0,0,MemoryStatistics/0000000F
+26,06001CDA,System.ReadOnlySpan`1::get_Length,valuetype [System.Runtime]System.TimeSpan,0A0030F1,NATIVE,1,2,2,10,0,0,MemoryStatistics/0000000F
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Byte,0A000622,NATIVE,1,4,4,20,0,0,Binary/00030000
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Char,0A000990,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Int32,0A00273E,NATIVE,1,2,2,10,0,0,SpanIsEmpty/00000000
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Object,0A003C7C,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000005
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,Single,0A005253,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,String,0A003C7B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000005
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046CA,NATIVE,1,1,1,5,0,0,TaskSpan/00000008
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E8,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+26,06001CDB,System.ReadOnlySpan`1::get_IsEmpty,valuetype [System.Runtime]System.TimeSpan,0A0030F2,NATIVE,1,2,2,10,0,0,MemoryStatistics/00000010
+26,06001CE9,System.ReadOnlySpan`1::Slice,Byte,0A000621,NATIVE,1,47,47,235,0,0,Binary/00040000
+26,06001CE9,System.ReadOnlySpan`1::Slice,Char,0A00099D,NATIVE,1,1,1,5,0,0,CharSpan/00000006
+26,06001CE9,System.ReadOnlySpan`1::Slice,Int32,0A0042BD,NATIVE,1,7,7,35,0,0,SpanSlice/00000000
+26,06001CE9,System.ReadOnlySpan`1::Slice,Object,0A003C77,NATIVE,1,3,3,15,0,0,ReferenceSpan/00000006
+26,06001CE9,System.ReadOnlySpan`1::Slice,Single,0A005252,NATIVE,1,18,18,90,0,0,SingleBuffer/00000005
+26,06001CE9,System.ReadOnlySpan`1::Slice,String,0A003C6A,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+26,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task,0A0046D4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+26,06001CE9,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0047E4,NATIVE,1,1,1,5,0,0,TaskSpan/00000005
+26,06001CEA,System.ReadOnlySpan`1::Slice,Byte,0A00061D,NATIVE,1,27,27,135,0,0,Binary/00040000
+26,06001CEA,System.ReadOnlySpan`1::Slice,Char,0A00099A,NATIVE,1,7,7,32,0,0,CharSpan/00000006
+26,06001CEA,System.ReadOnlySpan`1::Slice,Int32,0A0006D3,NATIVE,1,17,17,85,0,0,SpanSlice/00000000
+26,06001CEA,System.ReadOnlySpan`1::Slice,Object,0A003C72,NATIVE,1,2,2,10,0,0,ReferenceSpan/00000006
+26,06001CEA,System.ReadOnlySpan`1::Slice,Single,0A00524B,NATIVE,1,1,1,5,0,0,SingleBuffer/00000005
+26,06001CEA,System.ReadOnlySpan`1::Slice,String,0A003C6B,NATIVE,1,1,1,5,0,0,ReferenceSpan/00000006
+26,06001CEA,System.ReadOnlySpan`1::Slice,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A002836,NATIVE,1,3,3,15,0,0,TaskSpan/00000005
+26,06001E79,System.Span`1::get_Item,Byte,0A0005EA,NATIVE,1,119,122,2102,0,0,Binary/000D0000
+26,06001E79,System.Span`1::get_Item,Char,0A0005FD,NATIVE,1,63,64,1495,0,0,CharSpan/00000007
+26,06001E79,System.Span`1::get_Item,Int32,0A000664,NATIVE,1,107,107,8865,0,0,SpanItem/00000000
+26,06001E79,System.Span`1::get_Item,Single,0A00524C,NATIVE,1,39,39,245,0,0,SingleBuffer/00000004
+26,06001E7A,System.Span`1::get_Length,Byte,0A000620,NATIVE,1,27,28,852,0,0,Binary/00020000
+26,06001E7A,System.Span`1::get_Length,Char,0A000991,NATIVE,1,13,14,87,0,0,CharSpan/00000004
+26,06001E7A,System.Span`1::get_Length,Int32,0A0030A3,NATIVE,1,28,28,765,0,0,SpanLength/00000000
+26,06001E7A,System.Span`1::get_Length,Single,0A005250,NATIVE,1,2,2,10,0,0,SingleBuffer/00000002
+26,06001E7A,System.Span`1::get_Length,valuetype [System.Runtime]System.Range,0A004347,NATIVE,1,1,1,5,0,0,SpanSplit/00000009
+26,06001E7B,System.Span`1::get_IsEmpty,Byte,0A000623,NATIVE,1,6,6,30,0,0,Binary/00030000
+26,06001E7B,System.Span`1::get_IsEmpty,Char,0A00098F,NATIVE,1,2,2,10,0,0,CharSpan/00000005
+26,06001E7B,System.Span`1::get_IsEmpty,Single,0A005251,NATIVE,1,2,2,10,0,0,SingleBuffer/00000003
+26,06001E8B,System.Span`1::Slice,Byte,0A000619,NATIVE,1,60,60,300,0,0,Binary/00040000
+26,06001E8B,System.Span`1::Slice,Char,0A000997,NATIVE,1,11,11,48,0,0,CharSpan/00000006
+26,06001E8B,System.Span`1::Slice,Int32,0A002C06,NATIVE,1,15,15,75,0,0,SpanSlice/00000000
+26,06001E8B,System.Span`1::Slice,Single,0A005248,NATIVE,1,28,28,140,0,0,SingleBuffer/00000005
+26,06001E8B,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A00434A,NATIVE,1,1,1,5,0,0,SpanSplit/0000000A
+26,06001E8C,System.Span`1::Slice,Byte,0A00061A,NATIVE,1,85,85,495,0,0,Binary/00040000
+26,06001E8C,System.Span`1::Slice,Char,0A000999,NATIVE,1,18,18,88,0,0,CharSpan/00000006
+26,06001E8C,System.Span`1::Slice,Int32,0A0006D4,NATIVE,1,9,9,45,0,0,SpanSlice/00000000
+26,06001E8C,System.Span`1::Slice,Single,0A00525D,NATIVE,1,5,5,25,0,0,SingleBuffer/00000005
+26,06001E8C,System.Span`1::Slice,valuetype [System.Runtime]System.Range,0A004348,NATIVE,1,1,1,25,0,0,SpanSplit/0000000A

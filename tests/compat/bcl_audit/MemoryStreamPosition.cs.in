@@ -1,0 +1,184 @@
+using System;
+using System.IO;
+
+public static class Entry
+{
+    public static int Empty(int x)
+    {
+        var data = new byte[6];
+        data[5] = 188;
+        int offset = (x & 1) == 0 ? 6 : 5;
+        var m = new MemoryStream(data, offset, 0, false);
+        int rc = m.ReadByte();
+        m.Position = 1;
+        return rc * 10000 + m.ReadByte() * 1000 + (int)m.Length * 100 +
+            (int)m.Position * 10 + m.Capacity;
+    }
+
+    public static int Beyond(int x)
+    {
+        var m = new MemoryStream(new byte[4], 2, 1, false);
+        m.Position = int.MaxValue - 2;
+        int mark = m.ReadByte() + (int)m.Position;
+        try { m.Position = int.MaxValue; return -1; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (m.Position != int.MaxValue - 2) return -2;
+            if (e.ParamName != "value") return -3;
+            return mark ^ x;
+        }
+    }
+
+    public static int Negative(int x)
+    {
+        var m = new MemoryStream(new byte[3], 1, 1, false);
+        m.Position = 1;
+        int state = (int)m.Position;
+        try { m.Position = x < 0 ? long.MinValue : -1; return -1; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            state += (int)m.Position * 10;
+            if (e.ParamName == "value") state += 100;
+        }
+        try { m.Position = x < 0 ? (long)int.MaxValue + 1 : long.MaxValue; return -2; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            state += (int)m.Position * 1000;
+            if (e.ParamName == "value") state += 10000;
+        }
+        return state;
+    }
+
+    public static int CloseOrder(int x)
+    {
+        var m = new MemoryStream(new byte[4], 1, 2, false);
+        m.Close();
+        int rc = 0;
+        try { m.Position = -1; }
+        catch (ObjectDisposedException) { rc += 1; }
+        catch (ArgumentOutOfRangeException) { rc += 2; }
+        try { m.Position = long.MaxValue; }
+        catch (ObjectDisposedException) { rc += 10; }
+        catch (ArgumentOutOfRangeException) { rc += 20; }
+        try { m.Position = 0; }
+        catch (ObjectDisposedException) { rc += 100; }
+        catch (ArgumentOutOfRangeException) { rc += 200; }
+        try { m.Seek(-1, SeekOrigin.Begin); }
+        catch (ObjectDisposedException) { rc += 1000; }
+        catch (IOException) { rc += 2000; }
+        return rc + (m.CanWrite ? 10000 : 0) + (m.CanRead ? 100000 : 0);
+    }
+
+    public static int NegativePayload(int x)
+    {
+        long offset = x == 0 ? -1 : x == int.MaxValue ? -4294967297L :
+                      x == int.MinValue ? long.MinValue : x < 0 ? x : -51;
+        var m = new MemoryStream(new byte[3], 1, 1, false);
+        m.Position = 2;
+        try { m.Position = offset; return -1; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "value") return -2;
+            if (e.ActualValue == null) return -3;
+            if ((long)e.ActualValue != offset) return -4;
+            if (m.Position != 2) return -5;
+            if (offset == -1 && e.Message != "value ('-1') must be a non-negative value. (Parameter 'value')\r\nActual value was -1.")
+                return -6;
+            return (e.Message.Length << 16) + (e.HResult & 65535);
+        }
+    }
+
+    public static int LargePayload(int x)
+    {
+        var m = new MemoryStream(new byte[6], 3, 2, true);
+        m.Position = int.MaxValue - 3;
+        try { m.Position = x < 0 ? int.MaxValue - 2 : long.MaxValue; return -1; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "value") return -2;
+            if (e.ActualValue != null) return -3;
+            if (m.Position != int.MaxValue - 3) return -4;
+            if (e.Message != "Stream length must be non-negative and less than 2^31 - 1 - origin. (Parameter 'value')")
+                return -5;
+            return e.Message.Length * 100 + (int)m.Length;
+        }
+    }
+
+    public static int Virtual(int x)
+    {
+        var data = new byte[10];
+        var m = new MemoryStream(data, 2, 3, true);
+        int mark = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 2) s = Stream.Synchronized(m);
+            s.Position = i + (x & 1);
+            mark = mark * 10 + (int)s.Position;
+        }
+        return mark * 10 + (int)m.Position;
+    }
+
+    public static int Null(int x)
+    {
+        Stream s = null;
+        try { s.Position = x; return -1; }
+        catch (NullReferenceException) { return 47; }
+    }
+
+    public static int Window(int x)
+    {
+        var data = new byte[7];
+        for (int i = 0; i < data.Length; ++i) data[i] = (byte)(x + i + 143);
+        var m = new MemoryStream(data, 2, 3, false);
+        m.Position = 2;
+        int last = m.ReadByte();
+        m.Position = 4;
+        int past = m.ReadByte();
+        m.Position = 0;
+        return last * 10000 + past * 1000 + m.ReadByte() + (int)m.Position * 100;
+    }
+
+    public static int Grow(int x)
+    {
+        var m = new MemoryStream();
+        m.Position = 5;
+        m.WriteByte((byte)x);
+        m.Position = 4;
+        return m.ReadByte() * 10000 + m.ReadByte() * 100 + (int)m.Position;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(MemoryStream).Module;
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        var setter = typeof(MemoryStream).GetProperty(nameof(MemoryStream.Position)).SetMethod;
+        var guard = typeof(ArgumentOutOfRangeException).GetMethod(nameof(ArgumentOutOfRangeException.ThrowIfNegative));
+        foreach (var method in new[] { setter, guard })
+        {
+            var il = method.GetMethodBody().GetILAsByteArray();
+            string signature = Convert.ToHexString(core.ResolveSignature(method.MetadataToken));
+            Console.Error.WriteLine($"target\t{method.Name}\t{method.MetadataToken:X8}\t{signature}\t{Convert.ToHexString(il)}");
+        }
+        foreach (var run in new Converter<int, int>[]
+            { Empty, Beyond, Negative, CloseOrder, NegativePayload, LargePayload, Virtual, Null, Window, Grow })
+        {
+            var caller = run.Method;
+            var bytes = caller.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.DeclaringType != typeof(Stream) || target.Name != "set_Position") continue;
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{pc:X4}\t" +
+                                        $"{member:X8}\t{target.DeclaringType}\t{target.Name}");
+                pc += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

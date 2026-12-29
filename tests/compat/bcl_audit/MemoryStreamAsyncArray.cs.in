@@ -1,0 +1,282 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    public static int Write(int value)
+    {
+        var ms = new MemoryStream();
+        Stream stream = ms;
+        stream.Position = 2;
+        byte[] bytes = { 9, (byte)value, 17, 8 };
+        var task = stream.WriteAsync(bytes, 1, 2);
+        if (!task.IsCompletedSuccessfully || stream.Length != 4) return -1;
+        return ms.GetBuffer()[2] + 257 * ms.GetBuffer()[3] + (int)stream.Position;
+    }
+
+    public static int Read(int value)
+    {
+        Stream stream = new MemoryStream(new byte[] { 9, (byte)value, 17 }, 1, 2);
+        byte[] bytes = { 2, 3, 4, 5 };
+        var task = stream.ReadAsync(bytes, 1, 3);
+        int count = task.Result;
+        return count * 65536 + bytes[1] * 256 + bytes[2] + bytes[3] + (int)stream.Position;
+    }
+
+    public static int Zero(int value)
+    {
+        var ms = new MemoryStream();
+        byte[] bytes = { (byte)value };
+        ms.Position = 3;
+        var write = ms.WriteAsync(bytes, 1, 0, CancellationToken.None);
+        var read = ms.ReadAsync(bytes, 1, 0, default);
+        return write.IsCompletedSuccessfully ? read.Result + 10 * (int)ms.Length + (int)ms.Position : -1;
+    }
+
+    public static int Cancel(int value)
+    {
+        Stream stream = new MemoryStream(new byte[] { 3, 4 });
+        var token = new CancellationToken(true);
+        byte[] input = { (byte)value };
+        if (!stream.WriteAsync(input, 0, 1, token).IsCanceled) return -1;
+        if (!stream.ReadAsync(input, 0, 1, token).IsCanceled) return -2;
+        return input[0] + stream.ReadByte() * 256 + (int)stream.Position;
+    }
+
+    public static int CancelInvalidWrite(int value)
+    {
+        Stream stream = new MemoryStream();
+        var token = new CancellationToken(true);
+        try
+        {
+            byte[] bytes = { 7 };
+            var task = stream.WriteAsync(bytes, 1, 1, token);
+            return task.IsCanceled ? -1 : -2;
+        }
+        catch (ArgumentException)
+        {
+            return (int)stream.Position + 1;
+        }
+    }
+
+    public static int CancelNullRead(int value)
+    {
+        Stream stream = new MemoryStream();
+        var token = new CancellationToken(true);
+        try
+        {
+            var task = stream.ReadAsync(null, value, -1, token);
+            return task.IsCanceled ? -1 : -2;
+        }
+        catch (ArgumentNullException)
+        {
+            return 1;
+        }
+    }
+
+    public static int RejectRange(int value)
+    {
+        Stream stream = new MemoryStream();
+        try
+        {
+            byte[] bytes = { (byte)value };
+            return stream.ReadAsync(bytes, value, 1).Result;
+        }
+        catch (ArgumentOutOfRangeException) { return 1; }
+        catch (ArgumentException) { return 2; }
+    }
+
+    public static int Closed(int value)
+    {
+        var ms = new MemoryStream();
+        ms.Close();
+        byte[] bytes = { (byte)value };
+        var write = ms.WriteAsync(bytes, 0, 1);
+        var read = ms.ReadAsync(bytes, 0, 1, CancellationToken.None);
+        return (write.IsFaulted ? 1 : 0) + (read.IsFaulted ? 2 : 0);
+    }
+
+    public static int Fixed(int value)
+    {
+        var ms = new MemoryStream(new byte[1]);
+        ms.Position = 1;
+        byte[] bytes = { (byte)value };
+        var task = ms.WriteAsync(bytes, 0, 1, default);
+        try
+        {
+            task.GetAwaiter().GetResult();
+            return -1;
+        }
+        catch (NotSupportedException) { return (int)ms.Position + (int)ms.Length; }
+    }
+
+    public static int ReadOnly(int value)
+    {
+        Stream stream = new MemoryStream(new byte[] { 3 }, false);
+        byte[] bytes = { (byte)value };
+        var task = stream.WriteAsync(bytes, 0, 1);
+        return task.IsFaulted ? stream.ReadByte() : -1;
+    }
+
+    public static int Reuse(int value)
+    {
+        Stream stream = new MemoryStream(new byte[32]);
+        byte[] bytes = new byte[11];
+        var a = stream.ReadAsync(bytes, 0, 11);
+        var b = stream.ReadAsync(bytes, 0, 11, default);
+        var c = stream.ReadAsync(bytes, 0, 11);
+        return (a == b ? 1000 : 0) + (b == c ? 100 : 0) + a.Result + b.Result + c.Result;
+    }
+
+    public static int Source(int value)
+    {
+        var source = new CancellationTokenSource();
+        Stream stream = new MemoryStream(new byte[] { 4, (byte)value });
+        byte[] bytes = { 0 };
+        var token = source.Token;
+        var first = stream.ReadAsync(bytes, 0, 1, token);
+        source.Cancel();
+        var second = stream.ReadAsync(bytes, 0, 1, token);
+        int n = first.Result + bytes[0];
+        if (!second.IsCanceled) return -1;
+        return n * 256 + stream.ReadByte();
+    }
+
+    public static int ClosedCancel(int value)
+    {
+        Stream stream = new MemoryStream();
+        stream.Close();
+        var token = new CancellationToken(true);
+        byte[] bytes = { (byte)value };
+        return (stream.WriteAsync(bytes, 0, 1, token).IsCanceled ? 1 : 0) +
+            (stream.ReadAsync(bytes, 0, 1, token).IsCanceled ? 2 : 0);
+    }
+
+    public static int Overlap(int value)
+    {
+        byte[] bytes = { 9, (byte)value, 7, 4, 8, 5 };
+        var stream = new MemoryStream(bytes, 1, 4);
+        var read = stream.ReadAsync(bytes, 2, 3);
+        int n = read.Result;
+        stream.Position = 1;
+        var write = stream.WriteAsync(bytes, 1, 3, CancellationToken.None);
+        if (!write.IsCompletedSuccessfully) return -1;
+        return bytes[0] + bytes[1] * 3 + bytes[2] * 5 + bytes[3] * 7 +
+            bytes[4] * 11 + bytes[5] * 13 + (int)stream.Position * 17 + n * 19;
+    }
+
+    public static int AcrossStreams(int value)
+    {
+        var left = new MemoryStream(new byte[60]);
+        var right = new MemoryStream(new byte[60]);
+        byte[] bytes = new byte[13];
+        var a = left.ReadAsync(bytes, 0, 13);
+        var b = right.ReadAsync(bytes, 0, 13);
+        var c = left.ReadAsync(bytes, 0, 12);
+        var d = left.ReadAsync(bytes, 0, 13);
+        var e = right.ReadAsync(bytes, 0, 13);
+        if (a == b || b != e || a == d) return -1;
+        return a.Result + b.Result + c.Result + d.Result + e.Result;
+    }
+
+    public static int Null(int value)
+    {
+        Stream stream = null;
+        byte[] bytes = { (byte)value };
+        int n = 0;
+        try { _ = stream.WriteAsync(bytes, 0, 1); }
+        catch (NullReferenceException) { n++; }
+        try { _ = stream.ReadAsync(bytes, 0, 1, default); }
+        catch (NullReferenceException) { n += 2; }
+        return n;
+    }
+
+    public static int FixedReadFault(int value)
+    {
+        Stream stream = new MemoryStream();
+        stream.Close();
+        byte[] bytes = { (byte)value };
+        var read = stream.ReadAsync(bytes, 0, 1);
+        try { return read.GetAwaiter().GetResult(); }
+        catch (ObjectDisposedException) { return bytes[0] + 1; }
+    }
+
+    public static int Large(int value)
+    {
+        byte[] bytes = new byte[513];
+        bytes[2] = (byte)value;
+        bytes[511] = 9;
+        var stream = new MemoryStream();
+        stream.Position = 5;
+        var write = stream.WriteAsync(bytes, 2, 510);
+        if (write != Task.CompletedTask) return -1;
+        stream.Position = 5;
+        byte[] dest = new byte[515];
+        var read = stream.ReadAsync(dest, 3, 512, default);
+        return read.Result + (int)stream.Position + dest[3] * 17 + dest[512];
+    }
+
+    public static int Mixed(int value)
+    {
+        var ms = new MemoryStream(new byte[2]);
+        byte[] src = { 5, (byte)value };
+        byte[] dst = new byte[2];
+        int n = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream stream = ms;
+            if (i == 1) stream = Stream.Null;
+            if (i == 2) stream = Stream.Synchronized(ms);
+            stream.Position = 0;
+            var write = stream.WriteAsync(src, 0, 2);
+            write.GetAwaiter().GetResult();
+            stream.Position = 0;
+            var read = stream.ReadAsync(dst, 0, 2, default);
+            n += read.Result;
+        }
+        return n * 256 + dst[1];
+    }
+
+    public static int CacheAfterCancel(int value)
+    {
+        var ms = new MemoryStream(new byte[24]);
+        byte[] bytes = new byte[12];
+        var first = ms.ReadAsync(bytes, 0, 12);
+        var canceled = ms.ReadAsync(bytes, 0, 12, new CancellationToken(true));
+        if (!canceled.IsCanceled) return -1;
+        GC.Collect();
+        var last = ms.ReadAsync(bytes, 0, 12);
+        return first == last ? first.Result + (int)ms.Position : -1;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(Stream).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] {
+            Write, Read, Zero, Cancel, CancelInvalidWrite, CancelNullRead,
+            RejectRange, Closed, Fixed, ReadOnly, Reuse, Source, ClosedCancel,
+            Overlap, AcrossStreams, Null, FixedReadFault, Large, Mixed, CacheAfterCancel })
+        {
+            var caller = run.Method;
+            var il = caller.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= il.Length; ++i)
+            {
+                if (il[i] != 0x6f || il[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(il, i + 1);
+                var slot = caller.Module.ResolveMethod(member);
+                if (slot.Name is not ("ReadAsync" or "WriteAsync")) continue;
+                int arity = slot.GetParameters().Length;
+                if (slot.DeclaringType != typeof(Stream) || slot.IsVirtual != (arity == 4))
+                    throw new InvalidOperationException();
+                Console.Error.WriteLine($"{caller.Name}\t{caller.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{slot.MetadataToken:X8}\t{Convert.ToHexString(caller.Module.ResolveSignature(member))}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + caller.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

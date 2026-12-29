@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class ListSpanOracle
+{
+    static void Observe(string label, List<int> list, Span<int> old)
+    {
+        GC.Collect();
+        Span<int> fresh = CollectionsMarshal.AsSpan(list);
+        bool alias = old.Overlaps(fresh, out int offset);
+        Console.Write($"{label} {list.Count} {list.Capacity} {old.Length} {(alias ? offset : -1)}");
+        foreach (var value in old) Console.Write($" {value}");
+        Console.Write(" |");
+        foreach (var value in fresh) Console.Write($" {value}");
+        Console.WriteLine();
+    }
+
+    static void Main()
+    {
+        var method = typeof(CollectionsMarshal).GetMethod(nameof(CollectionsMarshal.AsSpan))!;
+        var closed = method.MakeGenericMethod(typeof(int));
+        var append = typeof(List<int>).GetMethod("Add")!;
+        Console.Error.WriteLine($"{Environment.Version} {method.MetadataToken:X8} {append.MetadataToken:X8}");
+        Console.Error.WriteLine(Convert.ToHexString(closed.GetMethodBody()!.GetILAsByteArray()!));
+        Console.Error.WriteLine(typeof(CollectionsMarshal).Assembly.Location);
+        var list = new List<int>(4) { -3, 7, 19, 23 };
+        var view = CollectionsMarshal.AsSpan(list);
+        var tail = view.Slice(1, 2);
+        Observe("start", list, view);
+        list[1] = 31;
+        Observe("setter", list, tail);
+        tail[1] = 61;
+        Observe("alias", list, view);
+        list.Capacity = 4;
+        Observe("same", list, tail);
+        try { list.Capacity = 3; }
+        catch (ArgumentOutOfRangeException) { Observe("reject", list, view); }
+        list.Capacity = 8;
+        Observe("grow", list, view);
+        tail[0] = 37;
+        list[2] = 41;
+        Observe("detached", list, view);
+        var second = CollectionsMarshal.AsSpan(list);
+        list.Capacity = 4;
+        second[1] = 13;
+        Observe("restore", list, second);
+        Observe("original", list, tail);
+        // Observe the runtime's backing identity after growth. A managed
+        // caller should reacquire after changing the number of elements.
+        var third = CollectionsMarshal.AsSpan(list);
+        list.Add(71);
+        third[2] = 79;
+        Observe("add-growth", list, third);
+        var fourth = CollectionsMarshal.AsSpan(list);
+        list.Add(83);
+        Observe("add-same", list, fourth);
+        list.TrimExcess();
+        fourth[0] = 89;
+        Observe("trim", list, fourth);
+        Observe("retained", list, view);
+        Console.WriteLine($"null {CollectionsMarshal.AsSpan<int>(null).Length}");
+    }
+}

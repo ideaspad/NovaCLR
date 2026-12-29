@@ -1,0 +1,196 @@
+using System;
+
+public class ConstraintOrigin { }
+public sealed class ConstraintLeaf : ConstraintOrigin { }
+public sealed class ConstraintHidden : ConstraintOrigin
+{
+    private ConstraintHidden() { }
+}
+public sealed class StructHolder<T> where T : struct { }
+public sealed class ClassHolder<T> where T : class { }
+public sealed class FreshHolder<T> where T : class, new() { }
+public sealed class OrderedHolder<TBase, TChild> where TChild : TBase { }
+public sealed class FreeVariable<T> { }
+public sealed class LateHolder<A, B, C, D, E, F, G, H, I, J, Last> where Last : struct { }
+public sealed class CombinedHolder<TBase, TChild, TData>
+    where TBase : class
+    where TChild : TBase, new()
+    where TData : struct { }
+
+public static class TypeConstraintFailureCases
+{
+    public static int Text(int x)
+    {
+        try
+        {
+            typeof(StructHolder<>).MakeGenericType(typeof(string));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.Message != "GenericArguments[0], 'System.String', on 'StructHolder`1[T]' violates the constraint of type 'T'.")
+                return -2;
+            if (e.InnerException is not TypeLoadException cause ||
+                cause.Message != "GenericArguments[0], 'System.String', on 'StructHolder`1[T]' violates the constraint of type parameter 'T'.")
+                return -3;
+            return x ^ 937;
+        }
+    }
+
+    public static int NullableConstraint(int x)
+    {
+        Type def = typeof(Nullable<>);
+        try
+        {
+            def.MakeGenericType(x < 0 ? typeof(int?) : typeof(string));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || e.ParamName != null) return -2;
+        }
+        return def.MakeGenericType(typeof(int)) == typeof(int?) ? x ^ 941 : -3;
+    }
+
+    public static int OpenVariable(int x)
+    {
+        Type def = typeof(StructHolder<>);
+        Type argument = typeof(FreeVariable<>).GetGenericArguments()[0];
+        try
+        {
+            def.MakeGenericType(argument);
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || e.ParamName != null) return -2;
+        }
+        Type made = def.MakeGenericType(typeof(bool));
+        return !made.ContainsGenericParameters && made.GetGenericArguments()[0] == typeof(bool) ? x ^ 947 : -3;
+    }
+
+    public static int LateFailure(int x)
+    {
+        Type def = typeof(LateHolder<,,,,,,,,,,>);
+        Type[] args = { typeof(int), typeof(int), typeof(bool), typeof(long), typeof(int),
+                        typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(string) };
+        try
+        {
+            def.MakeGenericType(args);
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || !e.Message.StartsWith("GenericArguments[10]")) return -2;
+        }
+        args[10] = typeof(int);
+        return def.MakeGenericType(args).GetGenericArguments()[10] == typeof(int) ? x ^ 953 : -3;
+    }
+
+    public static int FrameworkConstructor(int x)
+    {
+        Type def = typeof(FreshHolder<>);
+        try
+        {
+            def.MakeGenericType(typeof(Tuple<int, string>));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || !e.Message.Contains("System.Tuple`2[System.Int32,System.String]"))
+                return -2;
+        }
+        return def.MakeGenericType(typeof(object)).GetGenericArguments()[0] == typeof(object) ? x ^ 967 : -3;
+    }
+
+    public static int Struct(int x)
+    {
+        Type def = typeof(StructHolder<>);
+        try
+        {
+            def.MakeGenericType(x < 0 ? typeof(string) : typeof(ConstraintLeaf));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName != null || e.HResult != unchecked((int)0x80070057)) return -2;
+            if (e.InnerException is not TypeLoadException || e.InnerException.HResult != unchecked((int)0x80131522))
+                return -3;
+            if (e.GetBaseException() != e.InnerException) return -4;
+        }
+        return def.MakeGenericType(typeof(int)) == typeof(StructHolder<int>) ? x ^ 901 : -5;
+    }
+
+    public static int Reference(int x)
+    {
+        Type def = typeof(ClassHolder<>);
+        Type[] args = { x < 0 ? typeof(bool) : typeof(int) };
+        try
+        {
+            def.MakeGenericType(args);
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException cause || cause.InnerException != null) return -2;
+            args[0] = typeof(string);
+            Type actual = def.MakeGenericType(args);
+            return actual.GetGenericTypeDefinition() == def && actual.GetGenericArguments()[0] == args[0]
+                ? x ^ 907 : -3;
+        }
+    }
+
+    public static int Constructor(int x)
+    {
+        Type def = typeof(FreshHolder<>);
+        try
+        {
+            def.MakeGenericType((x & 1) == 0 ? typeof(ConstraintHidden) : typeof(string));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || e.ParamName != null) return -2;
+        }
+        return def.MakeGenericType(typeof(ConstraintLeaf)).GetGenericArguments()[0] == typeof(ConstraintLeaf)
+            ? x ^ 911 : -3;
+    }
+
+    public static int Dependent(int x)
+    {
+        Type def = typeof(OrderedHolder<,>);
+        Type valid = def.MakeGenericType(typeof(ConstraintOrigin), typeof(ConstraintLeaf));
+        try
+        {
+            def.MakeGenericType(typeof(ConstraintLeaf), x == 0 ? typeof(string) : typeof(ConstraintOrigin));
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || e.Message.Length <= 0) return -2;
+        }
+        return def.MakeGenericType(valid.GetGenericArguments()) == valid ? x ^ 919 : -3;
+    }
+
+    public static int Combined(int x)
+    {
+        Type def = typeof(CombinedHolder<,,>);
+        Type[] supplied = { typeof(ConstraintOrigin), typeof(ConstraintLeaf), typeof(int) };
+        int slot = x < 0 ? 0 : x == 0 ? 1 : 2;
+        Type before = supplied[slot];
+        supplied[slot] = slot == 0 ? typeof(bool) : slot == 1 ? typeof(ConstraintHidden) : typeof(string);
+        try
+        {
+            def.MakeGenericType(supplied);
+            return -1;
+        }
+        catch (ArgumentException e)
+        {
+            if (e.InnerException is not TypeLoadException || e.ParamName != null) return -2;
+            supplied[slot] = before;
+        }
+        Type accepted = def.MakeGenericType(supplied);
+        return accepted.GetGenericTypeDefinition() == def && accepted.GetGenericArguments()[slot] == before
+            ? x ^ 929 : -3;
+    }
+}

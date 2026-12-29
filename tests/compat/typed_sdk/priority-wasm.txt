@@ -1,0 +1,1214 @@
+TASK-052 优先组在 Windows x64 与 Node Wasm32 上的差分复验
+
+入口与边界
+
+当前 Priority 调用 Utf8JsonReader.Skip 和 TrySkip 时须登记原版实现。
+priority_framework.py 按目标分别核对 10.0.14 的 Microsoft.VisualBasic.Core、
+System.Runtime、System.Private.CoreLib、System.Memory、System.Text.Encodings.Web
+和 System.Text.Json 六个 DLL。Windows 客户端加载 win-x64，Node 与浏览器嵌入并
+加载 win-x86。历史双端报告仍按原有输入集合与摘要复验，不追加文件或替换摘要。
+
+从本目录 README.txt 的双目标构建步骤开始。使用受信源树、同一份源码生成的普通
+CMake 安装和 wasm.py 输出。需要 Windows x64 的 MSVC 开发环境、Python 3.11
+或更高版本、.NET SDK 10、Microsoft.NETCore.App 10.0.14、Emscripten 3.1.56
+的 .NET 10.0.14 工作负载包和 Node.js。本节验证解释器的 C ABI。浏览器复验见文末。
+不包含 AOT、完整 .NET 10 BCL 和 C# 14 兼容性。
+
+$work 为仓库外的受信目录。$saved 必须来自本次受信构建时独立保存的
+wasm32/summary.json 的 SHA-256。保留初次散列记录，复验时不要用待验文件
+的当前值替换它。$priority 指向同批 tests/compat/priority/verify.py 的
+--output 目录。省略 --priority 时仍重新生成微软参照并执行全部双端检查，
+仅跳过与上一次 Priority.dll 和 cases.tsv 的逐字节摘要比对。
+新夹具的 IntPtr 和 UIntPtr 运算依赖本机位宽。还需要微软 Windows x86 版
+.NET 10.0.14 运行库。$x86 是单独解压到仓库外的受信 dotnet.exe 路径。
+无须安装或更改系统 PATH。脚本只接受以下固定主机。使用微软运行库前先核对
+来源、Microsoft 数字签名、版本和随附许可。运行库不随 NovaCLR 分发。
+
+    发布元数据 https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json
+    压缩包 https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.14/dotnet-runtime-10.0.14-win-x86.zip
+    压缩包 SHA-512 6cc6e89aa79d6830edc0891adda3bf3f911fc46b123aeafcd95d549cca0c358efb28bfb426e71ddbbd0c8f60d3b3907572b8f3650b45102b83c9552ca95155dc
+    dotnet.exe SHA-256 2f8d3c9d82b4a987d3ea0e1449d4069064cffbfaff164708ece86c3b7e1d99ec
+
+$work/priority-pair 和 $work/native-pair 必须尚不存在。从仓库根目录执行。
+
+    $pair = Join-Path $work "wasm32"
+    if ((Get-FileHash "$pair/summary.json" -Algorithm SHA256).Hash -ne $saved) { throw "summary changed" }
+    python -B tests/compat/typed_sdk/check_pair.py --install "$work/install" --out $pair --sha256 $saved
+    if ($LASTEXITCODE) { throw "base pair rejected" }
+    $options = @("--install", "$work/install", "--wasm", $pair, "--sha256", $saved)
+    $options += @("--packs", "$env:ProgramFiles/dotnet/packs", "--dotnet-x86", $x86)
+    python -B tests/compat/typed_sdk/priority_wasm.py @options --priority $priority --out "$work/priority-pair"
+    if ($LASTEXITCODE) { throw "priority pair rejected" }
+    python -B tests/compat/typed_sdk/native_ops_wasm.py @options --out "$work/native-pair"
+    if ($LASTEXITCODE) { throw "native pair rejected" }
+    Get-FileHash "$work/priority-pair/summary.json", "$work/native-pair/summary.json" -Algorithm SHA256
+
+判定与失败定位
+
+两个脚本均在开始和结束时调用 check_pair.py 的同一校验函数。MSVC 和 emcc
+分别从 priority/consumer.c 生成客户端，微软运行库仅在独立进程中生成参照。
+输入依次为 0、1、-1、Int32.MinValue、Int32.MaxValue。核对每个入口的顺序，
+以及每个差异的输入、预期值、实际值和状态 0。诊断缺少、增加或乱序均失败。
+输出保留各进程的 .txt 和 .err。summary.json 另列原始差异、基础双端报告摘要、
+输入和客户端文件摘要。独立保存其 SHA-256 便于核对。重编可能改变二进制散列。
+
+优先组的四个参照使用相同的 Oracle，按位宽和换行分别生成。x64 与 x86
+逐字节核对同一份 DLL。换行参照另复制工程，显式传入 LF，替换无参
+String.ReplaceLineEndings() 和 StringBuilder.AppendLine 的平台换行。
+Interpolation.cs 的追加插值字符串也逐一改为 Append 后追加单个 LF。
+SpecialExceptions.cs 中的对象名与实际值后缀也使用平台换行，测试参数不含
+用户传入的 CRLF。在参照副本中只将相关 Message 哈希输入的 CRLF 换为 LF。
+ExceptionMore.cs 中只处理远程栈、多帧调用栈和未匹配值异常的哈希输入。
+ExceptionDeep.cs 中只处理四个异常对象的 ToString() 哈希输入。测试构造的
+消息和文件名不含换行，四处均只转换框架追加的换行。
+只有微软参照进程会加载换行变体。所有 NovaCLR 客户端均使用原版 Priority.dll。
+
+以下四表的差异数和退出码说明对应 SDK17。后续批次须按各自的入口集合、
+同批微软参照及文末实测记录核对。含 WindowsOptions 的批次需额外核对
+平台拒绝，即使位宽和换行均已对齐，客户端也会退出 1。
+
+    cases.tsv    微软 x64 默认 CRLF。Windows 客户端成功。SDK17 的 Node 对该表只允许 142 行差异。
+    x86.tsv      微软 x86 默认 CRLF。Node 对该表只允许 91 行换行差异。
+    lf.tsv       微软 x64 显式 LF。用于交叉检查换行与位宽效应是否相互独立。
+    x86-lf.tsv   微软 x86 显式 LF。Node 对该表必须完全一致。
+
+位宽影响 NativeIntegerCases 的 SignedBigMul、UnsignedBigMul，BinaryCases 的
+IntPtrRoundTrip、UIntPtrRoundTrip、ReverseNative 和 BinaryMoreCases 的
+ReverseIntPtr、ReverseUIntPtr，各五行。另有 TryIntPtr 和 TryUIntPtr，
+仅在非负输入上各三行。负输入使用单字节源，两种位宽的尝试读取都应失败。
+SDK17 新增 RuntimeHelperCases 的 Size 和 StackAndLayout，各五行。四张表
+均独立检查结果。若 p 为指针字节数，Size 应返回 x ^ 4 ^ (p << 8)，因为
+HelperPayload 是引用类型。StackAndLayout 应返回 x ^ (p + 4)，字符串首个
+字符前有方法表指针与四字节长度。Windows x64 取 p=8，x86 与 Wasm32 取 p=4。
+换行影响 StringCases 的 PlatformLines、BuilderCases 的 AppendParts、
+InterpolationCases 的 Builder，各五行。另有 SpecialExceptionCases 的 15 个
+方法共 40 行。exception_newlines() 根据对象名是否非空、实际值是否存在、
+各 ThrowIf 条件逐一判定输入。ExceptionMoreCases 的 Remote 在四个非零输入
+使用平台换行，Unmatched、RethrowFrames、DispatchFrames 各五行。
+ExceptionDeepCases 中 Format、Target 和 Aggregate 的内部异常或调用栈各产生
+五行差异。Image 仅有两个负输入使用非空文件名，产生两行差异。四表互验要求
+换行影响在 x64 和 x86 相同，位宽影响在 CRLF 和 LF 相同。
+Node 的前两次运行均要求退出 1，且逐字核对每行原始错误。最后一次
+要求退出 0。微软 x86 加显式 LF 属于位宽及换行对照，没有运行微软浏览器 VM。
+
+原生整数运算符组调用 priority/native_ops 的独立微软参照，核对两种位宽生成的
+NativeOps.dll 和 sites.tsv 完全一致。Windows 以 x64 表验证，Node 先对 x64 表
+要求精确 12 行差异，再以 x86 表验证全部 90 行。From32 和 From64 只允许两个
+负输入的逻辑右移结果不同。NarrowOverflow 和 UNarrowOverflow 只允许四个
+非零输入的窄化结果不同。复验时在同一组调用前后检查输入和客户端源码摘要。
+
+C# 14 混合用例
+
+沿用上面的 $work、$pair 和 $saved。$mixed 为同批
+tests/compat/priority/combinations/verify_mixed.py 的 --output 目录。
+省略 --prior 时只跳过对既有两份 DLL 和参照表的比对。新的 mixed-pair
+目录须不存在。该组不使用 x86 主机或换行替换。
+
+    $argsPair = @("--install", "$work/install", "--wasm", $pair, "--sha256", $saved)
+    $argsPair += @("--packs", "$env:ProgramFiles/dotnet/packs")
+    python -B tests/compat/typed_sdk/mixed_wasm.py @argsPair --prior $mixed --out "$work/mixed-pair"
+    if ($LASTEXITCODE) { throw "mixed pair rejected" }
+    Get-FileHash "$work/mixed-pair/summary.json" -Algorithm SHA256
+
+脚本调用 verify_mixed.py 重建 Debug、Release 并运行 Windows 客户端。
+两份 Combinations.dll 须有不同摘要，微软参照 mixed.tsv 须完全一致。
+把两份 DLL 和两份参照表嵌入同一个 Node 客户端，分两次进程调用。
+两个配置各执行 10 个方法、50 个输入，覆盖元组返回、副本修改、扩展成员、
+条件赋值、异常、委托、字节序和补充字符等组合。保留各配置的 Windows
+与 Node 输出。脚本核对已安装库、客户端源码和测试输入均未改变。
+
+窄局部存储和异步边界
+
+沿用上节的 $argsPair。$narrow 与 $callbacks 分别为本轮受信的
+priority/narrow/verify_slots.py 和 priority/async_cases/verify_async.py
+的 --output 目录。上游两个 Windows 宿主必须先通过各自验证。第一次执行
+--print-pin 时在受信环境独立保存六个输入文件的组合摘要。后续检查使用独立
+保存的值 $inputsPin，避免将已被改动的文件作为新的可信输入。supplement
+须为新目录。命令从仓库根目录执行。
+
+    $cases = @("--narrow", $narrow, "--callbacks", $callbacks)
+    python -B tests/compat/typed_sdk/supplemental_wasm.py @cases --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint fixtures" }
+    $inputsPin = Read-Host "输入可信阶段独立保存的组合 SHA256"
+    python -B tests/compat/typed_sdk/supplemental_wasm.py @argsPair @cases --inputs-sha256 $inputsPin --out "$work/supplement"
+    if ($LASTEXITCODE) { throw "supplemental pair rejected" }
+    Get-FileHash "$work/supplement/summary.json" -Algorithm SHA256
+
+脚本复用 NarrowSlots.dll、AsyncCases.dll 及对应参照，按 IL 加法及存储
+位宽独立重算 25 个局部读写结果。另核对回调、未捕获异常与不支持调用的
+方法顺序、元数据 token、返回值哨兵、状态、诊断文本和两个宿主的 IL 位置。
+先执行全部成功用例，再与负例混排执行一次，最后检查 Recovery。回调只算 30 行。
+另有八个已完成任务方法，共 40 行。Completed、ResultProperty、
+Faulted、FromResult、ValueResult、Continue 须返回 x，Race 返回 ~x，
+Join 的输入顺序为 x、~x、x，按 int32 回绕核对 31 * x + ~x + x。
+五个未捕获异常预期状态 6。SDK19 还需核对 Suspend 的五次挂起和恢复。
+取消时返回 -9，故障时返回 -11，正数成功路径按 int32 回绕计算 x + 19。
+SDK18 的 Suspend 五行须在 IL_0000 以状态 5 拒绝。
+SDK17 未支持 Join 和 Continue，分别在 IL_0000 和 IL_000D 以状态 5 拒绝。
+重放旧预期时给 verify_async.py 和 supplemental_wasm.py 同时指定版本参数。
+SDK18 用 --b18，SDK17 用 --b17，SDK16 用 --baseline。须使用旧版对应的
+安装、源码和输入摘要。各版本的成功投影不同，Recovery 均放在末尾。
+
+单独复验异步链、阻塞读取和 Decimal 静态字段
+
+$depth 和 $decimal 分别为已在两个 Windows 宿主通过 async_depth/verify.py
+和 decimal_refs/verify.py 验证的输出。$callbacks 为上面本批 async_cases
+的输出。blocked 子目录只含阻塞负例，禁止通过框架 CLR 执行其中的 DLL。
+在首次信任阶段记录七份输入的组合 SHA-256，复验时使用独立存储的摘要。
+下列示例使用 SDK19 的输入，旧版或不同工具链需要重新生成和核对。
+
+    $chain = @("--depth", $depth, "--decimal", $decimal, "--blocked", "$callbacks/blocked")
+    python -B tests/compat/typed_sdk/depth_wasm.py @chain --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint depth fixtures" }
+    $chainPin = "30ec9c839e20e0bada5a2626d50503f12627bb8f85a89176787a07c0f9e2684c"
+    python -B tests/compat/typed_sdk/depth_wasm.py @argsPair @chain --inputs-sha256 $chainPin --out "$work/depth-pair"
+    if ($LASTEXITCODE) { throw "depth replay rejected" }
+
+脚本对每个输入独立计算 1024 层依赖链、256 个连续回调、故障传播和构建器
+测试的结果。DecimalRefs 逐项从四个 32 位字算出预期结果，核对 Zero、
+One、MinusOne、MaxValue 和 MinValue。另按状态 5 检查五次 Abandoned，
+以及 Result、Await、Configured、Wait 各五次阻塞读取。严格比较进程退出码、
+未改写的结果槽、方法 token 和诊断 IL 位置。这里不测试任务调度器或多线程。
+
+单独复验契约失败监听器
+
+本项仅重放 contract_refs 已受控生成并核验的 DLL 和 TSV，禁止直接用
+dotnet 或其他 CLR 执行涉及 TriggerFailure 的输入。$listener 只指向受信的
+contract_refs 输出目录，必须提供原始两份文件，禁止混入 contract_rejection
+或其他参照组。refs_wasm.py 的 --contractrefs 模式验证文件摘要和参数组，
+按输入正负独立核对返回值，再用 NovaCLR C11 客户端和独立 Wasm32 客户端
+逐一运行 ContractCases::ListenerFailure。x <= 0 时返回 x ^ 17，其余 x ^ 31。
+
+    $listenerPin = "5b5af61c789dafc3ead355b61a482dd2cd30b01ca33b945082ed2b989f4c4483"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair --contractrefs $listener --inputs-sha256 $listenerPin --out "$work/contract-pair"
+    if ($LASTEXITCODE) { throw "contract listener replay rejected" }
+
+单独复验缺少监听器及监听器正常返回时的拒绝行为
+
+仅使用上游 contract_rejection 已编译的两份文件，$guard 为该组受信输出目录。
+禁止通过 .NET 或任何框架 CLR 执行 ContractGuard.dll。该组没有托管运行时
+参照，检查脚本限定 DLL 和 checks.tsv 的摘要，分别链接 Windows 和 Wasm32
+版 NovaCLR 消费者。首个 Empty 在 IL_0013 拒绝，Returning 在 IL_0023 拒绝。
+两组各五行的状态必须为 5，结果槽仍为 Int32.MinValue。每组后立即执行五次
+Control 并返回 x ^ 1。客户端退出 1，仅在十条诊断和十条恢复记录完整匹配时
+接受。原始输出、错误与摘要独立放在 guard-pair，不能并入监听器正向组。
+
+    python -B tests/compat/typed_sdk/contract_guard_wasm.py @argsPair --guard $guard --out "$work/guard-pair"
+    if ($LASTEXITCODE) { throw "contract rejection replay failed" }
+
+核对受保护的委托调用和相关成员引用
+
+沿用上节的 $argsPair。$p 为同批追踪及普通客户端所在目录。先将四组独立生成的
+微软参照逐一交给两个 Windows 宿主验证。首次受信运行记录 --print-pin 输出，
+随后按固定值重放。下列示例给出 SDK17 的受信输入摘要。新版本若改变数据，
+先检查变更和两个 Windows 宿主的结果后另行记录。两个输出目录均须不存在。
+
+    $probes = Join-Path $work "probes-final"
+    foreach ($name in @("delegate_protected", "date_refs", "domain_refs", "base_refs")) {
+        python -B "tests/compat/priority/$name/verify.py" --native "$p/compat_priority.exe" --plain "$p/priority_plain.exe" --output "$probes/$name"
+        if ($LASTEXITCODE) { throw "rejected upstream fixture $name" }
+    }
+    python -B tests/compat/typed_sdk/access_wasm.py --probes $probes --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint access fixtures" }
+    $accessPin = "4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1"
+    python -B tests/compat/typed_sdk/access_wasm.py @argsPair --probes $probes --inputs-sha256 $accessPin --out "$work/access-pair"
+    if ($LASTEXITCODE) { throw "access pair rejected" }
+
+access_wasm.py 逐行检查方法名与参照值，两个消费者使用相同 DLL 和 TSV。
+调用者合法时的 55 行与调用者无权访问时的 55 行分开计数。后者在托管代码
+中捕获异常后返回 1。Mixed 在一个方法中交替使用相同成员引用的合法及非法
+调用者，另算五行。另有序列化 10 行、日期常量访问 5 行、域及对照 20 行、
+基类构造 10 行。总计 160 行。直接分派和错误签名各拒绝 10 行，非授权的
+基类接收者另拒绝 10 行。检查每个错误的状态、哨兵、token、IL 位置和原因。
+
+成员引用的附加执行
+
+沿用 $argsPair，$span、$tuple、$object、$nullPtr 各指向同批已通过两种
+Windows 宿主验证的 SpanRefs、TupleRefs、ObjectRefs、NativeNull 输出目录，
+目录中须有相应 DLL 及 cases.tsv。$delegates 包含 ordinary、base、multi 三份
+委托 DLL 和同名 .tsv。优先保留上游 Microsoft .NET 10.0.14 参照生成结果，
+只在首次信任阶段记录输入组合散列。输出目录须不存在。
+
+    $refs = @("--spanrefs", $span, "--tuplerefs", $tuple, "--objectrefs", $object)
+    $refs += @("--nativenull", $nullPtr, "--delegates", $delegates)
+    python -B tests/compat/typed_sdk/refs_wasm.py @refs --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint member references" }
+    $refsPin = Read-Host "输入可信阶段独立保存的组合 SHA256"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair @refs --inputs-sha256 $refsPin --out "$work/refs-pair"
+    if ($LASTEXITCODE) { throw "member references rejected" }
+    Get-FileHash "$work/refs-pair/summary.json" -Algorithm SHA256
+
+脚本将相同的 14 份输入同时交给 Windows 与 Node 客户端。各 DLL 必须不同，
+逐一核对方法名、顺序、通过行数、退出码、标准错误为空以及前后的输入摘要。
+委托三份 DLL 各测同一 Exercise 入口，不能据此增加三个不同的方法覆盖。
+这里只验证调用结果，元数据解析与指令跟踪的证据沿用独立的上游验证。
+
+ValueRefs、TextRefs 和 MemoryRefs 使用另三组受信输出。$value、$text、$memory
+分别指向 priority/value_refs、priority/text_refs、priority/memory_refs 验证后
+保留 DLL 和 cases.tsv 的目录。下列独立复验同样要求新输出目录，且须在受信
+阶段独立保留六份输入的组合摘要。当前要求三个程序集分别有 16、9、12 个方法。
+
+    $extraRefs = @("--valuerefs", $value, "--textrefs", $text, "--memoryrefs", $memory)
+    python -B tests/compat/typed_sdk/refs_wasm.py @extraRefs --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint additional references" }
+    $extraPin = Read-Host "输入可信阶段独立保存的组合 SHA256"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair @extraRefs --inputs-sha256 $extraPin --out "$work/extra-refs-pair"
+    if ($LASTEXITCODE) { throw "additional references rejected" }
+    Get-FileHash "$work/extra-refs-pair/summary.json" -Algorithm SHA256
+
+SDK15 另有 DynamicRefs、ExceptionRefs、AttributeRefs 和 BinderRefs。
+$dynamic、$exception、$attribute、$binder 分别指向 priority/dynamic_refs、
+exception_refs、attribute_refs、binder_refs 对应验证输出。前三个和上节三份
+DLL 合并执行，BinderRefs 单独执行。各自需要在受信阶段独立保存组合摘要。
+
+    $expanded = $extraRefs + @("--dynamicrefs", $dynamic, "--exceptionrefs", $exception, "--attributerefs", $attribute)
+    python -B tests/compat/typed_sdk/refs_wasm.py @expanded --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint expanded references" }
+    $expandedPin = Read-Host "输入可信阶段独立保存的组合 SHA256"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair @expanded --inputs-sha256 $expandedPin --out "$work/expanded-pair"
+    if ($LASTEXITCODE) { throw "expanded references rejected" }
+    python -B tests/compat/typed_sdk/refs_wasm.py --binderrefs $binder --print-pin
+    if ($LASTEXITCODE) { throw "cannot fingerprint binder references" }
+    $binderPin = Read-Host "输入可信阶段独立保存的组合 SHA256"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair --binderrefs $binder --inputs-sha256 $binderPin --out "$work/binder-pair"
+    if ($LASTEXITCODE) { throw "binder references rejected" }
+    Get-FileHash "$work/expanded-pair/summary.json", "$work/binder-pair/summary.json" -Algorithm SHA256
+
+ExceptionRefs 的 SwitchMessage 取 SwitchExpressionException.Message 长度。
+脚本另在 message-reference 中以 .NET 10.0.14 对五个整数输入生成 CRLF 和
+显式 LF 两种长度。先逐一核对微软默认值和原始参照，检查每条消息只含一个
+换行，再嵌入原表与只替换该方法的 LF 表。Node 对原表必须退出 1，且仅出现
+这五个状态为 0 的长度差异，原始记录保留为 ExceptionRefs-node-raw.txt 和
+ExceptionRefs-node-raw.err。对 LF 表则必须退出 0，输出全部匹配。
+
+2026-12-18 SDK8b 历史自检
+
+.NET SDK 10.0.403、.NET 10.0.14、Node v26.13.0、emcc 3.1.56。
+使用同一份 Priority.dll 运行 361 个入口，每个入口 5 行。Windows 通过
+1805 行。Node 对原始 Windows 参照通过 1800 行，重放 LF 参照通过 1805 行。
+另在复制的参照表上验证意外无差异、顺序改变、重复入口、额外入口有差异和
+缺少一行平台差异五个负例，均拒绝。显式 LF 的参照仍运行在微软 Windows
+运行库上，不能据此声称已用微软浏览器版运行库独立验证平台差异。
+
+    Priority.dll  0a1d4c2bf048498b51b7dd20b80b075c24ced19de0d514809f45c4b7c280b338
+    cases.tsv     2e8a2c5a10e6f706e1cd0d07c8d79b768e199207ce28d0201a91dfd71a183709
+
+此次 SDK8b 自检的 wasm32/summary.json 与 priority-pair/summary.json
+摘要依次如下。两者只供核对此次本机证据，不能用于信任来源不明的二进制文件。
+
+    19211c067f9905eab4943d83d8f9d683f7823995478e1ad779dc17c3690bd061
+    54ec361d1fc72c2eb673813b24342333a8eeb208264e1a02b15eab2c2ced24fa
+
+2026-12-18 SDK10 本机自检
+
+Windows x64 与 Node v26.13.0 使用同一份 DLL 和同一份 C11 源码。
+优先组 Windows x64 对微软 x64 通过 2535/2535，Wasm32 对微软 x64 通过
+2460/2535，对微软 x86 通过 2485/2535，对显式 LF 的微软 x86 通过 2535/2535。
+原生整数运算符组 Windows x64 通过 90/90，Wasm32 对微软 x64 通过 78/90，
+对微软 x86 通过 90/90。原始差异分别为 75、50、12 行，已逐行核对。
+独立负例包括未给 x86 主机、替换为 x64 主机、增改平台差异、同步改写两张
+LF 表以及整数运算符差异位置不符，12 项均拒绝。首次 SDK9 预期未涵盖异常消息换行，
+保留失败后由独立微软参照确认另有 40 行差异。SDK10 从新安装重新执行全部组。
+
+    Priority.dll  a5d35fbe7efa8e6783504ad40343f819aa9b32755df840f7856d5bc4938f634c
+    NativeOps.dll bc7d2a6bab3af5ea808c3a7763755851fbeeef96b7005870d59dd5fa79f0f706
+    wasm32/summary.json        db643a18b119856e51ed6087df852b2cd2c7707b2bb17a1f1a12574b6e3eeab8
+    priority-pair/summary.json cf515e1696597305b79ae2c17cdbf28820c882303fb40bf70769a9e8a2591939
+    native-pair/summary.json   b95190c6102c3c292187e284e953728286e39f7fb20c0eb2ec56e6f62dc7a3d3
+    mixed-pair/summary.json    ce9fe9d57279f66dc2ebc0ca1b242246b41cade5186dde0cf79d050e59354b4a
+
+2026-12-18 SDK11 中断记录
+
+该轮 Windows 与 Node 客户端在 generic_static_exec 都拒绝了第 23 步
+StaticCases.RecText 的输入 0，期望 37，返回状态 3，输出哨兵未变。诊断为
+0x06000018 IL_0000: invalid projected field。可在该组保留目录中重放
+client.exe StaticExec.dll statics.txt 和 node client.js StaticExec.dll statics.txt。
+该轮没有生成完整双端报告。单独运行的 737 个优先入口仅用于定位问题。
+
+    Windows 库   73612d052ef0b1f7917840554516f299bcab71bc0a7c799cdb60b425504d077c
+    Wasm32 库    14fc93ca6a1acd48b645fbfd7affe4baf5b3f4d75705ef019cab6da17d3863ac
+    Priority.dll 96d7dbbe4b1c3da0fa2a15bf374993b2724e7db41f069ce19a831ff9d4fe8d8f
+
+2026-12-18 SDK12 本机自检
+
+Windows x64、.NET SDK 10.0.403、.NET 10.0.14 x64 与 x86、Node v26.13.0、
+Emscripten 3.1.56。基础双端 11 组均通过，包括 SDK11 失败的 RecText。
+两端使用同一份 Priority.dll 运行 875 个入口。Windows 匹配 4375/4375，
+Node 对 x64 原始参照匹配 4243/4375，对 x86 原始参照匹配 4284/4375，
+对 x86 显式 LF 参照匹配 4375/4375。初次定位时四个新增异常字符串入口
+引入 17 行额外换行差异。独立重编显式 LF 参照后，四表交叉核对确认
+41 行位宽差异和 91 行换行差异。同步改动两份参照中对应输入的 12 个负例
+均被拒绝。原生整数运算符另测 90 行，Node 对 x64 有 12 个位宽差异，
+对 x86 全部匹配。两份 Combinations.dll 各 50 行，全部匹配。
+
+窄局部 25 行、回调 30 行、未捕获异常 5 行、不支持的 Task 调用 45 行符合
+各自断言，后 45 行仍是兼容缺口。成员引用七份映像均通过双端比对，
+SpanRefs 270 行、TupleRefs 255 行、ObjectRefs 40 行、NativeNull 20 行、
+三份委托各 5 行。以上均为同批静态解释器实跑，补充组不累加为 BCL 覆盖。
+
+    Priority.dll                  c4d566be8265b40063ef5cbe8414d6b94f9e2b38ae41602cc37207da0ee38f00
+    wasm32/summary.json           a5f62a790a6a1890ea2d3bc31ca707dadaeae0a01358b4913fb5a0bedf303e49
+    priority-pair/summary.json    d948f847a436287889c07e95824c9a156aa18c59886595941b61605f1b794b55
+    native-pair/summary.json      6e41632cfd9168632cf6ee9af892a8bcc0c152eda18b1e8100248bc3fa18f50a
+    mixed-pair/summary.json       ff7bc2ee5a8bfc85458a2c64660528307a032ee6113da2a434987d6ab56a0e7e
+    supplement/summary.json       ce1ba5d070bd9095fd05d60fbf04c42608415f8d5ee5a85c1e7fb92b61c551ee
+    supplement 输入组合           4b449a20dda2ff1f2119e127afc53ac169306c8e356c301b2ad246a5529509e7
+    refs-pair/summary.json        8d68746c3da4355111ba1a383b814f08163353d0890a08d300a4af2546c80ef0
+    refs-pair 输入组合             0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+
+2026-12-18 SDK13 本机自检
+
+使用与 SDK12 相同的工具链。Priority.dll 的 959 个入口共 4795 行，Windows
+匹配全部，Node 对 x64 原始参照匹配 4663 行，对 x86 原始参照匹配 4704 行，
+对 x86 显式 LF 参照匹配全部。四表仍须逐项核对 41 行位宽与 91 行换行差异。
+NativeOps 的 x64 原始参照有 12 个指针位宽差异，Node 对 x86 参照匹配 90 行。
+混合组两份 DLL 各 50 行。窄存储、回调、异常和 Task 拒绝分别为 25、30、5、45 行。
+成员引用七份映像沿用 .12 的输入，两个新编译的客户端各匹配 600 行。
+另外运行 13 个 ValueRefs 和 5 个 TextRefs 方法，各匹配 65 行和 25 行。
+这些数量表示实际调用结果，不能直接等同新增 BCL 定义数量。
+
+    Priority.dll                  3ed92014efdd985bea31901431bb710b34142cb4474e9837fcc87a32d8e19136
+    wasm32/summary.json           1dcc0e00145210a20274e252555766d9e57021e3fdd237ede0e763a3d522d43d
+    priority-pair/summary.json    98190d1f85bfa8b7e528ec26d36d2c82202a2f7ccb3eb7e52e951003f08f54af
+    native-pair/summary.json      254bcc388a9e50e3263ff67ab75a8e19cb7961fe0f8a2eb90e8ed12b0710521f
+    mixed-pair/summary.json       87ae00013a158cce572e1a9fe33238134c0c635f4408525164dfe1a1139e1f11
+    supplement/summary.json       524edd11f152524e094eff756ecf5aedde8f4520d7aacb51184b68b971b04e48
+    supplement 输入组合           2025e97b6aa6b4c3502430d098bad7b865dc891a7be58fd9e02ac78eb4106a97
+    refs-pair/summary.json        619f519ac707c5d81edb5ad75842090d9f7dd740c2ea7043da75da0e91c0d70c
+    refs-pair 输入组合             0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    extra-refs-pair/summary.json  415e22879b0c48d7cd63d5bab2dd582998be6273491b3eed6d933e37afee8348
+    extra-refs-pair 输入组合       e8491f98ca3f5a71bb4743f18d61c05d274d81a6e7714d7846b4c8ec2c2dec96
+
+2026-12-18 SDK14 本机自检
+
+使用与 SDK13 相同的工具链和新构建的两个静态库。Priority.dll 的 1094 个入口
+共 5470 行。Windows x64 全部匹配。Node 对 x64 原始参照匹配 5338 行，
+对 x86 原始参照匹配 5379 行，对 x86 显式 LF 参照匹配全部。41 行位宽和
+91 行换行差异分别通过四表交叉验证，改动对应输入的 12 个负例均被拒绝。
+NativeOps 的 90 行仍有 12 行位宽差异。重放 x86 参照后全部通过。
+混合组两份 DLL 各通过 50 行。窄存储 25 行、回调 30 行、未捕获异常 5 行
+符合各自预期。另有 45 行 Task 调用仍未支持。七份成员引用映像的组合摘要
+与 .14 重新生成值相同，两个新客户端各通过 600 行。另三份映像 ValueRefs、
+TextRefs、MemoryRefs 分别通过 80、45、60 行。篡改方法所属类型、行数、
+数值范围或委托入口的七个负例均拒绝。
+
+本次额外使用 lit3 的 Inline.dll 和 cases.tsv。复用 priority_wasm.build_clients
+构建双端客户端，参数分别为 client.exe Inline.dll cases.tsv 与
+node client.js Inline.dll cases.tsv。要求按顺序返回 InlineCases::F00000 到
+InlineCases::F05576 的全部 PASS 行，退出码为 0、标准错误为空、异常计数为 0。
+各端 27885 行匹配，只验证已编译进 IL 的常量，未验证直接字段读取。
+
+    Priority.dll                  95a45fe72843963828c39f7ae61e0c10628d465c700e6e8903fda693e164f3a3
+    wasm32/summary.json           f6e3e8af5a765ebeb10717bd3f26fde532088887d6f054eb021e137849510c7d
+    priority-pair/summary.json    326d08d9f0003e14e2af96758bcd1faf369956ee57ce984f970fd60f4f99362a
+    native-pair/summary.json      d452462e22aaba870c1879f7245aac4bc3be9f8b22cf3e2c5729fd0f7f586a14
+    mixed-pair/summary.json       a3749625b3ecaedd9411e749ec508810586d39e8ee9ad5af5ba3fe0f967e54ea
+    supplement/summary.json       47728c8c77e10a434da127678dafb96a7c6fb18d31258edf6e5baa502103feb5
+    supplement 输入组合           4387a2d6b0bf3a2ed0d5658bc0e34f54f433234f1617cbc0e1fd3ceec6a42ae1
+    refs-pair/summary.json        5e311410a7186f1ed9ba0b2c29a2c7574495e70455651e1a44efecad996ebafd
+    refs-pair 输入组合             0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    extra-refs-pair/summary.json  cbabdef31ab744baebbba6fd7a5dba3a1e840c0ea42c6c49c7372fc3b983c474
+    extra-refs-pair 输入组合       75f8f231fd2a8dc869585ecd5ef253be4e73c5e3e24f06ed0a91c42bd61db2ad
+    Inline.dll                    de2a3afd271b5f0464952941da6c220045047a44cb02a4fbd36b375e8c51b67d
+    lit3/cases.tsv                2a06f2e870b5a588663c8d57ca6a1551b5a3cfc77226c7e3a2aff718106f59f1
+    literals-pair/summary.json    0eadbaf2458d9cb4b4f0c5ce46e71d66691d3743b3acffe34e7f8d1858fffee0
+
+2026-12-18 SDK15 本机自检
+
+使用 SDK14 相同工具链，新编译的两端客户端执行 trial15stable 的 1164 个入口。
+Windows x64 对原始参照匹配 5820 行，Node 对原始 x64 参照匹配 5688 行、
+对原始 x86 参照匹配 5729 行、对 x86 显式 LF 参照匹配 5820 行。原始差异
+仍为 41 行位宽和 91 行换行。另以微软 x86 运行原始程序集三次，与正式 x86
+参照逐字节相同。六个 ActiveArgCases 的结果与 x64 一致。MemoryAccounting
+在大对象分配后返回的五个值均为输入与 31 按位异或的结果。
+
+原生整数运算符按位宽参照匹配 90 行，对原始 x64 参照仍有 12 行差异。
+混合组各 50 行，窄存储 25 行、回调 30 行、未捕获异常 5 行符合预期。
+45 行 Task 调用仍未支持。七份基础成员引用映像合计 600 行全部匹配。
+另六份映像合计 345 行。首次重放发现 SwitchMessage 五行长度差异，保留
+失败目录后用独立微软参照重验，Node 对原表匹配 340 行，对 LF 表匹配
+345 行。BinderRefs 单独验证 BindConvert 五行。lit15 两端各匹配 27885 行，
+内联常量输入与 SDK14 的 lit3 相同。以下摘要只适用于本机此次复验。
+
+    Priority.dll                  c622eabca34a7353151ee806638ee1709ab8918ced01755222ebffbff093420d
+    x86.tsv                       bac6f723298f88bb6242e90217744752c6de2916bd524d4919c95098145d8a59
+    wasm32/summary.json           e587451215e402af301122d448e4e3fa52073c913f042b5c5275c408fc769e05
+    priority-pair/summary.json    d987aa9ff64e37fe6c35dbe079d493b4bb0a4a1fb6e8e162da811003de046f1c
+    native-pair/summary.json      4b2c45491db107e08874fc9c01f15d78ce417fbec43e5655ff7108ee648e89c8
+    mixed-pair/summary.json       70c1ef2d16e87c03068b54987933a87576b7e610b146fe367080d8ad59e77cfd
+    supplement/summary.json       77eb58680bccfeef8fe70536468020d7c576a9f3c0f5526b4d9435e0174c0fd7
+    supplement 输入组合           9d4e35a6851df1d0adb74c699c94856664cf84aa288c4b4201c11bca0ad35afb
+    refs-pair/summary.json        309ee15a9abfe5ecb51cf9f06b68a02acb5d124870176339b8f5a84ec8a149b1
+    refs-pair 输入组合             0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    463e3097e097551a40960d957d2c24fa6baccf83b0faa48b9a4bd5c0a8e7a129
+    expanded-pair 输入组合         d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      2957461d96ef582d8db98fa96ad726b39871519160789cc284d2867dd007d216
+    binder-pair 输入组合           e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    literals-pair/summary.json    8b44823fd763baa74baa7e43f0d57d149420946fc19995ec796ff2809b7f1690
+
+.15 另行重放可写 Span<char> 的直接调用
+
+从仓库根目录执行。$p、$argsPair 沿用前面各节，$search 和 $work/search-pair
+均须为新目录。先检查两个宿主成功、50 条轨迹中有 10 条目标调用，再核对
+输入摘要。该组独立于上面的 345 行。默认只核对成员调用值与顺序。
+
+    $search = Join-Path $work "searchrefs"
+    python -B tests/compat/priority/search_refs/verify.py --native "$p/compat_priority.exe" --plain "$p/priority_plain.exe" --output $search
+    if ($LASTEXITCODE) { throw "search trace rejected" }
+    $searchPin = "070a416d0192f45f29cfb4f3e7caa0020b0540d19f98dc659231e52cc3e0602d"
+    python -B tests/compat/typed_sdk/refs_wasm.py @argsPair --searchrefs $search --inputs-sha256 $searchPin --out "$work/search-pair"
+    if ($LASTEXITCODE) { throw "search references rejected" }
+
+Windows x64 与 Node Wasm32 各通过 10 行，SearchRefs.dll 的 SHA-256 为
+062ed6bd0b5ba4e3a7624abf457f7303ebe1dd9399fb0efbf5d5919619b57c4f，
+现场 search-pair/summary.json 的 SHA-256 为
+6d31029fd180126eaf27c428c2d2a2307d3716c93b953b8ea014dbfdb01af0a6。
+
+2026-12-18 SDK16 本机自检
+
+使用 dev.20261218.16 普通安装与同源 Wasm32 库。主组 1235 个入口各运行
+五次。Windows x64 对微软 x64 通过 6175 行。Node 对微软 x64 匹配 6043 行，
+对微软 x86 匹配 6084 行，对显式 LF 的 x86 参照匹配 6175 行。两轮独立微软
+x86 预检表逐字节相同，正式复验的 x86.tsv 与其相同。位宽差异 41 行，换行
+差异 91 行。隔离篡改 12 处平台输入均被拒绝，旧安装库与错误摘要也被拒绝。
+
+另在空目录复制原始 client.js 和 client.wasm，按摘要核对后运行
+node --require ./profile.cjs client.js Priority.dll x86-lf.tsv。记录脚本用
+原参数调用原始 process.cpuUsage 并原样返回结果，另存 user、system 和调用栈。
+本次共 10 次调用，10 次均经 novaclr_process_cpu_microseconds 进入 Node。
+进程累计用户态和内核态 CPU 时间之和从 2921000 微秒到 2937000 微秒，
+允许相邻采样相等。标准输出与
+未插桩的 wasm-lf.txt 字节完全相同。这项检查只确认计数来源和结果一致性。
+
+原生整数运算符仍有 12 行位宽差异，对微软 x86 通过 90 行。混合组 Debug
+和 Release 各 50 行，窄存储 25 行、回调 30 行、预期未捕获异常 5 行。
+45 行 Task 调用保持拒绝。七份基础成员引用映像匹配 600 行，六份扩展映像
+对原表匹配 340 行，对独立 LF 表匹配 345 行。BinderRefs 另核对五行。
+
+附加复验用 priority_wasm.build_clients 重新链接两端的 priority/consumer.c，
+复制同一批 DLL 与 TSV 后核对摘要。每个表分别启动 client.exe 和 Node，
+比较退出码、按序的结果行和诊断。负例保留两端标准错误，并核对状态、方法
+标记和偏移。下列数字按单个宿主统计，负例、重复调用与对照均单列。
+
+    interop16/verify.py 的 Debug、Release 各 11 个入口，共 110 行通过。
+    boundaries.tsv 各有三个拒绝方法，共 30 行 status=5。随后 Recovery
+    两配置共 10 行仍通过。两端逐行核对原生追踪和普通宿主的拒绝诊断。
+    SearchRefs.dll 与上次相同，两个可写 Span<char> 调用共 10 行通过。
+    domain_refs 的 cases.tsv 和 slots.tsv 各 10 行，base_refs 和
+    delegate_protected 各 10 行。另检查 10 行 status=3 和 75 行 status=5。
+    literal_access 的 reflection 组 240 行中，230 行读取 46 个常量，
+    10 行为本地和对照。loads 组 230 行按预期捕获 MissingFieldException。
+    lit16 使用 Inline.dll 的 5577 个入口，共 27885 行。这里只验证内联值。
+
+现场目录为 F:/nclr-build/priority-1797572671806/sdk16。x86probe16.py、
+interop16full.py、lit16.py 和 cpu16.py 是现场驱动副本，使用同级目录的
+已验输入。复跑时在 sdk16 旁创建空目录 $work，先按 README.txt 构建两端并
+将受信 $saved 单独写入 $work/wasm.sha256（ASCII）。按本文主组步骤生成
+$work/priority-pair，并在 $work/probes 下分别用 domain_refs、base_refs 和
+delegate_protected 的 verify.py 生成输入，分别指定 --output 参数为
+$work/probes/domain_refs、$work/probes/base_refs 和 $work/probes/delegate_protected。
+从仓库根的 x64 开发环境依次运行 python -B <现场驱动路径> $work。各驱动会
+创建独立目录保留原始输出。脚本依赖本轮目录结构和摘要，接手新版本须重建
+输入并独立留存摘要。
+
+    Priority.dll                  2b41db9dd4aeca8e4fcce3b78cff3fa629cc63512fc5cc363bd6577ec146f159
+    x86.tsv                       d28d7a9dfc50430bdb4d459539ca636af2f6923c6480c60b39ca6ffd3132d43a
+    wasm32/summary.json           2dd2c743e9f8e3d6efea0f5779c2add6b8e7db810797497187b79f35b1b288f8
+    priority-pair/summary.json    01ab97eec314a1b49b9a905d2e225295e1ca97ebd743e7f5304395a0e19283dd
+    native-pair/summary.json      1ab2f6ed8221da9fcf04b87e3c7547cd0a80f89c66ea6fa3932e858a72d8fd11
+    mixed-pair/summary.json       9b14c7f55b9218d136f196cc5443dfa39bfe1352bf9299405d020938d6a55141
+    supplement/summary.json       0ce88b019aee0347455debb812ae3abd4ca058ac79ffd439ed7ccf0ad81e451e
+    supplement 输入组合           86d6b994c4740e64bfb0c44db81c4cd13e2c28cef7bbaa60b05b600ccb6284a1
+    refs-pair/summary.json        828a4fd5d498b0f18faf73f248043f58c2000bb7b407a0e13bf10d044eb7869b
+    refs-pair 输入组合             0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    5c0d7da5507d7f7a8bf3cdb872240ac4597d78e1e9c68f9e6e8136cf7c6ed841
+    expanded-pair 输入组合         d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      f372fc636a5a11194ca3cab8a1652a461e617f2f54c087c6169594cf8a8f40b2
+    binder-pair 输入组合           e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    literals-pair/summary.json    b6b4894836332c9ed48d7488979e94ec2741934437b0f6fc7f7d297c05e4f0d5
+    interop-pair/summary.json     6920149feb335c880ea75f28e99da667db48b6444e9952b81513e9bab6023240
+    processor-probe/summary.json  276974b608ccf5721a0a1a200bf66f47e7f2a2e8f7b5a99f82ce3fe7353f46f6
+
+2026-12-18 SDK17 本机自检
+
+用 dev.20261218.17 的 243 个源码输入逐字节核对冻结快照，Wasm32 归档含
+103 个目标文件。主组 1374 个入口各五个输入。Windows x64 匹配 6870 行。
+Node 对微软 x64 匹配 6728 行，对微软 x86 匹配 6779 行，对显式 LF 的
+微软 x86 参照匹配 6870 行。位宽差异共 51 行，换行差异共 91 行。两次微软
+x86 预检和正式 x86.tsv 完全一致。独立篡改 14 个平台输入均被拒绝。使用
+与 SDK16 相同的进程计时记录方式，10 次调用都经过 NovaCLR 并读取真实
+process.cpuUsage，记录前后的标准输出相同。
+
+窄存储 25 行、回调 30 行、已完成任务 30 行通过。其余 5 行未捕获异常、
+15 行任务拒绝的状态及精确 IL 位置正确。独立成员引用测试 access-pair 验证
+160 行执行和 30 行拒绝。上文列出的所有表分别进行了一次隔离篡改并按预期
+拒绝。七份原成员引用映像匹配 600 行，六份扩展映像对原表匹配 340 行，
+对 LF 参照匹配 345 行。BinderRefs 另匹配 5 行。NativeOps 对 x86 匹配
+90 行，对 x64 保留 12 行差异。混合组的 Debug 和 Release 分别匹配 50 行。
+
+Interop16 首次在 interop-pair 中使用 .16 拒绝预期，Windows 在 Release
+边界组额外通过 BooleanArgument，触发检查失败。用新版 interop16/verify.py
+核对两个 Windows 宿主，再以 --baseline 复验 .16。两版本两种配置对应的
+DLL 和两张表均未变化。保留首次失败目录，使用 interop-pair2 重新验证。
+Windows 与 Node 两端各 110 行正向组合和 10 行 bool 调用与参照一致，
+20 行状态 5 和 10 行拒绝后恢复符合预期。另有 SearchRefs 10 行，以及
+literal16final 的 reflection 和 loads 各 240 行和 230 行。独立的 lit17
+重放内联常量 27885 行，未计入字段读取覆盖。
+
+本次现场目录为 F:/nclr-build/priority-1797572671806/sdk17。按 SDK16 的
+双端重放步骤准备同级新目录，先运行本文的主组和独立 access_wasm.py。
+另用 x86probe17.py、interop17b.py、lit17.py、cpu17.py 依次传入新目录。
+interop17b.py 要求受信的 interop17-updated 和 .16 同名输入摘要通过。
+下列 -input 行是各组受信文件组合摘要，其他各行是现场文件 SHA-256。
+
+    Priority.dll                  1969ab71130388c682b7466b670634daf42beab2182236a6d5d5bdc82796a4b2
+    x86.tsv                       2a29d06b7c70853c45e778666fae55ddcf0b4bdb4814c4d13071705c4aa0563f
+    wasm32/summary.json           7af07408f115c74f9c0233ee9a2cc1a39dd0f19f1f1c2715a1dee77e5b644801
+    priority-pair/summary.json    cdd56d738b24c4d9edaae022c1585865f14a02ad2afe4b85c8495e528c0a04bb
+    native-pair/summary.json      433c36a2230c1c1a5d9d313a06a8c752e2e61f75d4b7869bf763549baaa0a42c
+    mixed-pair/summary.json       1d5f06b8cb407ab7679d8b17b2c856d466a64d81c68c524cf70a2043ce31a7ea
+    supplement/summary.json       9ead91a5324cebb49ccc1c6f3ecf66404e7b7017c0da3c311c0097636f6e15fb
+    supplement-input              bd55b2eef89d43ab1fc5e25d355fdbd5a07918df68943fb8b3ae2587108aee38
+    refs-pair/summary.json        e684272a85a635c08c112adf740f082a95bc7daf41d4ccd73b3191f03b51d39c
+    refs-pair-input               0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    5e486ca6651a55f320cbafe9f6ca2aaf5ffe995eeba217d2da210824fc6f00a1
+    expanded-pair-input           d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      318cf5e0c755271b10083702a1908fe4089922fc486ce72f5ec2c47117f4e72e
+    binder-pair-input             e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    access-pair/summary.json      927efe12ca7defe9b208e424ef0141c36fce362cc78e707204b573e1870100a2
+    access-pair-input             4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1
+    literals-pair/summary.json    7511a5f25539842d75ea115668b42e62ffc142b10bba2bf0d074660828e882f6
+    interop-pair2/summary.json    739f0d342aed35e4d57242701ce6be1696a9631827dd4b4aeee1eeb8b5a441d3
+    processor-probe/summary.json  64369f31dbbb6854e73abc271276c0acc23f504e766f7e5f954a91eb4f1355c8
+
+2026-12-18 SDK18 本机自检
+
+初次冻结的 sdk18 在 Emscripten 3.1.56 编译 convert_value.cpp 时失败，
+该工具链缺少浮点 std::from_chars 重载，保留 wasm.log。修复后以 sdk18b
+全新目录重建。对照 248 个源文件和配置，Wasm32 静态库由 105 个目标组成。
+实跑 1469 个入口，每个入口使用五个输入。Windows x64 对原表匹配 7345 行。
+Node 对原表匹配 7203 行，51 行位宽差异、91 行换行差异。对微软 x86
+参照匹配 7254 行，对显式 LF 的 x86 参照匹配 7345 行。两次 x86 预检与
+正式 x86.tsv 完全一致。14 个篡改平台输入、错误安装库与错误摘要均被拒绝。
+进程计时探针通过 NovaCLR 读取真实 process.cpuUsage 十次，十次采样中
+累计用户态与内核态之和均为 4468000 微秒。插桩前后标准输出完全一致。
+
+追加独立 Rounding.dll 分别检查 Single 和 Double 的带符号下溢、最小非
+正规数、最大有限数、溢出和 1 附近的中点舍入。Double 高低 32 位分开返回。
+先用 IEEE 754 位模式核对微软 .NET 10.0.14 输出，然后让两个 NovaCLR
+消费者读取同一份映像和参照。六个入口各五次，30 行逐位匹配。该组独立于
+主组的浮点组合哈希。
+
+受控监听器组五行通过。只用 NovaCLR 另测未注册监听器与正常返回两种情况，
+各五行拒绝和五行恢复，均保留原始诊断与输出。两个目录分别是 contract-pair
+和 guard-pair，彼此不合并。窄存储 25 行、回调 30 行、已完成任务 40 行，
+另有五个未捕获异常和五次 Suspend 拒绝。委托、日期等独立组通过 160 行，
+另 30 行拒绝。原生整数按位宽匹配 90 行，原始差异 12 行。混合组两个配置
+各 50 行。七个基本成员引用映像 600 行，六个扩展映像对原表匹配 340 行，
+对 LF 表匹配 345 行。BinderRefs 五行、SearchRefs 十行通过。
+
+复用 Interop16 两配置的同一批 DLL，110 行正向组合和 10 行 bool 调用均
+通过，另 20 行拒绝及 10 行恢复按预期返回。literal18final 的反射和加载
+两组各 240 和 230 行，lit18 的内联常量另有 27885 行。
+
+现场目录为 F:/nclr-build/priority-1797572671806/sdk18b。先按本文各节在
+同级新目录重建两端及独立组。额外的现场驱动分别为 x86probe18x.py、
+interop18bx.py、lit18x.py 和 cpu18x.py。将新目录路径作为唯一位置参数。
+浮点复验从仓库根运行 python -B <round18.py 路径> <新目录> --prepare，
+确认参照与手算值相符，再去掉 --prepare 重放。只使用 round18.py 生成的
+独立数值输入，脚本不读取契约测试。下列 -input 行为输入组合摘要。
+
+    Priority.dll                  fc9f6aabd1064118207894862b38f89e79bae6d4e900d7cc585793ebf0dcb9d6
+    x86.tsv                       855d0d4cb149b6a9e4ff835e1bf4eabffbd515bb6ba2d7c9712b565443e39166
+    wasm32/summary.json           8247b483feefb524c141865dcea6094573c8877539b841d789a8d0fd774c2677
+    priority-pair/summary.json    8022883a1b30268f07d2e9dddcee8f6ed6c8d828aaf03170473382251a9dd867
+    native-pair/summary.json      85550be570005f60c551bd938db805ddc4aaf04cf758b09b799e0de748a40ea6
+    mixed-pair/summary.json       80608ed026310b5f56fb61c1d4187e28ef340e774dfe50cbe522661913d66cdf
+    supplement/summary.json       4469ff8860845d3b490da76d0c5127e8f3d437c79593d3e5ede50815ecbabb5a
+    supplement-input              b1d0d0db818a4bfcc8876c5500f5d309f2da44c0be91abde80faab4a309f8a48
+    refs-pair/summary.json        a374d2750d7e1f0f03319c74e5d02a430ce3758a87a0efb8978136dcf68207f2
+    refs-pair-input               0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    63574f83c594363435e6f45d0ef7ebe000b6824fc04143aafd684680d52020c9
+    expanded-pair-input           d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      cb70d8390d23e665bc7f77a3842273adfe5114a45ee55fb9eb92dca6a11ec980
+    binder-pair-input             e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    access-pair/summary.json      5f30ea8e72f1d32d623a24f17a6aa745428af8fc656efd218e2239b23eae7920
+    access-pair-input             4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1
+    contract-pair/summary.json    9e58cfd1ad45b4dd960b8377e134ae587fe0073a5f0d5d4b66896cfe5758ccdf
+    contract-pair-input           5b5af61c789dafc3ead355b61a482dd2cd30b01ca33b945082ed2b989f4c4483
+    guard-pair/summary.json       36d81dbc912cfa4b83aaa9c3b7fbeaf1115ec7dbf0f36303a8f861475029a878
+    rounding-pair/summary.json    2ae150684e5d036c580773cea4832044773aaed01674f3d2fda067ed7565decb
+    literals-pair/summary.json    2967610b2046aaec8faade4d64d8f0bab8b3f7049e5c9ed1aa655f4316309a21
+    interop-pair/summary.json     d7dbc535676a2a8300f6d9d5fd89827d30d6d2cc3dd8f015cbb56268977c96f2
+    processor-probe/summary.json  c902bf0c2a0aa819c33d61ded67074b21f4fc40a30bc09933d6e9fe91cc5405e
+
+2026-12-18 SDK19 本机自检
+
+对照 dev.20261218.19 的 253 个源码及配置输入后构建 107 个 Wasm32 目标。
+Priority.dll 含 1567 个入口，各五个输入。Windows x64 匹配 7835 行。
+Node 对微软 x64 参照匹配 7693 行，对微软 x86 匹配 7744 行，对显式 LF 的
+微软 x86 参照匹配 7835 行。原始差异仍为 51 行位宽和 91 行换行。两份微软
+x86 预检的参照表和正式 x86.tsv 内容相同。独立篡改 14 处平台输入均被拒绝。
+计时探针确认 NovaCLR 调用了十次 process.cpuUsage，启用记录前后输出相同。
+
+本批窄存储 25 行、回调 30 行、已完成任务 40 行、实际恢复 5 行通过。
+AsyncThrows 的五行未捕获异常仍按状态 6 报告。异步链独立组使用 depth19、
+async19/blocked 和 dec19。每个宿主通过九个任务入口共 45 行，其中包括
+1024 层 await 依赖和 256 个连续回调。Decimal 直接读取五个静态字段，
+共 25 行。丢弃未完成任务的五行在 IL_0000 拒绝，Result、Await、Configured、
+Wait 各五行分别在 IL_000A、IL_0012、IL_001B 和 IL_000A 拒绝。四份参照表
+分别被改写时均未通过校验。阻塞负例只由 NovaCLR 执行。
+
+contract19 的监听器组五行通过。reject19 另测十次拒绝和十次恢复，
+仅由两个 NovaCLR 客户端执行。NativeOps 按位宽匹配 90 行，对原始 x64
+参照保留 12 行差异。混合组两个配置各 50 行，基本引用七份映像 600 行。
+扩展组六份映像对原表匹配 340 行，对显式 LF 表匹配 345 行。BinderRefs
+五行，SearchRefs 十行。域、基类、日期和委托组 160 行，另 30 行拒绝。
+Interop16 的 110 行组合和十行 bool 调用成功，另 20 行拒绝和十行恢复。
+literal19final 分两组核对 240 行反射及对照和 230 行加载异常。lit19 的
+内联常量另有 27885 行。复用 SDK18b 的 Rounding.dll 及独立手算参照，
+全新链接的两端消费者分别核对 30 行位模式。
+
+现场目录为 F:/nclr-build/priority-1797572671806/sdk19。使用上文各组的
+复验步骤，引用同批受信输入，另行创建新输出根。对应额外现场驱动为
+x86probe19.py、interop19b.py、lit19.py 和 cpu19.py，分别传入新输出根。
+浮点组按 SDK18 的 round18.py 步骤重建，或先核对 SDK18b 的受信输入摘要
+再复制两份源文件、DLL 和参照到新根的 rounding-pair 并运行 round18.py。
+下列 -input 行为输入组合摘要，其余均为本次现场文件 SHA-256。
+
+    Priority.dll                  9facb799a9f395e8a542226ba8ec3bf6410096bde35e44fdbe36b3f2bfd6288c
+    x86.tsv                       0c4f2b80e7213fec8e9a6081da49ab9cba41b9de6b775684c27abd98e0c2deed
+    wasm32/summary.json           1274aaf5ce6e59470d9514585d11d14931a4bf3b08dd5848c22b602b6e985cd0
+    priority-pair/summary.json    16c5cde7e3b79a40bac7f7eee05992a30c0ba8c2256b4e01b51bf85a24ab02ff
+    native-pair/summary.json      4638828650f390b19aac30cdb05a8953432230e3c4b1f2a31639cb70fe4d2fc7
+    mixed-pair/summary.json       38259bef157ebae5dcbf4b063e30c6312c3cd2f1a26474600b68c53da70ca5a4
+    supplement/summary.json       b8f232c94e939b4a27a56e46b3e4d6636f47edd69931162c4af7103f997d0e38
+    supplement-input              6fcbbd03f85c5da1ff6ff542afc938487f50dc16d1dc48af22bbdbf7c2ba3d0c
+    refs-pair/summary.json        35d05f966ff00344b7be3109e4d372011fa65d2ad1f4f8145c6f2413d7445b60
+    refs-pair-input               0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    2ea6719150f83dd21f143da749066767f4664b16ce4850a3c134d1b5045991b7
+    expanded-pair-input           d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      88e7473e29b05c1d1df7cfd999a88c70aa841168e35fffadffdd1de5313a2f95
+    binder-pair-input             e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    access-pair/summary.json      9fddbb51c536e6f80d57c4802e4f128c6c6740179fa5940c995c9d227f948086
+    access-pair-input             4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1
+    contract-pair/summary.json    4f9b0732fad632ff73a288ec1d9d9f2d63eb3c001efc1b582d51169b1500e124
+    contract-pair-input           5b5af61c789dafc3ead355b61a482dd2cd30b01ca33b945082ed2b989f4c4483
+    guard-pair/summary.json       49c5e0ce9e3e6bef9bce09d09f1099fcc1078cc4b38d706b65186f61b9d3184e
+    depth-pair/summary.json       d8ca0e546471b45a4095897fbb4e303fb275404f55b16056bfa9a507720df7a6
+    depth-pair-input              30ec9c839e20e0bada5a2626d50503f12627bb8f85a89176787a07c0f9e2684c
+    rounding-pair/summary.json    0afbf0cc3c0c1b3dbace55014ed657384c6a4a08c68c3bb0e826476f71e03ec9
+    literals-pair/summary.json    f18eba8740bcb0f5485424e76d19126623c11444e3549211183375c9c1745c71
+    interop-pair/summary.json     5c8c32e542aefdc1c0dbdb48a04613053c3c6780a5e9518d38be336462411960
+    processor-probe/summary.json  6f5cfb34da08210e5ba97bcf6fea7df2c733044b27e66f5f36947348d1c915b3
+
+TASK-052 · Chrome 与 Edge 的独立浏览器复验
+
+先执行上面的双端复验并保存 wasm32 与 priority-pair 的 summary.json 摘要。
+下列 $saved 和 $prioritySha 使用各自可信构建时保存的值。$web 必须是新目录。
+验证器复用相同 consumer.c、原版 Priority.dll、微软参照表与静态库。
+只在编译时使用 Node。链接 -sENVIRONMENT=web，浏览器在隔离临时配置中访问
+仅绑定 127.0.0.1 的一次性本机地址。三份参照各在新实例内执行，没有注入 CPU
+计数函数。每次完整核对 stdout 的 UTF-8 摘要、所有诊断的次序与退出码。
+
+    $web = Join-Path $work "browser"
+    $chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
+    $edge = "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe"
+    python -B tests/compat/typed_sdk/priority_browser.py --work $work --out $web --packs "$env:ProgramFiles/dotnet/packs" --sha256 $saved --priority-sha256 $prioritySha --browser $chrome --browser $edge
+    if ($LASTEXITCODE) { throw "unexpected browser result" }
+    Get-FileHash "$web/summary.json" -Algorithm SHA256
+
+priority_browser.py 默认从 $work/wasm32 和 $work/install 读取双端产物。
+如目录另有安排，使用 --wasm 和 --install 分别指定，仍须通过原始摘要核对。
+可加 --jobs 2 让两个浏览器并发执行，各自使用独立的临时配置与本地端口。
+默认顺序执行。每端最多等待 600 秒接收页面回报。
+
+将独立保存的浏览器报告摘要传给 $webSha，再从同一源树离线验证报告。
+同批 coverage/priority-sites.csv 用于核对计时方法的元数据标记，不能跨版本
+替换。下列命令不执行 DLL 或浏览器。每端须拒绝 13 份常规变异报告，包括
+混淆 Chrome 与 Edge 的标识，另须拒绝 60 份计时变异报告。含 WindowsOptions
+的批次再测 60 份 Windows 专属选项变异报告。两类拒绝都逐表逐行篡改状态、
+输出哨兵、IL 位置或诊断原因，每次只改一项。平台值差异只统计状态 0 的
+行。两个独立的拒绝计数记录状态 5 的行，二者均从最终匹配数中扣除。
+
+    python -B tests/compat/typed_sdk/replay_browser.py --pair "$work/priority-pair" --out $web --sha256 $webSha --priority-sha256 $prioritySha
+
+dev.20261218.19 归档。Chrome 和 Edge 各有 1567 个入口，每表 7835 行。
+对 x64 原表各匹配 7688 行，对 x86 原表各匹配 7739 行，显式 LF 的 x86 表
+各匹配 7830 行。另有 5 行缺失进程 CPU 时间提供者，均返回状态 5，未写结果。
+计时必须反映进程 CPU，不得以墙钟或固定值代替。域监视入口的失败位置在 IL_0007，
+随后不同入口仍可成功。consumer.c 在返回值不等时也查询最近一次失败，因此
+后续换行或位宽差异会重复显示该诊断，按 ABI 的线程诊断保存规则逐行验证。
+重复的诊断行不能作为额外失败调用。每端三次 callMain 的退出状态均为 1。
+验证脚本退出 0 只确认精确复现这些差异。complete_match 为 false，release_approval
+为空。实现浏览器进程计数后必须重新确认平台参照及失败断言。
+
+    browser/summary.json            baddbe7214219a51b7fb29658ef77196d8d851440dfce2f16971634b677c3357
+    bundle.wasm                     69fccb3086a7bbca151cbd034524010a5e7405ca253e40d5e56f74d351d9838e
+    chrome.exe.json                 4c16a8403d9e33adee8c7b6d01f8f2d4ceef2bfce665fc5ff63631606137404c
+    msedge.exe.json                 f59aac8e50146de3693ec551c26dbbfe687879d881faac9c2045e3a5db71a274
+
+2026-12-18 SDK20 本机自检
+
+对照 dev.20261218.20 的 256 个源码及配置输入后构建 108 个 Wasm32 目标文件。
+Priority.dll 含 1793 个入口，各五个输入。Windows x64 匹配 8965 行。
+Node 对微软 x64 参照匹配 8823 行，对微软 x86 匹配 8874 行，对显式 LF 的
+微软 x86 参照匹配 8965 行。原始差异仍为 51 行位宽和 91 行换行。两份微软
+x86 预检的参照表和正式 x86.tsv 内容相同。独立篡改 14 处平台输入均被拒绝。
+计时探针确认 NovaCLR 调用了十次 process.cpuUsage，启用记录前后输出相同。
+
+本批窄存储 25 行、回调 30 行、已完成任务 40 行、实际恢复 5 行通过。
+AsyncThrows 的五行未捕获异常仍按状态 6 报告。异步链独立组使用 depth20、
+async20/blocked 和 dec20。每个宿主通过九个任务入口共 45 行，其中包括
+1024 层 await 依赖和 256 个连续回调。Decimal 直接读取五个静态字段，
+共 25 行。丢弃未完成任务的五行在 IL_0000 拒绝，Result、Await、Configured、
+Wait 各五行分别在 IL_000A、IL_0012、IL_001B 和 IL_000A 拒绝。
+阻塞负例只由 NovaCLR 执行。
+
+contract20 的监听器组五行通过。reject20 另测十次拒绝和十次恢复，
+仅由两个 NovaCLR 客户端执行。NativeOps 按位宽匹配 90 行，对原始 x64
+参照保留 12 行差异。混合组两个配置各 50 行，基本引用七份映像 600 行。
+扩展组六份映像对原表匹配 340 行，对显式 LF 表匹配 345 行。BinderRefs
+五行，SearchRefs 十行。域、基类、日期和委托组 160 行，另 30 行拒绝。
+wrong.dll 在 DelegateSerialize 和 MulticastDelegateSerialize 的 IL_000E
+各有五个输入。状态 5 与未写入输出的哨兵保持不变。本版统一诊断为
+unbound external method。复验 .19 时给 delegate_protected/verify.py 和
+access_wasm.py 分别追加 --b19，要求 unsupported external signature。
+同一组输入交叉套用另一版诊断均未通过。其余拒绝条件相同。
+Interop16 的 110 行组合和十行 bool 调用成功，另 20 行拒绝和十行恢复。
+literal20final 分两组核对 240 行反射及对照和 230 行加载异常。lit20 的
+内联常量另有 27885 行。复用 SDK19 的 Rounding.dll 及独立手算参照，
+全新链接的两端消费者分别核对 30 行位模式。
+
+新增七份程序集使用 catalog_wasm.py。先按 tests/compat/priority 下五个
+verify.py 的参数生成各自的受信输出。其中 literal_access 需加 --storage。
+$base 指向这些目录的父目录。$work 是已通过 check_pair.py 的全新构建目录。
+
+    $inputs = @("--literal", "$base/literal_info20", "--storage", "$base/literal_storage20", "--wide", "$base/wide20root", "--decimal", "$base/decimal_operator20", "--platform", "$base/platform20")
+    python -B tests/compat/typed_sdk/catalog_wasm.py @inputs --print-pin
+    python -B tests/compat/typed_sdk/catalog_wasm.py @inputs --inputs-sha256 $catalogPin --install "$work/install" --wasm "$work/wasm32" --sha256 $saved --packs "$env:ProgramFiles/dotnet/packs" --out "$work/catalog-pair"
+
+五个目录依次由 literal_info、literal_access、wide_catalog、decimal_operator_refs
+和 platform_refs 生成。把受信输入核验时独立记录的摘要赋给 $catalogPin。
+两端各通过 2975 行。LiteralInfo 的 46 个字段各检查六个反射结果，共 1380 行。
+ReadOnlyValue 的五个输入都在 IL_0015 以状态 5 拒绝，输出哨兵保持不变。
+随后的 Control 五行通过。ldsflda 与 stsfld 各 230 行捕获 MissingFieldException。
+69 个 64 位常量各验证两个半字，再加两个对照，共 700 行。WideLoads 另有
+345 行捕获 MissingFieldException。九个 Decimal 运算符通过 45 行，逐输入
+重算 GetBits 的四个整数。平台及版本操作通过 40 行。每组均保留客户端输出。
+
+Chrome 和 Edge 使用上文的浏览器复验命令以及更新后的 priority-sites.csv。
+每端各运行三次。对 Windows x64 原表匹配 8818 行，x86 原表匹配 8869 行，
+显式 LF 的 x86 表匹配 8960 行。其余五个 ProcessClock 调用按预期返回状态 5，
+保留 IL_0007 的进程 CPU 不可用诊断。三次退出状态均为 1。浏览器未完全匹配。
+两份报告各拒绝 12 份常规变异。现场 clock20.py 以新构建目录为参数，
+对每表的五个调用独立篡改状态、哨兵、IL 位置和诊断，各端再拒绝 60 份。
+
+现场目录为 F:/nclr-build/priority-1797572671806/sdk20。使用上文各组的
+复验步骤，引用同批受信输入，另行创建新输出根。对应额外现场驱动为
+x86probe20.py、interop20.py、lit20.py 和 cpu20.py，分别传入新输出根。
+浮点组按 SDK18 的 round18.py 步骤重建，或先核对 SDK19 的受信输入摘要
+再复制两份源文件、DLL 和参照到新根的 rounding-pair 并运行 round18.py。
+下列 -input 行为输入组合摘要，其余均为本次现场文件 SHA-256。
+
+    Priority.dll                  3beee26d65963b87ec7dcf0bd8d352e6430d986433b52778f631f47beb077ef1
+    x86.tsv                       f5f033c70a0e5e8258d1381de2d53b57dc4ed41786e777f45fb021f9858babda
+    wasm32/summary.json           0d547afdbc98a03325c67291b33b59a1d3e4674583df432d377bf2311469eb37
+    library                       b16675d3b7c946a2306b0666f6987460996c1914a3926c133399a231ac1e31d6
+    priority-pair/summary.json    36f460bb0e4a5943d491f03df9f1c578cf74c0fa9ffd8fb564ea25f5df9ac1df
+    native-pair/summary.json      cae11948c7fd554eb9bfb37be1f3ed754b6042ef84f39ad63960859db0f8683c
+    mixed-pair/summary.json       a6353e2cdb3a02cda4168a2bf7fd5fae83d3a4faef1805975d7a39c5eeb6edd6
+    supplement/summary.json       b7a6ff0cedf3967fc20792e603c822753540cc0e4017cd1418d491b0cd362ef0
+    supplement-input              f56f80052ec8cc70c11a851488d809f9c2280148975a9a931b10cfa1a81efeee
+    refs-pair/summary.json        0075dbd5fac355d49f66686f26acfd712398a63be5db5e0f516b1440a871c4b1
+    refs-pair-input               0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    cc562f21299cdc5cb121fed284816307e009ec28b8fc5888120d46d3730b07d8
+    expanded-pair-input           d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      517ffbcd9ccd52726332ae21758a54b9c2d6c126807c2305e31c7773a8bddbdb
+    binder-pair-input             e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    access-pair/summary.json      dd198639d86dd18a944936ee0bee02c23e7dabf4b410df36b9ac1565d057d01a
+    access-pair-input             4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1
+    contract-pair/summary.json    17469dd048681bbcaa89aa1221a3721f912228454e5c6fa8c47fe492afa74ee4
+    contract-pair-input           5b5af61c789dafc3ead355b61a482dd2cd30b01ca33b945082ed2b989f4c4483
+    guard-pair/summary.json       4faa0148264ceadd74048f48d953c9ae4880240e88bf86e7721d52717e0d316d
+    depth-pair/summary.json       13a280ee6f390ff862d95b50d115d79580899b02f7f857eb8e40f56d82da6dbf
+    depth-pair-input              30ec9c839e20e0bada5a2626d50503f12627bb8f85a89176787a07c0f9e2684c
+    rounding-pair/summary.json    e57e07eb4af8351df103b819ba702297507993d1a89adbc188b5572882d6290a
+    literals-pair/summary.json    ed26fba91ff7b51887efd1de59494181cb5efc9e3a060b52712805e99148ad81
+    interop-pair/summary.json     80c93dbf29fa3d0d9aac35a7614eda17c6765aa9c9d983118cc8d657665e8213
+    processor-probe/summary.json  1ef9fc4e35abd12452812a7c41b207927e2f0d9bf8ed54538bb92a79697b7a04
+    catalog-pair/summary.json     0f00cef9697843d200585cfa4666b5caa0af542fd837ef30f9b5e993dbf687b5
+    catalog-pair-input            98d3064bc38517749f77bac3924d6573f522f6dc2f6ab24e5b1bee049e5ef0b4
+    browser/summary.json          5a11350b604ded789962d0396b0c8eea6f179a5ef4dc3c17e6758d8c33671377
+    bundle.js                     0abb0c1c7e6b371178f18a421b67bf36a45b27b1fe4e7c6593215e7c1ff42f33
+    bundle.wasm                   8fc3aff22c1bb187eff798a93837febc52fd3c9c334088fd8d36291c4a083324
+    chrome.exe.json               69292ef3df53f8eb583c39ddbec563c847bc4b00ca731aa0cf3199ac50112aed
+    msedge.exe.json               c54da8fb7f27c6caf12d086645fc6762eaecedebd75b3ef2ad6f7901ffb26bc1
+
+2026-12-18 SDK21 本机自检
+
+本批使用 dev.20261218.21 的 261 份输入，在 Windows x64 上以 Emscripten
+3.1.56 编译 111 个目标文件。主组以同一份头文件和 C11 客户端链接两套静态库。
+下列结果仅针对标准 DLL 解释执行。现场根目录为
+F:/nclr-build/priority-1797572671806/sdk21。复跑使用新目录。
+
+主组包含 1975 个入口，各五行。Windows x64 对微软本机参照匹配 9875 行。
+Node Wasm32 对 x64 原表匹配 9726 行，对 x86 原表匹配 9779 行，对 x86 显式 LF 表
+匹配 9875 行。两份 x86 独立参照逐字节一致。保留 53 行位宽差和 96 行换行差。
+Math21Cases::DivNuint 在 -1 与 Int32.MinValue 时新增两行位宽差异。检查器按
+原生无符号整数位数重新计算除以 7 的商与余数，逐项核对四张表。
+位宽和既有换行输入共变异 16 次，均被拒绝。跨版本安装库和全零摘要也被拒绝。
+
+初次主组在 priority-pair-initial 保留了五行额外的 Line 差异。
+lineproof/Program.cs 与 evidence.txt 记录 Windows x64 .NET 10.0.14
+反汇编。Microsoft.VisualBasic.Core 的 MalformedLineException.ToString
+在 IL_0001 调用基类格式化，IL_0006 拼接普通空格。System.Private.CoreLib
+的 Exception.ToString 在 IL_00F3 与 IL_0113 写入 Windows 换行符。
+Line 没有堆栈，只有带 cause 的消息在内层异常前后各出现一处换行。
+显式 LF 的微软参照只调整这一方法中两次 ToString 的哈希输入，其余表达式
+沿用此前步骤。独立根据异常类型、消息、分隔符和有符号 64 位行号重算两种
+哈希。原表和 DLL 摘要不变，两张 LF 表各仅新增该方法的五行差异。
+四张表中该方法的二十个输入逐一篡改均被拒绝。详见 lineproof/check.log。
+
+时钟探针在 Node 下确认十次 process.cpuUsage 调用。GuidCases::Generated 在
+五个输入上分别生成两个版本 4 和两个版本 7 的 Guid。另记录二十次来自
+novaclr_guid_random 的 getRandomValues 调用，每次十六字节。两个探针均
+调用原函数并返回原值，未记录随机字节，开启前后的标准输出相同。
+
+Chrome 与 Edge 对 x64 原表、x86 原表和 x86 显式 LF 表各匹配 9721、9774 和
+9870 行。另有五次 ProcessClock 在 IL_0007 因进程 CPU 时间不可用而拒绝，
+状态 5，输出哨兵未改。各表退出状态 1。两端各拒绝 12 份一般变异和
+60 份时钟变异。browser21.json 保留未完全匹配的结果，无发布批准。
+
+全部公开字面量的独立反射复验使用 tests/compat/priority/all_literals/verify.py
+产生的输出。先核对该报告、参考包和 inventory.tsv 摘要，再逐批用原始 IL
+与微软返回值重建参照向量，核对 59 份 DLL，最后在两端分别运行同一份表。
+每端匹配 5577 个字段共 27885 行。不得将这些反射调用折算为直接访问。
+独立篡改报告摘要、映像、返回表、微软输出、清单、缺口清单、字段计数和批次，
+八项均被拒绝。原来的内联常量组继续单列，lit21 两端另有 27885 行。
+
+    $fields = Join-Path $base "all_literals21"
+    python -B tests/compat/typed_sdk/all_literals_wasm.py --fields $fields --fields-sha256 $fieldsSha --install "$work/install" --wasm "$work/wasm32" --sha256 $saved --packs "$env:ProgramFiles/dotnet/packs" --out "$work/all-literals-pair"
+
+$fieldsSha 使用受信采集完成时单独记录的 summary.json 摘要。$saved 是同批
+wasm32/summary.json 的受信摘要。其余组沿用 SDK20 步骤。窄存储和监听器
+分别复用 slots20 与 contract20，未再次启动合同失败通知。其余已签名的
+历史输入保持不变。每个组的 Windows 与 Node 客户端均在本批重新链接执行。
+
+Interop16 的 Debug 与 Release 各通过原有 55 行以及 BooleanArgument 和
+CollectionDuringEvent 各五行，EventField 五行继续在 IL_0000 拒绝，
+Recovery 五行通过。复验 .20 时给 interop16/verify.py 和现场 interop21.py
+增加 --b20，保留旧版回调中收集的拒绝断言。现场额外驱动 x86probe21.py、
+interop21.py、lit21.py、cpu21.py、clock21.py 均接收输出根路径作为参数。
+监听器与阻塞负例均由两个 NovaCLR 宿主执行。
+
+下列 -input 为各组输入组合摘要，其余均为现场文件 SHA-256。
+
+    Priority.dll                  1afd16ad947e50ff7e5c8be684ae880179aff92af01660313632c035a7970d4f
+    x86.tsv                       aec2e5ee1e84abc5576bab19cba291942e60a6cabd367996b813f3d5d3ba4243
+    wasm32/summary.json           1f0d905baf86326386463b454c3b84ea2ad30ea30ca496fc06c58b814c50d1bf
+    library                       ceb202006eb70460fdee35f5d57434b106ae177d9cbf5ed907ae57d30ef5eae2
+    priority-pair/summary.json    e48bd463139de3c6e611e6f75a699bdfb4d9ca6c6b98186a82ab417681d3b676
+    native-pair/summary.json      701484f987948f084e66b6f4b2ddf1f1503b27eb076fe9e5ca4c24efa7150dab
+    mixed-pair/summary.json       6892e9c7aaf9594eab599bedaf51bd0336297d2e25aaf5bd23023e3ff10363dd
+    supplement/summary.json       b0ba5e5f6471efd7a6b53a85df0c3d0f2f7b1a1475e7637f1c8ec0a1175fe0e4
+    supplement-input              f56f80052ec8cc70c11a851488d809f9c2280148975a9a931b10cfa1a81efeee
+    refs-pair/summary.json        c967ad2ac2b2a04a34b668190679947d44cb00882868afbecc80fa2af88112ae
+    refs-pair-input               0e006d76415a71f280272642029585b599229cc4484e9684e9ddb4cbf41270c0
+    expanded-pair/summary.json    0f33a25a0c6441f9f398b26e482f8cca5aab8fc5e35ade2f066a4d72db5a9724
+    expanded-pair-input           d734957bb3f3d06e2e72a7a41bf49b5d62c773ef7d4e4a15ee02f0834ea7cc85
+    binder-pair/summary.json      5592b0c60b6b58fa86fe278570f2ff9d4fe8b704275d32de12625f4451b1529e
+    binder-pair-input             e472f9e1bcf3b5cf666587d93377880da1430c3da5f8a532e1288430bf1d15cd
+    access-pair/summary.json      f3210d4ca87ce7e452af77df536ba69b8d10e348e8564823fa6ae26678b1a424
+    access-pair-input             4035efd2ce6741342ecad3572fd36a726b5a91fc425e11fd2b6fb71eeaa227f1
+    contract-pair/summary.json    5e5a1225739130a07180518d022e91175f34edc033900c015a9867bac0204602
+    contract-pair-input           5b5af61c789dafc3ead355b61a482dd2cd30b01ca33b945082ed2b989f4c4483
+    guard-pair/summary.json       aa74067fcd9842d1d619738b3af0640c8a815d77e9c9f0cdc684bad60242c596
+    depth-pair/summary.json       a39445341e1cf6e500d32ec6300843f85a055962eb78ef6ededebd4aea4ea839
+    depth-pair-input              30ec9c839e20e0bada5a2626d50503f12627bb8f85a89176787a07c0f9e2684c
+    rounding-pair/summary.json    a8f9bab575f64b8eb2ccc330ce7cd773526bc309f568510f3ef82266dff315fd
+    literals-pair/summary.json    6b1dc76fee86374b85fa863eb6565911180d0a0bf308fddf9aaf68e10448cfeb
+    interop-pair/summary.json     87770a968e9936f910fafeaf5a8b98642c31e3d1e52287b246f49ce15f8265b2
+    processor-probe/summary.json  058d33037b96e463f497443a79ed247686303846710872c5e4e0d9f47298a266
+    catalog-pair/summary.json     5a24ff55c36ae38238e31b57e2df2bff93ca19834204792ac9ae396ccd1b99c2
+    catalog-pair-input            98d3064bc38517749f77bac3924d6573f522f6dc2f6ab24e5b1bee049e5ef0b4
+    all-literals-pair/summary.json 2419ee357ce2a22bc20583adbafe626ce01b80f308dab0ac6e3b3b0bf6529c9d
+    all-literals-pair-input       bef8a7f77bf4c8f27785fc395bbc0344d065bf8a743883cbd92852bf0143c2d6
+    all_literals21/summary.json   66e231226c4fa25fb97f0404b63f611237b2ef593685735d208de09fbd506167
+    browser/summary.json          8bdf91baa99cb447c75f2249c1aa84cdc8db260c377118781a5ff1fcdfbfd9ca
+    bundle.js                     5611932579b43e0076041751e55413501ff1260d6d646d692718771deb24fbe0
+    bundle.wasm                   9f74c79c54b00b944ba4703e93e64d6e2c23009401f881dd8808047a8d94c132
+    chrome.exe.json               f06983afcf0938d34c699e57d74a746435053694859e9bc9279a14af487e9b87
+    msedge.exe.json               8d7be4b8c58f2717ee3d2195b366364b1847452a600f070a99adc4bc05c8fd4a
+
+2026-12-19 版本 .23 浏览器自检
+
+初次 Wasm32 构建在 execute.cpp 的枚举分支检查处失败。复验使用单独的
+修正副本，将两个已处理的硬件分支移入 switch 并显式列出 VectorCountBase。
+Windows 侧使用 .23 普通安装。浏览器结果仅适用于这份修正后的 Wasm32 库。
+Chrome 159 和 Edge 159 各测 2193 个入口。每端对 x64 原始参照匹配
+10811/10965 行，对 x86 原始参照匹配 10864/10965 行，显式 LF 的 x86
+参照匹配 10960/10965 行。15 个 Path23Cases 入口各五行在三表中均匹配。
+每端每表有五行缺进程 CPU 时间，0600029E IL_0007 返回状态 5，输出
+哨兵未改，客户端退出状态为 1。每端离线拒绝 13 份常规变异和 60 份
+计时变异。browser23.json 保留未完全匹配的结果，无发布批准。
+
+    retry/summary.json            b7ca06fa88052086380c3ca9ab6ab74a51c3e7c435a1a487014601e6d3d5ffa1
+    priority-pair/summary.json    2703089def270287228789b4009e77dbe5886a6c2298b2c4474f4f76ce63cd76
+    browser/summary.json          af623ef793d9c16986e85d7625cd8bf05b062f7ec593ae6f17ccb5448f2e5e1e
+
+2026-12-19 版本 .24r 浏览器自检
+
+仅对应 .24 修正批次。Chrome 159 与 Edge 159 使用 --jobs 2，各测 2453 个
+入口。每端对 x64 原始参照匹配 12111/12265 行，对 x86 原始参照匹配
+12164/12265 行，对显式 LF 的 x86 参照匹配 12260/12265 行。7 个
+Path24Cases 入口每表各 35 行均匹配。每端每表有五行缺进程 CPU 时间，
+0600030D IL_0007 返回状态 5，输出哨兵未改，客户端退出状态为 1。
+使用同批覆盖表和源码快照运行，再用工作树中的同批覆盖表离线回放，均拒绝
+每端 13 份常规变异和 60 份计时变异。browser24r.json 记录未完全匹配的
+浏览器结果，无发布批准。
+
+    priority-sites.csv            27ce4ac9e648778c8b998bc1d022070d07727cfa2707eab021566a979d0bbb61
+    wasm32/summary.json           93c30e316c01a53b1cc5a3e2ad85afef6d9ebc41ea7c30515a5e96bab170599c
+    priority-pair/summary.json    6fec8a7bf1385872507cb4733e1e42a3d391e81c9b6b792c4bd95b8e886f82d1
+    browser/summary.json          5af55dd99984975a0f0c1b005c8c01b2ab4b02dbaee25ed88d3d4a08e4358978
+
+2026-12-19 版本 .25 浏览器自检
+
+仅对应最终冻结的程序集与 Wasm32 库。Chrome 159 与 Edge 159 使用 --jobs 2
+并发验证，独立临时配置和本地端口。每端 2709 个入口，每张参照表 13545 行。
+表内依次列出匹配、状态 0 的值差异、状态 5 的拒绝。
+
+    cases.tsv      13370  165  10
+    x86.tsv        13425  110  10
+    x86-lf.tsv     13535    0  10
+
+相对 .24r 新增 Wide25Cases::SignedNative 的两个负输入位宽差异，另有
+CultureNotFoundException 的 14 行平台换行差异。Path25Cases 七个入口各
+五行在三表中均匹配。每端每表仍有两类拒绝，分别核对调用位置和五个输入。
+
+    DomainValueCases::ProcessClock       0600037F IL_0007  process CPU time unavailable
+    ProcessStart25Cases::WindowsOptions  06000933 IL_0007  unbound external method
+
+每次拒绝均保留输出哨兵 -2147483648。客户端退出状态为 1。调用失败后，
+遇到状态 0 的值差异时，客户端仍会读取上次失败诊断。第二个拒绝点之后
+应读到 WindowsOptions 的诊断，不能一直沿用时钟错误。两端三张表的标准
+输出摘要逐表相同。冻结树与候选树分别回放，每端拒绝 13 份常规变异、
+60 份时钟变异和 60 份 Windows 选项变异。browser25.json 保留未完全匹配
+的结果，无发布批准。不能把 Node 已提供的进程计时视为浏览器能力。
+
+    priority-sites.csv            11e75ee9e5f5699aa8fbf4a17633343429b79f64ab2dacb80e947802b4a71b19
+    wasm32/summary.json           bdfc7b7af44473965e4cdb7b6b696900467a2762968e7fcae5f93a8957ae24ab
+    priority-pair/summary.json    5e6fef9b567108974a9c322621a1ee45acbea9afd3d70da156cc2704b5766b2d
+    browser/summary.json          641e43029027a8e57d4f6b0aa602a30ad4d0f5b502fb273c93dfd4bf490d2b40
+
+Windows 与 Node 主组离线复验
+
+使用本批源树及同批 tests/compat/coverage/priority-sites.csv。
+$saved 为独立保留的 wasm32/summary.json 摘要，$pair 为主组
+priority-pair/summary.json 摘要，$priority 指向原始优先组输出目录。
+在仓库根目录运行下列命令。脚本仅读取已归档的文件，不运行客户端或 DLL。
+
+    python -B tests/compat/typed_sdk/replay_priority_wasm.py --out "$work/priority-pair" --sha256 $pair --paired-sha256 $saved --priority $priority
+
+脚本检查微软四张参照表、调用方和输入摘要，逐行核对 Windows 输出和
+Node 三次运行的标准输出及错误输出。行数按成功匹配、状态 0 的平台差异、
+未支持调用分别计算。变异检查覆盖输出丢失与重复、返回状态、输出哨兵、
+拒绝位置及原因。进程退出码由在线配对工具在采集时验证。独立核验静态库
+及基础套件时另用 check_pair.py。重放不补充新的运行时执行证据。
+
+NFloat26Cases.Hash 的输入 0 选取 NaN，输入 1 选取负零，其余输入使用
+保留符号的整型余数。Windows x64 将二进制双精度的高低两字异或，
+Wasm32 的参照使用 Windows x86 单精度字。NaN 取指数掩码，正负零均为 0。
+在同一 DLL 上使用 .NET 10.0.14 x64 和 x86 运行该夹具，四个输入具有
+位宽差异，负零输入相同。四张表逐格按位宽核对，不能只比较差异条数。
+
+2026-12-20 版本 .26 跨平台自检
+
+普通开发安装库和 Wasm32 解释器使用同一冻结源树。独立重新编译全部 114 个
+Wasm32 对象（C++17、-O1、-Wall、-Wextra、-Werror）。Windows x64 与
+Node 的 11 组基础套件匹配，复用 .25 的九组参照输入，另两组重新生成，
+所有客户端均重新编译链接。NativeOps 各按本机位宽匹配 90 行。
+
+.NET 10.0.14 生成主组原始 DLL，Windows x64 匹配 2980 个入口、14900 行。
+Node、Chrome、Edge 运行同一个原始 DLL。下表每格依次为匹配、状态 0 的值差异、
+状态 5 的拒绝。Chrome 和 Edge 逐表结果相同。
+
+    参照表         Node                  每个浏览器
+    cases.tsv      14726  169  5         14721  169  10
+    x86.tsv        14785  110  5         14780  110  10
+    x86-lf.tsv     14895    0  5         14890    0  10
+
+首次并发采集及原脚本复试没有收到 Edge 报告。启动器返回后原先仅等待
+75 秒，隔离配置被占用，清理失败。新脚本在同一轮 600 秒加 30 秒总时限内
+等待页面完成，并重新校验整套报告。首次与重跑的 JS、Wasm 模块字节一致。
+另用受控启动器验证了 8 项截止时间、清理顺序和单份报告约束。启动器
+返回 0 不能替代页面报告。原始日志保留在归档中。
+
+浏览器复跑期间应用更新中断，已保留中断目录并使用相同模块重新采集。
+共 59 个指针位宽差异和 110 个换行差异。Node 及浏览器各有 5 个
+WindowsOptions 输入在 06000A09 IL_0007 拒绝，浏览器另有 5 个
+ProcessClock 输入在 060003B9 IL_0007 拒绝。拒绝时保留原始输出
+哨兵，各客户端三次运行分别退出 1。Node 预跑和正式复跑的三份标准输出、
+错误输出和四张表均一致。离线脚本拒绝 79 个输出变异，每端浏览器拒绝
+133 个报告变异。单独对 NFloat.Hash 实施 15 个同步改表负例，均拒绝。
+浏览器摘要见 browser26.json。此记录为作者自检与同作者隔离复验，
+上述拒绝仍为未匹配，无发布批准。
+
+    Priority.dll                  c5cf266457af82d4cfde9ad7942af3b702c6f9dc6fbedadf9719ee377c703eba
+    cases.tsv                     849aa06790c4de7f6f1ca5cc3b9ba956dd483394e898db606d1f85615eaa9e5a
+    priority-sites.csv            225577f2e7c5f58157ea313eb3241b6377b266f6190fadb8d28c48ab22696992
+    wasm32/summary.json           6ee03a141b2cbc1331e110326e8c0d7bbf8d913e3d536ba31a7e556dbfc8fca7
+    priority-pair/summary.json    cd14b70b342524f6761f0572f5692cc49cd8142a2ff77e81d329212a4567c2a0
+    native-pair/summary.json      30e0fe44906b1e77119351fedbc2c662dc351cdc9dee5a6d83cabc73b07bf458
+    browser/summary.json          3b028dd179eb4317b3c9a64f107f7f550c4201d006f49bd91ebe344a4da99b32
+
+2026-12-20 版本 .27 跨平台自检
+
+普通开发安装库和 Wasm32 解释器使用同一冻结源树。独立重新编译全部 115 个
+Wasm32 对象（C++17、-O1、-Wall、-Wextra、-Werror）。Windows x64 与
+Node 的 11 组基础套件匹配，复用 .26 的九组参照输入，另两组重新生成，
+所有客户端均重新编译链接。NativeOps 各按本机位宽匹配 90 行。
+
+.NET 10.0.14 生成主组原始 DLL，Windows x64 匹配 3149 个入口、15745 行。
+Node、Chrome、Edge 运行同一个原始 DLL。下表每格依次为匹配、状态 0 的值差异、
+状态 5 的拒绝。Chrome 和 Edge 逐表结果相同。
+
+    参照表         Node                  每个浏览器
+    cases.tsv      15571  169  5         15566  169  10
+    x86.tsv        15630  110  5         15625  110  10
+    x86-lf.tsv     15740    0  5         15735    0  10
+
+Node 与双浏览器首轮采集先后中断，保留原目录并从同一组已冻结输入重新采集。
+共 59 个指针位宽差异和 110 个换行差异。Node 及浏览器各有 5 个
+WindowsOptions 输入在 06000A9D IL_0007 拒绝，浏览器另有 5 个
+ProcessClock 输入在 060003F5 IL_0007 拒绝。拒绝时保留原始输出
+哨兵，各客户端三次运行分别退出 1。Node 预跑和正式复跑的三份标准输出、
+错误输出和四张表均一致。离线脚本拒绝 79 个输出变异，每端浏览器拒绝
+133 个报告变异。单独对 NFloat.Hash 实施 15 个同步改表负例，均拒绝。
+浏览器摘要见 browser27.json。此记录为作者自检与同作者隔离复验，
+上述拒绝仍为未匹配，无发布批准。
+
+    Priority.dll                  5743043efa44957648e1eaeb8a23bd563ce9d6dee9ea48cb378b3454479233a1
+    cases.tsv                     0d5ad2cdcd544b393811bc5148f156c7f696082b4f24fd1fff0a7a8ffd6afdef
+    priority-sites.csv            0aba14462f54136a2beddd1c103258d17733a31f5a0dd1f25966e533ebc8da54
+    wasm32/summary.json           83c6341448c3142ebe77eee2b6750c9e67aacf330659b97facd142ad700191e1
+    priority-pair/summary.json    838884112da525ec6f4973f56d8f81a3962fcbec7e79d716e57a2cdd3b4283b0
+    native-pair/summary.json      836ce3c370b1b735124dc21ada4e98330f682fbd361c71cdd7c907ba577081c7
+    browser/summary.json          4e43ed4567f76c1219d217285b58cf247961e1baa661db03f2fc14f9628c05bf
+
+2026-12-20 版本 .28 跨平台自检
+
+普通开发安装库和 Wasm32 解释器使用同一冻结源树。独立重新编译全部 115 个
+Wasm32 对象（C++17、-O1、-Wall、-Wextra、-Werror）。Windows x64 与
+Node 的 11 组基础套件匹配，复用 .27 的九组参照输入，另两组重新生成，
+所有客户端均重新编译链接。NativeOps 各按本机位宽匹配 90 行。
+
+.NET 10.0.14 生成主组原始 DLL，Windows x64 匹配 3544 个入口、17720 行。
+Node、Chrome、Edge 运行同一个原始 DLL。下表每格依次为匹配、状态 0 的值差异、
+状态 5 的拒绝。Chrome 和 Edge 逐表结果相同。
+
+    参照表         Node                  每个浏览器
+    cases.tsv      17536  179  5         17531  179  10
+    x86.tsv        17595  120  5         17590  120  10
+    x86-lf.tsv     17715    0  5         17710    0  10
+
+应用更新中断了 Node 的首次预跑。恢复后，原 LF 对照在 ReflectionChildren 和
+ReflectionCatch 上共发现 10 行差异。ReflectionTypeLoadException 将非空加载器
+异常用系统换行拼接。仅在隔离的微软参照副本中，把这两个方法内四处读取的
+Message 与 ToString 结果中的 CRLF 换成 LF 后重新编译，实测两张 LF 表各只改变
+上述两个入口的 10 行。原始 DLL 和两张 Windows 参照表的摘要保持不变。
+
+独立参照使用微软 .NET 10.0.14 browser-wasm、Node 和原始 Exception28.cs。
+实际位宽为 32，换行为 LF。将 UseSystemResourceKeys 设为 false，保留与
+Windows 主组一致的异常消息文本时，这 10 行均与 x86-lf.tsv 一致。若保留
+该 WebAssembly 项目的默认资源键模式，两方法中有 8 行结果不同。此项用于
+说明消息资源与换行的影响，独立参照没有参与 NovaCLR 的链接与执行。
+另核对原始表、两张 LF 表共同改值、消息源码、输入缺失和资源键设置的五组
+变更，均按预期拒绝。
+
+共 59 个指针位宽差异和 120 个换行差异。Node 及浏览器各有 5 个
+WindowsOptions 输入在 06000B47 IL_0007 拒绝，浏览器另有 5 个
+ProcessClock 输入在 06000447 IL_0007 拒绝。拒绝时保留原始输出
+哨兵，各客户端三次运行分别退出 1。更新 LF 参照后的两次 Node 采集的三份标准输出、
+错误输出和四张表均一致。离线脚本拒绝 79 个输出变异，每端浏览器拒绝
+133 个报告变异。单独对 NFloat.Hash 实施 15 个同步改表负例，均拒绝。
+浏览器摘要见 browser28.json。此记录为作者自检与同作者隔离复验，
+上述拒绝仍为未匹配，无发布批准。
+
+    Priority.dll                  44cb6aecf63c508af2966c4de1cb0bd28ceff537dfa2399d77fa36eb6c72faee
+    cases.tsv                     0be926078297fddc0a645b9e3931dbb9fdf4f56215df6f6a9e329050adf5c749
+    priority-sites.csv            db25fa21323191622f8d67aaa041b64327bc5108d6c8344a50652dd38127886a
+    wasm32/summary.json           96d83ae1c8d923b82a82bb37ae2eace3a1f30cfa0203f41b6f921c1b5daa4b90
+    priority-pair/summary.json    5dd629ea9dee9d15d010632787e9525115cd5f5bdc08024bab7f7c92b71789c2
+    native-pair/summary.json      92ec82b23daf3bada8eb79628e4536bcefd830264a4d1b2500aab0157c5eb1ab
+    browser/summary.json          df33bfca39b66dda16a1f8a777d487f8247981b16a698f884ae94212767da685
+
+2026-12-20 版本 .29 跨平台自检
+
+普通开发安装库和 Wasm32 解释器使用同一冻结源树。独立重新编译全部 115 个
+Wasm32 对象（C++17、-O1、-Wall、-Wextra、-Werror）。Windows x64 与
+Node 的 11 组基础套件匹配，复用 .28 的九组参照输入，另两组重新生成，
+所有客户端均重新编译链接。NativeOps 各按本机位宽匹配 90 行。
+
+.NET 10.0.14 生成主组原始 DLL，Windows x64 匹配 3805 个入口、19025 行。
+Node、Chrome、Edge 运行同一个原始 DLL。下表每格依次为匹配、状态 0 的值差异、
+状态 5 的拒绝。Chrome 和 Edge 逐表结果相同。
+
+    参照表         Node                  每个浏览器
+    cases.tsv      18841  179  5         18836  179  10
+    x86.tsv        18900  120  5         18895  120  10
+    x86-lf.tsv     19020    0  5         19015    0  10
+
+栈检查单独使用同一 Wasm32 库与原始 DLL，保留 Emscripten 默认的 64 KiB 栈，
+链接时启用 -sSTACK_OVERFLOW_CHECK=2。由 .28 原始表与本轮表求差得到
+261 个新增方法，在 Node 中匹配 1305 个输入，未触发栈保护。
+这组输入包含在上表中，未重复计数。该检查未测量最坏情况下的栈用量。
+离线校验拒绝了 10 种变更，包括栈配置、输入和输出与其摘要同步被改写的情况。
+
+共 59 个指针位宽差异和 120 个换行差异。Node 及浏览器各有 5 个
+WindowsOptions 输入在 06000C12 IL_0007 拒绝，浏览器另有 5 个
+ProcessClock 输入在 06000480 IL_0007 拒绝。拒绝时保留原始输出
+哨兵，Node 和两个浏览器的三次运行均返回 1。独立预跑和正式 Node 采集的
+客户端、三份标准输出、错误输出和四张表均一致。离线脚本拒绝 79 个输出变异，每端浏览器拒绝
+133 个报告变异。单独对 NFloat.Hash 实施 15 个同步改表负例，均拒绝。
+浏览器摘要见 browser29.json。此记录为作者自检与同作者隔离复验，
+上述拒绝仍为未匹配，无发布批准。
+
+    Priority.dll                  ca5cca810fe155059472efe5ab82c69327830165bb195c965a63a615565ecfdc
+    cases.tsv                     7f21b137f5037663d56c76622c3d66956adf7a308e081168c68c79443924f904
+    priority-sites.csv            87f0963d55945a449492056bd30e5a0191729819244a52529b2ffa96052e0918
+    wasm32/summary.json           adc9397a580bcf4341d9440481e194e2517ce9af25a8fc24297ef35960997efd
+    priority-pair/summary.json    65c41d74a11dedd259e14e3602a630d9d28dda422ce032333f200af35d9f73cf
+    native-pair/summary.json      2ed1e7d248cef26efefcee8235415174d060b94ea75eff340ea7ec979bf2e171
+    browser/summary.json          0dba97ad467e4589a99a4b3895d4c48fa78bfc1a83baab462578caf347ad6f2e
+    stack-probe/summary.json      c078ba7badb77dcc2c170e13eeab5f9889f6f9958967dcfe97929b25519adb52
+
+dev.20261220.31 Windows、Node 和无头浏览器对照
+
+本批用 3921 个入口、每次 19605 行的同一 DLL。摘要见 web31-summary.json。三张原始结果表分别对照 Windows x64、Windows x86、x86 与 LF。Node 各匹配 19420、19480、19600 行。Chrome 和 Edge 159 各匹配 19415、19475、19595 行。三端都保留 WindowsOptions 的 5 次拒绝，两个浏览器另有 ProcessClock 的 5 次拒绝。未改写原始输出。两个浏览器分别拒绝 133 个错误对照，Node 拒绝 75 个。
+
+在本批独立输出目录 $pair31 运行以下命令，保留 cases.tsv、lf.tsv、x86.tsv、x86-lf.tsv。如需跨批比较，可加 --previous 指向原 .29 的 priority-pair 输出目录。
+
+    python -B tests/compat/typed_sdk/check_priority_platform.py --pair $pair31
+
+新增 Math31Cases.Native 在 Int32.MaxValue 处随 NFloat 的有效位数发生舍入。独立计算 32 和 64 位的十进制格式及结果摘要，拒绝 15 个被同步改写的对照。由此确认 .29 的 59 个位宽差异增为 60 个，换行差异仍为 120 个。原 11 组双目标基础测试的结果不替代这些失败项。
+
+dev.20261220.32.1 三宿主差分
+
+基于 Emscripten 3.1.56 和 1 MiB 来宾测试栈。主组采用 .NET 10.0.14 的 x64、x86 原表及两种 LF 表，7114 个入口、每表 35570 行。独立检查位宽 84 行、换行 140 行，另有 45 个系统时区和时钟值差异。下列行数按实际运行计算。
+
+对照表         Node 一致     Chrome 一致     Edge 一致     值差异
+cases.tsv       35251         35246           35246         269
+x86.tsv         35335         35330           35330         185
+x86-lf.tsv      35475         35470           35470          45
+
+每张表 Node 拒绝 50 行，两个浏览器分别拒绝 55 行。各有 45 行尚需同步等待的定时调用和 5 行 WindowsOptions，浏览器还有 5 行 ProcessClock。拒绝与值差异均未算成匹配。若进入等待前期限已到，按实际完成值比较。11 套基础配对重新构建，核对 104 行，typed_handlers 与 virtual_delegates 的历史参考固定为 10.0.10。
+
+沿用上文的构建、采集和复验命令。$pair32 为本版实测双目标目录，另跑以下检查。
+
+    python -B tests/compat/typed_sdk/check_priority_platform32.py --pair $pair32
+    python -B tests/compat/typed_sdk/check_priority_timers.py --pair $pair32
+    python -B tests/compat/typed_sdk/check_priority_report.py
+
+公式核对拒绝 165 个改写，计时诊断拒绝 154 个改写，Node 原始输出另拒绝 885 个改写。Chrome、Edge 两份报告分别为 129014 和 129028 字节，优先组的回环接口接受至 256 KiB，其他页面仍为 64 KiB。两个浏览器各拒绝 133 个输出改写及 135 次同步等待诊断缺失。详见 web32-summary.json。

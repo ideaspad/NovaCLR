@@ -1,0 +1,52 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
+
+internal static class Oracle
+{
+    // This branch explicitly models a 32-bit word on the x64 .NET reference.
+    private static int Word32(int value, string variant)
+    {
+        int product = checked(value * (variant == "MULTIPLY" ? 3 : 2));
+        int result = checked((value >> 1) + product);
+        return unchecked(result + (variant == "REBIND" ? 8 : -2));
+    }
+
+    private static string Outcome(Func<int, int> tick, int value)
+    {
+        try
+        {
+            return tick(value).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException)
+        {
+            return "overflow";
+        }
+    }
+
+    private static void Main(string[] paths)
+    {
+        if (IntPtr.Size != 8 || paths.Length != 5)
+        {
+            throw new InvalidOperationException("expected x64, inputs and four DLLs");
+        }
+        string[] variants = { "BASE", "MOVE", "MULTIPLY", "REBIND" };
+        string[] inputs = File.ReadAllLines(paths[0]);
+        for (int i = 0; i < variants.Length; ++i)
+        {
+            string variant = variants[i];
+            var context = new AssemblyLoadContext(variant, isCollectible: true);
+            Assembly code = context.LoadFromAssemblyPath(Path.GetFullPath(paths[i + 1]));
+            MethodInfo entry = code.GetType("Rules", true).GetMethod("Tick");
+            Func<int, int> tick = entry.CreateDelegate<Func<int, int>>();
+            Func<int, int> model = p => Word32(p, variant);
+            foreach (string line in inputs)
+            {
+                int value = int.Parse(line, System.Globalization.CultureInfo.InvariantCulture);
+                Console.WriteLine($"{variant} {value} {Outcome(tick, value)} {Outcome(model, value)}");
+            }
+            context.Unload();
+        }
+    }
+}

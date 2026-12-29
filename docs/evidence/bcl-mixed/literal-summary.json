@@ -1,0 +1,47 @@
+{
+  "by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17
+  },
+  "capture": {
+    "files": {
+      "loads/LiteralLoads.dll": "a44a7322d53e1400c21e59aaba578f04836d2b11125dbea3c746a1d92cfb456f",
+      "loads/cases.tsv": "2829d99df9daea1110be2e9259b398a1605c6e17f8682a195d42fce1444aae1c",
+      "loads/native.out": "9afcfd93f0579240fee99d959a0c8867a3c15f40f53e1b6d0eb5b415ea667fe0",
+      "loads/oracle.out": "a86498514fcaeb4c1d596aaeffe3af792bb8fa64d0cb77034bce595dab7e7d0d",
+      "loads/plain.out": "9afcfd93f0579240fee99d959a0c8867a3c15f40f53e1b6d0eb5b415ea667fe0",
+      "loads/raw.tsv": "c436bccccfcbaec927d5ffa46355237a7fb65cf5c9e59311c9ec703694352236",
+      "loads/sites.tsv": "dab8f3fab50801af50d7ac58f685acf043261fde89a1d662faf1e4d15fae3dc8",
+      "reflection/LiteralAccess.dll": "383e5bd31bb377692f3843153ef4aea0d1955ec73c75555e94bc186a29262fd6",
+      "reflection/cases.tsv": "9a31c5f27c916184fa82cac90dc394874b07ef8b86f3ce5f1ec9c7457c87b85d",
+      "reflection/native.out": "b17742df7c9f1c8713c20e8a8970591fcb1c2696bcc0684e85b5645e3a29b934",
+      "reflection/oracle.out": "ebe09b12e4042f317d2f9ac396657d688b42010937e908424571572aaaec9b03",
+      "reflection/plain.out": "b17742df7c9f1c8713c20e8a8970591fcb1c2696bcc0684e85b5645e3a29b934",
+      "reflection/raw.tsv": "ee317222b97e19f72cc74887f788643d65a5a6da160df065300633d6343dc896",
+      "reflection/sites.tsv": "3789f8a19bd228b2c7c296896d5ce700590727757c2038b8c4bcfa365c68a995"
+    },
+    "log": "af7a67ac8927706b96f118a648ad1e9619981c4c4d25ea07821de8ca07799d14",
+    "native": "a775e64d93fb50b0e6a8ad6d9e722ef14ea9ada8cfc37aa8c66ee44b731ec5e4",
+    "plain": "3d8341c99d9e7f815c26fd68832bb0cc528eb3f579c43906bf419e15d16089ea",
+    "runtime": "10.0.14",
+    "sdk": "10.0.403",
+    "sources": {
+      "Generator.csproj": "59b02887caecc43e2ac66bbb4001a4b687c5010b64eb7d3d935efb659db57a03",
+      "Program.cs": "ccf154521e608a4217d6a1cd93f5dfb1709f81f5f89ef9acb58c08edef3858b9",
+      "accept.py": "179a6b2f4fcdbebe4820e703aa483e3f5030f41bdcdb90f4140f9b2c87abdf20",
+      "fields.tsv": "36736e578c960cf6bcfe69c6f13673b98ce168baf35dd46044fb7de6ea76fb1c",
+      "verify.py": "e7828b8e586c8d974d81ea01ed09edd07ea06a86dcfa7a1a433fd52ea58c0c35"
+    }
+  },
+  "caught_load_inputs": 230,
+  "direct_credit": 0,
+  "direct_priority_gaps": 46,
+  "fields_sha256": "b396662b67bcef6a172a2d1468f1cfc0e9cc6d2488c6fd31c4deaf61d0729fc8",
+  "other_priority_gaps": 0,
+  "preflight_sha256": "4f0be0cc2038e7f2670cfb8ee57ad8dd0dceea3c80a6db7ac52b3f1fb85c4366",
+  "reflection_inputs": 230,
+  "remaining_sha256": "a009dbcf31d020590b1c0c29e4d4676d827af6cbb3886846ba7f67537bfec80d",
+  "scope": "reflection reads and missing-storage controls only",
+  "verified_literals": 46
+}

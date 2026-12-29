@@ -1,0 +1,74 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+/* CURSORS */
+public static class SumPublic
+{
+    static int trace, closes;
+
+    public static int Guard(int x) => x + 19;
+
+    public static void Collect()
+    {
+        int before = GC.CollectionCount(0);
+        GC.Collect();
+        if (GC.CollectionCount(0) <= before)
+            throw new ArgumentException();
+    }
+
+    // Only Dispose affects the filter predicate. Ignore open/move/read events
+    // from the shared cursor generator. Its full callback order is tested separately.
+    public static void Record(int code)
+    {
+        if (code == 3)
+        {
+            ++closes;
+            Mark(1);
+        }
+    }
+
+    public static void Mark(int digit) => trace = checked(trace * 10 + digit);
+
+    static bool Accept(int digit, int expectedCloses)
+    {
+        Mark(digit);
+        return closes == expectedCloses;
+    }
+
+    static bool CollectAndAccept(int digit, int expectedCloses)
+    {
+        Collect();
+        return Accept(digit, expectedCloses);
+    }
+
+    static int Step(int x) => x < 0 ? -1 : 1;
+
+    static int ControlSource(int x)
+    {
+        try { return checked(x + Step(x)); }
+        finally { Record(3); }
+    }
+
+    /* METHODS */
+
+    static void Probe(string name, Func<int, int> method)
+    {
+        foreach (int x in new int[] { 0, 1, -1, int.MinValue, int.MaxValue, 2 })
+        {
+            int value = method(x);
+            Console.WriteLine($"{name}\t{x}\t{value}");
+        }
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Console.Error.WriteLine(Environment.Version);
+        Console.Error.WriteLine(typeof(Enumerable).Assembly.Location);
+        Console.Error.WriteLine(typeof(int).Assembly.Location);
+        /* CALLS */
+    }
+}

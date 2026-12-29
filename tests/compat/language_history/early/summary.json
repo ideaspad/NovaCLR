@@ -1,0 +1,150 @@
+{
+  "sdk": "10.0.403",
+  "reference": {
+    "name": "Microsoft.NETCore.App",
+    "version": "10.0.14"
+  },
+  "source": "26992a7bad73bff51ef9bfa77e9b131d98ea24047016bb070f63f3561d23d350",
+  "hosts": [
+    "56084b37f41bc7da0c7b5b7b5bf55b288d98ce6dfd12c2669f79d768b20b8f10",
+    "aa4452162d1e91411b43df0ed9f0bf4023f84f1210ceabc3a0e539a17709bcd9"
+  ],
+  "assemblies": [
+    {
+      "language": "1",
+      "config": "Release",
+      "cases": 1,
+      "dll": "fecfedaf09397401b857f8df370d57c3d6b85b9711a74e68485937bed4683b69",
+      "expected": "71feb058b6c51b687005f89e02c2aa8c62fef628453edf65621d189dd10454f4"
+    },
+    {
+      "language": "1",
+      "config": "Debug",
+      "cases": 1,
+      "dll": "9d5c22359943293db1b46bc632443107b5ce399f47b541ac96b7c9c6c9631f2d",
+      "expected": "71feb058b6c51b687005f89e02c2aa8c62fef628453edf65621d189dd10454f4"
+    },
+    {
+      "language": "2",
+      "config": "Release",
+      "cases": 2,
+      "dll": "01a5428416144fe2bc0ceccf76f78613f8602e8be4189af78229ae4cddbc8251",
+      "expected": "1c460a683deab70df29037b167c12ec03baf4ada757b5fc5d6bbe5ce9c6cc1d8"
+    },
+    {
+      "language": "2",
+      "config": "Debug",
+      "cases": 2,
+      "dll": "a2ad94817a8b3e235d4caf8afbc70c2c61688db6a14b2a20f34a34c20304b477",
+      "expected": "1c460a683deab70df29037b167c12ec03baf4ada757b5fc5d6bbe5ce9c6cc1d8"
+    },
+    {
+      "language": "3",
+      "config": "Release",
+      "cases": 3,
+      "dll": "df4e4a68d34d717fe07de469c7fe68723e2299d7489c3558463bee72d7489f61",
+      "expected": "638e0cdcd3efcbe4e41225f5effb8dc18669118631dfec6d6dca560b1c69b214"
+    },
+    {
+      "language": "3",
+      "config": "Debug",
+      "cases": 3,
+      "dll": "f30a254a1a38dde4838cd046b5b10a2abccb932ec9d9744ff6682a22526b65ee",
+      "expected": "638e0cdcd3efcbe4e41225f5effb8dc18669118631dfec6d6dca560b1c69b214"
+    },
+    {
+      "language": "4",
+      "config": "Release",
+      "cases": 4,
+      "dll": "1ea9bbe18d7dd62cfccd04b9dc86eb4fcc2660c419b62dd496b9c2000bf4c9f4",
+      "expected": "c503de615be34501dd00aa176579eca94083904f4fbde82b02a8a4e976584415"
+    },
+    {
+      "language": "4",
+      "config": "Debug",
+      "cases": 4,
+      "dll": "842dc73a4cfd6fc16560bde15c9e40c497f12d07568d3cc8ef6de092239643a1",
+      "expected": "c503de615be34501dd00aa176579eca94083904f4fbde82b02a8a4e976584415"
+    },
+    {
+      "language": "5",
+      "config": "Release",
+      "cases": 5,
+      "dll": "b691236832ea0734b0c67a3ce92ff26b12c9e389e8e40119ec9d5492feb91080",
+      "expected": "132f5d47cf28b84389349a6a457c33d5dba1287f95449f1359cc5f58ad42c427"
+    },
+    {
+      "language": "5",
+      "config": "Debug",
+      "cases": 5,
+      "dll": "70b042ef364d035eb41b594e1f139e6050eb5233bf0896d4cea8199844d07a4a",
+      "expected": "132f5d47cf28b84389349a6a457c33d5dba1287f95449f1359cc5f58ad42c427"
+    },
+    {
+      "language": "6",
+      "config": "Release",
+      "cases": 6,
+      "dll": "bb4853e5b5e6a867397385a2b469764a84ee7730ea4d1c31805706f37bf664f2",
+      "expected": "213c7a363e931c4db34b0335ac17695c18a4ac35cb11c763d28d6012c024f605"
+    },
+    {
+      "language": "6",
+      "config": "Debug",
+      "cases": 6,
+      "dll": "e2f9f99118fac269e65cdcdb65f77c3cefaa95d448a020218d3ae47168f0a79b",
+      "expected": "213c7a363e931c4db34b0335ac17695c18a4ac35cb11c763d28d6012c024f605"
+    },
+    {
+      "language": "7",
+      "config": "Release",
+      "cases": 7,
+      "dll": "c1677d63db22f13524e36dcdcf7a2b9641f55d14a3de62a8abad4d78cd25d3d0",
+      "expected": "c1e0c5efa695b96317a940c52301bb83b12bf8f77b0efef37d70afba5fc0479e"
+    },
+    {
+      "language": "7",
+      "config": "Debug",
+      "cases": 7,
+      "dll": "3d5b187b0e16fae37aa50dc764346bf5271d1b86ada5562e9eeabc2524231092",
+      "expected": "c1e0c5efa695b96317a940c52301bb83b12bf8f77b0efef37d70afba5fc0479e"
+    },
+    {
+      "language": "7.1",
+      "config": "Release",
+      "cases": 8,
+      "dll": "fccc7521ca8c7537ec5483d3970d180d73ad4244117493cec4dd0570091fbad4",
+      "expected": "1244fd4561c2239f46a69c0c5c84d6fe849cb788c79a2889c06951121c55ddc7"
+    },
+    {
+      "language": "7.1",
+      "config": "Debug",
+      "cases": 8,
+      "dll": "1b1280bffea1abf80146e2f6db362c08a9570ce992383e72d94df2312529ea0f",
+      "expected": "1244fd4561c2239f46a69c0c5c84d6fe849cb788c79a2889c06951121c55ddc7"
+    },
+    {
+      "language": "7.2",
+      "config": "Release",
+      "cases": 9,
+      "dll": "105bea8566c43f464faf101c90b3790df44c88a0132d411ed6fbb9bb3cdc5300",
+      "expected": "36e68d4645571bed74889b0c62ef76d6cbfd6040288f35fd0d81e909822b41e6"
+    },
+    {
+      "language": "7.2",
+      "config": "Debug",
+      "cases": 9,
+      "dll": "894f0c834f3ac174a9252119235e4d56057fdf90be0fae4a949a6e9153b04e1a",
+      "expected": "36e68d4645571bed74889b0c62ef76d6cbfd6040288f35fd0d81e909822b41e6"
+    }
+  ],
+  "downgrades": {
+    "2": "CS8022",
+    "3": "CS8023",
+    "4": "CS8024",
+    "5": "CS8025",
+    "6": "CS8026",
+    "7": "CS8059",
+    "7.1": "CS8107",
+    "7.2": "CS1738"
+  }
+}

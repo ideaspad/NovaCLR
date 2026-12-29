@@ -1,0 +1,5 @@
+task,module,type,name,signature,tokens,before,candidate_before,handler_ids_before,after,entries,handler_ids_after
+TASK-047,System.Private.CoreLib,System.BitConverter,DoubleToInt64Bits,cc=00 arity=0 required=1 (Double)->Int64,06000D49,NATIVE+ORIGINAL,review_boundary,BitConverter/0000003A,ORIGINAL,60,
+TASK-047,System.Private.CoreLib,System.BitConverter,SingleToInt32Bits,cc=00 arity=0 required=1 (Single)->Int32,06000D4B,NATIVE+ORIGINAL,review_boundary,BitConverter/00000038,ORIGINAL,141,
+TASK-034,System.Private.CoreLib,System.Double,IsNegative,cc=00 arity=0 required=1 (Double)->Boolean,0600120F,NATIVE+ORIGINAL,review_managed_body,MathScalar/00003D0D,ORIGINAL,23,
+TASK-034,System.Private.CoreLib,System.Single,IsNegative,cc=00 arity=0 required=1 (Single)->Boolean,06001D97,NATIVE+ORIGINAL,review_managed_body,MathScalar/00003D0C,ORIGINAL,3,

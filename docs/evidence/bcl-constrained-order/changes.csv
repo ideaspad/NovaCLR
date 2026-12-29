@@ -1,0 +1,3 @@
+task,scope,assembly_identity,type,kind,name,signature,indexed,module,tokens,static,before,after,handler_ids,prior_handler,direct,nested,sites,implementation,implementation_returns
+TASK-034,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Numerics.INumber`1,method,Max,"cc=00 arity=0 required=2 (!0,!0)->!0",1,System.Private.CoreLib,06003271,IL,NATIVE,UNKNOWN,,GenericNumber/00000047,0,0,060013C1/IL_0047/0A00388B/5,060016A7,5
+TASK-034,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Numerics.INumber`1,method,Sign,cc=00 arity=0 required=1 (!0)->Int32,1,System.Private.CoreLib,06003277,IL,NATIVE,UNKNOWN,,GenericNumber/0000004D,0,0,060013C5/IL_002B/0A00388F/4,060016AB,4

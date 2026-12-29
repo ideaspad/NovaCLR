@@ -1,0 +1,203 @@
+TASK-015 / TASK-016 · 标量 AOT 扩展
+
+起点与方案
+
+    实施前 git 工作区已有各模块未提交改动。python scripts/check_docs.py
+    通过，任务表仍截至 TASK-012。沿用 ADR-0005 与 TASK-008 的内部桥。
+    原生成器仅处理 Nop 至 Ret，方法元数据未记录多目标分支，不能关联
+    switch 表的实际目标。
+
+    使用同一份无优化验证 IR。Switch 从 r[a] 取无符号序号，按表中顺序
+    跳转，保留重复项，越界继续下一条。仅在实际选中回边时轮询。
+    Checked、Convert 复用解释器的算术实现，Intrinsic 经 Frame 触发
+    验证后的内部操作，保留原始 MemberRef 与 IL 偏移。失败立即返回。
+    标量 IR 包版本 2 逐项核对多目标表，旧包需重新生成。未经枚举的
+    指令拒绝生成。
+
+2026-12-18 作者自检
+
+    Windows x64，.NET SDK 10.0.403，MSVC 14.44 /O2 /MD，Ninja Release。
+    旧 aot_test、aot_bad_token、aot_selected 3/3 通过。Wasm32 使用
+    .NET 10.0.14 packs 中的 Emscripten 3.1.56 -O2 -g2，Node v26.13.0。
+    两端都从下方同一份 .NET 10 静态方法 DLL 生成、编译和运行。
+    本次 Extended.dll SHA-256
+    fffae70ef7d042c927101986d7a7ec92f203dc2c10b7fc8daf8cb8479f1963c3
+    本次 extended.wasm SHA-256
+    0b92cadedaa208b8f5632ff7c773afe39979ea6adb4024e8b67fb12d69d44a11
+    另以 tests/aot/wasm.py 复跑原有 Scalar.dll，-O0 -fno-inline 和 -O2
+    各通过 8 条路由、异常、预算、回退、循环、4 个表槽与分派审计。
+    该次 count.wasm 1,842,425 字节，final.wasm 386,368 字节。
+    临时路径、编译器及源码修订会改变摘要。Extended 两端均输出下列计数。
+
+    AOT checks 51 methods, 32883 calls, 2 tables, 6 backwards cases, 48 switch polls, 28 intrinsic, 15 convert, 7 checked
+
+    calls 是对照执行次数，包含重复实参和从 0 到实际步数的各个指令预算。
+    检查每次恰好一次 AOT 命中、值、状态、步数、原方法、IL 偏移和失败原因。
+    两张表分别篡改首项，要求绑定返回 Incompatible。Back 在预算充足时
+    另核对每个输入的数值和 switch 轮询次数，48 为这些轮询的合计。
+    最后三项是各类 IR 指令静态数量。解释器和 AOT 共享算术及内置函数，
+    独立的微软运行时参照见 tests/compat/aot/README.txt 的 compat_aot_test。
+    此处未测浏览器、全量类库、性能、任意程序集、引用或跨版本热更新。
+    旧包不能直接复用，需用当前头文件重建生成器、桥、生成源码和消费者。
+
+复验命令
+
+    仓库根的 x64 Developer PowerShell，逐条检查程序退出码为 0。
+    先生成 DLL 再配置 CMake，避免 SDK 收集构建树中其他项目的 C# 源码。
+    以下命令从本文末尾提取本次专用输入，使用空的临时输出目录。
+
+$repo = (Get-Location).Path
+$d = Join-Path $env:TEMP ("aot-ext-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $d
+Copy-Item tests/compat/integer/Integer.cs,tests/compat/intrinsics/Probe.cs $d
+Copy-Item tests/aot/Scalar.csproj "$d\Extended.csproj"
+$note = Get-Content tests/aot/extended.txt -Raw -Encoding UTF8
+foreach ($name in 'Back.cs','driver.cpp') {
+    $body = [regex]::Match($note, "(?ms)^BEGIN $name\r?\n(.*?)^END $name\r?$")
+    if (!$body.Success) { throw "missing $name" }
+    [IO.File]::WriteAllText("$d\$name", $body.Groups[1].Value)
+}
+dotnet build "$d\Extended.csproj" -c Release -p:Platform=AnyCPU -p:NuGetAudit=false
+$b = "$d\objAot"
+cmake -S . -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release -DNOVACLR_AOT_TESTS=ON -DNOVACLR_DHE_TESTS=ON
+cmake --build $b --target aot_test -j 3
+ctest --test-dir $b -R '^aot_(test|selected|bad_token)$' --output-on-failure
+$dll = "$d\bin\Release\net10.0\Extended.dll"
+& "$b\tools\aot\novaclr_aotc.exe" $dll "$d\generated.cpp" native
+& "$b\tools\aot\novaclr_aotc.exe" $dll "$d\wasm.cpp" wasm32
+Push-Location $d
+cl /nologo /std:c++17 /EHsc /O2 /W4 /WX /MD /utf-8 "/I$repo\src" driver.cpp generated.cpp objAot\tools\aot\novaclr_aot_bridge.lib objAot\novaclr.lib /Fe:driver.exe
+& "$d\driver.exe" $dll
+Pop-Location
+
+$sdk='C:\Program Files\dotnet\packs\Microsoft.NET.Runtime.Emscripten.3.1.56'
+$env:DOTNET_EMSCRIPTEN_BINARYEN_ROOT="$sdk.Sdk.win-x64\10.0.14\tools"
+$env:DOTNET_EMSCRIPTEN_LLVM_ROOT="$env:DOTNET_EMSCRIPTEN_BINARYEN_ROOT\bin"
+$env:EM_CACHE="$sdk.Cache.win-x64\10.0.14\tools\emscripten\cache"
+$env:DOTNET_EMSCRIPTEN_NODE_JS=(Get-Command node).Source
+$env:EMSDK_PYTHON="$sdk.Python.win-x64\10.0.14\tools\python.exe"
+$empp="$env:DOTNET_EMSCRIPTEN_BINARYEN_ROOT\emscripten\em++.bat"
+& $empp -std=c++17 -Wall -Wextra -Werror -fexceptions -Isrc -O2 -g2 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH --embed-file "$d\bin\Release\net10.0\Extended.dll@/Extended.dll" src/base/sha256.cpp src/metadata/assembly_refs.cpp src/metadata/image.cpp src/metadata/pe.cpp src/metadata/signature.cpp src/metadata/tables.cpp src/ir/program.cpp src/interp/execute.cpp src/aot/bridge.cpp "$d\wasm.cpp" "$d\driver.cpp" -o "$d\extended.js"
+node "$d\extended.js" /Extended.dll
+Get-FileHash $dll,"$d\extended.wasm"
+python -B tests/aot/wasm.py "$b\tools\aot\novaclr_aotc.exe" "$b\tools\aot\aot_test\fixture\bin\Release\net10.0\Scalar.dll" "$d\wasmScalar" --packs 'C:\Program Files\dotnet\packs'
+
+BEGIN Back.cs
+public static class Extra
+{
+    public static int Back(int selector, int value)
+    {
+        goto Start;
+    First:
+        selector = selector - 1;
+        goto Start;
+    Second:
+        selector = selector - 2;
+        goto Start;
+    Third:
+        selector = selector - 3;
+        goto Start;
+    Last:
+        selector = selector - 4;
+    Start:
+        switch (selector)
+        {
+            case 0: return value;
+            case 1: goto First;
+            case 2: goto Second;
+            case 3: goto Third;
+            case 4: goto Last;
+            case 5: goto First;
+            case 6: goto Second;
+            default: return -1;
+        }
+    }
+}
+END Back.cs
+
+BEGIN driver.cpp
+#include "aot/bridge.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string_view>
+using namespace novaclr;
+void check(bool good, int line) {
+    if (!good) { std::fprintf(stderr,"AOT probe failed line %d\n",line); std::exit(1); }
+}
+#define CHECK(x) check((x), __LINE__)
+struct TracePlan : aot::Plan {
+    using aot::Plan::Plan;
+    int hits=0;
+    int polls=0;
+};
+int main(int argc, char* argv[]) try {
+    CHECK(argc==2);
+    std::ifstream f(argv[1], std::ios::binary);
+    const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f), {}};
+    const auto img=metadata::parse_image(bytes.data(),bytes.size());
+    const auto& pkg=aot::generated();
+    CHECK(pkg.ir_version==2);
+    CHECK(pkg.methods.size()==img.methods.size());
+    unsigned calls=0, tables=0, back=0, backpolls=0, intrinsics=0, converts=0, checked=0;
+    for (const auto& method: img.methods) {
+        const auto prog=ir::compile(img,method);
+        const auto& fn=prog.functions.front();
+        for(size_t pc=0;pc<fn.code.size();++pc) {
+            const auto& ins=fn.code[pc];
+            if(ins.op==ir::Op::Switch) {
+                ++tables;
+                const auto& table=fn.switches.at(ins.target);
+                if(method.name=="Back") {
+                    for(auto target:table) if(target<=pc) ++back;
+                }
+                auto bad=pkg;
+                auto& m=bad.methods.at((method.token&0xffffff)-1);
+                CHECK(m.token==method.token);
+                m.switches.at(ins.target).at(0)^=1;
+                CHECK(aot::Plan(img,prog,bad).slots()[0].reason==aot::Reason::Incompatible);
+            }
+            if(ins.op==ir::Op::Intrinsic) ++intrinsics;
+            if(ins.op==ir::Op::Checked) ++checked;
+            if(ins.op==ir::Op::Convert) ++converts;
+        }
+        TracePlan plan(img,prog,pkg);
+        CHECK(plan.slots()[0].reason==aot::Reason::Compiled);
+        plan.on_aot=[](aot::Trace* u, uint32_t) noexcept { ++static_cast<TracePlan*>(u)->hits; };
+        auto opts=plan.options();
+        opts.on_safepoint=[](void* u,const metadata::Method&,const ir::Instruction& i,uint32_t) noexcept {
+            if(i.op==ir::Op::Switch) ++static_cast<TracePlan*>(static_cast<aot::Trace*>(u))->polls;
+        };
+        const int32_t xs[]={INT32_MIN,-65536,-32769,-129,-128,-1,0,1,2,3,4,5,6,7,8,127,128,255,256,32767,32768,65535,65536,INT32_MAX};
+        const int32_t ys[]={INT32_MIN,-1,0,1,7,INT32_MAX};
+        for(int32_t x:xs) for(int32_t y:ys) {
+            int32_t args[]={x,y,7};
+            interp::Options reference;
+            const auto baseline=interp::execute(prog,args,method.parameter_count,reference);
+            for(uint64_t budget=0;budget<=baseline.steps;++budget) {
+                plan.hits=0;
+                plan.polls=0;
+                opts.budget=reference.budget=budget;
+                const auto interpreted=interp::execute(prog,args,method.parameter_count,reference);
+                const auto real=interp::execute(prog,args,method.parameter_count,opts);
+                CHECK(plan.hits==1 && interpreted.status==real.status && interpreted.steps==real.steps && interpreted.value==real.value);
+                CHECK(interpreted.method==real.method && interpreted.il_offset==real.il_offset);
+                if(real.status) CHECK(std::string_view(real.reason)==interpreted.reason);
+                ++calls;
+                if(budget==baseline.steps && method.name=="Back") {
+                    CHECK(real.status==0 && real.value==((x>=0 && x<=6)? y : -1));
+                    CHECK(plan.polls==(x<=0 || x>6? 0 : x<=4? 1 : 2));
+                    backpolls+=plan.polls;
+                }
+            }
+        }
+    }
+    std::printf("AOT checks %u methods, %u calls, %u tables, %u backwards cases, %u switch polls, %u intrinsic, %u convert, %u checked\n",static_cast<unsigned>(pkg.methods.size()),calls,tables,back,backpolls,intrinsics,converts,checked);
+    CHECK(tables>=2 && back==6 && intrinsics>0 && converts>0 && checked>0);
+} catch (ir::Error e) {
+    std::fprintf(stderr,"IR %u offset %u %s\n",e.token,e.il_offset,e.reason);
+    return 1;
+}
+END driver.cpp

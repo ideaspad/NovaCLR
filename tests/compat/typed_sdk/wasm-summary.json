@@ -1,0 +1,147 @@
+{
+  "backend": "Windows x64 and Node Wasm32",
+  "emcc": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.56 (57b21b8fdcbe3ebb523178b79465254668eab408)",
+  "header": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+  "interpreter": true,
+  "library": "e0a288a24c457a02e90039ccc1793160fb24409207d9d84ec7c000be72b25819",
+  "node": "v26.13.0",
+  "optimization": "-O1",
+  "source_sha256": "3f7ff9062178e0e24111a767cf1607e1ebce086adef73078015defc3b840d07c",
+  "subject": "NovaCLR C ABI static interpreter",
+  "suites": {
+    "array_ops": {
+      "client": "ad47ccfa2cc2b9633355d4081e06768d13211b3cd8740c11611258aca258e2f9",
+      "exe": "f8b8c3f0ab5034fc35cdb6cc1e600ba972c31eee4092ec563de9e901eed6668d",
+      "inputs": {
+        "ArrayProbe.dll": "14de22d4a80c6e66596f907f4cc0d36b00ee0d5df6a6fa5df02559beade22d92",
+        "expected.txt": "a95f78e9e13ebede1187e0ababcffdbdc7794791eabf32e983ba8c13d9ccd6a5"
+      },
+      "js": "3bee0e83b2d515713df9b70136a5d06045253e8bf64cc5a1506362f24d72d841",
+      "lines": 1,
+      "normalized_output": "d99c3e81cc66f32c955ff07fcd77cfbba3e90dc8d3369ba672cfb1b40e8d915f",
+      "wasm": "79abbaf8166f0b3e2db4870371e60e8412050074193f2c804dc4784c4e777e0c"
+    },
+    "dynamic_strings": {
+      "client": "c8acba69b3718200914b7d758a883119fce8facc62f6c22087a7ec397d4bde64",
+      "exe": "8a12d65b6357e737cdfd9025ea972633d99f1039bf55153f1a3721fa102ca7d0",
+      "inputs": {
+        "DynamicStrings.dll": "a3a6873d1e184baba8ba901eeae35b850bf10d01a8111d679d3bac3920e0705b",
+        "rows.txt": "705c973de4f656e5c05d19b08b09fa425a9b0921dd9fe7b4f3c4c3d12bb4714c"
+      },
+      "js": "65b78209ece6514d1b723196ee8352c14ec9c186100e2497d3ccef4b2e0f8a0c",
+      "lines": 1,
+      "normalized_output": "42398db8ef22304c9b2a9b2ba66626a313470dddb0bbc7b3b5d8816338ee6abd",
+      "wasm": "14d11649f8061f62b462a5f2ee9c80d077f18bd2e7de302a75add1dd4ec0611a"
+    },
+    "fnptr_local": {
+      "client": "db3a5a99b5299ac4bd5200a18fc97b718c6e6cbb38ffaf6531f75440b8afd57a",
+      "exe": "c1d05baa8503d2c9029cea010d609e59821785b8eb1620ec781324f499d9644b",
+      "inputs": {
+        "PointerLocals.dll": "bc8fc11613b005353c59fb5859df6d2e78527f4ad04c6995a48fb76a36138801",
+        "Rejected.dll": "47ec10f2b59770fbbf0e1e780f11cbf6fe9320a65e10d49cca91b7e5a3b0bcc3",
+        "reference.tsv": "9101df7b5e76a3bbfa3d87a075e1812d562a34860c8da9426c10cdcdf09b3e1f"
+      },
+      "js": "407d18278384a1305d5d2072731c346049efb1d2e247aa044f9f1fbec6bc60ee",
+      "lines": 2,
+      "normalized_output": "3c2fe0ae070f61ce66b637ba3c3a3b9961a79d3a91cbda526c3f688a4d24bb86",
+      "wasm": "834b6c9c0824a8298f8b7e5f9fbcdc2fcb135461296499a6a1509cb221c2ac78"
+    },
+    "generic_owner_exec": {
+      "client": "a5f2ec645cb54af27215a5371aa0f1df0451f76b970003677902dab5fe40eb4a",
+      "exe": "a1f1f7b5a02219f8c8d6c4e1259d2ea603e3111796a85929cdd36163253b2fae",
+      "inputs": {
+        "OwnerExec.dll": "722a11fe19e0a174e871de27a6f2ff818594fd987edadb55f014f10920a4365e",
+        "owners.txt": "4fe1ef21bb22a61445df0324945307b3b3cffca8eeb4235053c16972f8e34f83"
+      },
+      "js": "5bb008d4cfa341c9cf69db11ead6ac36723edffdee185577a5d60aa9533fb7dd",
+      "lines": 1,
+      "normalized_output": "ca19c92c3a983cb3a576f4c3c8a30cf6f4ef4c22302c3e7c556856c71db0fb99",
+      "wasm": "3400e70f8857e24ef504da3b6fefea1939c59563e982c587786a87d09974da8e"
+    },
+    "generic_static_exec": {
+      "client": "6d0bb041496537309253161d5ede57382c73832154ed550f6be3895d57e03621",
+      "exe": "35c52f2d86f80867f61c725da4ea12ccf72ae990912e1d17b4b0a1594ba0aaf5",
+      "inputs": {
+        "StaticExec.dll": "89fcde49f0d6ee83a62e33aac57ca3981a5fb775685947f937cf981df1b4252a",
+        "statics.txt": "12bb0fce175e484e07f56ee15c7882d816c0aae59f167f8934652b2f41b89b6c"
+      },
+      "js": "6210d17245d13bc398567ce369cc005e18efae1e7090fa37e56854e1ca14a1c6",
+      "lines": 1,
+      "normalized_output": "d14708b77006b6dd1d392aeec8bd21853ea1469491219dc3f43c3c50c3d9f126",
+      "wasm": "dd2d8790c83adbbdf8a425a73b7aab618c990f5a1c46714bf05809585dd22c41"
+    },
+    "linq_exec": {
+      "client": "06a4702847ac92075990ba7f4a81a480073c2840e8c4420ff1a3abe420631f69",
+      "exe": "fd8e5eb904c52d98c412777bf5ae5d0c557c8e33c0afb479f1728fa28e6f4e19",
+      "inputs": {
+        "LinqExec.dll": "71c4033dfa9b022b9ffbd60e1f0fd04d225511f5f7d62aa05531f876254b8516",
+        "rows.txt": "48c9b41d975de462fa504912348344b69ba9ce9390a6f97cc401c0568dd6da4c"
+      },
+      "js": "a3d619e753c9a98fe79f4111c288576cb16da75023eca07cf73feb09a467eb03",
+      "lines": 1,
+      "normalized_output": "d5757b0e8f5541ee5c1516faf8f77a86a9b483b460e66581f248043b43773f6a",
+      "wasm": "42c65007abfa72341d033281d4d46e23df0dbfab0ab57aa2cf8e2cb503fda4ee"
+    },
+    "ref_struct_exec": {
+      "client": "561f32d52b04e5d14f11ca6fd19e259807e37919bdb83962b151230f1fb55651",
+      "exe": "661e6215082e75a9fd515aa9be52b9afe61122cef1fe95803af73916bbfaefe8",
+      "inputs": {
+        "RefStruct.dll": "28144842b36db482070df75add1f181095d03b68d3fac9e7461ecca50c8f5e5f",
+        "cases.txt": "6e49af4757dde97277f433650d72edf2b03078daf3a9a5f7e5ab6db38d440054"
+      },
+      "js": "49f940ff0c1b9a8b5e4d773484d7620c1f465509f0cbfd6f51eda58ccec82525",
+      "lines": 1,
+      "normalized_output": "3e9aba88329b0c2b356b54fb8d769308006bab7fab1147c453b18a629789dbc5",
+      "wasm": "0bffd3385e28a9d5a179b22136dc0f690917eff6a2ac66831cb3d92d73b76612"
+    },
+    "struct_array_exec": {
+      "client": "4d43875aea998418a18322c0f42d2d1de86d75f66184eaaf6a2eb179aa2ba22c",
+      "exe": "c37e4f43290a1739dd793dd1078ac287a94dc4fb74a6a4268335fbc0489aa21e",
+      "inputs": {
+        "StructArray.dll": "2c111f49fd1a28147a0fde880c142b736cbba4c299420fc1b1dc72db1cafae84",
+        "expected.txt": "6f0d92d2401b61d90124b4600b2d6f37e7416394b815841dd41e1c3833d52ef9"
+      },
+      "js": "9d8e71de9c4943814c8841e4e7b83293713796feade88fc6b0fb9f69cb353329",
+      "lines": 1,
+      "normalized_output": "e2ba9c7ea05b7fd14724fa1f9f93f560a07974c7e89a917787c84e6a1ec10946",
+      "wasm": "0a0c4d1ba4519fc23c5f3d3a8c343e72ef18c20bd96879eb0b5be55201d30bb2"
+    },
+    "typed_handlers": {
+      "client": "7bf095e08889f7d32a54eb1909d870a7855bad468f59df0e353c379f63b2ebbe",
+      "exe": "e54514c9dcc5c4f5d529f1574424aa5ca2240602d938a77d8d72303cfd2b8bd0",
+      "inputs": {
+        "Handlers.dll": "2fc5921f65521ab304ebf4bb1a5e726d85e74a5c5faa818eb5c942e35f797018",
+        "fault.dll": "fa378b22dfb871c2fb78d7f923f00de15ef493fb8088633827fe170c59dcfd4d"
+      },
+      "js": "b7614b4f83325ed4e8664345d1400adc82148e04e06b8646b45dd8bc55b1b9bb",
+      "lines": 93,
+      "normalized_output": "df88fb8fd5b381e37f8b32e860d63a5c7f842e5d0265e9a0413dfc287899ace4",
+      "wasm": "0c6a0e3fad86fe2b529fdfc81c0af30176d81786a1438bbd6e912d4ed882904a"
+    },
+    "virtual_delegates": {
+      "client": "47de82655c15e0de7d5bf745b452a3cb22a1820cd83afed3a409b531eaeea201",
+      "exe": "7b08f267feb97c71f2e5ba1fcbc72fdf8902122fa10c6a52a29a49292ec45a48",
+      "inputs": {
+        "Fixture.dll": "92ca149ae8647560fdea0ec5197fdb830b437e022fadb0f17511c04774576ca8",
+        "cases.txt": "6f7359e6d85d81c3abfa496f8724f9fc054493623351d67df9f5cf4e7a3275b6"
+      },
+      "js": "e20882b907b27d5c0db80e5e264948d8bf0557132b7efe38bf1936dcb514ac87",
+      "lines": 1,
+      "normalized_output": "5b28a36bfd4a0c24535a2003dffa5c7d256258c8a613625722124e89a90a53be",
+      "wasm": "739a8fe80f83c130204a41ba68d5238aae1a0fad9ebc0ae4b25237c611979f60"
+    },
+    "wide_struct": {
+      "client": "daf7ddc0f2e9f69c50c8229faf2fae4afe99fe32b0981df8986faa579a6264d1",
+      "exe": "986b10fa19c6db4b901f36b374cb2c3b24d203b52ed17ade947c877af0d595be",
+      "inputs": {
+        "WideStruct.dll": "e221fad95eed74ac6f884c02a1ea37df4a6d00d23f57201e3706e4a35641b504",
+        "cases.txt": "0b1d428c081419a600a869a5c3b99829cea6a51b0ea93e78ce27a3ededcf5a1f"
+      },
+      "js": "618958f093ade446279c0f5b8287eb7f81211191475492c19a14fc9dddb59a78",
+      "lines": 1,
+      "normalized_output": "62ddae1ed638b24889fa113d0af1495c62f740c7aa19d9fc9f19ad31e77a754b",
+      "wasm": "ad11f0d4e515ebc758e01c9780fa41fa3b362cd5d2b0b6dda1fbd970f2d2e587"
+    }
+  },
+  "windows_library": "38028b226a1c9cc1f7e7c19b99aaa838afc80205c7534c236fb08b6367e3b1eb"
+}

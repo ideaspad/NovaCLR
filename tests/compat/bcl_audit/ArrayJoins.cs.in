@@ -1,0 +1,174 @@
+using System;
+
+public struct Payload
+{
+    public int[] Items;
+}
+
+public static class Entry
+{
+    private static int[,] Grid(int x)
+    {
+        int[] sizes = { 2, 3 };
+        int[] origins = { x < 0 ? -3 : 4, -7 };
+        var grid = (int[,])Array.CreateInstance(typeof(int), sizes, origins);
+        grid[origins[0], -6] = x ^ 0x127;
+        return grid;
+    }
+
+    private static long[,] Wide(int x)
+    {
+        int[] sizes = { 3, 1 };
+        int[] origins = { -5, 6 };
+        var grid = (long[,])Array.CreateInstance(typeof(long), sizes, origins);
+        grid[-3, 6] = ((long)x << 32) | 31;
+        return grid;
+    }
+
+    private static Array Relay(Array selected)
+    {
+        GC.Collect();
+        return selected;
+    }
+
+    private static int Shape(Array selected) =>
+        unchecked(selected.Rank * 11 + selected.Length * 23 + selected.GetLength(0) * 31
+            + selected.GetLowerBound(0) * 47 + selected.GetUpperBound(0) * 53);
+
+    public static int Rank(int x) => Shape(x < 0 ? Grid(x) : new int[2, 3, 4]);
+    public static int Reverse(int x) => Shape(x < 0 ? new int[2, 3, 4] : Grid(x));
+    public static int Vector(int x) => Shape(x < 0 ? new int[4] : Grid(x));
+    public static int ThreeWay(int x) =>
+        Shape(x < 0 ? Grid(x) : x == 0 ? new int[1] : new ulong[3, 2]);
+
+    public static int Cells(int x)
+    {
+        Array a = Relay(x < 0 ? Grid(x) : Wide(x));
+        int row = Math.Max(a.GetLowerBound(0), Math.Min(a.GetUpperBound(0), x));
+        int col = a.GetLowerBound(1);
+        if (a is int[,] grid)
+        {
+            int saved = grid[a.GetLowerBound(0), col + 1];
+            grid[row, col] = x ^ 0x51;
+            return unchecked(saved + (int)a.GetValue(row, col) * 37 + row);
+        }
+        var wide = (long[,])a;
+        long before = wide[a.GetUpperBound(0), col];
+        a.SetValue(before ^ 0x541L, row, col);
+        return unchecked((int)(before >> 32) + (int)wide[row, col] * 17 + row);
+    }
+
+    private static int Swap(ref int cell, int value)
+    {
+        GC.Collect();
+        int previous = cell;
+        cell = value;
+        return previous;
+    }
+
+    public static int RefWrite(int x)
+    {
+        var original = Grid(x);
+        Array selected = Relay(x < 0 ? original : new int[2, 3, 1]);
+        if (selected is int[,] grid)
+        {
+            int previous = Swap(ref grid[grid.GetLowerBound(0), -6], x);
+            return unchecked(original[-3, -6] * 17 + previous);
+        }
+        var cube = (int[,,])selected;
+        int prior = Swap(ref cube[1, 1, 0], x);
+        return unchecked(cube[1, 1, 0] * 31 + prior + original[4, -6]);
+    }
+
+    public static int Bounds(int x)
+    {
+        Array selected = Relay(x < 0 ? Wide(x) : Grid(x));
+        int last = selected.GetUpperBound(0);
+        try { return selected.GetLength(x); }
+        catch (IndexOutOfRangeException)
+        {
+            return unchecked(last + selected.GetLength(0) * 19 + selected.GetLowerBound(1) * 23);
+        }
+    }
+
+    public static int InvalidCast(int x)
+    {
+        Array selected = Relay(x < 0 ? Grid(x) : new int[3, 4, 5]);
+        try { return ((int[,])selected)[-3, -6]; }
+        catch (InvalidCastException) { return 31 * selected.GetLength(2) + selected.GetUpperBound(0); }
+    }
+
+    public static int InvalidIndex(int x)
+    {
+        Array selected = Relay(x < 0 ? Wide(x) : Grid(x));
+        try { return (int)selected.GetValue(x, 0); }
+        catch (IndexOutOfRangeException) { return Shape(selected); }
+    }
+
+    private static Payload[,] Records(int x)
+    {
+        var items = new Payload[2, 3];
+        items[1, 2].Items = new[] { x, 67 };
+        return items;
+    }
+
+    private static int Collect(int x)
+    {
+        GC.Collect();
+        return unchecked(x * 31 + 0x1234);
+    }
+
+    private static int Inspect(Array selected, int marker)
+    {
+        if (selected is Payload[,] records)
+            return records[1, 2].Items[0] ^ records[1, 2].Items[1] ^ marker;
+        return ((int[,])selected)[4, -6] ^ marker;
+    }
+
+    // Only the suspended evaluation stack holds the selected value during Collect.
+    public static int StackRoot(int x) => Inspect(x < 0 ? Records(x) : Grid(x), Collect(x));
+
+    public static int Empty(int x)
+    {
+        int[] sizes = { 0, 2 };
+        int[] origins = { x, 7 };
+        var empty = (int[,])Array.CreateInstance(typeof(int), sizes, origins);
+        return Shape(x == 1 ? new Payload[1, 0] : empty);
+    }
+
+    public static int Null(int x)
+    {
+        try { return Shape(x == 0 ? null : x < 0 ? Grid(x) : Wide(x)); }
+        catch (NullReferenceException) { return -71; }
+    }
+
+    private static int Exact(int[,] grid) => grid[grid.GetLowerBound(0), -6];
+
+    public static int Same(int x) => Exact(x < 0 ? Grid(x) : Grid(unchecked(x + 1)));
+
+    private static void Write(Converter<int, int> method)
+    {
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        Console.WriteLine("Entry\t" + method.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+        Console.Error.WriteLine(method.Method.Name + "\t" + method.Method.MetadataToken.ToString("X8")
+            + "\t" + Convert.ToHexString(method.Method.GetMethodBody().GetILAsByteArray()));
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        Write(Rank);
+        Write(Reverse);
+        Write(Vector);
+        Write(ThreeWay);
+        Write(Cells);
+        Write(RefWrite);
+        Write(Bounds);
+        Write(InvalidCast);
+        Write(InvalidIndex);
+        Write(StackRoot);
+        Write(Empty);
+        Write(Null);
+        Write(Same);
+    }
+}

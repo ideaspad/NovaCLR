@@ -1,0 +1,81 @@
+// Windows x64 .NET 10.0.14 reference. Report the two potential child calls,
+// independently of which branch a particular CreateChecked input takes.
+using System;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class ConversionMap
+{
+    private static readonly (Type Type, int Tag)[] Integers =
+    [
+        (typeof(char), 3), (typeof(sbyte), 4), (typeof(byte), 5),
+        (typeof(short), 6), (typeof(ushort), 7), (typeof(int), 8), (typeof(uint), 9),
+        (typeof(long), 10), (typeof(ulong), 11), (typeof(nint), 24), (typeof(nuint), 25)
+    ];
+
+    private static MethodInfo Target(MethodInfo declaration, Type receiver)
+    {
+        if (declaration.DeclaringType == receiver) return declaration;
+        var contract = typeof(INumberBase<>).MakeGenericType(receiver);
+        if (declaration.DeclaringType != contract)
+            throw new InvalidDataException("Unexpected constructed interface");
+        var map = receiver.GetInterfaceMap(contract);
+        int index = Array.IndexOf(map.InterfaceMethods, declaration.GetGenericMethodDefinition());
+        if (index < 0) throw new InvalidDataException("Missing interface mapping");
+        return map.TargetMethods[index].MakeGenericMethod(declaration.GetGenericArguments());
+    }
+
+    private static (int Raw, int Token) Edge(MethodInfo entry, int offset, string name,
+                                            Type receiver, Type argument)
+    {
+        byte[] il = entry.GetMethodBody().GetILAsByteArray();
+        int raw = BitConverter.ToInt32(il, offset + 1);
+        var slot = (MethodInfo)entry.Module.ResolveMethod(raw, entry.DeclaringType.GetGenericArguments(),
+                                                          entry.GetGenericArguments());
+        if (il[offset] != 0x28 || raw >> 24 != 43 || slot.Name != name ||
+            slot.GetGenericArguments() is not [var actual] || actual != argument)
+            throw new InvalidDataException("Unexpected generic call");
+        var target = Target(slot, receiver);
+        if (target.DeclaringType != receiver || target.ReturnType != typeof(bool) ||
+            target.GetParameters() is not [_, { IsOut: true }] || target.GetMethodBody() == null)
+            throw new InvalidDataException("Expected a managed conversion helper with an out parameter");
+        return (raw, target.MetadataToken);
+    }
+
+    private static void Inspect<TSource, TResult>(int source, int destination)
+        where TSource : INumberBase<TSource> where TResult : INumberBase<TResult>
+    {
+        var slot = typeof(INumberBase<TResult>).GetMethod("CreateChecked").MakeGenericMethod(typeof(TSource));
+        var entry = Target(slot, typeof(TResult));
+        Func<TSource, TResult> bound = TResult.CreateChecked<TSource>;
+        if (bound.Method != entry || TResult.CreateChecked<TSource>(TSource.Zero) != TResult.Zero)
+            throw new InvalidDataException("Mismatched constrained method");
+        int first = entry.DeclaringType.IsInterface ? 0x32 : 0x2c;
+        var from = Edge(entry, first, "TryConvertFromChecked", typeof(TResult), typeof(TSource));
+        var to = Edge(entry, first + 16, "TryConvertToChecked", typeof(TSource), typeof(TResult));
+        Console.WriteLine($"{source:X2} {destination:X2} {entry.MetadataToken:X8} " +
+                          $"{from.Raw:X8} {from.Token:X8} {to.Raw:X8} {to.Token:X8}");
+    }
+
+    public static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length != 1 || Environment.Version.ToString() != "10.0.14" ||
+            !OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64 ||
+            !string.Equals(typeof(object).Assembly.Location, Path.GetFullPath(args[0]),
+                           StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Expected Windows x64 .NET 10.0.14 CoreLib");
+        var inspect = typeof(ConversionMap).GetMethod("Inspect", BindingFlags.Static | BindingFlags.NonPublic);
+        foreach (var src in Integers)
+        {
+            foreach (var dst in Integers)
+            {
+                if (src == dst) continue;
+                inspect.MakeGenericMethod(src.Type, dst.Type).Invoke(null, [src.Tag, dst.Tag]);
+            }
+        }
+    }
+}

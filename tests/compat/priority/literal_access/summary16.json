@@ -1,0 +1,49 @@
+{
+  "runtime": "10.0.14",
+  "hosts": {
+    "native": "75fa7d00e00d7fa0a827daf9f997f6df18aa00d1a7b753795e4457c70eb1b067",
+    "plain": "c45bdd723990cf2387c4777b7c9c0b56d341cc974116c5d446526502546cb71f"
+  },
+  "fields_sha256_lf": "36736e578c960cf6bcfe69c6f13673b98ce168baf35dd46044fb7de6ea76fb1c",
+  "fields": 46,
+  "raw_values": 230,
+  "local_raw": 5,
+  "control": 5,
+  "caught_missing_field": 230,
+  "images": {
+    "reflection": {
+      "entries": 48,
+      "rows": 240,
+      "raw": 710,
+      "files": {
+        "LiteralAccess.dll": "383e5bd31bb377692f3843153ef4aea0d1955ec73c75555e94bc186a29262fd6",
+        "oracle.out": "ebe09b12e4042f317d2f9ac396657d688b42010937e908424571572aaaec9b03",
+        "oracle.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "cases.tsv": "9a31c5f27c916184fa82cac90dc394874b07ef8b86f3ce5f1ec9c7457c87b85d",
+        "sites.tsv": "3789f8a19bd228b2c7c296896d5ce700590727757c2038b8c4bcfa365c68a995",
+        "native.out": "b17742df7c9f1c8713c20e8a8970591fcb1c2696bcc0684e85b5645e3a29b934",
+        "native.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "plain.out": "b17742df7c9f1c8713c20e8a8970591fcb1c2696bcc0684e85b5645e3a29b934",
+        "plain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "raw.tsv": "ee317222b97e19f72cc74887f788643d65a5a6da160df065300633d6343dc896"
+      }
+    },
+    "loads": {
+      "entries": 46,
+      "rows": 230,
+      "raw": 460,
+      "files": {
+        "LiteralLoads.dll": "a44a7322d53e1400c21e59aaba578f04836d2b11125dbea3c746a1d92cfb456f",
+        "oracle.out": "a86498514fcaeb4c1d596aaeffe3af792bb8fa64d0cb77034bce595dab7e7d0d",
+        "oracle.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "cases.tsv": "2829d99df9daea1110be2e9259b398a1605c6e17f8682a195d42fce1444aae1c",
+        "sites.tsv": "dab8f3fab50801af50d7ac58f685acf043261fde89a1d662faf1e4d15fae3dc8",
+        "native.out": "9afcfd93f0579240fee99d959a0c8867a3c15f40f53e1b6d0eb5b415ea667fe0",
+        "native.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "plain.out": "9afcfd93f0579240fee99d959a0c8867a3c15f40f53e1b6d0eb5b415ea667fe0",
+        "plain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "raw.tsv": "c436bccccfcbaec927d5ffa46355237a7fb65cf5c9e59311c9ec703694352236"
+      }
+    }
+  }
+}

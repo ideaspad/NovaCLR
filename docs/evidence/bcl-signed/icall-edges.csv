@@ -1,0 +1,9 @@
+module,caller,il,op,token,instantiation,target,resolution,reference
+System.Diagnostics.DiagnosticSource,06000480,401,ldftn,0600048B,,System.Diagnostics.DiagnosticSource:0600048B,dynamic_or_address,0600048B
+System.Diagnostics.DiagnosticSource,06000480,443,ldftn,0600048C,,System.Diagnostics.DiagnosticSource:0600048C,dynamic_or_address,0600048C
+System.Diagnostics.DiagnosticSource,0600048B,1,call,0A000350,,System.Private.CoreLib:06004D49,direct,[System.Runtime]System.Runtime.JitInfo GetCompiledILBytes cc=00 arity=0 required=1 (Boolean)->Int64
+System.Diagnostics.DiagnosticSource,0600048C,1,call,0A000351,,System.Private.CoreLib:06004D4A,direct,[System.Runtime]System.Runtime.JitInfo GetCompiledMethodCount cc=00 arity=0 required=1 (Boolean)->Int64
+System.Private.CoreLib,06009D0C,1898,ldftn,06009D29,,System.Private.CoreLib:06009D29,dynamic_or_address,06009D29
+System.Private.CoreLib,06009D0C,1976,ldftn,06009D2A,,System.Private.CoreLib:06009D2A,dynamic_or_address,06009D2A
+System.Private.CoreLib,06009D29,1,call,06004D49,,System.Private.CoreLib:06004D49,direct,06004D49
+System.Private.CoreLib,06009D2A,1,call,06004D4A,,System.Private.CoreLib:06004D4A,direct,06004D4A

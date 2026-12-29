@@ -1,0 +1,142 @@
+using System;
+
+public static class CharSpanOrder
+{
+    private const string Data = "[\0A\ud800\udc00BC\uffff\udfff\ud800\0X]";
+
+    private static string Other(int x) => x == 0 ? "[\0A\ud800\udc00BC\uffff\udfff\ud800\0X]" :
+        x == 1 ? "[\0A\ud800\udc00BC\ufffe\udfff\ud800\0X]" :
+        x == -1 ? "[\0A\ud800\udc00BC\uffff\udfff\ud800\0]" :
+        x < 0 ? "[\uffffA\ud800\udc00BC\uffff\udfff\ud800\0X]" : "[\0A\ud800\udc00BC\uffff\udfff\ud800\0XY]";
+
+    public static int Compare(int x)
+    {
+        var text = Other(x);
+        return Data.AsSpan(1, Data.Length - 2).SequenceCompareTo(text.AsSpan(1, text.Length - 2));
+    }
+
+    public static int Equal(int x)
+    {
+        var text = Other(x);
+        var a = Data.AsSpan().Slice(1, Data.Length - 2);
+        var b = text.AsSpan().Slice(1, text.Length - 2);
+        GC.Collect();
+        return a.SequenceEqual(b) ? 1 : 0;
+    }
+
+    public static int Edges(int x)
+    {
+        var text = Other(x);
+        var a = Data.AsSpan(1, Data.Length - 2);
+        var b = text.AsSpan(1, text.Length - 2);
+        return (a.StartsWith(b) ? 1 : 0) | (a.EndsWith(b) ? 2 : 0) |
+               (b.StartsWith(a) ? 4 : 0) | (b.EndsWith(a) ? 8 : 0);
+    }
+
+    public static int Mutable(int x)
+    {
+        var t = Other(x);
+        var source = t.ToCharArray();
+        var a = source.AsSpan(1, source.Length - 2);
+        var b = Data.AsSpan(1, Data.Length - 2);
+        GC.Collect();
+        int v = a.SequenceCompareTo(b);
+        return unchecked(v * 16) + (a.SequenceEqual(b) ? 1 : 0) +
+               (a.StartsWith(b) ? 2 : 0) + (a.EndsWith(b) ? 4 : 0);
+    }
+
+    public static int Alias(int x)
+    {
+        var buf = Data.ToCharArray();
+        var all = buf.AsSpan();
+        var left = all.Slice(1, 8);
+        ReadOnlySpan<char> right = all.Slice(1 + (x & 3), 8);
+        left[0] = (char)x;
+        return left.SequenceCompareTo(right) ^ (left.SequenceEqual(right) ? 123 : 0);
+    }
+
+    public static int Empty(int x)
+    {
+        ReadOnlySpan<char> empty = default;
+        var right = Data.AsSpan().Slice(Data.Length - (x & 3));
+        return empty.SequenceCompareTo(right) * 8 + (empty.SequenceEqual(right) ? 1 : 0) +
+               (right.StartsWith(empty) ? 2 : 0) + (right.EndsWith(empty) ? 4 : 0);
+    }
+
+    public static int Short(int x)
+    {
+        var n = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 2 : x < 0 ? 3 : 4;
+        var left = "A\u7fff\0\uffffX".AsSpan(1, n);
+        var right = "B\u7fff\0\0X".AsSpan(1, n);
+        return left.SequenceCompareTo(right) ^ (left.SequenceEqual(right) ? 7 : 0);
+    }
+
+    public static int Recover(int x)
+    {
+        var a = Data.AsSpan(1, Data.Length - 2);
+        try { return a.Slice(x, 1).SequenceCompareTo(a.Slice(0, 1)); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName == null && a.SequenceEqual(a) ? x ^ 71 : 0;
+        }
+    }
+
+    public static int Search(int x)
+    {
+        var value = (char)x;
+        var a = Data.AsSpan(1, Data.Length - 2);
+        return a.IndexOf(value) * 256 + a.LastIndexOf(value) * 16 + a.Count(value) +
+               (a.Contains(value) ? 8 : 0);
+    }
+
+    public static int Single(int x)
+    {
+        var a = Data.AsSpan(1, Data.Length - 2);
+        return (a.StartsWith((char)x) ? 1 : 0) | (a.EndsWith((char)(x ^ 'X')) ? 2 : 0);
+    }
+
+    private static string Needle(int x) => x == 0 ? "[]" : x == 1 ? "[\uffff]" :
+        x == -1 ? "[\0A\ud800]" : x < 0 ? "[\0A\udfff]" : "[\0A\ud800\uffff\0A\ud800\uffffXY]";
+
+    public static int Find(int x)
+    {
+        var text = Needle(x);
+        var source = "[\0A\ud800\uffff\0A\ud800\uffffX]".AsSpan(1, 9);
+        var value = text.AsSpan().Slice(1, text.Length - 2);
+        return source.IndexOf(value) * 31 + source.LastIndexOf(value);
+    }
+
+    public static int FindArray(int x)
+    {
+        var buf = "[\uffff\0\uffff\0\uffff\0\uffff]".ToCharArray();
+        var source = buf.AsSpan().Slice(1, 7);
+        ReadOnlySpan<char> value = source.Slice(x & 1, (x & 3) + 1);
+        GC.Collect();
+        return source.IndexOf(value) * 31 + source.LastIndexOf(value);
+    }
+
+    public static int NegativeLength(int x)
+    {
+        var buf = Data.ToCharArray();
+        Span<char> source = buf;
+        var original = Data.AsSpan();
+        try { return source.Slice(1, x).SequenceCompareTo(original.Slice(1, 1)); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName == null && source.SequenceEqual(original) ? x ^ 29 : 0;
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var fn in new Converter<int, int>[] { Compare, Equal, Edges, Mutable, Alias, Empty,
+                                                      Short, Recover, Search, Single, Find, FindArray,
+                                                      NegativeLength })
+        {
+            Console.WriteLine("CharSpanOrder\t" + fn.Method.Name + "\t" +
+                              string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+    }
+}

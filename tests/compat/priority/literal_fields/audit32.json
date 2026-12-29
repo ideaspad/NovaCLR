@@ -1,0 +1,34 @@
+{
+  "baseline": "c64bdd6b1ea1e0d36690e39610d4e73829d4ea96577eed7829376e219d33f3c7",
+  "by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17,
+    "TASK-034": 112,
+    "TASK-035": 24,
+    "TASK-036": 891,
+    "TASK-037": 27,
+    "TASK-038": 51,
+    "TASK-039": 13,
+    "TASK-040": 172,
+    "TASK-041": 122,
+    "TASK-042": 92,
+    "TASK-043": 340,
+    "TASK-044": 377,
+    "TASK-045": 1213,
+    "TASK-046": 705,
+    "TASK-047": 568,
+    "TASK-048": 309,
+    "TASK-049": 490,
+    "TASK-050": 2,
+    "TASK-051": 23
+  },
+  "direct_credits_added": 0,
+  "fixtures": 177,
+  "hosts": {
+    "native": "fcb9dd7e88dc4a4a7c033cb0f2ae4b3582d04491bd19f261294f08e1572cead5",
+    "plain": "ef2c6f0ba66ee627780a22c464c11d68271902b0b29438a0229af8ebd7a54f24"
+  },
+  "partition": "f9aa94370714f4387101cf2badb2be06c9633b0256413f7282493e458b9432de",
+  "summary": "3666a3f91248593e9ecc0655eafd7fac9d99e8697b1b93e1b41b1b4c569b16ac"
+}

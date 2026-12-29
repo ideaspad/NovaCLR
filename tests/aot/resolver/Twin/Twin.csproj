@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <DefineConstants>$(DefineConstants);WIDE_TWIN</DefineConstants>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Twin</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Remote/Remote.cs" Link="Remote.cs" />
+  </ItemGroup>
+</Project>

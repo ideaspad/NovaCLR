@@ -1,0 +1,160 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Hidden(int x)
+    {
+        var offered = new MemoryStream(new byte[7], 3, 2, true, true);
+        offered.WriteByte((byte)x);
+        if (!offered.TryGetBuffer(out var segment) || segment.Offset != 3 || segment.Count != 2) return -1;
+        var stream = new MemoryStream(new byte[4], 1, 2, true);
+        stream.Position = 1;
+        if (stream.TryGetBuffer(out segment)) return -2;
+        if (segment.Array != null || segment.Offset != 0 || segment.Count != 0) return -3;
+        if (stream.Position != 1 || stream.Length != 2) return -4;
+        stream.Close();
+        return stream.TryGetBuffer(out segment) || segment.Array != null ? -5 : x ^ 617;
+    }
+
+    public static int Window(int x)
+    {
+        var data = new byte[11];
+        data[3] = (byte)x;
+        data[7] = (byte)(x + 1);
+        var stream = new MemoryStream(data, 3, 5, false, true);
+        stream.Position = 8;
+        if (!stream.TryGetBuffer(out var before) || before.Array != data ||
+            before.Offset != 3 || before.Count != 5 || stream.Position != 8) return -1;
+        stream.Close();
+        if (!stream.TryGetBuffer(out var after) || after.Array != before.Array ||
+            after.Offset != before.Offset || after.Count != before.Count) return -2;
+        after.Array[after.Offset] = (byte)(x + 27);
+        var empty = new MemoryStream(data, data.Length, 0, false, true);
+        if (!empty.TryGetBuffer(out var end) || end.Array != data || end.Offset != data.Length ||
+            end.Count != 0) return -3;
+        return data[3] + 1000 * before.Array[before.Offset + before.Count - 1];
+    }
+
+    public static int Resize(int x)
+    {
+        var stream = new MemoryStream(2);
+        stream.WriteByte((byte)x);
+        if (!stream.TryGetBuffer(out var old)) return -1;
+        stream.Capacity = 11;
+        GC.Collect();
+        if (!stream.TryGetBuffer(out var next) || old.Array == next.Array ||
+            next.Count != 1 || next.Offset != 0 || next.Array.Length != 11) return -2;
+        old.Array[0] = (byte)(x + 7);
+        if (next.Array[0] != (byte)x || next.Array != stream.GetBuffer()) return -3;
+        next.Array[0] = (byte)(x + 2);
+        stream.Position = 0;
+        return old.Array[0] + 1000 * stream.ReadByte();
+    }
+
+    public static int Extend(int x)
+    {
+        var stream = new MemoryStream(1);
+        stream.WriteByte((byte)x);
+        if (!stream.TryGetBuffer(out var old)) return -1;
+        stream.Position = 6;
+        stream.WriteByte((byte)(x + 9));
+        if (!stream.TryGetBuffer(out var grown) || grown.Array == old.Array || old.Count != 1 ||
+            grown.Array[2] != 0 || grown.Array[5] != 0 || grown.Count != 7) return -2;
+        stream.SetLength(3);
+        if (!stream.TryGetBuffer(out var shrunk) || shrunk.Array != grown.Array ||
+            grown.Count != 7 || shrunk.Count != 3 || stream.Position != 3) return -3;
+        return old.Array[0] + 1000 * grown.Array[6] + 1000000 * shrunk.Count;
+    }
+
+    public static int Fixed(int x)
+    {
+        var data = new byte[9];
+        data[2] = (byte)x;
+        var stream = new MemoryStream(data, 2, 3, true, true);
+        stream.Position = 3;
+        if (!stream.TryGetBuffer(out var old)) return -1;
+        try { stream.Capacity = 4; return -2; }
+        catch (NotSupportedException) { }
+        if (stream.Capacity != 3 || !stream.CanRead || !stream.CanSeek || !stream.CanWrite) return -3;
+        try { stream.WriteByte(97); return -4; }
+        catch (NotSupportedException) { }
+        if (!stream.TryGetBuffer(out var kept) || kept.Array != old.Array || kept.Offset != 2 ||
+            kept.Count != 3 || stream.Position != 3 || stream.Length != 3 || data[5] != 0) return -5;
+        return kept.Array[kept.Offset] + 1000 * kept.Count;
+    }
+
+    public static int Invalid(int x)
+    {
+        var stream = new MemoryStream(4);
+        stream.WriteByte((byte)x);
+        stream.WriteByte((byte)(x + 7));
+        if (!stream.TryGetBuffer(out var old)) return -1;
+        try { stream.Capacity = 1; return -2; }
+        catch (ArgumentOutOfRangeException) { }
+        if (!stream.TryGetBuffer(out var kept) || old.Array != kept.Array || kept.Count != 2 ||
+            stream.Length != 2 || stream.Position != 2 || stream.Capacity != 4) return -3;
+        stream.Close();
+        if (stream.CanRead || stream.CanSeek || stream.CanWrite) return -4;
+        try { stream.Capacity = 12; return -5; }
+        catch (ObjectDisposedException) { }
+        if (!stream.TryGetBuffer(out var closed) || closed.Array != old.Array || closed.Count != 2) return -6;
+        return closed.Array[0] + 1000 * closed.Array[1];
+    }
+
+    public static int Empty(int x)
+    {
+        var stream = new MemoryStream();
+        if (!stream.TryGetBuffer(out var first) || first.Array != Array.Empty<byte>() ||
+            first.Count != 0 || first.Offset != 0) return -1;
+        stream.Capacity = 4;
+        if (!stream.TryGetBuffer(out var next) || next.Array.Length != 4 || next.Count != 0) return -2;
+        stream.Capacity = 0;
+        if (!stream.TryGetBuffer(out var last) || last.Array != first.Array || last.Count != 0) return -3;
+        return x ^ 725;
+    }
+
+    public static int Null(int x)
+    {
+        var source = new MemoryStream(2);
+        source.WriteByte((byte)x);
+        if (!source.TryGetBuffer(out var segment)) return -1;
+        MemoryStream stream = null;
+        try { return stream.TryGetBuffer(out segment) ? -2 : -3; }
+        catch (NullReferenceException) { }
+        return segment.Array == source.GetBuffer() && segment.Count == 1 ? segment.Array[0] + 1000 : -4;
+    }
+}
+
+public static class Program
+{
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        var target = typeof(MemoryStream).GetMethod(nameof(MemoryStream.TryGetBuffer),
+            new[] { typeof(ArraySegment<byte>).MakeByRefType() });
+        var module = target.Module;
+        if (target.GetBaseDefinition() != target || target.ReturnType != typeof(bool)) throw new Exception();
+        var sig = Convert.ToHexString(module.ResolveSignature(target.MetadataToken));
+        var body = Convert.ToHexString(target.GetMethodBody().GetILAsByteArray());
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}\t" +
+                                $"{target.MetadataToken:X8}\t{sig}\t{body}");
+        foreach (var m in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            var bytes = m.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                if (m.Module.ResolveMethod(member) != target) continue;
+                string raw = Convert.ToHexString(m.Module.ResolveSignature(member));
+                Console.Error.WriteLine($"{m.Name}\t{m.MetadataToken:X8}\tIL_{pc:X4}\t{member:X8}\t{raw}");
+            }
+            Console.Write($"Entry\t{m.Name}");
+            foreach (int x in new[] { 0, 1, -1, int.MinValue, int.MaxValue })
+                Console.Write($"\t{m.Invoke(null, new object[] { x })}");
+            Console.WriteLine();
+        }
+    }
+}

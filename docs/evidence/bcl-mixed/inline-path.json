@@ -1,0 +1,12 @@
+{
+  "bcl_audit_host_sha256": "d17d04021150c6e22fb39065b0eb0beea9540c542554cb039172a522880e69b8",
+  "full_rows": 27885,
+  "double_fields": 13,
+  "original": 65,
+  "bitcast": 65,
+  "managed_events": 195,
+  "managed_sha256": "b07f501281213f348055a994b5f9347ff3694ec220fab234c283de6ca7da56e9",
+  "audit_sha256": "a119711d18466f0f2b7d3790f7654cc970bc13a15855feda982641becba72ae2",
+  "stdout_sha256": "2f2a97a8956680296b747a6bf5dedcd9b2df2040da5bfe595bbb68a8c132dd19",
+  "direct_field_credit": 0
+}

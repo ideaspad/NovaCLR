@@ -1,0 +1,305 @@
+{
+  "accepted": true,
+  "backend": "interpreter",
+  "fixture_sdk": "10.0.403",
+  "fixtures_sha256": "065e26b64f678f4ed5e5353c5b04bc393a66c5960f58e6fdf35b88f77055cecf",
+  "installation_sha256": {
+    "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+    "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+  },
+  "subject": "NovaCLR installed C ABI v1",
+  "suites": {
+    "array_ops": {
+      "accepted": true,
+      "cases": {
+        "arrays": {
+          "accepted": true,
+          "host_sha256": "cc71a52008ef18fcfeea3789cabda6f47b3c67dc61d459f6eabf43e9da460c6c",
+          "inputs": {
+            "ArrayProbe.dll": "14de22d4a80c6e66596f907f4cc0d36b00ee0d5df6a6fa5df02559beade22d92",
+            "expected.txt": "a95f78e9e13ebede1187e0ababcffdbdc7794791eabf32e983ba8c13d9ccd6a5"
+          },
+          "returncode": 0,
+          "stdout": [
+            "NovaCLR array_ops 45 wrappers 7020 rows 5994 exceptions"
+          ]
+        }
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "inputs_sha256": {
+        "host.c": "ad47ccfa2cc2b9633355d4081e06768d13211b3cd8740c11611258aca258e2f9",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null
+    },
+    "number_exec": {
+      "accepted": true,
+      "cases": {
+        "finite": {
+          "accepted": true,
+          "host_sha256": "ca02804d1c2b5f825cd38bdef03a952bfe6e32e0f002e8ea2c1dd848c1f71d46",
+          "inputs": {
+            "Finite.dll": "1ce841b7efe8b7ea11702ba52434f3650232ad67c469e05ee3e77bb1426f4e00",
+            "finite.txt": "5e38be8ade24dfdbe9ead00c0cf64a4fc1317c60d3684b96359347bd9efdcf5f"
+          },
+          "returncode": 0,
+          "stdout": [
+            "methods=1 rows=361 faults=19 batches=1 failed_batches=1"
+          ]
+        },
+        "invalid": {
+          "accepted": true,
+          "host_sha256": "ca02804d1c2b5f825cd38bdef03a952bfe6e32e0f002e8ea2c1dd848c1f71d46",
+          "inputs": {
+            "Invalid.dll": "efd3dcdecf2efc6507a7f0b1f62e9663c0b356dd38642e6276527fdabcb7d60d"
+          },
+          "returncode": 0,
+          "stdout": []
+        },
+        "ledger": {
+          "accepted": true,
+          "host_sha256": "ca02804d1c2b5f825cd38bdef03a952bfe6e32e0f002e8ea2c1dd848c1f71d46",
+          "inputs": {
+            "Numbers.dll": "5f4c5f094c65236351d26f3dc437ce41e520ab441f7301e20108cbbfbe09a136",
+            "ledger.txt": "f35dcd207e18d3a7818504acfde5fe833bb73617d8c5545a4d8f1d9f706ccc77"
+          },
+          "returncode": 0,
+          "stdout": [
+            "ledger calls=21 batches=14 faults=2",
+            "ledger calls=21 batches=14 faults=2",
+            "ledger calls=21 batches=14 faults=2"
+          ]
+        },
+        "numbers": {
+          "accepted": true,
+          "host_sha256": "ca02804d1c2b5f825cd38bdef03a952bfe6e32e0f002e8ea2c1dd848c1f71d46",
+          "inputs": {
+            "Numbers.dll": "5f4c5f094c65236351d26f3dc437ce41e520ab441f7301e20108cbbfbe09a136",
+            "cases.txt": "827b51b0b66b3b7c017e72599bbffa670a4cf65d85880326ac1de9cd9a68afcf"
+          },
+          "returncode": 0,
+          "stdout": [
+            "methods=31 rows=11191 faults=1201 batches=31 failed_batches=13"
+          ]
+        }
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "inputs_sha256": {
+        "host.c": "410115b9e1eba3072bc6811f27ff3c77e3be2e3001a29b11c1b589a4fbf8a345",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null
+    },
+    "static_refs": {
+      "accepted": true,
+      "cases": {
+        "arrays": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "arrays--7.txt": "d22fac1462813b547c721164f4ee3a5d20d3e5e241d5ffb5f920ca775c9650c3",
+            "arrays-31.txt": "b75c96783899e77e86645b735bd88cbfea084e97d639b3716f26bbc5689652dc"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=44 rows=52"
+          ]
+        },
+        "broken": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "broken--7.txt": "5af9067502ebbc9b1608ab7e539ec1db1264a96d110cb0edf9412433b3224459",
+            "broken-31.txt": "cbb0f60bed27db58188049f788989e32453a0eceac9c4451f133350d07a28299"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=52 rows=60"
+          ]
+        },
+        "classes": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "classes--7.txt": "093e63875287131cc8e7f9191294a7353357006654623913d22040d751f08970",
+            "classes-31.txt": "73e6ca0a825f1b1fad886a09089befe543807f38bdacf74e2b2dd0fb6ec8055c"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=52 rows=52"
+          ]
+        },
+        "closures": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "closures--7.txt": "065805648aa54cfd52d3a9fb96d7c0a5be157dced2e8e0dd32e09b2c90ac2fe2",
+            "closures-31.txt": "7f92760f571fc374fd381771f391d0cae2189ea6d27303875eea7844e5018d57"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=40 rows=48"
+          ]
+        },
+        "delegates": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "delegates--7.txt": "b062614957fe03661556ab9d03f4ecc78f8bcf0ed4319effc81a6cbac4592641",
+            "delegates-31.txt": "8a7f13b97196a1058ae497c61baa4832d7657e7214d1b686e6e966b7817354f7"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=32 rows=40"
+          ]
+        },
+        "mixed": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "mixed--7.txt": "654d2d29151ddfc63ba30d4ce6a98da1397cde8f4d17fceb4ff0e122a70a32c3",
+            "mixed-31.txt": "272ead3427fbf2e28f4f177b6000e0e824db24a7c6c258e5048bcd6e17698417"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=68 rows=76"
+          ]
+        },
+        "strings": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "strings--7.txt": "d34b47b8ee8f87784eaf4027a3b1a1d4532c0a68126c330c6774e63635570f2b",
+            "strings-31.txt": "2f64f02ac6ba1db87f317c690271b25e46c359336c8d77b3ee86fed83ffa4242"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=24 rows=32"
+          ]
+        },
+        "twins": {
+          "accepted": true,
+          "host_sha256": "c855cab169fd4850fce170e84b1877e913fba9548ae512f329d5e59df7924b85",
+          "inputs": {
+            "StaticRefs.dll": "8d684404bdff11c63112a3f3c9f10bbc7bad9bd7931834dd98ed4955dbce99f6",
+            "twins--7.txt": "ba3ec01a41a77eeb051bb7775ad63bbc97a542db51ad99c13a52ddb9375a121a",
+            "twins-31.txt": "2b297337d3561c02f5eabc2dfcf2cd1fd1e51f81ee64a40beefed123172d2bcb"
+          },
+          "returncode": 0,
+          "stdout": [
+            "replays=4 calls=88 rows=88"
+          ]
+        }
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "inputs_sha256": {
+        "host.c": "e84ca174cf041b455eaa41bbc493fbb8de3137b78702f157d9515cb45d70f0e4",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null
+    },
+    "struct_exec": {
+      "accepted": true,
+      "cases": {
+        "full": {
+          "accepted": true,
+          "host_sha256": "2b72fa1827b15a5897f2454031c60e0e528b2b4b924d454f22e60d9b0f3d1065",
+          "inputs": {
+            "StructExec.dll": "2449920b1e7d9132862f8ab0c525998c70bbfdda05e6b35ceca0c89baf92d4ea",
+            "rows.txt": "e5fbb91395c9117e4430f459173280199815b022f8d523813b1593ca39709513"
+          },
+          "returncode": 0,
+          "stdout": [
+            "methods=21 rows=252 invalid=5 nulls=2"
+          ]
+        }
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "inputs_sha256": {
+        "host.c": "e457a18f03c823e7f9ec7c45182f95cc986d0775611b06322a2d99918ee0469b",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null
+    }
+  },
+  "toolchain": {
+    "VCToolsVersion": "14.44.35207",
+    "WindowsSDKVersion": "10.0.22621.0"
+  },
+  "verifier_git_head": "3b234c8a32865b00aeed15e7933c849a217d358e"
+}

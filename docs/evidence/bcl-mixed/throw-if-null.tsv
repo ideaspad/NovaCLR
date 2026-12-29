@@ -1,0 +1,5 @@
+group	rows	status5	status6	native_dispatches	linked_roots
+direct	40	0	0	50	0
+absent	40	0	0	50	0
+foreign	15	15	0	0	0
+escape	5	0	2	5	0

@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TASK-054 static candidate reach manifest v1",
+  "description": "For the reviewed bcl-scale, bcl-mixed and bcl-signed captures only. Root basis is the non-generic migration candidate declarations. No host call, runtime failure or missing binding is inferred.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "evidence",
+    "phase",
+    "target",
+    "patch",
+    "budget",
+    "budget_exceeded",
+    "actual_runtime_failures",
+    "seeds",
+    "excluded_open_candidates",
+    "marker_union",
+    "unexpanded_union",
+    "reachable_first_markers",
+    "checked_reverse",
+    "first_marker_reverse",
+    "inputs",
+    "tables"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "phase": {
+          "const": "bcl-scale"
+        },
+        "inputs": {
+          "const": {
+            "candidate-instances.txt": "5034024cf268f8480724be75047e2fb512f40b9b74b632774de3fa431611ecdc",
+            "instances.jsonl": "8449ae2d8a099a8f3ed7d34b1a058b89b3ba3f5843b59314385498b6e9d632e5",
+            "ledger.csv": "d9fc262ca385c9a63f1969fcab1c176220a7e9d69e8df89208a996f8306dc3be",
+            "migration.csv": "ee5cbd6baac18a188c041f77ddd9fb9a80d8643f02544c4bfb59d0b3b0fe58ea",
+            "scan.jsonl": "a9e110f854334214af53bb7b0d96fb3a9ae4acadec763ee6f0f6297dfa3d193d",
+            "summary.json": "e2ee7a88cf677b25a322bd2c3785e37edc0e339974b1141946e978e8c61ca805"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "bcl-mixed"
+        },
+        "inputs": {
+          "const": {
+            "candidate-instances.txt": "31782f1b6aa2d65b9f721c0077dc465343e2277b04db5c71864fe3892cbd8626",
+            "instances.jsonl": "8449ae2d8a099a8f3ed7d34b1a058b89b3ba3f5843b59314385498b6e9d632e5",
+            "ledger.csv": "7bd2416a3ba883ddf8db30b8c572bdaa4db47616be1a179f744a232aec391cbc",
+            "migration.csv": "edc596d28b0fabdd8c8acec54b2d9564ec5ad2464646574cda1e429a84c1be88",
+            "scan.jsonl": "a9e110f854334214af53bb7b0d96fb3a9ae4acadec763ee6f0f6297dfa3d193d",
+            "summary.json": "996ddc296e07bcff598d7df858d714bdc088c4ca4fd6982acdf298e43c185218"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "bcl-signed"
+        },
+        "inputs": {
+          "const": {
+            "candidate-instances.txt": "4094b24c972d0c4d9bcf4cdddcd8fe8213e86c016926c7d55b9c608b782355e3",
+            "instances.jsonl": "8449ae2d8a099a8f3ed7d34b1a058b89b3ba3f5843b59314385498b6e9d632e5",
+            "ledger.csv": "15c6ca263ead152a680a8c9703181469d7af8ed7bc2c52e0c566e0456f4f2279",
+            "migration.csv": "40137f84d05ea362deecc51ebe0fb4da646a3a69ae258e16e9e3c5f39b5d7cf0",
+            "scan.jsonl": "a9e110f854334214af53bb7b0d96fb3a9ae4acadec763ee6f0f6297dfa3d193d",
+            "summary.json": "e31db595909a7cb5d4618576e6ef97ea1a97f25da9b8d2bf93013c50256a7a7e"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "evidence": {
+      "const": "STATIC_POTENTIAL_ONLY"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "target": {
+      "const": "win-x64"
+    },
+    "patch": {
+      "const": "10.0.14"
+    },
+    "budget": {
+      "const": 50000
+    },
+    "budget_exceeded": {
+      "const": false
+    },
+    "actual_runtime_failures": {
+      "type": "null"
+    },
+    "seeds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "excluded_open_candidates": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "marker_union": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unexpanded_union": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reachable_first_markers": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "checked_reverse": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "first_marker_reverse": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "inputs": {
+      "type": "object"
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidates.csv",
+        "direct.csv",
+        "groups.csv",
+        "instances.csv",
+        "markers.csv",
+        "shortest.csv",
+        "tasks.csv",
+        "unexpanded.csv"
+      ],
+      "properties": {
+        "candidates.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "direct.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "groups.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "instances.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "markers.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "shortest.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "tasks.csv": {
+          "$ref": "#/$defs/table"
+        },
+        "unexpanded.csv": {
+          "$ref": "#/$defs/table"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "rows"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "x-csv-encoding": "UTF-8, comma-separated, LF, RFC 4180 quoting. Blank cells are unknown or not applicable. Each output row is STATIC_POTENTIAL_ONLY.",
+  "x-csv-columns": {
+    "candidates.csv": [
+      "evidence",
+      "candidate",
+      "state",
+      "instance",
+      "task",
+      "scope",
+      "assembly_identity",
+      "type",
+      "kind",
+      "name",
+      "signature",
+      "module",
+      "mvid",
+      "token",
+      "type_arity",
+      "method_arity",
+      "previous_observed",
+      "handler_ids",
+      "previous_witness"
+    ],
+    "direct.csv": [
+      "evidence",
+      "caller",
+      "site",
+      "opcode",
+      "operand",
+      "raw_method_spec",
+      "target"
+    ],
+    "groups.csv": [
+      "evidence",
+      "family",
+      "category",
+      "occurrences",
+      "instances",
+      "methoddefs",
+      "declarations",
+      "root_instances",
+      "declaration_tasks",
+      "first_marker_declarations"
+    ],
+    "instances.csv": [
+      "evidence",
+      "instance",
+      "module",
+      "mvid",
+      "token",
+      "type_arguments",
+      "method_arguments",
+      "type",
+      "name",
+      "open_signature",
+      "body",
+      "import",
+      "intrinsic",
+      "is_static",
+      "definition_tasks",
+      "marker_rank",
+      "declarations",
+      "root_instances",
+      "declaration_tasks",
+      "sample_candidate",
+      "shortest_hops",
+      "predecessor",
+      "predecessor_site"
+    ],
+    "markers.csv": [
+      "evidence",
+      "rank",
+      "instance",
+      "category",
+      "module",
+      "mvid",
+      "token",
+      "type_arguments",
+      "method_arguments",
+      "type",
+      "name",
+      "open_signature",
+      "body",
+      "import",
+      "intrinsic",
+      "is_static",
+      "definition_tasks",
+      "declarations",
+      "root_instances",
+      "declaration_tasks",
+      "direct_declarations",
+      "first_marker_declarations",
+      "first_marker_rank",
+      "first_marker_tasks",
+      "sample_candidate",
+      "shortest_hops",
+      "reverse_checked",
+      "measured_failure"
+    ],
+    "shortest.csv": [
+      "evidence",
+      "view",
+      "marker_rank",
+      "marker_instance",
+      "declarations",
+      "candidate",
+      "task",
+      "previous_root_witness",
+      "hops",
+      "step",
+      "caller",
+      "caller_display",
+      "site",
+      "opcode",
+      "operand",
+      "raw_method_spec",
+      "target",
+      "target_display"
+    ],
+    "tasks.csv": [
+      "evidence",
+      "task",
+      "candidates",
+      "seeds",
+      "open_candidates",
+      "any_marker",
+      "any_unexpanded_site",
+      "both",
+      "neither"
+    ],
+    "unexpanded.csv": [
+      "evidence",
+      "caller",
+      "site",
+      "opcode",
+      "operand",
+      "reason",
+      "raw_method_spec",
+      "raw_reference",
+      "possible_module",
+      "possible_mvid",
+      "possible_token",
+      "possible_type_arguments",
+      "possible_method_arguments",
+      "caller_definition_tasks",
+      "declarations",
+      "root_instances",
+      "declaration_tasks",
+      "sample_candidate",
+      "shortest_hops"
+    ]
+  },
+  "x-review-sheet-columns": [
+    "evidence",
+    "rank",
+    "module",
+    "mvid",
+    "token",
+    "type_arguments",
+    "method_arguments",
+    "type",
+    "name",
+    "signature",
+    "category",
+    "definition_tasks",
+    "direct_declarations",
+    "first_marker_declarations",
+    "declarations",
+    "example_task",
+    "previous_root_witness",
+    "shortest_callers",
+    "measured_failure"
+  ],
+  "x-csv-key": {
+    "candidates.csv": [
+      "candidate"
+    ],
+    "instances.csv": [
+      "module",
+      "mvid",
+      "token",
+      "type_arguments",
+      "method_arguments"
+    ],
+    "direct.csv": [
+      "caller",
+      "site"
+    ],
+    "unexpanded.csv": [
+      "caller",
+      "site"
+    ],
+    "groups.csv": [
+      "family",
+      "category"
+    ],
+    "tasks.csv": [
+      "task"
+    ],
+    "markers.csv": [
+      "instance"
+    ],
+    "shortest.csv": [
+      "view",
+      "marker_instance",
+      "step"
+    ]
+  },
+  "x-semantics": {
+    "instance": "Temporary integer key, starting at one, scoped to this manifest. A closed instance is identified by module, MVID, MethodDef and both JSON argument arrays in order.",
+    "candidate": "One-based ordinal in the reviewed migration.csv. Duplicate visits or cycles do not increase the count. Open type or method inputs receive no seed.",
+    "site": "IL_ followed by the source offset in hexadecimal. Operand is a raw token from this caller, the ordinal target is resolved separately.",
+    "declaration_tasks": "JSON object mapping the owning task for each public or protected root declaration to its deduplicated count. Definition task cells may be blank for private definitions.",
+    "direct_declarations": "Distinct seed declarations calling this target in one direct call or newobj instruction.",
+    "first_marker_declarations": "Distinct seed declarations that reach this target along at least one path with no earlier marker. Different branch alternatives can reach different markers.",
+    "declarations": "Distinct seed declarations with at least one transitive path. Roots are unioned independently for each group.",
+    "measured_failure": "UNMEASURED in every marker and review sheet. Previous witnesses retain evidence at the seed only.",
+    "shortest": "Only confirmed call and newobj edges are followed. Shortest hops count IL edges, independent of runtime cost.",
+    "unexpanded": "Possible targets on skipped edges are never considered executed or propagated. Inputs exceeding the instance budget abort without publication."
+  }
+}

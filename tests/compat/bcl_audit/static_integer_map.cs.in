@@ -1,0 +1,71 @@
+// .NET 10.0.14 reference only. Emit the physical methods selected by each
+// constructed interface and verify the constrained generic method group.
+using System;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class IntegerMap
+{
+    // Native tests decode these four call sites in this same compiler output.
+    public static T Create<T>(T value) where T : INumberBase<T> => T.CreateChecked<T>(value);
+    public static T Zero<T>() where T : INumberBase<T> => T.Zero;
+    public static T Minimum<T>() where T : IMinMaxValue<T> => T.MinValue;
+    public static T Add<T>(T x, T y) where T : IAdditionOperators<T, T, T> => checked(x + y);
+
+    private static MethodInfo Target<T>(Type face, string name)
+    {
+        var definition = face.GetMethod(name, BindingFlags.Static | BindingFlags.Public);
+        var map = typeof(T).GetInterfaceMap(face);
+        int index = Array.IndexOf(map.InterfaceMethods, definition);
+        if (index < 0) throw new InvalidDataException($"Missing {face}::{name}");
+        var target = map.TargetMethods[index];
+        if ((target.DeclaringType != typeof(T) && target != definition) ||
+            !target.IsStatic || target.GetMethodBody() == null)
+            throw new InvalidDataException($"Unexpected implementation of {name} on {typeof(T)}");
+        return target;
+    }
+
+    private static void Probe<T>(int tag) where T : IBinaryInteger<T>, IMinMaxValue<T>
+    {
+        var create = Target<T>(typeof(INumberBase<T>), "CreateChecked").MakeGenericMethod(typeof(T));
+        var zero = Target<T>(typeof(INumberBase<T>), "get_Zero");
+        var minimum = Target<T>(typeof(IMinMaxValue<T>), "get_MinValue");
+        var add = Target<T>(typeof(IAdditionOperators<T, T, T>), "op_CheckedAddition");
+        Func<T, T> bound = T.CreateChecked<T>;
+        if (bound.Method != create || Zero<T>() != (T)zero.Invoke(null, null) ||
+            Minimum<T>() != (T)minimum.Invoke(null, null) ||
+            Add(T.Zero, T.One) != (T)add.Invoke(null, [T.Zero, T.One]))
+            throw new InvalidDataException($"Wrong constrained call on {typeof(T)}");
+        foreach (T x in new[] { T.MinValue, T.Zero, T.One, T.MaxValue })
+        {
+            if (Create(x) != x || bound(x) != x)
+                throw new InvalidDataException($"Wrong identity conversion on {typeof(T)}");
+        }
+        Console.WriteLine($"{tag:X2} {typeof(T).MetadataToken:X8} {create.MetadataToken:X8} " +
+                          $"{zero.MetadataToken:X8} {minimum.MetadataToken:X8} {add.MetadataToken:X8}");
+    }
+
+    public static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length != 1 || Environment.Version.ToString() != "10.0.14" ||
+            !OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64 ||
+            !string.Equals(typeof(object).Assembly.Location, Path.GetFullPath(args[0]),
+                           StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Expected Windows x64 .NET 10.0.14 CoreLib");
+        Probe<char>(3);
+        Probe<sbyte>(4);
+        Probe<byte>(5);
+        Probe<short>(6);
+        Probe<ushort>(7);
+        Probe<int>(8);
+        Probe<uint>(9);
+        Probe<long>(10);
+        Probe<ulong>(11);
+        Probe<nint>(24);
+        Probe<nuint>(25);
+    }
+}

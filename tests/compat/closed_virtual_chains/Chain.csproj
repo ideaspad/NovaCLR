@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Chain</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Chain.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,74 @@
+// Create one conflicting diamond from the compiler's legal control. Keep a
+// distinct assembly file and do not edit the control or its method bodies.
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+byte[] input = File.ReadAllBytes(args[0]);
+using var pe = new PEReader(new MemoryStream(input));
+var reader = pe.GetMetadataReader();
+int offset = pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.InterfaceImpl);
+if (reader.GetTableRowSize(TableIndex.InterfaceImpl) != 4)
+    throw new InvalidDataException("Expected narrow InterfaceImpl indexes");
+int patch = -1, right = 0;
+foreach (var handle in reader.TypeDefinitions)
+{
+    var type = reader.GetTypeDefinition(handle);
+    string name = reader.GetString(type.Name);
+    if (name == "IRight") right = MetadataTokens.GetRowNumber(handle) << 2;
+    if (name == "Choice")
+    {
+        foreach (var edge in type.GetInterfaceImplementations())
+        {
+            var reference = reader.GetInterfaceImplementation(edge).Interface;
+            if (reference.Kind != HandleKind.TypeDefinition) continue;
+            var other = (TypeDefinitionHandle)reference;
+            if (reader.GetString(reader.GetTypeDefinition(other).Name) != "IMarker") continue;
+            if (patch >= 0) throw new InvalidDataException("Duplicate control edge");
+            patch = offset + (MetadataTokens.GetRowNumber(edge) - 1) * 4 + 2;
+            if (BinaryPrimitives.ReadUInt16LittleEndian(input.AsSpan(patch)) != MetadataTokens.GetRowNumber(other) << 2)
+                throw new InvalidDataException("Mismatched control edge");
+        }
+    }
+    if (name != "Timing") continue;
+    foreach (var method in type.GetMethods())
+    {
+        var definition = reader.GetMethodDefinition(method);
+        if (definition.GetGenericParameters().Count == 0) continue;
+        byte[] il = pe.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes();
+        Console.WriteLine($"{reader.GetString(definition.Name)}\t{MetadataTokens.GetToken(method):X8}\t" +
+                          $"{Convert.ToHexString(il)}");
+    }
+}
+if (right == 0 || patch < 0) throw new InvalidDataException("Missing fixture");
+BinaryPrimitives.WriteUInt16LittleEndian(input.AsSpan(patch), checked((ushort)right));
+using (var output = File.Open(args[1], FileMode.CreateNew)) output.Write(input);
+
+// Independently vary DebuggableAttribute without changing even a nop in the
+// IL. Do not assume that compiler layout and runtime debug policy coincide.
+int attribute = -1;
+foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+{
+    var item = reader.GetCustomAttribute(handle);
+    if (item.Constructor.Kind != HandleKind.MemberReference) continue;
+    var ctor = reader.GetMemberReference((MemberReferenceHandle)item.Constructor);
+    if (ctor.Parent.Kind != HandleKind.TypeReference) continue;
+    var type = reader.GetTypeReference((TypeReferenceHandle)ctor.Parent);
+    if (reader.GetString(type.Namespace) != "System.Diagnostics" ||
+        reader.GetString(type.Name) != "DebuggableAttribute") continue;
+    var expected = reader.GetBlobBytes(item.Value);
+    int start = pe.PEHeaders.MetadataStartOffset + reader.GetHeapMetadataOffset(HeapIndex.Blob)
+                + MetadataTokens.GetHeapOffset(item.Value);
+    if (attribute >= 0 || expected.Length != 8 || input[start] != 8 ||
+        !input.AsSpan(start + 1, 8).SequenceEqual(expected) || expected[0] != 1 || expected[1] != 0)
+        throw new InvalidDataException("Unexpected debug attribute");
+    attribute = start + 3;
+}
+if (attribute < 0) throw new InvalidDataException("Missing debug attribute");
+int mode = BinaryPrimitives.ReadInt32LittleEndian(input.AsSpan(attribute));
+if (mode is not (0x107 or 2)) throw new InvalidDataException($"Unexpected debug mode {mode}");
+BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(attribute), mode == 2 ? 0x107 : 2);
+using (var output = File.Open(args[2], FileMode.CreateNew)) output.Write(input);

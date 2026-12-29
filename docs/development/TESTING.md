@@ -12,17 +12,18 @@
 | `python scripts/check_docs.py --probe` | 临时目录编译微软样例并比较六个输出 | NovaCLR 或 LeanCLR 执行 |
 | `python scripts/check_docs.py --vectors` | Python 引擎协议四步向量和哈希 | 游戏接入、帧率或恢复 |
 | `python -B tests/test_task_docs.py` | 在临时目录测试任务状态、实施单及证据要求，成功退出 0，断言失败退出非零 | 不验证证据内容或独立开发能力 |
-| `python scripts/check_docs.py --all` | 上述全部，任一失败返回非零 | 尚未实现的运行时、平台和压力测试 |
+| `python scripts/check_docs.py --all` | 上述全部，任一失败返回非零 | 原生运行、平台和压力测试 |
+| `python tests/host/verify_install.py --toolchain msvc` | Windows x64 上下文、加载、标量 C01/C02 和批量调用，Debug 与 Release 独立 C11 链接 | CoreLib、AOT、启动差分和 SDK 发布 |
 
 先跑基础检查，再选择变更相关的项。变更参考工程或 SDK 后，在相同环境两次运行 --probe，对比六个输出和 DLL 哈希。改变 C#、Python 或 C 示例前检查其行为，完整模式会在本机运行参考代码。缺失工具是阻塞，不能改为静默跳过。
 
 ## 接手验证
 
-按[文档质量验收标准](documentation-quality.md)区分作者自检、隔离复跑和独立接手。上表最后的 `--all` 包含[任务交接回归测试](../../tests/test_task_docs.py)，只使用合成任务和仓库模板。实际抽验另行执行，按[交接模板](../templates/handoff-template.md)记录。
+按[文档质量验收标准](documentation-quality.md)区分作者自检、隔离复跑和独立接手。上表的 `--all` 包含[任务交接回归测试](../../tests/test_task_docs.py)，只使用合成任务和仓库模板。实际抽验另行执行，按[交接模板](../templates/handoff-template.md)记录。
 
-按[接手指南](START_HERE.md)从干净副本运行检查。`--native` 同时检查[上下文](../examples/context_consumer.c)和[完整调用](../examples/consumer.c)两个样例。前者的链接对象只应引用四个 NovaCLR 符号，后者需要完整七项声明中的装载与执行能力。实现后按 [H01–H08](../tasks/002-context.md) 留存 CTest 和目录外链接结果。检查器通过不会自动修改任务状态。
+按[接手指南](START_HERE.md)从干净副本运行检查。`--native` 同时检查[上下文](../examples/context_consumer.c)和[完整调用](../examples/consumer.c)两个样例。前者的链接对象只应引用四个 NovaCLR 符号，后者需要八项基础声明中的装载、单次及批量执行能力。MSVC 环境给 `--native` 或 `--all` 加 `--toolchain msvc`。另按 [H01–H08](../tasks/002-context.md) 留存 CTest 和目录外链接结果。检查器通过不会自动修改任务状态。
 
-## 未来运行时测试
+## 运行时测试层次
 
 | 层 | 条件 | 预期和证据 |
 | --- | --- | --- |

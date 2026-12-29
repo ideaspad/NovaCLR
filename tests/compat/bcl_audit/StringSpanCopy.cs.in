@@ -1,0 +1,115 @@
+using System;
+
+public static class StringSpanCopy
+{
+    private static string Select(int x) => x == 0 ? "" : x == 1 ? "\0" :
+        x == -1 ? "\ud83d\ude80" : x < 0 ? "\udfffX\ud800" : "\uffff\0A\ud800";
+
+    private static int Inspect(char[] buffer)
+    {
+        int result = 0;
+        for (int i = 0; i < buffer.Length; i++)
+            result = unchecked(result * 31 + buffer[i]);
+        return result;
+    }
+
+    public static int Copy(int x)
+    {
+        var value = Select(x);
+        var buffer = new char[6];
+        buffer[0] = '!';
+        buffer[5] = '?';
+        value.CopyTo(new Span<char>(buffer, 1, 4));
+        return Inspect(buffer);
+    }
+
+    public static int Try(int x)
+    {
+        var value = Select(x);
+        var buffer = new char[4];
+        buffer[1] = '!';
+        buffer[2] = '?';
+        bool copied = value.TryCopyTo(new Span<char>(buffer, 1, 2));
+        return Inspect(buffer) ^ (copied ? 1 : 0);
+    }
+
+    public static int Short(int x)
+    {
+        var buffer = new char[3];
+        buffer[1] = '#';
+        try
+        {
+            Select(x).CopyTo(new Span<char>(buffer, 1, 1));
+            return Inspect(buffer);
+        }
+        catch (ArgumentException e)
+        {
+            return e.ParamName == "destination" ? -Inspect(buffer) : -1;
+        }
+    }
+
+    public static int Empty(int x)
+    {
+        var value = Select(x);
+        bool ok = value.TryCopyTo(default(Span<char>));
+        try
+        {
+            value.CopyTo(default(Span<char>));
+            return ok ? 1 : 2;
+        }
+        catch (ArgumentException) { return ok ? -1 : -2; }
+    }
+
+    public static int Null(int x)
+    {
+        string value = null;
+        try
+        {
+            if (x > 0)
+                return value.TryCopyTo(default(Span<char>)) ? 1 : 2;
+            value.CopyTo(default(Span<char>));
+            return 0;
+        }
+        catch (NullReferenceException) { return -3; }
+    }
+
+    public static int Edges(int x)
+    {
+        var value = string.Concat("A", Select(x), "\uffff");
+        var buffer = new char[6];
+        value.CopyTo(new Span<char>(buffer));
+        return (value.StartsWith(buffer[0]) ? 1 : 0) + (value.EndsWith(buffer[value.Length - 1]) ? 2 : 0);
+    }
+
+    public static int Large(int x)
+    {
+        var value = string.Concat("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", Select(x));
+        var buffer = new char[42];
+        buffer[0] = '!';
+        buffer[41] = '?';
+        if (!value.TryCopyTo(new Span<char>(buffer, 1, 40))) return -1;
+        return Inspect(buffer);
+    }
+
+    public static int Recover(int x)
+    {
+        var value = Select(x);
+        char[] buffer = value.ToCharArray();
+        if (buffer.Length != 0) buffer[0] = '#';
+        try { value.CopyTo(default(Span<char>)); }
+        catch (ArgumentException) { }
+        if (!value.TryCopyTo(new Span<char>(buffer))) return -1;
+        return Inspect(buffer);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var fn in new Converter<int, int>[] { Copy, Try, Short, Empty, Null, Edges, Large, Recover })
+        {
+            Console.WriteLine("StringSpanCopy\t" + fn.Method.Name + "\t" +
+                              string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+    }
+}

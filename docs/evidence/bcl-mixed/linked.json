@@ -1,0 +1,36 @@
+{
+  "by_instance": {
+    "System.Math::ThrowMinMaxException<Int64>": 2,
+    "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan<UInt32>": 4,
+    "System.Runtime.CompilerServices.Unsafe::Add<UInt32>": 4,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Double,Int64>": 5,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Double,UInt64>": 65,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Single,Int32>": 5,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Single,UInt32>": 70,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<UInt32,Single>": 55,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<UInt64,Double>": 50
+  },
+  "by_service": {
+    "System.ArgumentException::.ctor": 2,
+    "System.OverflowException::.ctor": 10,
+    "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan": 4,
+    "System.Runtime.CompilerServices.Unsafe::Add": 4,
+    "System.Runtime.CompilerServices.Unsafe::BitCast": 250,
+    "System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated": 30,
+    "System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported": 4,
+    "System.SR::Format": 2,
+    "System.SR::GetResourceString": 12
+  },
+  "by_throw": {
+    "System.Math::ThrowMinMaxException@IL_001B": 2,
+    "System.Math::ThrowNegateTwosCompOverflow@IL_000A": 10
+  },
+  "frames_returned": 2593,
+  "frames_unwound": 26,
+  "legacy_returns": 55,
+  "method_specs": 260,
+  "roots_returned": 1753,
+  "roots_unwound": 12,
+  "services": 318,
+  "throws": 12
+}

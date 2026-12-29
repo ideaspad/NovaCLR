@@ -1,0 +1,54 @@
+using System.Numerics;
+
+namespace Derived;
+
+#if ROOT
+public interface IRoute<T, U, V> : IMultiplyOperators<T, U, V>, ISubtractionOperators<T, U, V>,
+                                   IAdditionOperators<T, U, V>
+    where T : struct, IRoute<T, U, V>
+{
+    static virtual V Forward(T left, U right) => checked(left * right);
+    static virtual V Alternate(T left, U right) => left * right;
+}
+
+public interface ILeft<T, V, U> : IRoute<T, U, V> where T : struct, ILeft<T, V, U>
+{
+    static V IMultiplyOperators<T, U, V>.operator checked *(T left, U right) => checked(left - right);
+    static V IRoute<T, U, V>.Alternate(T left, U right) => checked(left + right);
+}
+
+public interface ISibling<T, V, U> : IRoute<T, U, V> where T : struct, ISibling<T, V, U>
+{
+    static V IRoute<T, U, V>.Alternate(T left, U right) => checked(left - right);
+}
+
+public interface IReordered<T, U, V> : IRoute<T, U, V> where T : struct, IReordered<T, U, V>
+{
+    static V IRoute<T, U, V>.Alternate(T left, U right) => checked(left + right);
+}
+
+public interface IProduct<T, V, U> : IRoute<T, U, V> where T : struct, IProduct<T, V, U>
+{
+    static V IMultiplyOperators<T, U, V>.operator *(T left, U right) => checked(left - right);
+}
+#else
+public interface IRight<T, V, U> : IRoute<T, U, V> where T : struct, IRight<T, V, U>
+{
+#if CONFLICT
+    static V IMultiplyOperators<T, U, V>.operator checked *(T left, U right) => checked(left + right);
+#endif
+}
+
+public interface IJoin<T, U, V> : ILeft<T, V, U>, IRight<T, V, U>
+    where T : struct, IJoin<T, U, V>
+{ }
+
+public interface ITop<T, V, U> : IJoin<T, U, V> where T : struct, ITop<T, V, U>
+{
+#if REABSTRACT
+    static abstract V IMultiplyOperators<T, U, V>.operator checked *(T left, U right);
+#else
+    static V IMultiplyOperators<T, U, V>.operator checked *(T left, U right) => checked(left + right);
+#endif
+}
+#endif

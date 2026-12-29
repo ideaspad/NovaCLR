@@ -1,0 +1,285 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Whole(int x)
+    {
+        var a = new byte[13];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i + 1);
+        var b = new byte[19];
+        b[4] = 11;
+        b[14] = 77;
+        var s = new MemoryStream(a, 2, 9, false);
+        Stream d = new MemoryStream(b, 3, 12, true);
+        s.Position = 11;
+        d.Position = 2;
+        s.WriteTo(d);
+        if (s.Position != 11 || d.Position != 11 || d.Length != 12 || b[4] != 11 || b[14] != 77) return -1;
+        for (int i = 0; i < 9; ++i) if (b[i + 5] != a[i + 2]) return -2;
+        return b[5] + b[13] * 1000;
+    }
+
+    public static int Tail(int x)
+    {
+        var a = new byte[13];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        var b = new byte[16];
+        b[6] = 91;
+        b[11] = 45;
+        Stream s = new MemoryStream(a, 3, 7, false);
+        Stream d = new MemoryStream(b, 5, 6, true);
+        s.Position = 3;
+        d.Position = 2;
+        s.CopyTo(d, 1);
+        if (s.Position != 7 || d.Position != 6 || b[6] != 91 || b[11] != 45) return -1;
+        for (int i = 0; i < 4; ++i) if (b[i + 7] != a[i + 6]) return -2;
+        return b[7] + b[10] * 1000;
+    }
+
+    public static int DefaultSize(int x)
+    {
+        var a = new byte[13];
+        a[6] = (byte)x;
+        a[10] = 81;
+        var s = new MemoryStream(a, 2, 9, false);
+        var d = new MemoryStream();
+        s.Position = 4;
+        d.Position = 2;
+        s.CopyTo(d);
+        if (s.Position != 9 || d.Position != 7 || d.Length != 7) return -1;
+        s.CopyTo(d);
+        if (d.Position != 7 || d.GetBuffer()[1] != 0) return -2;
+        return d.GetBuffer()[2] + d.GetBuffer()[6] * 1000;
+    }
+
+    public static int Overlap(int x)
+    {
+        var a = new byte[16];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        var s = new MemoryStream(a, 2, 7, false);
+        var d = new MemoryStream(a, 3, 11, true);
+        s.Position = 1;
+        d.Position = 1;
+        s.WriteTo(d);
+        for (int i = 0; i < 7; ++i) if (a[i + 4] != (byte)(x + i + 2)) return -1;
+        if (s.Position != 1 || d.Position != 8) return -2;
+        var next = new MemoryStream(a, 4, 7, false);
+        var left = new MemoryStream(a, 1, 9, true);
+        next.Position = 1;
+        next.CopyTo(left, 17);
+        for (int i = 0; i < 6; ++i) if (a[i + 1] != (byte)(x + i + 3)) return -3;
+        if (left.Position != 6 || next.Position != 7) return -4;
+        return a[1] + a[6] * 1000;
+    }
+
+    public static int Self(int x)
+    {
+        var s = new MemoryStream(4);
+        s.SetLength(4);
+        var old = s.GetBuffer();
+        old[0] = (byte)x;
+        old[1] = 71;
+        old[3] = 54;
+        s.Position = 2;
+        s.WriteTo(s);
+        var b = s.GetBuffer();
+        if (b == old || b[3] != 71 || s.Position != 6 || s.Length != 6) return -1;
+        s.Position = 1;
+        s.CopyTo(s, 2);
+        if (s.Position != 11 || s.Length != 11 || b[6] != 71 || b[10] != 54) return -2;
+        return b[2] + b[7] * 1000;
+    }
+
+    public static int Beyond(int x)
+    {
+        Stream s = new MemoryStream(new byte[8], 3, 2, true);
+        var d = new MemoryStream();
+        s.Position = 12;
+        d.Position = 4;
+        s.CopyTo(d, int.MaxValue);
+        s.CopyTo(d);
+        if (d.Length != 0 || d.Position != 4 || s.Position != 12) return -1;
+        new MemoryStream().WriteTo(d);
+        return (int)d.Length * 1000 + (int)d.Position + (x & 255);
+    }
+
+    public static int Recovery(int x)
+    {
+        var a = new byte[10];
+        a[4] = (byte)x;
+        var s = new MemoryStream(a, 2, 6, false);
+        var d = new MemoryStream(new byte[6], 1, 4, true);
+        s.Position = 2;
+        d.Position = 1;
+        int score = 0;
+        try { s.CopyTo(d, 1); }
+        catch (NotSupportedException e) { score = e.Message.Length; }
+        if (s.Position != 6 || d.Position != 1 || d.Length != 4) return -1;
+        s.Position = 2;
+        try { s.WriteTo(d); }
+        catch (NotSupportedException e) { score += e.Message.Length * 1000; }
+        if (s.Position != 2 || d.Position != 1) return -2;
+        d.Position = 0;
+        s.CopyTo(d, 1);
+        d.Position = 0;
+        return score + d.ReadByte() * 100000;
+    }
+
+    public static int Closed(int x)
+    {
+        var s = new MemoryStream(8);
+        var d = new MemoryStream();
+        s.Close();
+        int score = 0;
+        try { s.WriteTo(null); }
+        catch (ArgumentNullException e) { if (e.ParamName == "stream") score += e.Message.Length; }
+        catch (ObjectDisposedException) { score += 1; }
+        try { s.WriteTo(d); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 100; }
+        try { s.CopyTo(null, 0); }
+        catch (ArgumentNullException e) { if (e.ParamName == "destination") score += e.Message.Length * 10000; }
+        catch (ObjectDisposedException) { score += 2; }
+        try { s.CopyTo(d, 4); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 1000000; }
+        if (d.Position != 0) return -1;
+        return score ^ x;
+    }
+
+    public static int Targets(int x)
+    {
+        var s = new MemoryStream(new byte[5], false);
+        var ro = new MemoryStream(new byte[7], false);
+        var closed = new MemoryStream();
+        closed.Close();
+        s.Position = 1;
+        int score = 0;
+        try { s.CopyTo(ro, 1); }
+        catch (NotSupportedException e) { score += e.Message.Length; }
+        try { s.CopyTo(closed, 2); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 100; }
+        try { s.WriteTo(ro); }
+        catch (NotSupportedException e) { score += e.Message.Length * 10000; }
+        try { s.WriteTo(closed); }
+        catch (ObjectDisposedException e) { score += e.Message.Length * 1000000; }
+        if (s.Position != 1 || ro.Position != 0) return -1;
+        return score ^ x;
+    }
+
+    public static int Invalid(int x)
+    {
+        var s = new MemoryStream(new byte[6]);
+        var d = new MemoryStream(8);
+        d.Close();
+        int score = 0;
+        try { s.CopyTo(d, 0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "bufferSize" && e.ActualValue != null && (int)e.ActualValue == 0)
+                score = e.Message.Length;
+        }
+        catch (ObjectDisposedException) { score += 1; }
+        int size = x < 0 ? x : -1;
+        try { s.CopyTo(d, size); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "bufferSize" && e.ActualValue != null && (int)e.ActualValue == size)
+                score += e.Message.Length * 1000;
+        }
+        catch (ObjectDisposedException) { score += 2; }
+        if (s.Position != 0) return -1;
+        return score;
+    }
+
+    public static int Mixed(int x)
+    {
+        var a = new byte[6];
+        a[2] = (byte)x;
+        var s = new MemoryStream(a, 2, 2, false);
+        var d = new MemoryStream();
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream target = d;
+            if (i == 1) target = Stream.Null;
+            if (i == 2) target = Stream.Synchronized(d);
+            s.Position = 0;
+            s.CopyTo(target, 4);
+            s.WriteTo(target);
+        }
+        if (s.Position != 2 || d.Position != 12) return -1;
+        return d.GetBuffer()[0] + d.GetBuffer()[10] * 1000;
+    }
+
+    public static int Null(int x)
+    {
+        MemoryStream s = null;
+        int score = 0;
+        try { s.WriteTo(null); }
+        catch (NullReferenceException) { score += 1; }
+        try { s.CopyTo(null, 0); }
+        catch (NullReferenceException) { score += 2; }
+        try { s.CopyTo(null); }
+        catch (NullReferenceException) { score += 4; }
+        return score ^ x;
+    }
+
+    public static void Main()
+    {
+        var type = typeof(MemoryStream);
+        var core = type.Module;
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
+                                   BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var item in new[] {
+            type.GetMethod("WriteTo", flags), type.GetMethod("CopyTo", flags),
+            type.GetMethod("InternalEmulateRead", flags), type.GetMethod("EnsureWriteable", flags),
+            type.GetMethod("set_Capacity", flags), typeof(Stream).GetMethod("CopyTo", [typeof(Stream)]),
+            typeof(Stream).GetMethod("GetCopyBufferSize", flags), typeof(Stream).GetMethod("ValidateCopyToArguments", flags),
+            typeof(Type).GetMethod("op_Inequality", flags), typeof(Type).GetMethod("op_Equality", flags)
+        })
+        {
+            var body = item.GetMethodBody();
+            var bytes = body.GetILAsByteArray();
+            var sig = Convert.ToHexString(core.ResolveSignature(item.MetadataToken));
+            var locals = body.LocalSignatureMetadataToken == 0 ? "-" :
+                Convert.ToHexString(core.ResolveSignature(body.LocalSignatureMetadataToken));
+            var slot = item.GetBaseDefinition();
+            var name = item.DeclaringType.Name + "." + item.Name;
+            Console.Error.WriteLine($"body\t{name}\t{item.MetadataToken:X8}\t{sig}\t{locals}\t" +
+                                    $"{slot.MetadataToken:X8}\t{Convert.ToHexString(bytes)}");
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x06) continue;
+                int operand = BitConverter.ToInt32(bytes, pc + 1);
+                var decl = (MethodInfo)core.ResolveMethod(operand);
+                if (decl.DeclaringType != typeof(Stream)) continue;
+                var impl = type.GetMethod(decl.Name, flags, Array.ConvertAll(decl.GetParameters(), p => p.ParameterType));
+                if (impl.GetBaseDefinition() != decl) throw new Exception();
+                Console.Error.WriteLine($"slot\t{item.MetadataToken:X8}\tIL_{pc:X4}\t{decl.MetadataToken:X8}\t" +
+                                        $"{impl.MetadataToken:X8}\t{impl.Name}");
+                pc += 4;
+            }
+        }
+        foreach (var run in new Converter<int, int>[]
+            { Whole, Tail, DefaultSize, Overlap, Self, Beyond, Recovery, Closed, Targets, Invalid, Mixed, Null })
+        {
+            var caller = run.Method;
+            var bytes = caller.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.Name is not ("WriteTo" or "CopyTo")) continue;
+                var sig = Convert.ToHexString(caller.Module.ResolveSignature(member));
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{pc:X4}\t{member:X8}\t" +
+                                        $"{target.DeclaringType}\t{target.Name}\t{sig}");
+                pc += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

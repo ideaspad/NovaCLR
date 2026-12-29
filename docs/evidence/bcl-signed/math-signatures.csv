@@ -1,0 +1,54 @@
+group,family,method,type,signature,task
+scalar,numeric,Abs,System.IntPtr,cc=00 arity=0 required=1 (IntPtr)->IntPtr,TASK-026
+scalar,numeric,Clamp,System.IntPtr,"cc=00 arity=0 required=3 (IntPtr,IntPtr,IntPtr)->IntPtr",TASK-026
+scalar,numeric,CopySign,System.IntPtr,"cc=00 arity=0 required=2 (IntPtr,IntPtr)->IntPtr",TASK-026
+scalar,numeric,Clamp,System.UIntPtr,"cc=00 arity=0 required=3 (UIntPtr,UIntPtr,UIntPtr)->UIntPtr",TASK-026
+scalar,numeric,Clamp,System.Byte,"cc=00 arity=0 required=3 (Byte,Byte,Byte)->Byte",TASK-034
+scalar,numeric,Abs,System.Double,cc=00 arity=0 required=1 (Double)->Double,TASK-034
+scalar,numeric,Clamp,System.Double,"cc=00 arity=0 required=3 (Double,Double,Double)->Double",TASK-034
+scalar,numeric,CopySign,System.Double,"cc=00 arity=0 required=2 (Double,Double)->Double",TASK-034
+scalar,numeric,Abs,System.Int16,cc=00 arity=0 required=1 (Int16)->Int16,TASK-034
+scalar,numeric,Clamp,System.Int16,"cc=00 arity=0 required=3 (Int16,Int16,Int16)->Int16",TASK-034
+scalar,numeric,CopySign,System.Int16,"cc=00 arity=0 required=2 (Int16,Int16)->Int16",TASK-034
+scalar,numeric,Abs,System.Int32,cc=00 arity=0 required=1 (Int32)->Int32,TASK-034
+scalar,numeric,Clamp,System.Int32,"cc=00 arity=0 required=3 (Int32,Int32,Int32)->Int32",TASK-034
+scalar,numeric,CopySign,System.Int32,"cc=00 arity=0 required=2 (Int32,Int32)->Int32",TASK-034
+scalar,numeric,Abs,System.Int64,cc=00 arity=0 required=1 (Int64)->Int64,TASK-034
+scalar,numeric,Clamp,System.Int64,"cc=00 arity=0 required=3 (Int64,Int64,Int64)->Int64",TASK-034
+scalar,numeric,CopySign,System.Int64,"cc=00 arity=0 required=2 (Int64,Int64)->Int64",TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (Double)->Double,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (Int16)->Int16,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (Int32)->Int32,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (Int64)->Int64,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (IntPtr)->IntPtr,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (SByte)->SByte,TASK-034
+scalar,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (Single)->Single,TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Byte,Byte,Byte)->Byte",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Double,Double,Double)->Double",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Int16,Int16,Int16)->Int16",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Int32,Int32,Int32)->Int32",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Int64,Int64,Int64)->Int64",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (IntPtr,IntPtr,IntPtr)->IntPtr",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (SByte,SByte,SByte)->SByte",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (Single,Single,Single)->Single",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (UInt16,UInt16,UInt16)->UInt16",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (UInt32,UInt32,UInt32)->UInt32",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (UInt64,UInt64,UInt64)->UInt64",TASK-034
+scalar,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (UIntPtr,UIntPtr,UIntPtr)->UIntPtr",TASK-034
+scalar,System.Math,CopySign,System.Math,"cc=00 arity=0 required=2 (Double,Double)->Double",TASK-034
+scalar,System.MathF,Abs,System.MathF,cc=00 arity=0 required=1 (Single)->Single,TASK-034
+scalar,System.MathF,CopySign,System.MathF,"cc=00 arity=0 required=2 (Single,Single)->Single",TASK-034
+scalar,numeric,Abs,System.SByte,cc=00 arity=0 required=1 (SByte)->SByte,TASK-034
+scalar,numeric,Clamp,System.SByte,"cc=00 arity=0 required=3 (SByte,SByte,SByte)->SByte",TASK-034
+scalar,numeric,CopySign,System.SByte,"cc=00 arity=0 required=2 (SByte,SByte)->SByte",TASK-034
+scalar,numeric,Abs,System.Single,cc=00 arity=0 required=1 (Single)->Single,TASK-034
+scalar,numeric,Clamp,System.Single,"cc=00 arity=0 required=3 (Single,Single,Single)->Single",TASK-034
+scalar,numeric,CopySign,System.Single,"cc=00 arity=0 required=2 (Single,Single)->Single",TASK-034
+scalar,numeric,Clamp,System.UInt16,"cc=00 arity=0 required=3 (UInt16,UInt16,UInt16)->UInt16",TASK-034
+scalar,numeric,Clamp,System.UInt32,"cc=00 arity=0 required=3 (UInt32,UInt32,UInt32)->UInt32",TASK-034
+scalar,numeric,Clamp,System.UInt64,"cc=00 arity=0 required=3 (UInt64,UInt64,UInt64)->UInt64",TASK-034
+decimal,System.Decimal,Abs,System.Decimal,cc=00 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal,TASK-034
+decimal,System.Decimal,CopySign,System.Decimal,"cc=00 arity=0 required=2 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal",TASK-034
+decimal,System.Math,Abs,System.Math,cc=00 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal,TASK-034
+decimal,System.Decimal,Clamp,System.Decimal,"cc=00 arity=0 required=3 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal",TASK-034
+decimal,System.Math,Clamp,System.Math,"cc=00 arity=0 required=3 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal",TASK-034

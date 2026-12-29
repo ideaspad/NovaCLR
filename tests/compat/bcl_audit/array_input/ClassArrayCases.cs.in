@@ -1,0 +1,255 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public sealed class ClassArrayBox<T>
+{
+    public int Value;
+    public ClassArrayBox(int value) { Value = value; }
+}
+
+public static class ClassArrayCases
+{
+    private sealed class Cell
+    {
+        public int Value;
+    }
+
+    private sealed class Other
+    {
+        public int Value;
+    }
+
+    private static Cell[] Create(int x, int count)
+    {
+        var a = new Cell[count];
+        for (int i = 0; i < a.Length; ++i)
+        {
+            a[i] = new Cell();
+            a[i].Value = unchecked(x + 13 * i);
+        }
+        return a;
+    }
+
+    private static int Hash(Cell[] a)
+    {
+        int value = 17;
+        for (int i = 0; i < a.Length; ++i)
+            value = unchecked(value * 37 + (a[i] == null ? 31 : a[i].Value));
+        return value;
+    }
+
+    public static int Prefix(int x)
+    {
+        Cell[] a = Create(x, 4);
+        Cell[] b = Create(3, 6);
+        a[2] = null;
+        Array.Copy(a, b, 4);
+        b[1].Value = unchecked(x - 41);
+        int before = Hash(a);
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(before * 23 + Hash(a) + Hash(b) * 11);
+    }
+
+    public static int Shift(int x)
+    {
+        var a = Create(x, 11);
+        a[3] = null;
+        Array.Copy(a, 0, a, 2, 9);
+        GC.Collect();
+        int before = Hash(a);
+        Array.Copy(a, 2, a, 0, 9);
+        Array.Copy(a, 0, a, 0, 11);
+        Array.Clear(a, 4, 5);
+        GC.Collect();
+        return unchecked(before * 13 + Hash(a));
+    }
+
+    public static int Empty(int x)
+    {
+        var a = new Cell[0];
+        var b = Create(x, 1);
+        Array.Copy(a, b, 0);
+        Array.Copy(b, 1, a, 0, 0);
+        Array.Clear(a);
+        Array.Clear(b, 1, 0);
+        return b[0].Value;
+    }
+
+    private static void Transfer(Array a, Array b)
+    {
+        Array.Copy(a, 1, b, 0, 3);
+        Array.Clear(a, 1, 3);
+    }
+
+    public static int Erased(int x)
+    {
+        var a = Create(x, 4);
+        var b = new Cell[3];
+        Transfer(a, b);
+        GC.Collect();
+        return unchecked(Hash(a) + Hash(b) * 7);
+    }
+
+    public static int ObjectSlots(int x)
+    {
+        var a = new object[6];
+        a[0] = new Cell { Value = x };
+        a[1] = "alpha";
+        a[2] = new int[1];
+        a[4] = new Cell { Value = unchecked(x + 1) };
+        a[5] = "beta";
+        Array.Copy(a, 0, a, 1, 5);
+        var b = new object[7];
+        b[1] = "gamma";
+        b[2] = new Cell();
+        Array.Copy(a, b, 6);
+        Array.Clear(a);
+        GC.Collect();
+        int sum = (b[2] is string ? 1 : 0) + (b[3] is int[] ? 2 : 0) + (b[4] == null ? 4 : 0);
+        sum = unchecked(sum + ((Cell)b[1]).Value * 13 + ((Cell)b[5]).Value * 29);
+        Array.Clear(b, 1, 3);
+        return unchecked(sum * 7 + (b[2] == null ? 1 : 0) + ((Cell)b[0]).Value);
+    }
+
+    private static void ThroughObjects(object[] source, object[] destination)
+    {
+        Array.Copy(source, destination, 3);
+        Array.Clear(source, 0, 3);
+    }
+
+    public static int RuntimeIdentity(int x)
+    {
+        var source = Create(x, 3);
+        var target = new Cell[3];
+        ThroughObjects(source, target);
+        var plain = new object[3];
+        plain[1] = target[0];
+        var other = new object[3];
+        ThroughObjects(plain, other);
+        var unrelated = new Other[3];
+        unrelated[2] = new Other { Value = 19 };
+        int flag = 0;
+        try { ThroughObjects(target, unrelated); }
+        catch (ArrayTypeMismatchException) { flag = 1; }
+        GC.Collect();
+        return unchecked(flag + Hash(source) * 7 + Hash(target) * 11 + unrelated[2].Value +
+                         ((Cell)other[1]).Value * 5);
+    }
+
+    public static int Closed(int x)
+    {
+        var a = new ClassArrayBox<int>[3];
+        var b = new ClassArrayBox<int>[4];
+        a[0] = new ClassArrayBox<int>(x);
+        a[2] = new ClassArrayBox<int>(unchecked(x + 1));
+        Array.Copy(a, 0, b, 1, 3);
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(b[1].Value * 7 + b[3].Value * 3 + (a[0] == null ? 1 : 0));
+    }
+
+    public static int ClearFaults(int x)
+    {
+        var a = Create(x, 5);
+        int bits = 0;
+        try { Array.Clear(a, -1, 0); }
+        catch (IndexOutOfRangeException) { bits += 1; }
+        try { Array.Clear(a, 0, -1); }
+        catch (IndexOutOfRangeException) { bits += 2; }
+        try { Array.Clear(a, int.MaxValue, int.MaxValue); }
+        catch (IndexOutOfRangeException) { bits += 4; }
+        try { Array.Clear(null, x, -1); }
+        catch (ArgumentNullException) { bits += 8; }
+        GC.Collect();
+        int before = Hash(a);
+        Array.Clear(a, 3, 2);
+        return unchecked(bits + before * 29 + Hash(a));
+    }
+
+    public static int Errors(int x)
+    {
+        var a = Create(x, 3);
+        var b = new Other[4];
+        b[0] = new Other { Value = 3 };
+        int bits = 0;
+        try { Array.Copy(null, -1, a, -1, -1); }
+        catch (ArgumentNullException) { bits += 1; }
+        try { Array.Copy(a, 4, a, -1, 1); }
+        catch (ArgumentOutOfRangeException) { bits += 2; }
+        catch (ArgumentException) { bits += 4; }
+        try { Array.Copy(a, b, 0); }
+        catch (ArrayTypeMismatchException) { bits += 8; }
+        try { Array.Copy(a, -1, b, 0, 0); }
+        catch (ArgumentOutOfRangeException) { bits += 16; }
+        try { Array.Clear(a, x, 4); }
+        catch (IndexOutOfRangeException) { bits += 32; }
+        int before = Hash(a);
+        Array.Copy(a, 1, a, 0, 2);
+        Array.Clear(a, 2, 1);
+        return unchecked(bits + before * 7 + Hash(a) * 13 + b[0].Value);
+    }
+
+    public static int Cast(int x)
+    {
+        var a = new object[4];
+        a[0] = new Cell { Value = x };
+        a[1] = null;
+        a[2] = new Other { Value = 7 };
+        var b = Create(9, 4);
+        int bits = 0;
+        try { Array.Copy(a, b, 4); }
+        catch (InvalidCastException) { bits += 1; }
+        Array.Copy(b, 1, a, 0, 2);
+        GC.Collect();
+        return unchecked(bits + Hash(b) * 17 + (a[0] == null ? 2 : 0) + ((Cell)a[1]).Value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Send(Cell[] target, int x)
+    {
+        Cell[] a = Create(x, 3);
+        var watch = new WeakReference(a[1]);
+        Array.Copy(a, 1, target, 0, 2);
+        Array.Clear(a);
+        return watch;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ObserveAndClear(Cell[] target, WeakReference watch)
+    {
+        GC.Collect();
+        int bits = watch.IsAlive ? 1 : 0;
+        if (target[0] != null) bits += 2;
+        Array.Clear(target, 0, 1);
+        return bits;
+    }
+
+    public static int Reclaim(int x)
+    {
+        var target = new Cell[2];
+        var watch = Send(target, x);
+        int bits = ObserveAndClear(target, watch);
+        GC.Collect();
+        if (!watch.IsAlive) bits += 4;
+        return unchecked(bits + target[1].Value * 7);
+    }
+
+    public static int Batches(int x)
+    {
+        var group = Create(x, 9);
+        var a = new Cell[2073];
+        for (int i = 0; i < a.Length; ++i)
+            a[i] = group[i % group.Length];
+        var b = new Cell[a.Length];
+        Array.Copy(a, 0, a, 1, a.Length - 1);
+        Array.Copy(a, b, a.Length);
+        Array.Clear(a);
+        GC.Collect();
+        int before = Hash(b);
+        Array.Copy(b, 1, b, 0, b.Length - 1);
+        Array.Copy(b, 0, b, 0, b.Length);
+        GC.Collect();
+        return unchecked(before * 23 + Hash(a) * 13 + Hash(b));
+    }
+}

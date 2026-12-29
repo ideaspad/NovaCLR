@@ -1,0 +1,36 @@
+{
+  "caller": "338c508a3b90516c7563deb5c026e3c3d76e10a917f4901613d900d623747958",
+  "core": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+  "dispatch": "79f23a712b00b8cf382802346018ff4feaffc7ea68f3d42ceb4f20f9ae25bd58",
+  "entries": 182,
+  "events": {
+    "enter": 2438,
+    "return": 1979,
+    "service": 938,
+    "throw": 191,
+    "unwind": 459
+  },
+  "facade": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
+  "ilDefinitions": 74,
+  "ilInstances": 85,
+  "managed": "f5a729368ebf15983e2f6cd0b6a80fea29f10ac2686a187d5d1bd8114321fb14",
+  "oracle": "282d4f6f8059f023201d12be24a1e3f4aa0e64d30406e1e510f57a1126810b2b",
+  "overloads": 48,
+  "returns": 719,
+  "rows": 910,
+  "serviceDefinitions": 6,
+  "serviceInstances": 11,
+  "services": {
+    "System.ArgumentException::.ctor": 170,
+    "System.OverflowException::.ctor": 21,
+    "System.Runtime.CompilerServices.Unsafe::BitCast": 326,
+    "System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated": 60,
+    "System.SR::Format": 170,
+    "System.SR::GetResourceString": 191
+  },
+  "throws": {
+    "System.Math::ThrowMinMaxException": 170,
+    "System.Math::ThrowNegateTwosCompOverflow": 21
+  },
+  "unwinds": 191
+}

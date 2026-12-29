@@ -1,0 +1,194 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Bits<T>(T x, int shift) where T : IBinaryInteger<T> =>
+        T.RotateLeft(x, shift) ^ T.RotateRight(x, shift + 3) ^ T.AllBitsSet;
+    private static int Classify<T>(T x) where T : INumberBase<T> =>
+        (T.IsCanonical(x) ? 1 : 0) |
+        (T.IsComplexNumber(x) ? 2 : 0) |
+        (T.IsEvenInteger(x) ? 4 : 0) |
+        (T.IsFinite(x) ? 8 : 0) |
+        (T.IsImaginaryNumber(x) ? 16 : 0) |
+        (T.IsInfinity(x) ? 32 : 0) |
+        (T.IsInteger(x) ? 64 : 0) |
+        (T.IsNaN(x) ? 128 : 0) |
+        (T.IsNegative(x) ? 256 : 0) |
+        (T.IsNegativeInfinity(x) ? 512 : 0) |
+        (T.IsNormal(x) ? 1024 : 0) |
+        (T.IsOddInteger(x) ? 2048 : 0) |
+        (T.IsPositive(x) ? 4096 : 0) |
+        (T.IsPositiveInfinity(x) ? 8192 : 0) |
+        (T.IsRealNumber(x) ? 16384 : 0) |
+        (T.IsSubnormal(x) ? 32768 : 0) |
+        (T.IsZero(x) ? 65536 : 0);
+    private static T Magnitude<T>(T x, T y) where T : IBinaryInteger<T> =>
+        T.MultiplyAddEstimate(T.MaxMagnitude(x, y), T.MinMagnitude(x, y), x) ^
+        T.MaxMagnitudeNumber(x, y) ^ (T.MinMagnitudeNumber(x, y) << 1);
+    private static T Identities<T>(T x) where T : IBinaryInteger<T>, IMinMaxValue<T> =>
+        (x | T.MaxValue) ^ T.MinValue ^ (T.One << T.Radix) ^ T.Zero ^
+        T.AdditiveIdentity ^ T.MultiplicativeIdentity;
+    private static T Pop<T>(T x) where T : IBinaryInteger<T> => T.PopCount(x);
+    private static int Power<T>(T x) where T : IBinaryNumber<T> => T.IsPow2(x) ? 1 : 0;
+    private static T Negative<T>(T x) where T : IBinaryInteger<T>, ISignedNumber<T> => T.NegativeOne ^ x;
+    private static int Signed(long x) => (int)x ^ (int)(x >> 32);
+    private static int Unsigned(ulong x) => (int)x ^ (int)(x >> 32);
+
+    public static int BitsSByte(int x) => Bits((sbyte)x, x);
+    public static int ClassifySByte(int x) => Classify((sbyte)x);
+    public static int MagnitudeSByte(int x) => Magnitude((sbyte)x, (sbyte)(x + 29));
+    public static int IdentitiesSByte(int x) => Identities((sbyte)x);
+    public static int PopSByte(int x) => Pop((sbyte)x);
+    public static int PowerSByte(int x) => Power((sbyte)x);
+    public static int BitsByte(int x) => Bits((byte)x, x);
+    public static int ClassifyByte(int x) => Classify((byte)x);
+    public static int MagnitudeByte(int x) => Magnitude((byte)x, (byte)(x + 29));
+    public static int IdentitiesByte(int x) => Identities((byte)x);
+    public static int PopByte(int x) => Pop((byte)x);
+    public static int PowerByte(int x) => Power((byte)x);
+    public static int BitsInt16(int x) => Bits((short)x, x);
+    public static int ClassifyInt16(int x) => Classify((short)x);
+    public static int MagnitudeInt16(int x) => Magnitude((short)x, (short)(x + 29));
+    public static int IdentitiesInt16(int x) => Identities((short)x);
+    public static int PopInt16(int x) => Pop((short)x);
+    public static int PowerInt16(int x) => Power((short)x);
+    public static int BitsUInt16(int x) => Bits((ushort)x, x);
+    public static int ClassifyUInt16(int x) => Classify((ushort)x);
+    public static int MagnitudeUInt16(int x) => Magnitude((ushort)x, (ushort)(x + 29));
+    public static int IdentitiesUInt16(int x) => Identities((ushort)x);
+    public static int PopUInt16(int x) => Pop((ushort)x);
+    public static int PowerUInt16(int x) => Power((ushort)x);
+    public static int BitsInt32(int x) => Bits(x, x);
+    public static int ClassifyInt32(int x) => Classify(x);
+    public static int MagnitudeInt32(int x) => Magnitude(x, (int)(x + 29));
+    public static int IdentitiesInt32(int x) => Identities(x);
+    public static int PopInt32(int x) => Pop(x);
+    public static int PowerInt32(int x) => Power(x);
+    public static int BitsUInt32(int x) => (int)Bits((uint)x, x);
+    public static int ClassifyUInt32(int x) => Classify((uint)x);
+    public static int MagnitudeUInt32(int x) => (int)Magnitude((uint)x, (uint)(x + 29));
+    public static int IdentitiesUInt32(int x) => (int)Identities((uint)x);
+    public static int PopUInt32(int x) => (int)Pop((uint)x);
+    public static int PowerUInt32(int x) => Power((uint)x);
+    public static int BitsInt64(int x) => Signed(Bits(((long)x << 31) ^ x, x));
+    public static int ClassifyInt64(int x) => Classify(((long)x << 31) ^ x);
+    public static int MagnitudeInt64(int x) => Signed(Magnitude(((long)x << 31) ^ x, (long)(x + 29)));
+    public static int IdentitiesInt64(int x) => Signed(Identities(((long)x << 31) ^ x));
+    public static int PopInt64(int x) => Signed(Pop(((long)x << 31) ^ x));
+    public static int PowerInt64(int x) => Power(((long)x << 31) ^ x);
+    public static int BitsUInt64(int x) => Unsigned(Bits(((ulong)x << 31) ^ (uint)x, x));
+    public static int ClassifyUInt64(int x) => Classify(((ulong)x << 31) ^ (uint)x);
+    public static int MagnitudeUInt64(int x) => Unsigned(Magnitude(((ulong)x << 31) ^ (uint)x, (ulong)(x + 29)));
+    public static int IdentitiesUInt64(int x) => Unsigned(Identities(((ulong)x << 31) ^ (uint)x));
+    public static int PopUInt64(int x) => Unsigned(Pop(((ulong)x << 31) ^ (uint)x));
+    public static int PowerUInt64(int x) => Power(((ulong)x << 31) ^ (uint)x);
+    public static int BitsIntPtr(int x) => Signed(Bits(((nint)x << 31) ^ x, x));
+    public static int ClassifyIntPtr(int x) => Classify(((nint)x << 31) ^ x);
+    public static int MagnitudeIntPtr(int x) => Signed(Magnitude(((nint)x << 31) ^ x, (nint)(x + 29)));
+    public static int IdentitiesIntPtr(int x) => Signed(Identities(((nint)x << 31) ^ x));
+    public static int PopIntPtr(int x) => Signed(Pop(((nint)x << 31) ^ x));
+    public static int PowerIntPtr(int x) => Power(((nint)x << 31) ^ x);
+    public static int BitsUIntPtr(int x) => Unsigned(Bits(((nuint)x << 31) ^ (uint)x, x));
+    public static int ClassifyUIntPtr(int x) => Classify(((nuint)x << 31) ^ (uint)x);
+    public static int MagnitudeUIntPtr(int x) => Unsigned(Magnitude(((nuint)x << 31) ^ (uint)x, (nuint)(x + 29)));
+    public static int IdentitiesUIntPtr(int x) => Unsigned(Identities(((nuint)x << 31) ^ (uint)x));
+    public static int PopUIntPtr(int x) => Unsigned(Pop(((nuint)x << 31) ^ (uint)x));
+    public static int PowerUIntPtr(int x) => Power(((nuint)x << 31) ^ (uint)x);
+    public static int BitsChar(int x) => Bits((char)x, x);
+    public static int ClassifyChar(int x) => Classify((char)x);
+    public static int MagnitudeChar(int x) => Magnitude((char)x, (char)(x + 29));
+    public static int IdentitiesChar(int x) => Identities((char)x);
+    public static int PopChar(int x) => Pop((char)x);
+    public static int PowerChar(int x) => Power((char)x);
+    public static int NegativeOnes(int x) =>
+        Negative((sbyte)x) + Negative((short)x) + Negative(x) +
+        Signed(Negative((long)x)) + Signed(Negative((nint)x));
+    public static int FloatControls(int x) => Classify((float)x) ^ Power((double)x);
+
+    private static T Window<T>(T x, T other, int count) where T : IBinaryInteger<T>
+    {
+        var left = (x & ~other) << count;
+        var right = (x ^ other) >>> (count + 1);
+        var signed = x >> count;
+        return ((left | right) ^ signed) + (x < other ? x : other);
+    }
+    private static int Compare<T>(T x, T y) where T : INumber<T> =>
+        (x > y ? 1 : 0) | (x >= y ? 2 : 0) | (x < y ? 4 : 0) |
+        (x <= y ? 8 : 0) | (x == y ? 16 : 0) | (x != y ? 32 : 0);
+    private static T Checked<T>(T x, T y) where T : IBinaryInteger<T>
+    {
+        try { return checked((x + y) / y); }
+        catch (OverflowException) { return ~x; }
+    }
+    public static int CharacterOps(int x) =>
+        Window((char)x, (char)0xB33C, x) ^ Compare((char)x, (char)65535) ^
+        Checked((char)x, (char)13);
+    public static int UnsignedWordOps(int x) =>
+        Window((ushort)x, (ushort)0xB33C, x) ^ Compare((ushort)x, (ushort)65535) ^
+        Checked((ushort)x, (ushort)13);
+    public static int ByteWindow(int x)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        bytes[0] = (byte)x;
+        bytes[1] = (byte)(x >> 8);
+        bytes[2] = Bits(bytes[0], x);
+        bytes[3] = Window(bytes[2], bytes[1], x);
+        return bytes[3] | (Pop(bytes[3]) << 8) | (Classify(bytes[2]) << 12);
+    }
+    public static int ByteBounds(int x)
+    {
+        var values = new byte[1];
+        values[0] = Bits((byte)x, x);
+        try { values[1] = Pop(values[0]); }
+        catch (IndexOutOfRangeException) { return Classify(values[0]); }
+        return -1;
+    }
+    public static int WordScope(int x) => Closed<ushort>.Rotate((ushort)x, x);
+    private static V Other<T, V>(T ignored, V x) where V : IBinaryInteger<V> => V.PopCount(x);
+    public static int OtherScope(int x) => (int)Other("", (uint)x);
+
+    private static void Inspect(Type type)
+    {
+        foreach (var face in type.GetInterfaces().Where(f => f.Namespace == "System.Numerics")
+                    .OrderBy(f => f.Name, StringComparer.Ordinal))
+        {
+            var map = type.GetInterfaceMap(face);
+            foreach (var slot in map.InterfaceMethods.Where(m => m.IsStatic && !m.IsGenericMethod))
+            {
+                var impl = map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+                if (impl == null || impl.DeclaringType != type || !impl.IsStatic || impl.IsAbstract) continue;
+                if (impl.Module != typeof(int).Module || slot.ReturnType != impl.ReturnType ||
+                    !slot.GetParameters().Select(p => p.ParameterType)
+                        .SequenceEqual(impl.GetParameters().Select(p => p.ParameterType)))
+                    throw new InvalidOperationException("unexpected operator mapping " + slot);
+                Console.Error.WriteLine($"{type.Name}\t{face.Name}\t{slot.Name}\t{slot.MetadataToken:X8}\t" +
+                    $"{slot.IsAbstract}\t{impl.MetadataToken:X8}\t{impl.Name}");
+            }
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        foreach (var type in new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int),
+                   typeof(uint), typeof(long), typeof(ulong), typeof(nint), typeof(nuint), typeof(char) }) Inspect(type);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                     .Where(m => m.ReturnType == typeof(int)).OrderBy(m => m.MetadataToken))
+        {
+            var op = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine($"Entry\t{method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+        }
+    }
+}
+
+public static class Closed<T> where T : IBinaryInteger<T>
+{
+    public static T Rotate(T x, int count) => T.RotateRight(x, count);
+}

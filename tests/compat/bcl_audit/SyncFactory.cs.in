@@ -1,0 +1,119 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Nested(int x)
+    {
+        var m = new MemoryStream(new byte[] { (byte)x });
+        Stream first = Stream.Synchronized(m);
+        Stream same = Stream.Synchronized(Stream.Synchronized(first));
+        return first != m && same == first ? same.ReadByte() : -1;
+    }
+
+    public static int Distinct(int x)
+    {
+        var m = new MemoryStream();
+        Stream a = Stream.Synchronized(m);
+        Stream b = Stream.Synchronized(m);
+        Stream c = Stream.Synchronized(b);
+        a.WriteByte((byte)x);
+        m.Position = 0;
+        return b != a && b == c ? c.ReadByte() : -1;
+    }
+
+    public static int Sink(int x)
+    {
+        Stream s = Stream.Synchronized(Stream.Null);
+        Stream t = Stream.Synchronized(s);
+        Stream u = Stream.Synchronized(Stream.Null);
+        t.Flush();
+        return s != Stream.Null && s == t && u != s ? (byte)x : -1;
+    }
+
+    public static int Closed(int x)
+    {
+        var m = new MemoryStream();
+        m.Close();
+        Stream first = Stream.Synchronized(m);
+        Stream same = Stream.Synchronized(first);
+        try { same.ReadByte(); }
+        catch (ObjectDisposedException) { return first == same ? (byte)x : -2; }
+        return -1;
+    }
+
+    public static int Null(int x)
+    {
+        try { Stream.Synchronized(null); }
+        catch (ArgumentNullException e) { return e.ParamName == "stream" ? (byte)x : -2; }
+        return -1;
+    }
+
+    public static int Buffered(int x)
+    {
+        Stream b = new BufferedStream(new MemoryStream());
+        Stream first = Stream.Synchronized(b);
+        Stream same = Stream.Synchronized(first);
+        return first != b && first == same ? (byte)x : -1;
+    }
+
+    public static int Compressed(int x)
+    {
+        Stream b = new GZipStream(new MemoryStream(), CompressionMode.Compress);
+        Stream first = Stream.Synchronized(b);
+        Stream same = Stream.Synchronized(first);
+        return first != b && first == same ? (byte)x : -1;
+    }
+
+    public static int Loop(int x)
+    {
+        Stream m = new MemoryStream();
+        Stream current = m;
+        for (int i = 0; i != 4; ++i)
+        {
+            Stream next = Stream.Synchronized(current);
+            if (i == 0 ? next == current : next != current) return -1;
+            current = next;
+        }
+        return (byte)x;
+    }
+
+    public static void Main()
+    {
+        var type = Stream.Synchronized(Stream.Null).GetType();
+        var module = type.Module;
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}");
+        BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        foreach (var method in new MethodBase[] {
+            typeof(Stream).GetMethod("Synchronized"),
+            type.GetConstructor(flags, null, new [] { typeof(Stream) }, null),
+            typeof(Stream).GetConstructor(flags, null, Type.EmptyTypes, null),
+            typeof(MarshalByRefObject).GetConstructor(flags, null, Type.EmptyTypes, null),
+            typeof(object).GetConstructor(Type.EmptyTypes)
+        })
+        {
+            var body = method.GetMethodBody();
+            Console.Error.WriteLine($"body\t{method.DeclaringType.FullName}::{method.Name}\t{method.MetadataToken:X8}\t" +
+                $"{(int)method.Attributes:X4}\t{Convert.ToHexString(module.ResolveSignature(method.MetadataToken))}\t" +
+                Convert.ToHexString(body.GetILAsByteArray()));
+        }
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] { Nested, Distinct, Sink, Closed, Null, Buffered, Compressed, Loop })
+        {
+            var m = run.Method;
+            var code = m.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= code.Length; ++i)
+            {
+                if (code[i] != 0x28 || code[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(code, i + 1);
+                var target = m.Module.ResolveMethod(member);
+                if (target.Name != "Synchronized" || target.DeclaringType != typeof(Stream)) continue;
+                Console.Error.WriteLine($"site\t{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + m.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

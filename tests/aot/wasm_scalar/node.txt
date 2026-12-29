@@ -1,0 +1,40 @@
+working tree base 3b234c8a32865b00aeed15e7933c849a217d358e
+inputs 076412a8abba9e3747c8bab4468797125aa8b7836cb240463df7bfa483288418
+record.py 13ad926d9ea00203f1b75264fa2926af721daa179c6b6c1aa97e64d90eae2cec
+generator fbe84d02103a80f2dda7d8bdc5d0baccaf7b214499dd083587084dc92443124b
+Scalar.dll 84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a
+generated.cpp 56a316d80c60698f276871b3a38c4d4b2a7374b9e559208ec4be42aa1805bbf8
+node 14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5
+Node v26.13.0
+Wasm table: 4 i32 -> i32 slots, frame dispatch retained
+count table_size 994
+  06000001 slot=220 i32->i32
+  06000002 slot=221 i32->i32
+  06000003 slot=222 i32->i32
+  06000004 slot=223 i32->i32
+count.js 204872 5a64543ae5eba298ebd4ca1d4604cf4d2785fbf553abdb3b6af2dd7590458167
+count.wasm 1634624 73ee5561653ade5bafe44eaeafce867ac83e63d040b21a94e8cc7ff86f9ef780
+count.wat 11943136 5675a13ec9a8027bf501a93bfb055db072c815cd0e33ed2196872147899d62f6
+missing entry and out-of-range segment rejected
+verified call 06000001 IL_0002 -> 06000002 via Frame::call
+verified call 06000002 IL_0004 -> 06000003 via Frame::call
+AOT wasm32-emscripten PASS: 8 routes, exceptions, budgets, fallback, loop
+count [] exit 2 expected one input DLL
+count ['/missing.dll'] exit 1 input: cannot open DLL
+count ['/dev/null'] exit 1 metadata: empty image input
+Wasm table: 4 i32 -> i32 slots, frame dispatch retained
+final table_size 630
+  06000001 slot=83 i32->i32
+  06000002 slot=84 i32->i32
+  06000003 slot=85 i32->i32
+  06000004 slot=86 i32->i32
+final.js 107876 b1f71134576d9f588ac47c3ad8653550e18bd95068aab34d15401a460eaed4f6
+final.wasm 366713 aa507050ca7e634520dcb56f54ec8cc9a4b2705ef907b4120111f57aab132cfb
+final.wat 4542925 fabab615b99fec3b998f0431ac2103e98e4475d7882682e2ff00daef76872e48
+missing entry and out-of-range segment rejected
+verified call 06000001 IL_0002 -> 06000002 via Frame::call
+verified call 06000002 IL_0004 -> 06000003 via Frame::call
+AOT wasm32-emscripten PASS: 8 routes, exceptions, budgets, fallback, loop
+final [] exit 2 expected one input DLL
+final ['/missing.dll'] exit 1 input: cannot open DLL
+final ['/dev/null'] exit 1 metadata: empty image input

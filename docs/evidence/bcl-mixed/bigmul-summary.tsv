@@ -1,0 +1,7 @@
+phase	case	direct	bridge	control	passed	rejected5	managed_events
+removed	full	managed	managed	legacy	85	0	160
+removed	bare	reject	reject	legacy	25	60	0
+removed	bridge-only	reject	reject	legacy	25	60	0
+removed	no-facade	reject	reject	legacy	25	60	0
+removed	no-core	reject	reject	legacy	25	60	0
+removed	no-bridge	managed	reject	legacy	65	20	80

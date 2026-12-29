@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <DefineConstants>$(DefineConstants);WIDE_CHAIN</DefineConstants>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Chain</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Local.cs" Link="Local.cs" />
+    <ProjectReference Include="../Middle/Middle.csproj" />
+  </ItemGroup>
+</Project>

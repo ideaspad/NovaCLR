@@ -1,0 +1,142 @@
+using System;
+using System.IO;
+
+public static class Entry
+{
+    static string Text(int x) => x == 0 ? "" : x == 1 ? "ab\0aba" : x == -1 ? "\0a\0b\0" :
+        x < 0 ? "\ud800\udc00\ud800\udc00\ud800" : "a\udc00b\ud800\0\udc00";
+    static char Unit(int x) => x == 0 ? '\0' : x == 1 ? 'a' : x == -1 ? '\0' :
+        x < 0 ? '\ud800' : '\udc00';
+    static int BadStart(int x) => x == 0 ? -1 : x == 1 ? 10 : x == -1 ? 9 : x;
+    static int Count(int x) => x == 0 ? 0 : x == 1 ? 3 : x == -1 ? 2 : x < 0 ? 1 : 4;
+    static int Start(int x) => x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 3 : x < 0 ? 4 : 2;
+    static int Error(ArgumentOutOfRangeException error)
+    {
+        // Distinguish a missing parameter name, swapped argument names and
+        // a partially preserved exception. The expected values come from CLR.
+        var key = error.ParamName;
+        if (key == null) return 0;
+        int hash = 17;
+        for (int i = 0; i < key.Length; i++) hash = unchecked(hash * 31 + key[i]);
+        var message = error.Message;
+        hash = unchecked(hash * 31 + message.Length);
+        for (int i = 0; i < message.Length; i++) hash = unchecked(hash * 31 + message[i]);
+        return hash;
+    }
+
+    public static int Forward(int x) => Text(x).IndexOf(Unit(x), Start(x));
+    public static int Backward(int x) => Text(x).LastIndexOf(Unit(x), Start(x));
+    public static int FromEnd(int x) => Text(x).IndexOf(Unit(x), Text(x).Length);
+    public static int ToStart(int x) => Text(x).LastIndexOf(Unit(x), 0);
+    public static int Window(int x) => Text(x).IndexOf(Unit(x), 0, Count(x));
+    public static int Reverse(int x) => Text(x).LastIndexOf(Unit(x), Text(x).Length - 1, Count(x));
+    public static int EmptyWindow(int x) => Text(x).IndexOf(Unit(x), Text(x).Length, 0);
+    public static int EmptyReverse(int x) => Text(x).LastIndexOf(Unit(x), Start(x), 0);
+    public static int Missing(int x) => Text(x).IndexOf('\uffff', 0, Text(x).Length);
+    public static int MissingReverse(int x) => Text(x).LastIndexOf('\uffff', Text(x).Length - 1, Text(x).Length);
+    public static int Suffix(int x) => (Text(x) + "a").IndexOf('a', Text(x).Length, 1);
+    public static int Prefix(int x) => ("\0" + Text(x)).LastIndexOf('\0', 0, 1);
+    public static int LongForward(int x) => (new string('a', 79) + Text(x) + "a").IndexOf(Unit(x), 78);
+    public static int LongBackward(int x) => (Text(x) + new string('a', 79)).LastIndexOf(Unit(x), 78);
+
+    public static int InvalidStart(int x)
+    {
+        try { return Text(x).IndexOf(Unit(x), BadStart(x)); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int InvalidReverse(int x)
+    {
+        try { return Text(x).LastIndexOf(Unit(x), BadStart(x)); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int BothInvalid(int x)
+    {
+        try { return Text(x).IndexOf(Unit(x), BadStart(x), -1); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int ReverseBothInvalid(int x)
+    {
+        try { return Text(x).LastIndexOf(Unit(x), BadStart(x), int.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int InvalidCount(int x)
+    {
+        try { return Text(x).IndexOf(Unit(x), Start(x), BadStart(x)); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int ReverseCount(int x)
+    {
+        try { return Text(x).LastIndexOf(Unit(x), Start(x), BadStart(x)); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int EmptyForward(int x)
+    {
+        try { return "".IndexOf('\0', x, 1); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int EmptyBackward(int x) => "".LastIndexOf('\0', x, x);
+    public static int BadReceiver(int x)
+    {
+        string text = null;
+        try { return text.LastIndexOf(Unit(x), x, int.MaxValue); }
+        catch (NullReferenceException) { return 123; }
+    }
+
+    // Keep the former direct StringPool range cases on the real public calls.
+    public static int PoolFrom(int x) => "BB".IndexOf('B', x == 0 ? 1 : 0);
+    public static int PoolLastFrom(int x) => "BB".LastIndexOf('B', x == 0 ? 0 : 1);
+    public static int PoolRange(int x)
+    {
+        string text = x == 1 ? "" : "BB";
+        int start = x == 1 ? -1 : x < 0 ? 1 : 2;
+        try { return text.IndexOf(x == 1 ? '\0' : 'B', start, x == 1 ? -1 : x < 0 ? 1 : 0); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int PoolLastRange(int x)
+    {
+        string text = x == -1 ? "\ud83d\ude80" : x == int.MinValue ? "" :
+            x == int.MaxValue ? "BB" : string.Concat("A\0", "B");
+        int start = x == -1 ? 1 : x == int.MinValue ? -1 : 2;
+        int count = x == 0 ? 2 : x == int.MinValue ? -1 : x == int.MaxValue ? 0 : 1;
+        try { return text.LastIndexOf(x == -1 ? '\ude80' : '\0', start, count); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+    public static int PoolCount(int x)
+    {
+        try { return "BB".LastIndexOf('\0', 0, x == 0 ? 2 : 1); }
+        catch (ArgumentOutOfRangeException e) { return Error(e); }
+    }
+
+    static void Write(Func<int, int> test)
+    {
+        var m = test.Method;
+        var body = m.GetMethodBody().GetILAsByteArray();
+        int count = 0;
+        for (int i = 0; i + 4 < body.Length; i++)
+        {
+            if ((body[i] != 0x6f && body[i] != 0x28) || body[i + 4] != 0x0a) continue;
+            int member = BitConverter.ToInt32(body, i + 1);
+            var target = m.Module.ResolveMethod(member);
+            if (target.DeclaringType != typeof(string) || target.Name is not ("IndexOf" or "LastIndexOf")) continue;
+            File.AppendAllText("sites.tsv", $"{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t" +
+                $"{member:X8}\t{target.MetadataToken:X8}\t{body[i]:X2}\n");
+            count++;
+        }
+        if (count != 1) throw new InvalidDataException(m.Name);
+        Console.WriteLine($"Entry\t{m.Name}\t{test(0)}\t{test(1)}\t{test(-1)}\t" +
+            $"{test(int.MinValue)}\t{test(int.MaxValue)}");
+    }
+
+    public static void Main()
+    {
+        // Compare the neutral resource text, independent of the oracle machine's language.
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
+        Write(Forward); Write(Backward); Write(FromEnd); Write(ToStart);
+        Write(Window); Write(Reverse); Write(EmptyWindow); Write(EmptyReverse);
+        Write(Missing); Write(MissingReverse); Write(Suffix); Write(Prefix);
+        Write(LongForward); Write(LongBackward);
+        Write(InvalidStart); Write(InvalidReverse); Write(BothInvalid); Write(ReverseBothInvalid);
+        Write(InvalidCount); Write(ReverseCount); Write(EmptyForward); Write(EmptyBackward); Write(BadReceiver);
+        Write(PoolFrom); Write(PoolLastFrom); Write(PoolRange); Write(PoolLastRange); Write(PoolCount);
+    }
+}

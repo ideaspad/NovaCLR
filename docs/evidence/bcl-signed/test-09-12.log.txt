@@ -1,0 +1,6 @@
+9. Both hosts: 5 refusals each, all intact; first error 06000003 IL_0025, zero dispatch and managed records. Four files equal after recovery, including 50 managed events and 5 resource service calls.
+10. Primary ledger before: 5 NATIVE, 3 UNKNOWN. Chain and TypedChain each 5 x 4 returns in child-to-parent order; Middle and Tail use different image identities for RID 1.
+10. Both pairs byte-equal and frozen digests correct. 45 call/dispatch pairs, 150 returns, 8 migrated signatures. Distinct images 4
+11. 54602 unique declaration keys, 52442 public, 2160 protected. 317 unresolved all UNKNOWN. 5577 constants, 0 direct credits. Multiple method tokens: Counter({'property': 2233, 'event': 137}) same token across modules: 6953 declaring vs target module differ: 29057
+12. 357 real receipts, 582 frames, 281 CoreLib AOT hits, 5 wrapper AOT hits. Equal result rows verified by source and line. 18 frame and 5 receipt controls.
+PASS existing artifacts, no host executed

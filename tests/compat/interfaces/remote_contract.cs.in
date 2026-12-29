@@ -1,0 +1,39 @@
+namespace Remote;
+
+public interface IOp<T> where T : IOp<T>
+{
+    static abstract T operator +(T x, T y);
+    static virtual T operator checked +(T x, T y) => x + y;
+    static abstract int Weight(int n);
+    static virtual int Weight(uint n) => (int)n + 53;
+#if TWIN
+    static virtual int Bias(int n) => n * 31 + 43;
+#else
+    static virtual int Bias(int n) => n * 17 - 7;
+#endif
+    static virtual int Score(int n) => T.Bias(T.Weight(n));
+    static virtual T Blend(T x, T y, int n)
+    {
+        T tmp = n < 0 ? checked(y + x) : x + y;
+        return checked(tmp + x);
+    }
+}
+
+public interface IAlt<T> where T : IAlt<T>
+{
+    static abstract T operator +(T x, T y);
+    static abstract int Weight(int n);
+}
+
+public interface IPlain
+{
+    static abstract int Weight(int n);
+}
+
+// Preserve the three independent type positions in a generic operator.
+public interface IProduct<T, U, V> where T : IProduct<T, U, V>
+{
+    static abstract V operator *(T x, U y);
+    static virtual V operator checked *(T x, U y) => x * y;
+    static virtual V Calculate(T x, U y) => checked(x * y);
+}

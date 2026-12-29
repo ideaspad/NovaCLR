@@ -1,0 +1,32 @@
+REJECT extra-summary direct wrong host transcript
+REJECT invalid-status direct wrong host transcript
+REJECT wrong-counts direct wrong host transcript
+REJECT wrong-pass direct wrong host transcript
+REJECT extra-failure direct wrong host transcript
+REJECT reordered-reject absent wrong host transcript
+REJECT wrong-diagnostic absent wrong rejection site
+REJECT one-host direct host disagreement
+REJECT cross-group direct host disagreement
+REJECT input direct wrong input
+REJECT input-order direct wrong input
+REJECT summary-order wrong signed summary
+REJECT summary-duplicate wrong signed summary
+REJECT results-order direct wrong result table
+REJECT results-duplicate direct wrong result table
+REJECT extra-key direct wrong result table
+REJECT result-header direct wrong result table
+REJECT conflicting-result direct wrong result table
+REJECT result-expected direct wrong result table
+REJECT result-actual direct wrong result table
+REJECT sentinel absent wrong result table
+REJECT dispatch-order direct unexpected method, site or native operation
+REJECT managed-order direct incorrect frame, image, signed BitCast or return
+REJECT extra-managed direct incorrect frame, image, signed BitCast or return
+REJECT missing-service direct incorrect frame, image, signed BitCast or return
+REJECT missing-return direct incorrect frame, image, signed BitCast or return
+REJECT extra-dispatch absent unexpected method, site or native operation
+REJECT oracle-change oracle.tsv changed
+REJECT site-change sites.tsv changed
+REJECT manifest-host wrong signed capture
+REJECT mismatch-dll mismatch/bin/Release/net10.0/SignedBridge.dll changed
+PASS 31 negative controls, restored original 75 files

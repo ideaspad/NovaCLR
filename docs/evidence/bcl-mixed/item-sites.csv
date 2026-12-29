@@ -1,0 +1,12 @@
+token,element,memberref,handler,direct_all,witness,nested,physical_sites,roots
+06001CD9,Byte,0A00067B,Binary/000D0000,1845,0,0,66,47
+06001CD9,Char,0A00098E,CharSpan/00000007,1843,0,0,23,15
+06001CD9,Int32,0A0000D9,SpanItem/00000000,495,5,0,61,31
+06001CD9,Object,0A003C76,ReferenceSpan/00000007,60,0,0,12,7
+06001CD9,Single,0A00524E,SingleBuffer/00000004,40,0,0,8,6
+06001CD9,String,0A003C6F,ReferenceSpan/00000007,30,0,0,6,2
+06001CD9,class [System.Runtime]System.Threading.Tasks.Task,0A0046D7,TaskSpan/00000006,5,0,0,1,1
+06001CD9,class [System.Runtime]System.Threading.Tasks.Task`1<Int32>,0A0046C8,TaskSpan/00000006,5,0,0,1,1
+06001CD9,valuetype [System.Runtime]System.GCGenerationInfo,0A0030E9,MemoryStatistics/00000011,65,0,0,9,3
+06001CD9,valuetype [System.Runtime]System.TimeSpan,0A0030F0,MemoryStatistics/00000011,20,0,0,4,2
+06001CD9,UInt32,0A0000FF,,0,0,4,0,0

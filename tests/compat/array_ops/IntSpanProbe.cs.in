@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+internal static class IntSpanProbe
+{
+    private static void Cases(string source, ReadOnlySpan<int> span)
+    {
+        foreach (int offset in new[] { int.MinValue, -1, 0, 1, 2, 3, 4, 5, int.MaxValue })
+        foreach (int count in new[] { -1, 0, 1, 2, 3, 4, 5, int.MaxValue })
+        {
+            Console.Write($"{source} {offset} {count} ");
+            try
+            {
+                var part = span.Slice(offset, count);
+                var tail = part.Slice(part.Length / 2);
+                bool overlaps = span.Overlaps(tail, out int delta);
+                Console.Write($"{part.Length} {tail.Length} {(overlaps ? delta : -1)}");
+                foreach (var value in tail) Console.Write($" {value}");
+                try { Console.Write($" bad {tail[tail.Length]}"); }
+                catch (IndexOutOfRangeException e) { Console.WriteLine($" {e.GetType().FullName}"); }
+            }
+            catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.GetType().FullName); }
+        }
+    }
+
+    private static void Change(List<int> list, string action)
+    {
+        ReadOnlySpan<int> before = CollectionsMarshal.AsSpan(list);
+        string result = "ok";
+        try
+        {
+            switch (action)
+            {
+                case "same": list.Capacity = list.Capacity; break;
+                case "reject": list.Capacity = list.Count - 1; break;
+                case "ensure": list.EnsureCapacity(list.Count); break;
+                case "grow": list.EnsureCapacity(20); break;
+                case "trim": list.TrimExcess(); break;
+                case "restore": list.Capacity = 12; list.Capacity = 4; break;
+            }
+        }
+        catch (ArgumentOutOfRangeException e) { result = e.GetType().FullName!; }
+        GC.Collect();
+        // Only compare array identity after replacement. Read fresh elements.
+        ReadOnlySpan<int> after = CollectionsMarshal.AsSpan(list);
+        Console.Write($"{action} {result} {list.Capacity} {(before.Overlaps(after) ? 1 : 0)}");
+        foreach (var value in after.Slice(1, 2)) Console.Write($" {value}");
+        Console.WriteLine();
+    }
+
+    private static void Main()
+    {
+        Console.Error.WriteLine(Environment.Version);
+        int[] values = { int.MinValue, -7, 13, int.MaxValue };
+        var list = new List<int>(8);
+        list.AddRange(values);
+        Cases("array", values);
+        Cases("list", CollectionsMarshal.AsSpan(list));
+        Cases("empty", CollectionsMarshal.AsSpan(new List<int>(8)));
+        foreach (string action in new[] { "same", "reject", "ensure", "grow", "trim", "restore" })
+            Change(list, action);
+    }
+}

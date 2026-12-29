@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Retention.cs" />
+    <Compile Include="BooleanFields.cs" />
+    <Compile Include="Resources.cs" />
+    <Compile Include="Streams.cs" />
+    <EmbeddedResource Include="$(Original)" LogicalName="Catalog.dll" />
+    <EmbeddedResource Include="$(Alternate)" LogicalName="Alternate.dll" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,922 @@
+{
+  "evidence": "DecimalScale 10.0.14 win-x64",
+  "inputs": {
+    "decimal_scale.py": "8734f7568eb0a30fea64daaaa8793fab074c2b0ef88f7dc8d319b2f87e030cd4",
+    "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
+    "System.Private.CoreLib.dll": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+    "DecimalScale.dll": "50f917f1694ecaa46b51b8d592d78db81ac2b9da769c9b3f324694a874c0c675",
+    "oracle.tsv": "778c5c4b104adf5818e3b311eb1db9b1f44348a21bdabba4e26546db1877181f",
+    "sites.tsv": "8bc6876c8ecdf7bd4a56882bd35448e44509fe18a59daf32b487d639ef653603",
+    "plan.tsv": "391d0c70a449538ee95043b4097347028980da9a3e6eb88cbf445b89b92bb788",
+    "priority_plain.exe": "6c14ce3c5bf3dfd7d9afa6057174aed406270a3a351ae01158814951e081b87a",
+    "bcl_audit_host.exe": "8a01b89dd4e71ff0b841b3592bb9b0072b798c43195fb7a84e9bcbd02bdb5219"
+  },
+  "files_sha256": {
+    "inputs.sha256": "3d6a32b00b489b28569091c911f321ec062673677c86f21efcbf1ac881d03c27",
+    "caller/bin/Release/net10.0/DecimalScale.dll": "50f917f1694ecaa46b51b8d592d78db81ac2b9da769c9b3f324694a874c0c675",
+    "oracle.tsv": "778c5c4b104adf5818e3b311eb1db9b1f44348a21bdabba4e26546db1877181f",
+    "sites.tsv": "8bc6876c8ecdf7bd4a56882bd35448e44509fe18a59daf32b487d639ef653603",
+    "plan.tsv": "391d0c70a449538ee95043b4097347028980da9a3e6eb88cbf445b89b92bb788",
+    "scale.tsv": "175c817fe89642cc3c59c1da7691e0482ff511fbe77fc7a3e4e59fb319c186a0",
+    "reverse.tsv": "527cd9c25c1a6b481827251b2468bd73a301890a5d44698e508be027b8f320d3",
+    "control.tsv": "ba41a2e104aecbbf373f29a976c307e8139a37ad3c115cc7ee72ba15538b007c",
+    "results.tsv": "1ae9a425014c49fd25b4daf6bc422264f5b785519c3d2377843adc123b440776",
+    "bits.tsv": "66f3b591434aeadbd7691e606ee3bee025fa9221aaca3f5415726aa7318f8b7f",
+    "mismatches.tsv": "4b461416dc951f9596f0c74dc7ba76d683e4975ed588571530b3ca9928f6ba9a",
+    "exceptions.tsv": "f339765e87ab8ebb1fe2b28e8e110ca54f77d888beaf7d27141d6835d8720ec8",
+    "coverage.tsv": "58ab539ee6feab676d71cead26dd7edb2242f493e162c3d409ae976e913db60c",
+    "observed-edges.tsv": "116ce2d93ff7594796b872b7cb68d34921fc2429f2087f5f6e2ac1b962dc4f53",
+    "checked-edges.tsv": "f32a57679c9b263ccf76781ae01f2c2606c6552597e94fb072c9005611405d8a",
+    "verified-events.tsv": "6fd0598683157b79633650530d7e1e1edc1b10db70b923da9448628d669e623f",
+    "summary.tsv": "cee55a66d965c49e54e44100e8faa79ac67e2e479ec406f324e7dbfb723dcf22",
+    "scale.managed.tsv": "c7eedb8da566030e3af4d2a015cd7ca55b1d0ac65509b226c3746d283191d8ab",
+    "scale.dispatch.tsv": "7a003cc9337f8e3b3f33b2052a327ceec45d6a86aae51d32bcecd187266c0264",
+    "scale.priority_plain.log": "2665b8e2d12bee7f7d621cfa232e95c7b4b9a1707d929c2344f3a0fa87606728",
+    "scale.bcl_audit_host.log": "2665b8e2d12bee7f7d621cfa232e95c7b4b9a1707d929c2344f3a0fa87606728",
+    "reverse.managed.tsv": "9cfada6ee957bf6ebc5b5e6f3d4c338d1c116e126f338bb54d28e61894e2ee37",
+    "reverse.dispatch.tsv": "27cec1fcd59f4eeff69c6500059ec30eefc130acc8b9eaed7ffc1d2e2b86caaf",
+    "reverse.priority_plain.log": "19b476c59aa48c443dbed4db46cf91d718b05d53fb456a3ac8a9c4e178ac852d",
+    "reverse.bcl_audit_host.log": "19b476c59aa48c443dbed4db46cf91d718b05d53fb456a3ac8a9c4e178ac852d",
+    "control.managed.tsv": "45216ac40bd4d5ae023afec8d1913aa25f7a2256207016474479b2fbfd4d5d02",
+    "control.dispatch.tsv": "2cf0b95d2554bbb077eab3bbf6262cf413cb09295b5e549817da59a7008236f4",
+    "control.priority_plain.log": "8d412ebf4518f4a05ad54fd5bcc8e74ce21f7d7255a60b30c32959bd79942c44",
+    "control.bcl_audit_host.log": "8d412ebf4518f4a05ad54fd5bcc8e74ce21f7d7255a60b30c32959bd79942c44"
+  },
+  "verification_sha256": {
+    "scale_proof.py": "d3d64436f1008860f3ae259218769d42e6b928bcba704132189f3217660903be",
+    "DecimalSites.cs": "e101f8359e7e8f47afbdca75523c26d483d810969d2b8dc3a3963d00937210c3",
+    "linked_events.py": "eee8c3247586b16cd9217d9c565d68072884cd5d89b98632a69b5a5417552c3f"
+  },
+  "scope": "input_profile is an IL forecast checked against observed call sites and raw results. Instruction-only paths with identical observable calls are not distinguished.",
+  "host_files_checked": true,
+  "groups": {
+    "scale": {
+      "rows": 1160,
+      "dispatch_rows": 10448,
+      "event_rows": 71512,
+      "edges": [
+        {
+          "caller": "060003F1",
+          "site": "IL_0004",
+          "operand": "06000473",
+          "method": "06000473",
+          "target": "System.Decimal+DecCalc::VarDecCmp",
+          "event": "enter",
+          "count": 1160
+        },
+        {
+          "caller": "060003F3",
+          "site": "IL_0004",
+          "operand": "06000473",
+          "method": "06000473",
+          "target": "System.Decimal+DecCalc::VarDecCmp",
+          "event": "enter",
+          "count": 2088
+        },
+        {
+          "caller": "06000416",
+          "site": "IL_0003",
+          "operand": "06000653",
+          "method": "06000653",
+          "target": "System.Math::Clamp",
+          "event": "enter",
+          "count": 580
+        },
+        {
+          "caller": "0600045C",
+          "site": "IL_0005",
+          "operand": "2B0000AF",
+          "method": "0600812F",
+          "target": "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan",
+          "event": "service",
+          "count": 576
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0001",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 3248
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0007",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 3248
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0011",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 1544
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0017",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 1544
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_002F",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 1704
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0035",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 1704
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0066",
+          "operand": "06000474",
+          "method": "06000474",
+          "target": "System.Decimal+DecCalc::VarDecCmpSub",
+          "event": "enter",
+          "count": 1120
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0016",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 1120
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_001D",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 1120
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0024",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 1120
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_002C",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 1120
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0056",
+          "operand": "0600045C",
+          "method": "0600045C",
+          "target": "System.Decimal+DecCalc::get_UInt32Powers10",
+          "event": "enter",
+          "count": 576
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0060",
+          "operand": "0A0000FF",
+          "method": "06001CD9",
+          "target": "System.ReadOnlySpan`1::get_Item",
+          "event": "enter",
+          "count": 576
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0074",
+          "operand": "0600063C",
+          "method": "0600063C",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 1600
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0080",
+          "operand": "0600063A",
+          "method": "0600063A",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 1600
+        },
+        {
+          "caller": "0600063C",
+          "site": "IL_0004",
+          "operand": "0600063E",
+          "method": "0600063E",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 1600
+        },
+        {
+          "caller": "0600063E",
+          "site": "IL_0000",
+          "operand": "060077FE",
+          "method": "060077FE",
+          "target": "System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported",
+          "event": "service",
+          "count": 1600
+        },
+        {
+          "caller": "0600063E",
+          "site": "IL_001B",
+          "operand": "06000699",
+          "method": "06000699",
+          "target": "System.Math::<BigMul>g__SoftwareFallback|49_0",
+          "event": "enter",
+          "count": 1600
+        },
+        {
+          "caller": "06000653",
+          "site": "IL_0002",
+          "operand": "060003F3",
+          "method": "060003F3",
+          "target": "System.Decimal::op_GreaterThan",
+          "event": "enter",
+          "count": 1160
+        },
+        {
+          "caller": "06000653",
+          "site": "IL_0012",
+          "operand": "060003F1",
+          "method": "060003F1",
+          "target": "System.Decimal::op_LessThan",
+          "event": "enter",
+          "count": 1160
+        },
+        {
+          "caller": "06000653",
+          "site": "IL_001D",
+          "operand": "060003F3",
+          "method": "060003F3",
+          "target": "System.Decimal::op_GreaterThan",
+          "event": "enter",
+          "count": 928
+        },
+        {
+          "caller": "06001CD9",
+          "site": "IL_0016",
+          "operand": "2B0004B3",
+          "method": "06008364",
+          "target": "System.Runtime.CompilerServices.Unsafe::Add",
+          "event": "service",
+          "count": 576
+        }
+      ],
+      "input_profile": {
+        "coarse_left": 480,
+        "coarse_right": 480,
+        "equal_scales": 160,
+        "gap_0": 160,
+        "gap_1": 160,
+        "gap_10": 160,
+        "gap_18": 160,
+        "gap_28": 160,
+        "gap_8": 160,
+        "gap_9": 160,
+        "literal_1e9": 1024,
+        "lookup_index_1": 416,
+        "lookup_index_8": 160,
+        "opposite_sign": 8,
+        "overflow_before_final_step": 96,
+        "overflow_round_1": 288,
+        "overflow_round_2": 64,
+        "overflow_round_4": 32,
+        "return_input": 696,
+        "return_lower": 232,
+        "return_upper": 232,
+        "tie_different_scales": 192,
+        "zero_left": 576,
+        "zero_right": 1544
+      },
+      "methods": [
+        {
+          "token": "060003F1",
+          "name": "System.Decimal::op_LessThan",
+          "event": "return",
+          "count": 1160
+        },
+        {
+          "token": "060003F3",
+          "name": "System.Decimal::op_GreaterThan",
+          "event": "return",
+          "count": 2088
+        },
+        {
+          "token": "06000416",
+          "name": "System.Decimal::Clamp",
+          "event": "return",
+          "count": 580
+        },
+        {
+          "token": "0600044B",
+          "name": "System.Decimal::get_High",
+          "event": "return",
+          "count": 8736
+        },
+        {
+          "token": "0600044E",
+          "name": "System.Decimal::get_Low64",
+          "event": "return",
+          "count": 8736
+        },
+        {
+          "token": "0600045C",
+          "name": "System.Decimal+DecCalc::get_UInt32Powers10",
+          "event": "return",
+          "count": 576
+        },
+        {
+          "token": "06000473",
+          "name": "System.Decimal+DecCalc::VarDecCmp",
+          "event": "return",
+          "count": 3248
+        },
+        {
+          "token": "06000474",
+          "name": "System.Decimal+DecCalc::VarDecCmpSub",
+          "event": "return",
+          "count": 1120
+        },
+        {
+          "token": "0600063A",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 1600
+        },
+        {
+          "token": "0600063C",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 1600
+        },
+        {
+          "token": "0600063E",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 1600
+        },
+        {
+          "token": "06000653",
+          "name": "System.Math::Clamp",
+          "event": "return",
+          "count": 1160
+        },
+        {
+          "token": "06000699",
+          "name": "System.Math::<BigMul>g__SoftwareFallback|49_0",
+          "event": "return",
+          "count": 1600
+        },
+        {
+          "token": "06001CD9",
+          "name": "System.ReadOnlySpan`1::get_Item",
+          "event": "return",
+          "count": 576
+        },
+        {
+          "token": "060077FE",
+          "name": "System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported",
+          "event": "service",
+          "count": 1600
+        },
+        {
+          "token": "0600812F",
+          "name": "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan",
+          "event": "service",
+          "count": 576
+        },
+        {
+          "token": "06008364",
+          "name": "System.Runtime.CompilerServices.Unsafe::Add",
+          "event": "service",
+          "count": 576
+        }
+      ]
+    },
+    "reverse": {
+      "rows": 320,
+      "dispatch_rows": 3764,
+      "event_rows": 11360,
+      "edges": [
+        {
+          "caller": "060003F3",
+          "site": "IL_0004",
+          "operand": "06000473",
+          "method": "06000473",
+          "target": "System.Decimal+DecCalc::VarDecCmp",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000416",
+          "site": "IL_0003",
+          "operand": "06000653",
+          "method": "06000653",
+          "target": "System.Math::Clamp",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "0600045C",
+          "site": "IL_0005",
+          "operand": "2B0000AF",
+          "method": "0600812F",
+          "target": "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan",
+          "event": "service",
+          "count": 160
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0001",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0007",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_002F",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0035",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000473",
+          "site": "IL_0066",
+          "operand": "06000474",
+          "method": "06000474",
+          "target": "System.Decimal+DecCalc::VarDecCmpSub",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0016",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_001D",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0024",
+          "operand": "0600044E",
+          "method": "0600044E",
+          "target": "System.Decimal::get_Low64",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_002C",
+          "operand": "0600044B",
+          "method": "0600044B",
+          "target": "System.Decimal::get_High",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0056",
+          "operand": "0600045C",
+          "method": "0600045C",
+          "target": "System.Decimal+DecCalc::get_UInt32Powers10",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0060",
+          "operand": "0A0000FF",
+          "method": "06001CD9",
+          "target": "System.ReadOnlySpan`1::get_Item",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0074",
+          "operand": "0600063C",
+          "method": "0600063C",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000474",
+          "site": "IL_0080",
+          "operand": "0600063A",
+          "method": "0600063A",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "0600063C",
+          "site": "IL_0004",
+          "operand": "0600063E",
+          "method": "0600063E",
+          "target": "System.Math::BigMul",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "0600063E",
+          "site": "IL_0000",
+          "operand": "060077FE",
+          "method": "060077FE",
+          "target": "System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported",
+          "event": "service",
+          "count": 160
+        },
+        {
+          "caller": "0600063E",
+          "site": "IL_001B",
+          "operand": "06000699",
+          "method": "06000699",
+          "target": "System.Math::<BigMul>g__SoftwareFallback|49_0",
+          "event": "enter",
+          "count": 160
+        },
+        {
+          "caller": "06000653",
+          "site": "IL_0002",
+          "operand": "060003F3",
+          "method": "060003F3",
+          "target": "System.Decimal::op_GreaterThan",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000653",
+          "site": "IL_000B",
+          "operand": "2B000178",
+          "method": "06000693",
+          "target": "System.Math::ThrowMinMaxException",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0000",
+          "operand": "060020DB",
+          "method": "060020DB",
+          "target": "System.SR::get_Argument_MinMaxValue",
+          "event": "enter",
+          "count": 320
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0011",
+          "operand": "06001F58",
+          "method": "06001F58",
+          "target": "System.SR::Format",
+          "event": "service",
+          "count": 320
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0016",
+          "operand": "06000C87",
+          "method": "06000C87",
+          "target": "System.ArgumentException::.ctor",
+          "event": "service",
+          "count": 320
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_001B",
+          "operand": "00000000",
+          "method": "06000693",
+          "target": "System.Math::ThrowMinMaxException",
+          "event": "throw",
+          "count": 320
+        },
+        {
+          "caller": "06001CD9",
+          "site": "IL_0016",
+          "operand": "2B0004B3",
+          "method": "06008364",
+          "target": "System.Runtime.CompilerServices.Unsafe::Add",
+          "event": "service",
+          "count": 160
+        },
+        {
+          "caller": "060020DB",
+          "site": "IL_0005",
+          "operand": "06001F56",
+          "method": "06001F56",
+          "target": "System.SR::GetResourceString",
+          "event": "service",
+          "count": 320
+        }
+      ],
+      "input_profile": {
+        "coarse_right": 160,
+        "gap_8": 160,
+        "lookup_index_8": 160,
+        "opposite_sign": 160,
+        "reverse": 320
+      },
+      "methods": [
+        {
+          "token": "060003F3",
+          "name": "System.Decimal::op_GreaterThan",
+          "event": "return",
+          "count": 320
+        },
+        {
+          "token": "06000416",
+          "name": "System.Decimal::Clamp",
+          "event": "unwind",
+          "count": 160
+        },
+        {
+          "token": "0600044B",
+          "name": "System.Decimal::get_High",
+          "event": "return",
+          "count": 960
+        },
+        {
+          "token": "0600044E",
+          "name": "System.Decimal::get_Low64",
+          "event": "return",
+          "count": 960
+        },
+        {
+          "token": "0600045C",
+          "name": "System.Decimal+DecCalc::get_UInt32Powers10",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "06000473",
+          "name": "System.Decimal+DecCalc::VarDecCmp",
+          "event": "return",
+          "count": 320
+        },
+        {
+          "token": "06000474",
+          "name": "System.Decimal+DecCalc::VarDecCmpSub",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "0600063A",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "0600063C",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "0600063E",
+          "name": "System.Math::BigMul",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "06000653",
+          "name": "System.Math::Clamp",
+          "event": "unwind",
+          "count": 320
+        },
+        {
+          "token": "06000693",
+          "name": "System.Math::ThrowMinMaxException",
+          "event": "throw",
+          "count": 320
+        },
+        {
+          "token": "06000693",
+          "name": "System.Math::ThrowMinMaxException",
+          "event": "unwind",
+          "count": 320
+        },
+        {
+          "token": "06000699",
+          "name": "System.Math::<BigMul>g__SoftwareFallback|49_0",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "06000C87",
+          "name": "System.ArgumentException::.ctor",
+          "event": "service",
+          "count": 320
+        },
+        {
+          "token": "06001CD9",
+          "name": "System.ReadOnlySpan`1::get_Item",
+          "event": "return",
+          "count": 160
+        },
+        {
+          "token": "06001F56",
+          "name": "System.SR::GetResourceString",
+          "event": "service",
+          "count": 320
+        },
+        {
+          "token": "06001F58",
+          "name": "System.SR::Format",
+          "event": "service",
+          "count": 320
+        },
+        {
+          "token": "060020DB",
+          "name": "System.SR::get_Argument_MinMaxValue",
+          "event": "return",
+          "count": 320
+        },
+        {
+          "token": "060077FE",
+          "name": "System.Runtime.Intrinsics.X86.Bmi2+X64::get_IsSupported",
+          "event": "service",
+          "count": 160
+        },
+        {
+          "token": "0600812F",
+          "name": "System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan",
+          "event": "service",
+          "count": 160
+        },
+        {
+          "token": "06008364",
+          "name": "System.Runtime.CompilerServices.Unsafe::Add",
+          "event": "service",
+          "count": 160
+        }
+      ]
+    },
+    "control": {
+      "rows": 5,
+      "dispatch_rows": 20,
+      "event_rows": 50,
+      "edges": [
+        {
+          "caller": "06000656",
+          "site": "IL_0006",
+          "operand": "2B00017B",
+          "method": "06000693",
+          "target": "System.Math::ThrowMinMaxException",
+          "event": "enter",
+          "count": 5
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0000",
+          "operand": "060020DB",
+          "method": "060020DB",
+          "target": "System.SR::get_Argument_MinMaxValue",
+          "event": "enter",
+          "count": 5
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0011",
+          "operand": "06001F58",
+          "method": "06001F58",
+          "target": "System.SR::Format",
+          "event": "service",
+          "count": 5
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_0016",
+          "operand": "06000C87",
+          "method": "06000C87",
+          "target": "System.ArgumentException::.ctor",
+          "event": "service",
+          "count": 5
+        },
+        {
+          "caller": "06000693",
+          "site": "IL_001B",
+          "operand": "00000000",
+          "method": "06000693",
+          "target": "System.Math::ThrowMinMaxException",
+          "event": "throw",
+          "count": 5
+        },
+        {
+          "caller": "060020DB",
+          "site": "IL_0005",
+          "operand": "06001F56",
+          "method": "06001F56",
+          "target": "System.SR::GetResourceString",
+          "event": "service",
+          "count": 5
+        }
+      ],
+      "input_profile": {},
+      "methods": [
+        {
+          "token": "06000656",
+          "name": "System.Math::Clamp",
+          "event": "unwind",
+          "count": 5
+        },
+        {
+          "token": "06000693",
+          "name": "System.Math::ThrowMinMaxException",
+          "event": "throw",
+          "count": 5
+        },
+        {
+          "token": "06000693",
+          "name": "System.Math::ThrowMinMaxException",
+          "event": "unwind",
+          "count": 5
+        },
+        {
+          "token": "06000C87",
+          "name": "System.ArgumentException::.ctor",
+          "event": "service",
+          "count": 5
+        },
+        {
+          "token": "06001F56",
+          "name": "System.SR::GetResourceString",
+          "event": "service",
+          "count": 5
+        },
+        {
+          "token": "06001F58",
+          "name": "System.SR::Format",
+          "event": "service",
+          "count": 5
+        },
+        {
+          "token": "060020DB",
+          "name": "System.SR::get_Argument_MinMaxValue",
+          "event": "return",
+          "count": 5
+        }
+      ]
+    }
+  }
+}

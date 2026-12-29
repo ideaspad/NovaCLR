@@ -1,0 +1,15 @@
+Static sites only {'direct': 279990, 'direct_closed': 60084, 'direct_open': 26442, 'dynamic_or_address': 137023, 'dynamic_or_address_closed': 11967, 'dynamic_or_address_open': 10033, 'indirect': 138, 'interface': 113, 'interface_closed': 16, 'interface_open': 2849, 'unknown_arguments': 850, 'unknown_member': 1153, 'unknown_owner': 166}
+Root System.Linq:0600010D System.Linq.Enumerable::Sum IL
+Unique static instances 1167 {'IL': 1150, 'InternalCall': 8, 'QCall': 7, 'PInvoke': 2}
+Call sites by instance {'direct': 5941, 'interface': 226, 'dynamic_or_address': 216, 'unknown_arguments': 7}
+System.Linq:0600010D System.Linq.Enumerable::Sum IL IL_0001 direct -> System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0005 direct -> System.Linq:06000555 System.Linq.ThrowHelper::ThrowArgumentNullException IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_000D direct -> System.Linq:06000062 System.Linq.Enumerable::TryGetSpan<Int32> IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0015 direct -> System.Linq:06000113 System.Linq.Enumerable::Sum<Int32,Int32> IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0021 interface -> System.Private.CoreLib:0600327A System.Numerics.INumberBase`1<Int32>::get_Zero Abstract
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0028 dynamic_or_address -> System.Private.CoreLib:0600A411 System.Collections.Generic.IEnumerable`1<Int32>::GetEnumerator Abstract Intrinsic
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0031 dynamic_or_address -> System.Private.CoreLib:0600A412 System.Collections.Generic.IEnumerator`1<Int32>::get_Current Abstract
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_003F interface -> System.Private.CoreLib:0600327C System.Numerics.INumberBase`1<Int32>::CreateChecked<Int32> IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_004A interface -> System.Private.CoreLib:060031F8 System.Numerics.IAdditionOperators`3<Int32,Int32,Int32>::op_CheckedAddition IL
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_0051 dynamic_or_address -> System.Private.CoreLib:0600A147 System.Collections.IEnumerator::MoveNext Abstract
+System.Linq:06000112 System.Linq.Enumerable::Sum<Int32,Int32> IL IL_005E dynamic_or_address -> System.Private.CoreLib:060015A4 System.IDisposable::Dispose Abstract

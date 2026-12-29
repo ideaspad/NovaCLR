@@ -1,0 +1,125 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+
+public class Base { }
+public sealed class Child : Base { }
+public enum Flag { A, B }
+public struct ValueTypeExample { public int Value; }
+public sealed class Shadow { public new Type GetType() => typeof(string); }
+
+public static class Entry
+{
+    public static int Plain(int x) => new object().GetType() == typeof(object) ? 1 : 0;
+    public static int Text(int x) => ((object)"x").GetType() == typeof(string) ? 1 : 0;
+    public static int I32(int x) => ((object)x).GetType() == typeof(int) ? 1 : 0;
+    public static int I64(int x) => ((object)(long)x).GetType() == typeof(long) ? 1 : 0;
+    public static int Local(int x) => ((object)new Child()).GetType() == typeof(Child) ? 1 : 0;
+    public static int Subclass(int x) => ((Base)new Child()).GetType() == typeof(Child) ? 1 : 0;
+    public static int Choose(int x)
+    {
+        object o = x < 0 ? new Child() : new Base();
+        Type t = o.GetType();
+        return t == typeof(Child) ? 2 : t == typeof(Base) ? 1 : 0;
+    }
+    public static int Choice(int x)
+    {
+        object o = x < 0 ? (object)"q" : new object();
+        Type t = o.GetType();
+        return t == typeof(string) ? 2 : t == typeof(object) ? 1 : 0;
+    }
+    public static int Mixed(int x)
+    {
+        object o = x < 0 ? (object)(long)x : (object)x;
+        Type t = o.GetType();
+        return t == typeof(long) ? 2 : t == typeof(int) ? 1 : 0;
+    }
+    public static int Null(int x)
+    {
+        object o = null;
+        try { return o.GetType() == typeof(object) ? 1 : 0; }
+        catch (NullReferenceException) { return -11; }
+    }
+    public static int Array(int x) => new int[1].GetType() == new int[2].GetType() ? 1 : 0;
+    public static int Ints(int x) => new int[1].GetType() == typeof(int[]) ? 1 : 0;
+    public static int ByteSelf(int x) => new byte[1].GetType() == new byte[2].GetType() ? 1 : 0;
+    public static int Bytes(int x) => new byte[1].GetType() == typeof(byte[]) ? 1 : 0;
+    public static int Arrays(int x) => new byte[1].GetType() == new int[1].GetType() ? 1 : 0;
+    public static int Strings(int x) => new string[1].GetType() == new string[2].GetType() ? 1 : 0;
+    public static int List(int x) => new System.Collections.Generic.List<int>().GetType() ==
+        new System.Collections.Generic.List<int>().GetType() ? 1 : 0;
+    public static int RuntimeId(int x) => typeof(int).GetType() == typeof(string).GetType() ? 1 : 0;
+    public static int Exception(int x) => ((object)new ArgumentException()).GetType() == typeof(ArgumentException) ? 1 : 0;
+    public static int Enum(int x) => ((object)(Flag)x).GetType() == typeof(Flag) ? 1 : 0;
+    public static int Value(int x) => ((object)new ValueTypeExample()).GetType() == typeof(ValueTypeExample) ? 1 : 0;
+    public static int Hidden(int x) => ((object)new Shadow()).GetType() == typeof(Shadow) ? 1 : 0;
+
+    // The reference process checks actual instruction operands before producing any expected values.
+    static void Write(Converter<int, int> f, params int[] offsets)
+    {
+        var method = f.Method;
+        var il = method.GetMethodBody()!.GetILAsByteArray()!;
+        foreach (int pc in offsets)
+        {
+            int operand = BitConverter.ToInt32(il, pc + 1);
+            var target = method.Module.ResolveMethod(operand)!;
+            if (il[pc] != 0x28 && il[pc] != 0x6F || target.Name != "GetType" ||
+                target.Module != typeof(object).Module ||
+                target.MetadataToken != (method.Name == nameof(RuntimeId) ? 0x06000A84 : 0x060006EB))
+                throw new InvalidDataException(method.Name);
+            Console.Error.WriteLine($"Entry::{method.Name}\tIL_{pc:X4}\t{il[pc]:X2}\t{operand:X8}\tEntry::{method.Name}\t{method.MetadataToken:X8}");
+        }
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", System.Array.ConvertAll(inputs, f)));
+    }
+
+    public static void Main(string[] args)
+    {
+        var core = typeof(object).Module;
+        var get = typeof(object).GetMethod("GetType", Type.EmptyTypes)!;
+        if (Environment.Version.ToString() != "10.0.14" ||
+            !File.ReadAllBytes(core.FullyQualifiedName).SequenceEqual(File.ReadAllBytes(args[0])) ||
+            get.MetadataToken != 0x060006EB || get.IsStatic || get.IsVirtual || get.ReturnType != typeof(Type) ||
+            get.GetMethodImplementationFlags() != MethodImplAttributes.IL ||
+            !get.CustomAttributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IntrinsicAttribute") ||
+            Convert.ToHexString(get.GetMethodBody()!.GetILAsByteArray()!) != "02281B81000628FC0600060228E00500062A" ||
+            Convert.ToHexString(core.ResolveMethod(0x0600811B)!.GetMethodBody()!.GetILAsByteArray()!) != "02281B8100062A")
+            throw new InvalidDataException("CoreLib identity or intrinsic changed");
+        using var pe = new PEReader(File.OpenRead(args[1]));
+        var md = pe.GetMetadataReader();
+        var mr = md.GetMemberReference((MemberReferenceHandle)MetadataTokens.Handle(0x0A000105));
+        var owner = md.GetTypeReference((TypeReferenceHandle)mr.Parent);
+        var scope = md.GetAssemblyReference((AssemblyReferenceHandle)owner.ResolutionScope);
+        if (md.GetString(scope.Name) != "System.Runtime" || md.GetString(owner.Namespace) != "System" ||
+            md.GetString(owner.Name) != "Object" || md.GetString(mr.Name) != "GetType" ||
+            Convert.ToHexString(md.GetBlobBytes(mr.Signature)) != "20001281BD")
+            throw new InvalidDataException("priority MemberRef");
+        Write(Plain, 5);
+        Write(Text, 5);
+        Write(I32, 6);
+        Write(I64, 7);
+        Write(Local, 5);
+        Write(Subclass, 5);
+        Write(Choose, 16);
+        Write(Choice, 16);
+        Write(Mixed, 19);
+        Write(Null, 3);
+        Write(Array, 6, 17);
+        Write(Ints, 6);
+        Write(ByteSelf, 6, 17);
+        Write(Bytes, 6);
+        Write(Arrays, 6, 17);
+        Write(Strings, 6, 17);
+        Write(List, 5, 15);
+        Write(RuntimeId, 10, 25);
+        Write(Exception, 5);
+        Write(Enum, 6);
+        Write(Value, 14);
+        Write(Hidden, 5);
+    }
+}

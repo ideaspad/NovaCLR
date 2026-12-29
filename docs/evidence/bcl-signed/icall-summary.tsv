@@ -1,0 +1,9 @@
+group	rows	status5	status6	native_dispatches	linked_roots
+original-loaded	20	20	0	0	0
+original-reverse	20	20	0	0	0
+original-none	20	20	0	0	0
+original-recovery	40	20	0	15	5
+renamed-loaded	20	20	0	0	0
+renamed-reverse	20	20	0	0	0
+renamed-none	20	20	0	0	0
+renamed-recovery	40	20	0	15	5

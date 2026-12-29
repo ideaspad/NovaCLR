@@ -1,0 +1,2 @@
+AOT v2: 39 methods, 11439 rows, 2224 exceptions, 43695 budget stops, 313 manifest rejections, 2 bad images, switch 1, checked 6, convert 14, MemberRef 17
+CoreLib interpreter: 11 methods, 10695 rows, 3186 exceptions, 48422 budget stops

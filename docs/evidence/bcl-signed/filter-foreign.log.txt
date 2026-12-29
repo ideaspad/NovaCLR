@@ -1,0 +1,15 @@
+PASS Entry::Before 5
+PASS Entry::Read 5
+PASS Entry::Read 5
+PASS Entry::After 5
+NovaCLR priority methods=5 rows=25 exceptions=0
+Entry::Blocked input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: foreign filter requires type projection [Caller.dll!Entry.Blocked]
+Entry::Blocked input=1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: foreign filter requires type projection [Caller.dll!Entry.Blocked]
+Entry::Blocked input=-1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: foreign filter requires type projection [Caller.dll!Entry.Blocked]
+Entry::Blocked input=-2147483648 expected=71 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: foreign filter requires type projection [Caller.dll!Entry.Blocked]
+Entry::Blocked input=2147483647 expected=2147483647 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: foreign filter requires type projection [Caller.dll!Entry.Blocked]

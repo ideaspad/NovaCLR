@@ -1,0 +1,19 @@
+{
+  "callers": 24,
+  "capture": "bcl-scale",
+  "dispatches": 228,
+  "inputs": {
+    "loads.csv": "3a1111a712701994f8b86fcd1c25ec7036f0d6f9ca9cc2db7e3f9daaab050b95",
+    "original.tsv": "4aae23e4c2006f7af5cae02b3703ae104487a60d05112cf9c94aa19c7b3405bf",
+    "priority/audit.tsv": "d7f0071484734efa0d7589b4997a65312e0cc4ce9d36fb15d888b92a45feb88b",
+    "priority/managed.tsv": "4f12a907c8fee0bf6fffa1e1c907d8d925572ec85ad33b1a27cb859a8b62d679",
+    "route-trace.tsv": "265a59c0ce6c7909b6fcd950802cda10b5747e6c0af36c23f6b16cd46c225c66",
+    "scan.jsonl": "a9e110f854334214af53bb7b0d96fb3a9ae4acadec763ee6f0f6297dfa3d193d"
+  },
+  "ops": {
+    "28": 25,
+    "6F": 203
+  },
+  "priority": "c024e216bd3dc56da2ff72e0b3be0b71fa6f367485f1f0c565cc342ab7153fc0",
+  "sites": 46
+}

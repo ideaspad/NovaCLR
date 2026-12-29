@@ -1,0 +1,7 @@
+module,mvid,type,name,signature,token,body,import,intrinsic_attribute,size,static
+System.Diagnostics.DiagnosticSource,051c0f3c-8897-465a-b34f-68f1600bc04c,System.Diagnostics.Metrics.RuntimeMetrics,.cctor,cc=00 arity=0 required=0 ()->Void,06000480,IL,,False,936,True
+System.Diagnostics.DiagnosticSource,051c0f3c-8897-465a-b34f-68f1600bc04c,System.Diagnostics.Metrics.RuntimeMetrics+<>c,<.cctor>b__7_4,cc=20 arity=0 required=0 ()->Int64,0600048B,IL,,False,7,False
+System.Diagnostics.DiagnosticSource,051c0f3c-8897-465a-b34f-68f1600bc04c,System.Diagnostics.Metrics.RuntimeMetrics+<>c,<.cctor>b__7_5,cc=20 arity=0 required=0 ()->Int64,0600048C,IL,,False,7,False
+System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Diagnostics.Tracing.RuntimeEventSource,OnEventCommand,cc=20 arity=0 required=1 (class [System.Private.CoreLib]System.Diagnostics.Tracing.EventCommandEventArgs)->Void,06009D0C,IL,,False,2124,False
+System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Diagnostics.Tracing.RuntimeEventSource+<>c,<OnEventCommand>b__37_23,cc=20 arity=0 required=0 ()->Double,06009D29,IL,,False,8,False
+System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Diagnostics.Tracing.RuntimeEventSource+<>c,<OnEventCommand>b__37_24,cc=20 arity=0 required=0 ()->Double,06009D2A,IL,,False,8,False

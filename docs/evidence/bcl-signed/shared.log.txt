@@ -1,0 +1,8 @@
+PASS ablation only: witnesses=15 caller_sites=3 binding_keys=1 measured_declarations=1
+PASS static_including_measured=2 static_only=1 dynamic_unknown=1 production_missing=unassessed
+binding 10.0.14 win-x64 69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28 47f87616-cc44-40db-91db-a39140060003 System.Private.CoreLib 0600A450 ('Int32',) () System.Collections.Generic.List`1 Add cc=20 arity=0 required=1 (!0)->Void 2001011300
+declaration TASK-039 IntList/0000000B System.Collections, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a System.Collections.Generic.List`1 method Add cc=20 arity=0 required=1 (!0)->Void
+first Entry::Resize b5945cc97d20bbbbd3673f9e2f4d1b3f3d531e00a04bb4834f9ef91f93c86967 06000002 IL_0012 0A000011 input 0 status=5 unsupported constructed receiver
+static-only System.Collections, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a System.Collections.Generic.List`1 method AddRange cc=20 arity=0 required=1 (class [System.Runtime]System.Collections.Generic.IEnumerable`1<!0>)->Void
+unknown ('System.Private.DataContractSerialization', '060013FE', ('Int32',), ()) IL_000C dynamic_or_address ('System.Private.CoreLib', '0600A3FB', ('Int32',), ())
+PASS rejected_mutations=12 synthetic_duplicate_cycle=1

@@ -1,0 +1,611 @@
+{
+  "inputs": {
+    "consumer": "8a70b953063dc10f729d76db9bb715f3911b85f0e2d695f26ed075865c3f3738",
+    "oracle": "f8eb84b5f18b1d16a4326be993c1a98050da13ab364eff4c1c51827f11b6eb1a"
+  },
+  "native": "0527941bcbb889b4a8e5cdeb0ffd99dad08a4f551809a703aa3a87936a487c22",
+  "plain": "320b826a20cfa1a3c4c42735c4da5ba503a66ffef9e8e91c5b1e5cebb09512d2",
+  "raw": "4dab68393ee391619c56471bd2478ab143af94bdd5f5e63c9d0f978c9550e7d6",
+  "reference": {
+    "NumericRefs.dll": "a263a5cb9617df5cefeeec4ced904a18447ea653ddd01de462a9aa7059d39cd6",
+    "cases.tsv": "88b08778ab931a1636163005f18649b91213a3c84f38880e92ea1ce2c8a1c93d"
+  },
+  "runtime": "10.0.14",
+  "sdk": "10.0.403",
+  "sites": [
+    {
+      "binding": "439585b6a4134e5b46c86017cdd291a52ad3774574084745a01548b3a8a2cd38",
+      "caller": "DirectNumericCases::BigIntegerEquals",
+      "entry": "DirectNumericCases::BigIntegerEquals",
+      "method": "06000024",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001B"
+    },
+    {
+      "binding": "9de5ad68ea920c037f789b4f170d384879f412732b35b49bd12c75e0b5f53707",
+      "caller": "DirectNumericCases::BigIntegerEquals",
+      "entry": "DirectNumericCases::BigIntegerEquals",
+      "method": "06000024",
+      "opcode": "28",
+      "site": "IL_000F",
+      "token": "0A00001D"
+    },
+    {
+      "binding": "439585b6a4134e5b46c86017cdd291a52ad3774574084745a01548b3a8a2cd38",
+      "caller": "DirectNumericCases::BigIntegerGetHashCode",
+      "entry": "DirectNumericCases::BigIntegerGetHashCode",
+      "method": "06000022",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001B"
+    },
+    {
+      "binding": "456282661f586dfdb402b5e66c7a8625b4aee803f8aa26dde51890f7f400c97c",
+      "caller": "DirectNumericCases::BigIntegerGetHashCode",
+      "entry": "DirectNumericCases::BigIntegerGetHashCode",
+      "method": "06000022",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A00001C"
+    },
+    {
+      "binding": "456282661f586dfdb402b5e66c7a8625b4aee803f8aa26dde51890f7f400c97c",
+      "caller": "DirectNumericCases::BigIntegerGetHashCode",
+      "entry": "DirectNumericCases::BigIntegerGetHashCode",
+      "method": "06000022",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A00001C"
+    },
+    {
+      "binding": "439585b6a4134e5b46c86017cdd291a52ad3774574084745a01548b3a8a2cd38",
+      "caller": "DirectNumericCases::BigIntegerToString",
+      "entry": "DirectNumericCases::BigIntegerToString",
+      "method": "06000023",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001B"
+    },
+    {
+      "binding": "6fd15a1a36509481529bf576efca689cf9b5be6a595f13e480a0ec3d7d1b710f",
+      "caller": "DirectNumericCases::BigIntegerToString",
+      "entry": "DirectNumericCases::BigIntegerToString",
+      "method": "06000023",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A00001E"
+    },
+    {
+      "binding": "3f3489ff5553163f3e7e03bb6cd57c0f5c1b3f5bc7f75497048129848636d33d",
+      "caller": "DirectNumericCases::BigIntegerToString",
+      "entry": "DirectNumericCases::BigIntegerToString",
+      "method": "06000023",
+      "opcode": "6F",
+      "site": "IL_000E",
+      "token": "0A000012"
+    },
+    {
+      "binding": "fb6e749bbbc2dbba0a0c811f6bfbd56ae5a912e70eb29263e1a67522355fcc95",
+      "caller": "DirectNumericCases::ComplexEquals",
+      "entry": "DirectNumericCases::ComplexEquals",
+      "method": "06000027",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001F"
+    },
+    {
+      "binding": "0154dd2c893ceb05d9183f016f6fe2db25d472fdd86698b73f2f28d8dae56a73",
+      "caller": "DirectNumericCases::ComplexEquals",
+      "entry": "DirectNumericCases::ComplexEquals",
+      "method": "06000027",
+      "opcode": "28",
+      "site": "IL_000F",
+      "token": "0A000021"
+    },
+    {
+      "binding": "fb6e749bbbc2dbba0a0c811f6bfbd56ae5a912e70eb29263e1a67522355fcc95",
+      "caller": "DirectNumericCases::ComplexGetHashCode",
+      "entry": "DirectNumericCases::ComplexGetHashCode",
+      "method": "06000025",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001F"
+    },
+    {
+      "binding": "54b84041b42066560909e7483227de085afb2373a0e41495f73b9316a061b52a",
+      "caller": "DirectNumericCases::ComplexGetHashCode",
+      "entry": "DirectNumericCases::ComplexGetHashCode",
+      "method": "06000025",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A000020"
+    },
+    {
+      "binding": "54b84041b42066560909e7483227de085afb2373a0e41495f73b9316a061b52a",
+      "caller": "DirectNumericCases::ComplexGetHashCode",
+      "entry": "DirectNumericCases::ComplexGetHashCode",
+      "method": "06000025",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A000020"
+    },
+    {
+      "binding": "fb6e749bbbc2dbba0a0c811f6bfbd56ae5a912e70eb29263e1a67522355fcc95",
+      "caller": "DirectNumericCases::ComplexToString",
+      "entry": "DirectNumericCases::ComplexToString",
+      "method": "06000026",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A00001F"
+    },
+    {
+      "binding": "70041640e253b3fba2b56857dea53a9966cf47a23c0fda2e5363bfccf165db7c",
+      "caller": "DirectNumericCases::ComplexToString",
+      "entry": "DirectNumericCases::ComplexToString",
+      "method": "06000026",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A000022"
+    },
+    {
+      "binding": "3f3489ff5553163f3e7e03bb6cd57c0f5c1b3f5bc7f75497048129848636d33d",
+      "caller": "DirectNumericCases::ComplexToString",
+      "entry": "DirectNumericCases::ComplexToString",
+      "method": "06000026",
+      "opcode": "6F",
+      "site": "IL_000E",
+      "token": "0A000012"
+    },
+    {
+      "binding": "917d971de7abaf3d132e68487881b0124c0083d596be26f835d6addd97d85a19",
+      "caller": "DirectNumericCases::DoubleEqualityNaN",
+      "entry": "DirectNumericCases::DoubleEqualityNaN",
+      "method": "0600000E",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000007"
+    },
+    {
+      "binding": "917d971de7abaf3d132e68487881b0124c0083d596be26f835d6addd97d85a19",
+      "caller": "DirectNumericCases::DoubleEqualityZero",
+      "entry": "DirectNumericCases::DoubleEqualityZero",
+      "method": "0600000D",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000007"
+    },
+    {
+      "binding": "f08f8b7c3f1c3387b1ec4e36857dcf0c9785bcac6b474ce94e4d8b82a05b9c19",
+      "caller": "DirectNumericCases::DoubleGreaterThanNaN",
+      "entry": "DirectNumericCases::DoubleGreaterThanNaN",
+      "method": "06000016",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000B"
+    },
+    {
+      "binding": "e11687ce80b94dcb47c013e86e14e349740db8df5121d3c6ec11871faddd5ddd",
+      "caller": "DirectNumericCases::DoubleGreaterThanOrEqualNaN",
+      "entry": "DirectNumericCases::DoubleGreaterThanOrEqualNaN",
+      "method": "06000018",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000C"
+    },
+    {
+      "binding": "e11687ce80b94dcb47c013e86e14e349740db8df5121d3c6ec11871faddd5ddd",
+      "caller": "DirectNumericCases::DoubleGreaterThanOrEqualZero",
+      "entry": "DirectNumericCases::DoubleGreaterThanOrEqualZero",
+      "method": "06000017",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000C"
+    },
+    {
+      "binding": "f08f8b7c3f1c3387b1ec4e36857dcf0c9785bcac6b474ce94e4d8b82a05b9c19",
+      "caller": "DirectNumericCases::DoubleGreaterThanZero",
+      "entry": "DirectNumericCases::DoubleGreaterThanZero",
+      "method": "06000015",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000B"
+    },
+    {
+      "binding": "238645cb45aa277965a1403940041535d07b36eab33c430d58ee36893ef4f06b",
+      "caller": "DirectNumericCases::DoubleInequalityNaN",
+      "entry": "DirectNumericCases::DoubleInequalityNaN",
+      "method": "06000010",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000008"
+    },
+    {
+      "binding": "238645cb45aa277965a1403940041535d07b36eab33c430d58ee36893ef4f06b",
+      "caller": "DirectNumericCases::DoubleInequalityZero",
+      "entry": "DirectNumericCases::DoubleInequalityZero",
+      "method": "0600000F",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000008"
+    },
+    {
+      "binding": "d525b2e18b505725258f4a5f485e6125bb0fe7aef70c5bb1587eb5a39039ae9a",
+      "caller": "DirectNumericCases::DoubleLessThanNaN",
+      "entry": "DirectNumericCases::DoubleLessThanNaN",
+      "method": "06000012",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000009"
+    },
+    {
+      "binding": "88f7f6565eb7a62d5e120a6deff0a66d362a480726d8a3a1115c38386399dfa7",
+      "caller": "DirectNumericCases::DoubleLessThanOrEqualNaN",
+      "entry": "DirectNumericCases::DoubleLessThanOrEqualNaN",
+      "method": "06000014",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000A"
+    },
+    {
+      "binding": "88f7f6565eb7a62d5e120a6deff0a66d362a480726d8a3a1115c38386399dfa7",
+      "caller": "DirectNumericCases::DoubleLessThanOrEqualZero",
+      "entry": "DirectNumericCases::DoubleLessThanOrEqualZero",
+      "method": "06000013",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A00000A"
+    },
+    {
+      "binding": "d525b2e18b505725258f4a5f485e6125bb0fe7aef70c5bb1587eb5a39039ae9a",
+      "caller": "DirectNumericCases::DoubleLessThanZero",
+      "entry": "DirectNumericCases::DoubleLessThanZero",
+      "method": "06000011",
+      "opcode": "28",
+      "site": "IL_000B",
+      "token": "0A000009"
+    },
+    {
+      "binding": "1c5c4767df9b7b3d5168079818a9e120c77f845fea7075ebe15fc698d4ccbec4",
+      "caller": "DirectNumericCases::HalfEquals",
+      "entry": "DirectNumericCases::HalfEquals",
+      "method": "0600001B",
+      "opcode": "28",
+      "site": "IL_0002",
+      "token": "0A00000D"
+    },
+    {
+      "binding": "da72321d4787c76923d1f59935bff66f27636db74085e5a1f3613e62448609e2",
+      "caller": "DirectNumericCases::HalfEquals",
+      "entry": "DirectNumericCases::HalfEquals",
+      "method": "0600001B",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A000010"
+    },
+    {
+      "binding": "1c5c4767df9b7b3d5168079818a9e120c77f845fea7075ebe15fc698d4ccbec4",
+      "caller": "DirectNumericCases::HalfGetHashCode",
+      "entry": "DirectNumericCases::HalfGetHashCode",
+      "method": "06000019",
+      "opcode": "28",
+      "site": "IL_0002",
+      "token": "0A00000D"
+    },
+    {
+      "binding": "727ed0a6d2b18494dff55537a5ea6941ee21bfecd83ecf2dc8ba748b16bd1453",
+      "caller": "DirectNumericCases::HalfGetHashCode",
+      "entry": "DirectNumericCases::HalfGetHashCode",
+      "method": "06000019",
+      "opcode": "28",
+      "site": "IL_000A",
+      "token": "0A00000E"
+    },
+    {
+      "binding": "1c5c4767df9b7b3d5168079818a9e120c77f845fea7075ebe15fc698d4ccbec4",
+      "caller": "DirectNumericCases::HalfToString",
+      "entry": "DirectNumericCases::HalfToString",
+      "method": "0600001A",
+      "opcode": "28",
+      "site": "IL_0002",
+      "token": "0A00000D"
+    },
+    {
+      "binding": "b8061d8ceefd71abc8a52c9ebe035d93e5b8632768f2eb821b5e4c6e2a942a0a",
+      "caller": "DirectNumericCases::HalfToString",
+      "entry": "DirectNumericCases::HalfToString",
+      "method": "0600001A",
+      "opcode": "28",
+      "site": "IL_000A",
+      "token": "0A00000F"
+    },
+    {
+      "binding": "3f3489ff5553163f3e7e03bb6cd57c0f5c1b3f5bc7f75497048129848636d33d",
+      "caller": "DirectNumericCases::HalfToString",
+      "entry": "DirectNumericCases::HalfToString",
+      "method": "0600001A",
+      "opcode": "6F",
+      "site": "IL_000F",
+      "token": "0A000011"
+    },
+    {
+      "binding": "8f70e15e18e1c23d3da934c5b48cef9b327dc129abfe5056208b283016161a73",
+      "caller": "DirectNumericCases::Int128Equals",
+      "entry": "DirectNumericCases::Int128Equals",
+      "method": "0600001E",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000013"
+    },
+    {
+      "binding": "521a9f846b4a97792af6e8a76801a56a6eed4a5cc6aff554dea1f8fc57a58f19",
+      "caller": "DirectNumericCases::Int128Equals",
+      "entry": "DirectNumericCases::Int128Equals",
+      "method": "0600001E",
+      "opcode": "28",
+      "site": "IL_000F",
+      "token": "0A000015"
+    },
+    {
+      "binding": "8f70e15e18e1c23d3da934c5b48cef9b327dc129abfe5056208b283016161a73",
+      "caller": "DirectNumericCases::Int128GetHashCode",
+      "entry": "DirectNumericCases::Int128GetHashCode",
+      "method": "0600001C",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000013"
+    },
+    {
+      "binding": "387ed74e37285a90084d12f6e9d42dcdd0469d29ad5f874e44e1b44b5989c7bb",
+      "caller": "DirectNumericCases::Int128GetHashCode",
+      "entry": "DirectNumericCases::Int128GetHashCode",
+      "method": "0600001C",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A000014"
+    },
+    {
+      "binding": "387ed74e37285a90084d12f6e9d42dcdd0469d29ad5f874e44e1b44b5989c7bb",
+      "caller": "DirectNumericCases::Int128GetHashCode",
+      "entry": "DirectNumericCases::Int128GetHashCode",
+      "method": "0600001C",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A000014"
+    },
+    {
+      "binding": "8f70e15e18e1c23d3da934c5b48cef9b327dc129abfe5056208b283016161a73",
+      "caller": "DirectNumericCases::Int128ToString",
+      "entry": "DirectNumericCases::Int128ToString",
+      "method": "0600001D",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000013"
+    },
+    {
+      "binding": "8e4b157b19a2d1cfad1442f926f19c2a735ec5ee45d24d852cab79d81e74e782",
+      "caller": "DirectNumericCases::Int128ToString",
+      "entry": "DirectNumericCases::Int128ToString",
+      "method": "0600001D",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A000016"
+    },
+    {
+      "binding": "3f3489ff5553163f3e7e03bb6cd57c0f5c1b3f5bc7f75497048129848636d33d",
+      "caller": "DirectNumericCases::Int128ToString",
+      "entry": "DirectNumericCases::Int128ToString",
+      "method": "0600001D",
+      "opcode": "6F",
+      "site": "IL_000E",
+      "token": "0A000012"
+    },
+    {
+      "binding": "bf9dab3a7df2f5b445d82ec6fdc0d3177c51f765beb23d6cb7138076d3b852b3",
+      "caller": "DirectNumericCases::SingleEqualityNaN",
+      "entry": "DirectNumericCases::SingleEqualityNaN",
+      "method": "06000002",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000001"
+    },
+    {
+      "binding": "bf9dab3a7df2f5b445d82ec6fdc0d3177c51f765beb23d6cb7138076d3b852b3",
+      "caller": "DirectNumericCases::SingleEqualityZero",
+      "entry": "DirectNumericCases::SingleEqualityZero",
+      "method": "06000001",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000001"
+    },
+    {
+      "binding": "333f31e358ceb28cabcee9666eb0f6a8945a88e4b1fdae60f2c6097c18c31bfa",
+      "caller": "DirectNumericCases::SingleGreaterThanNaN",
+      "entry": "DirectNumericCases::SingleGreaterThanNaN",
+      "method": "0600000A",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000005"
+    },
+    {
+      "binding": "540549020b862f14178ca2045c1ec1e2b67edc765ee1debf8635664603bfba57",
+      "caller": "DirectNumericCases::SingleGreaterThanOrEqualNaN",
+      "entry": "DirectNumericCases::SingleGreaterThanOrEqualNaN",
+      "method": "0600000C",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000006"
+    },
+    {
+      "binding": "540549020b862f14178ca2045c1ec1e2b67edc765ee1debf8635664603bfba57",
+      "caller": "DirectNumericCases::SingleGreaterThanOrEqualZero",
+      "entry": "DirectNumericCases::SingleGreaterThanOrEqualZero",
+      "method": "0600000B",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000006"
+    },
+    {
+      "binding": "333f31e358ceb28cabcee9666eb0f6a8945a88e4b1fdae60f2c6097c18c31bfa",
+      "caller": "DirectNumericCases::SingleGreaterThanZero",
+      "entry": "DirectNumericCases::SingleGreaterThanZero",
+      "method": "06000009",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000005"
+    },
+    {
+      "binding": "8f5346f966b1fe9b097387d7cd903a4ec6e2a7d12d3af2aa88139586bdbd8db8",
+      "caller": "DirectNumericCases::SingleInequalityNaN",
+      "entry": "DirectNumericCases::SingleInequalityNaN",
+      "method": "06000004",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000002"
+    },
+    {
+      "binding": "8f5346f966b1fe9b097387d7cd903a4ec6e2a7d12d3af2aa88139586bdbd8db8",
+      "caller": "DirectNumericCases::SingleInequalityZero",
+      "entry": "DirectNumericCases::SingleInequalityZero",
+      "method": "06000003",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000002"
+    },
+    {
+      "binding": "2b4ef999b32ceb583998bf2261bbdea3f4cb3505a122a7aa392b7d72874775dd",
+      "caller": "DirectNumericCases::SingleLessThanNaN",
+      "entry": "DirectNumericCases::SingleLessThanNaN",
+      "method": "06000006",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000003"
+    },
+    {
+      "binding": "76cc1eb963434a95fd6be99debafb40cc24f9144571e58ca05739a482a7a621a",
+      "caller": "DirectNumericCases::SingleLessThanOrEqualNaN",
+      "entry": "DirectNumericCases::SingleLessThanOrEqualNaN",
+      "method": "06000008",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000004"
+    },
+    {
+      "binding": "76cc1eb963434a95fd6be99debafb40cc24f9144571e58ca05739a482a7a621a",
+      "caller": "DirectNumericCases::SingleLessThanOrEqualZero",
+      "entry": "DirectNumericCases::SingleLessThanOrEqualZero",
+      "method": "06000007",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000004"
+    },
+    {
+      "binding": "2b4ef999b32ceb583998bf2261bbdea3f4cb3505a122a7aa392b7d72874775dd",
+      "caller": "DirectNumericCases::SingleLessThanZero",
+      "entry": "DirectNumericCases::SingleLessThanZero",
+      "method": "06000005",
+      "opcode": "28",
+      "site": "IL_0007",
+      "token": "0A000003"
+    },
+    {
+      "binding": "31d23dbaf353c99772c06779a639df8a9ab892e534bdf26e6924d3b44cebfded",
+      "caller": "DirectNumericCases::TotalOrderEquals",
+      "entry": "DirectNumericCases::TotalOrderEquals",
+      "method": "06000029",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A000024"
+    },
+    {
+      "binding": "72be3220fc001b66f98a585c036bce185c9988e7780516b9fd2efa196e663cf1",
+      "caller": "DirectNumericCases::TotalOrderGetHashCode",
+      "entry": "DirectNumericCases::TotalOrderGetHashCode",
+      "method": "06000028",
+      "opcode": "28",
+      "site": "IL_000A",
+      "token": "0A000023"
+    },
+    {
+      "binding": "72be3220fc001b66f98a585c036bce185c9988e7780516b9fd2efa196e663cf1",
+      "caller": "DirectNumericCases::TotalOrderGetHashCode",
+      "entry": "DirectNumericCases::TotalOrderGetHashCode",
+      "method": "06000028",
+      "opcode": "28",
+      "site": "IL_0011",
+      "token": "0A000023"
+    },
+    {
+      "binding": "ac275a3163773077fe0598b52f392776cf712f5f6d61069ae7ad8a8496ae955b",
+      "caller": "DirectNumericCases::UInt128Equals",
+      "entry": "DirectNumericCases::UInt128Equals",
+      "method": "06000021",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000017"
+    },
+    {
+      "binding": "23496d82e30a68804dfac9c083f570cd796e70a3400454bd80e04670c1a9e278",
+      "caller": "DirectNumericCases::UInt128Equals",
+      "entry": "DirectNumericCases::UInt128Equals",
+      "method": "06000021",
+      "opcode": "28",
+      "site": "IL_000F",
+      "token": "0A000019"
+    },
+    {
+      "binding": "ac275a3163773077fe0598b52f392776cf712f5f6d61069ae7ad8a8496ae955b",
+      "caller": "DirectNumericCases::UInt128GetHashCode",
+      "entry": "DirectNumericCases::UInt128GetHashCode",
+      "method": "0600001F",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000017"
+    },
+    {
+      "binding": "0bdb43901b16fcd444f89e9502b34f01503b7f5cf6e7d40c97ea73c0d1b59764",
+      "caller": "DirectNumericCases::UInt128GetHashCode",
+      "entry": "DirectNumericCases::UInt128GetHashCode",
+      "method": "0600001F",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A000018"
+    },
+    {
+      "binding": "0bdb43901b16fcd444f89e9502b34f01503b7f5cf6e7d40c97ea73c0d1b59764",
+      "caller": "DirectNumericCases::UInt128GetHashCode",
+      "entry": "DirectNumericCases::UInt128GetHashCode",
+      "method": "0600001F",
+      "opcode": "28",
+      "site": "IL_0010",
+      "token": "0A000018"
+    },
+    {
+      "binding": "ac275a3163773077fe0598b52f392776cf712f5f6d61069ae7ad8a8496ae955b",
+      "caller": "DirectNumericCases::UInt128ToString",
+      "entry": "DirectNumericCases::UInt128ToString",
+      "method": "06000020",
+      "opcode": "28",
+      "site": "IL_0001",
+      "token": "0A000017"
+    },
+    {
+      "binding": "998cb0fe05e3785b15116ea867abaa8ef52cd1c93f65614e8e9faafeb0ad5b32",
+      "caller": "DirectNumericCases::UInt128ToString",
+      "entry": "DirectNumericCases::UInt128ToString",
+      "method": "06000020",
+      "opcode": "28",
+      "site": "IL_0009",
+      "token": "0A00001A"
+    },
+    {
+      "binding": "3f3489ff5553163f3e7e03bb6cd57c0f5c1b3f5bc7f75497048129848636d33d",
+      "caller": "DirectNumericCases::UInt128ToString",
+      "entry": "DirectNumericCases::UInt128ToString",
+      "method": "06000020",
+      "opcode": "6F",
+      "site": "IL_000E",
+      "token": "0A000012"
+    }
+  ]
+}

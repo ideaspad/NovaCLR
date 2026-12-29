@@ -1,0 +1,79 @@
+// .NET 10.0.14 Microsoft controls. Preserve the legal image. The malformed
+// clones only exercise NovaCLR's validation and are never loaded here.
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+foreach (var name in new[] { "CreateChecked", "TryConvertFromChecked", "TryConvertToChecked" })
+{
+    var method = typeof(INumberBase<>).GetMethods(BindingFlags.Static | BindingFlags.Public |
+        BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Single(m => m.Name == name);
+    Console.WriteLine($"{Environment.Version}\t{method.DeclaringType}\t{method.Name}\t" +
+        $"{method.MetadataToken:X8}\t{method.Attributes}\tIL={method.GetMethodBody()?.GetILAsByteArray()?.Length ?? 0}");
+    if (!method.IsVirtual || (name == "CreateChecked" ? !method.IsPublic || method.IsAbstract :
+            !method.IsFamily || !method.IsAbstract))
+        throw new InvalidDataException("Unexpected generic math metadata");
+}
+
+byte[] bytes = File.ReadAllBytes(args[0]);
+using var pe = new PEReader(new MemoryStream(bytes));
+var reader = pe.GetMetadataReader();
+
+TypeDefinitionHandle Find(string name) =>
+    reader.TypeDefinitions.Single(h => reader.GetString(reader.GetTypeDefinition(h).Name) == name);
+
+int Cell(TableIndex table, EntityHandle handle, int column)
+{
+    if (reader.GetTableRowSize(table) != 6) throw new InvalidDataException($"Unexpected layout {table}");
+    return pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(table)
+        + 6 * (MetadataTokens.GetRowNumber(handle) - 1) + column;
+}
+
+void Write(string name, int offset, int before, int after)
+{
+    if (before == after || BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset)) != before)
+        throw new InvalidDataException($"Unexpected {name} value");
+    var copy = (byte[])bytes.Clone();
+    BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(offset), checked((ushort)after));
+    using var stream = File.Open(name + "/Defaults.dll", FileMode.CreateNew);
+    stream.Write(copy);
+    Console.WriteLine($"{name}\t{offset:X}\t{before:X}\t{after:X}");
+}
+
+MethodDefinitionHandle Offset(byte input) => reader.GetTypeDefinition(Find("IRoot")).GetMethods().Single(h =>
+{
+    var method = reader.GetMethodDefinition(h);
+    return reader.GetString(method.Name) == "Offset" &&
+        reader.GetBlobBytes(method.Signature).AsSpan().SequenceEqual(new byte[] { 0, 1, 8, input });
+});
+MethodImplementationHandle Mapping(string name) => reader.GetTypeDefinition(Find(name)).GetMethodImplementations()
+    .Single(h => reader.GetMethodImplementation(h).MethodDeclaration == Offset(8));
+int Body(MethodImplementationHandle handle) =>
+    MetadataTokens.GetRowNumber(reader.GetMethodImplementation(handle).MethodBody) << 1;
+var left = Mapping("ILeft");
+Write("owner", Cell(TableIndex.MethodImpl, left, 2), Body(left), Body(Mapping("IRight")));
+Write("signature", Cell(TableIndex.MethodImpl, left, 4), MetadataTokens.GetRowNumber(Offset(8)) << 1,
+      MetadataTokens.GetRowNumber(Offset(9)) << 1);
+
+// Keep the generic signature and both type and method substitutions intact.
+// A non-interface caller cannot invoke this protected slot directly.
+var convert = reader.GetTypeDefinition(Find("Timing")).GetMethods()
+    .Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == "Convert");
+var il = pe.GetMethodBody(convert.RelativeVirtualAddress).GetILBytes();
+int prefix = Enumerable.Range(0, il.Length - 10).Single(i =>
+    il[i] == 0xfe && il[i + 1] == 0x16 && il[i + 6] == 0x28);
+var spec = (MethodSpecificationHandle)MetadataTokens.Handle(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(prefix + 7)));
+var member = (MemberReferenceHandle)reader.GetMethodSpecification(spec).Method;
+var reference = reader.GetMemberReference(member);
+var read = reader.GetTypeDefinition(Find("IConvert`1")).GetMethods()
+    .Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == "Read");
+if (reader.GetString(reference.Name) != "From" || !reader.GetBlobBytes(read.Signature).AsSpan().SequenceEqual(
+        reader.GetBlobBytes(reference.Signature))) throw new InvalidDataException("Expected matching closed signature");
+Write("access", Cell(TableIndex.MemberRef, member, 2), MetadataTokens.GetHeapOffset(reference.Name),
+      MetadataTokens.GetHeapOffset(read.Name));

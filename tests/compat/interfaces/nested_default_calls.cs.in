@@ -1,0 +1,514 @@
+using System;
+using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+public interface ICounter
+{
+    int Add(int delta) => delta + 3;
+    int Add(uint delta) => (int)delta - 5;
+    int Read() => 7;
+    int Twice(int n) => Add(n) * 3 + Add(11) * 5 + Read();
+    int Relay(int n) => Twice(n) * 7 - Add(13) + Read();
+    int Select(int n) => Add(n) - Add((uint)n);
+    int Probe<U>(U x, int n) => Update<U>(x, n) * 3 + Read();
+    int Update<U>(U x, int n) => n - 17;
+    object Identity() => this;
+    int Same(int n) => ReferenceEquals(this, Identity()) ? n + 19 : n - 101;
+    int Spare(int n) => n + 103;
+    int Maybe(int n) => n == 0 ? 83 : Add(n);
+    int TakeOther(ICounter other, int n) => this.Add(n);
+}
+
+public struct Increment<T> : ICounter
+{
+    public T Marker;
+    public int Value;
+
+    public int Add(int n)
+    {
+        Value += n;
+        return Value;
+    }
+
+    public readonly int Add(T n) => -103;
+    public int Read() => Value + 1;
+    public int Update<U>(int x, int n) => -107;
+
+    public int Update<U>(U x, int n)
+    {
+        Value += n + 23;
+        return Value;
+    }
+}
+
+public struct Decrement<T> : ICounter
+{
+    public T Marker;
+    public int Value;
+    public readonly int Add(int n) => -109;
+
+    int ICounter.Add(int n)
+    {
+        Value -= n;
+        return Value;
+    }
+
+    int ICounter.Add(uint n)
+    {
+        Value -= (int)n + 29;
+        return Value;
+    }
+
+    readonly int ICounter.Read() => Value;
+
+    int ICounter.Update<U>(U x, int n)
+    {
+        Value -= n + 31;
+        return Value;
+    }
+}
+
+public sealed class ClassCounter : ICounter
+{
+    public int Value;
+
+    public int Add(int n)
+    {
+        Value += n;
+        return Value;
+    }
+
+    public int Read() => Value + 2;
+}
+
+public interface IShift<T> : ICounter
+{
+    int ICounter.Add(int n) => n + 37;
+}
+
+public interface ILower<T> : ICounter
+{
+    int ICounter.Add(int n) => n - 89;
+}
+
+public interface IJoin<T> : IShift<T>, ILower<T>
+{
+    int ICounter.Add(int n) => n + 97;
+}
+
+public interface IRemoved<T> : ICounter
+{
+    abstract int ICounter.Add(int n);
+}
+
+public interface IRestore<T> : IRemoved<T>
+{
+    int ICounter.Add(int n) => n - 101;
+}
+
+public struct Joined<T> : IJoin<T> { public T Marker; }
+public struct Restored<T> : IRestore<T> { public T Marker; }
+public struct Shifted<T> : IShift<T> { public T Marker; }
+public struct Empty<T> : ICounter { public T Marker; }
+
+public interface IStore<T>
+{
+    int Put(T value);
+    int Store(T value) => Put(value) * 3 + Put(value);
+}
+
+public interface IDerivedStore<T> : IStore<T>
+{
+    int Wrap(T value) => Store(value) * 2 + Put(value);
+}
+
+public interface IFixedStore : IStore<int>
+{
+    int FixedWrap(int value) => Store(value) + Put(value);
+}
+
+public interface IHybrid<T> : ICounter
+{
+    int Cross(T value, int n) => Twice(n) + Add(n);
+}
+
+public struct Storage<T> : IStore<T>
+{
+    public T Last;
+    public int Visits;
+
+    public int Put(T value)
+    {
+        Last = value;
+        return ++Visits;
+    }
+}
+
+public struct OrdinaryStorage : IStore<int>
+{
+    public int Last;
+    public int Visits;
+
+    public int Put(int value)
+    {
+        Last = value;
+        return ++Visits;
+    }
+}
+
+public struct DerivedStorage<T> : IDerivedStore<T>
+{
+    public T Last;
+    public int Visits;
+
+    public int Put(T value)
+    {
+        Last = value;
+        return ++Visits;
+    }
+}
+
+public struct FixedStorage<T> : IFixedStore
+{
+    public T Tag;
+    public int Visits;
+
+    public int Put(int value)
+    {
+        Visits += value + 1;
+        return Visits;
+    }
+}
+
+public struct HybridStorage<T> : IHybrid<T>
+{
+    public T Tag;
+    public int Value;
+
+    public int Add(int n)
+    {
+        Value += n + 4;
+        return Value;
+    }
+
+    public int Read() => Value;
+}
+
+public sealed class ClassStorage : IStore<int>
+{
+    public int Visits;
+
+    public int Put(int value)
+    {
+        Visits += value + 2;
+        return Visits;
+    }
+}
+
+public sealed class BoxHybrid : IHybrid<int>
+{
+    public int Value;
+
+    public int Add(int n)
+    {
+        Value += n + 6;
+        return Value;
+    }
+
+    public int Read() => Value + 3;
+}
+
+public interface IBox<T>
+{
+    int Read(T x) => 17;
+    int Spare(T x) => 27;
+    int Count() => 11;
+    object Self() => this;
+    int Twice(T x) => Read(x) * 3 + Read(x);
+    int Relay(T x) => Twice(x) * 5 - Read(x) + Count();
+    int Same(T x) => ReferenceEquals(this, Self()) ? Read(x) + 13 : -99;
+    int Maybe(T x, int n) => n == 0 ? 83 : Read(x);
+    int Rank<U>(T x, U y, int n) => n + 19;
+    int Probe<U>(T x, U y, int n) => Rank<U>(x, y, n) * 3 + Rank<int>(x, n, n) + Read(x);
+    int TakeOther(object other, T x) => this.Read(x);
+}
+
+public interface IBoxLeft<T> : IBox<T>
+{
+    int IBox<T>.Read(T x) => 31;
+    int IBox<T>.Rank<U>(T x, U y, int n) => n + 33;
+}
+
+public interface IBoxRight<T> : IBox<T>
+{
+    int IBox<T>.Read(T x) => 43;
+}
+
+public interface IBoxJoin<T> : IBoxLeft<T>, IBoxRight<T>
+{
+    int IBox<T>.Read(T x) => 59;
+}
+
+public interface IBoxRemoved<T> : IBox<T>
+{
+    abstract int IBox<T>.Read(T x);
+}
+
+public interface IBoxRestore<T> : IBoxRemoved<T>
+{
+    int IBox<T>.Read(T x) => 67;
+}
+
+public interface IBoxBackup<T> : IBox<T>
+{
+    int IBox<T>.Spare(T x) => 71;
+}
+
+public interface IBoxDerived<T> : IBox<T>
+{
+    int Wrap(T x) => Twice(x) * 2 + Read(x);
+}
+
+public interface IBoxFixed : IBox<int>
+{
+    int FixedWrap(int x) => Twice(x) + Read(x);
+}
+
+public sealed class BoxPlain : IBox<int> { }
+
+public sealed class BoxWinner : IBox<int>
+{
+    public int Acc;
+
+    public int Read(int x)
+    {
+        Acc += x + 5;
+        return Acc;
+    }
+
+    public int Rank<U>(int x, U y, int n) => x + n + 41;
+}
+
+public sealed class BoxExplicit : IBoxJoin<int>
+{
+    public int Acc;
+
+    int IBox<int>.Read(int x)
+    {
+        Acc -= x - 9;
+        return Acc;
+    }
+}
+
+public sealed class BoxBranch : IBoxLeft<int> { }
+public sealed class BoxJoined : IBoxJoin<int> { }
+public sealed class BoxRestored : IBoxRestore<int> { }
+public sealed class BoxDual : IBoxLeft<int>, IBoxRight<uint> { }
+public sealed class BoxUnsigned : IBox<uint> { }
+public sealed class BoxSub : IBoxDerived<int> { public int Read(int x) => x + 21; }
+public sealed class BoxFixed : IBoxFixed { public int Read(int x) => x + 29; }
+
+public static class NestedCalls
+{
+    private static int Read<S>(S receiver, int n) where S : struct, ICounter => receiver.Twice(n);
+    private static int Relay<S>(S receiver, int n) where S : struct, ICounter => receiver.Relay(n);
+    private static int Select<S>(S receiver, int n) where S : struct, ICounter => receiver.Select(n);
+    private static int Probe<S, U>(S receiver, U x, int n) where S : struct, ICounter => receiver.Probe<U>(x, n);
+    private static int Store<S, T>(S receiver, T value) where S : struct, IStore<T> => receiver.Store(value);
+    private static int WrapStore<S, T>(S receiver, T value) where S : struct, IDerivedStore<T> => receiver.Wrap(value);
+    private static int FixedWrapStore<S>(S receiver, int value) where S : struct, IFixedStore => receiver.FixedWrap(value);
+    private static int CrossHybrid<S, T>(S receiver, T value, int n) where S : struct, IHybrid<T> => receiver.Cross(value, n);
+    private static int Skip<S>(S receiver) where S : struct, ICounter => receiver.Maybe(0);
+    private static int Same<S>(S receiver, int n) where S : struct, ICounter => receiver.Same(n);
+    private static int TakeOther<S>(S receiver, ICounter other, int n) where S : struct, ICounter => receiver.TakeOther(other, n);
+
+    // Witness closed MemberRefs / MethodSpecs used by negative cross-closure tamper checks.
+    private static int WitnessUintStore(Storage<uint> s, uint v) => s.Put(v);
+    private static int WitnessUintBox(BoxUnsigned b, uint v) => ((IBox<uint>)b).Read(v);
+    private static int WitnessUintBoxRank<U>(BoxUnsigned b, uint x, U y, int n) => ((IBox<uint>)b).Rank<U>(x, y, n);
+    private static int WitnessUintStoreFace<S>(S s, uint v) where S : struct, IStore<uint> => s.Put(v);
+
+    // Each constrained default starts from a new box. Its two Add calls
+    // mutate one payload. The direct constrained Read still sees the source.
+    private static int Copies<S>(S receiver, int n) where S : struct, ICounter
+    {
+        int first = receiver.Twice(n);
+        int after = receiver.Read();
+        int second = receiver.Twice(41);
+        return first - second + after * 11 + receiver.Read();
+    }
+
+    private static int OrdinaryCopies(OrdinaryStorage receiver, int n)
+    {
+        int first = Store(receiver, n);
+        int second = Store(receiver, n + 3);
+        return first * 5 + second + receiver.Visits * 7;
+    }
+
+    // Closed struct + non-generic interface
+    public static int Implicit(int n) => Read(new Increment<int> { Value = 43 }, n);
+    public static int Explicit(int n) => Read(new Decrement<long> { Value = 47 }, n);
+    public static int Again(int n) => Relay(new Increment<uint> { Value = 53 }, n);
+    public static int Different(int n) => Select(new Decrement<int> { Value = 59 }, n);
+    public static int Default(int n) => Read(default(Empty<int>), n);
+    public static int Branch(int n) => Read(default(Shifted<int>), n);
+    public static int Diamond(int n) => Read(default(Joined<long>), n);
+    public static int Reabstract(int n) => Read(default(Restored<int>), n);
+    public static int Bypass(int n) => Skip(default(Joined<long>)) + Skip(default(Restored<int>)) + n;
+    public static int First(int n) => Copies(new Increment<int> { Value = 61 }, n);
+    public static int Second(int n) => Copies(new Decrement<int> { Value = 67 }, n);
+    public static int SameBox(int n) => Same(default(Increment<int>), n);
+    public static int Generic(int n) => Probe(new Increment<int> { Value = 71 }, n, n);
+    public static int ExplicitGeneric(int n) => Probe(new Decrement<int> { Value = 73 }, "x", n);
+    public static int OtherGuard(int n) => TakeOther(new Increment<int> { Value = 15 }, new ClassCounter { Value = 9 }, n);
+    public static int MixedClassCounter(int n)
+    {
+        ICounter c = new ClassCounter { Value = 37 };
+        return c.Twice(n) + c.Relay(n);
+    }
+
+    // Closed struct / ordinary struct + generic & inherited interfaces
+    public static int Contract(int n) => Store(new Storage<int> { Visits = n }, n);
+    public static int Wide(int n) => Store(new Storage<long> { Visits = n }, (long)n << 32);
+    public static int OrdinaryGeneric(int n) => OrdinaryCopies(new OrdinaryStorage { Visits = n }, n);
+    public static int DerivedStructFace(int n) => WrapStore(new DerivedStorage<int> { Visits = n }, n);
+    public static int FixedStructFace(int n) => FixedWrapStore(new FixedStorage<uint> { Visits = n }, n);
+    public static int GenericToPlainStruct(int n) => CrossHybrid(new HybridStorage<int> { Value = 12 }, n, n);
+
+    // Closed classes + generic & inherited interfaces
+    public static int ClassDefault(int n)
+    {
+        var p = new BoxPlain();
+        return ((IBox<int>)p).Twice(n) + ((IBox<int>)p).Relay(n) + ((IBox<int>)p).Same(n);
+    }
+
+    public static int ClassImplicit(int n)
+    {
+        var w = new BoxWinner { Acc = 10 };
+        return ((IBox<int>)w).Twice(n) + ((IBox<int>)w).Relay(n);
+    }
+
+    public static int ClassExplicit(int n) => ((IBox<int>)new BoxExplicit { Acc = 25 }).Twice(n);
+    public static int ClassBranch(int n) => ((IBox<int>)new BoxBranch()).Relay(n);
+    public static int ClassDiamond(int n) => ((IBox<int>)new BoxJoined()).Twice(n);
+    public static int ClassReabstract(int n) => ((IBox<int>)new BoxRestored()).Twice(n);
+    public static int ClassBypass(int n) => ((IBox<int>)new BoxJoined()).Maybe(n, 0) + ((IBox<int>)new BoxRestored()).Maybe(n, 0) + n;
+
+    public static int ClassDual(int n)
+    {
+        var d = new BoxDual();
+        return ((IBox<int>)d).Twice(n) * 7 + ((IBox<uint>)d).Twice((uint)n) + n;
+    }
+
+    public static int ClassDerivedFace(int n) => ((IBoxDerived<int>)new BoxSub()).Wrap(n);
+    public static int ClassFixedFace(int n) => ((IBoxFixed)new BoxFixed()).FixedWrap(n);
+    public static int ClassGenericToPlain(int n) => ((IHybrid<int>)new BoxHybrid { Value = 14 }).Cross(n, n);
+
+    public static int ClassGenericMethod(int n) =>
+        ((IBox<int>)new BoxPlain()).Probe<string>(n, "a", n) +
+        ((IBox<int>)new BoxWinner { Acc = 3 }).Probe<string>(n, "b", n) +
+        ((IBox<int>)new BoxBranch()).Probe<string>(n, "c", n);
+
+    public static int ClassOtherGuard(int n) => ((IBox<int>)new BoxPlain()).TakeOther(new object(), n);
+    public static int ClassCoexistStore(int n) => ((IStore<int>)new ClassStorage { Visits = n }).Store(n);
+    public static int Mixed(int n) => Implicit(n) - Explicit(n) * 3 + Default(n) + Branch(n) + ClassDefault(n);
+    public static int Local(int n) => n + 79;
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length > 0)
+        {
+            if (args[0] == "sites")
+            {
+                Sites();
+                return;
+            }
+            // Used to verify .NET 10.0.14 throws the exact same exception on fault mutants.
+            Func<int, int> target = args[0] switch
+            {
+                "Diamond" => Diamond,
+                "Reabstract" => Reabstract,
+                "ClassDiamond" => ClassDiamond,
+                "ClassReabstract" => ClassReabstract,
+                _ => throw new ArgumentException(args[0])
+            };
+            try
+            {
+                _ = target(0);
+                Console.WriteLine("OK");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.GetType().FullName);
+            }
+            return;
+        }
+        // Keep witness helpers referenced without running them in normal entries.
+        _ = WitnessUintStore(default, 0u) + WitnessUintBox(new BoxUnsigned(), 0u) +
+            WitnessUintBoxRank(new BoxUnsigned(), 0u, "w", 0) + WitnessUintStoreFace(default(Storage<uint>), 0u);
+        foreach (var f in new Func<int, int>[] {
+            Implicit, Explicit, Again, Different, Default, Branch, Diamond, Reabstract, Bypass,
+            First, Second, SameBox, Generic, ExplicitGeneric, OtherGuard, MixedClassCounter,
+            Contract, Wide, OrdinaryGeneric, DerivedStructFace, FixedStructFace, GenericToPlainStruct,
+            ClassDefault, ClassImplicit, ClassExplicit, ClassBranch, ClassDiamond, ClassReabstract,
+            ClassBypass, ClassDual, ClassDerivedFace, ClassFixedFace, ClassGenericToPlain,
+            ClassGenericMethod, ClassOtherGuard, ClassCoexistStore, Mixed, Local })
+        {
+            Console.Write($"NestedCalls\t{f.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{f(n)}");
+            Console.WriteLine();
+        }
+    }
+
+    private static void Sites()
+    {
+        using var file = File.OpenRead(typeof(NestedCalls).Assembly.Location);
+        using var pe = new PEReader(file);
+        var md = pe.GetMetadataReader();
+        if (md.GetTableRowSize(TableIndex.MethodImpl) != 6)
+            throw new InvalidDataException("Expected small MethodImpl indices");
+        foreach (var handle in md.TypeDefinitions)
+        {
+            var type = md.GetTypeDefinition(handle);
+            string owner = md.GetString(type.Name);
+            foreach (var row in type.GetMethodImplementations())
+            {
+                var mapping = md.GetMethodImplementation(row);
+                int pos = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(TableIndex.MethodImpl)
+                        + (MetadataTokens.GetRowNumber(row) - 1) * 6;
+                if (mapping.MethodDeclaration.Kind == HandleKind.MethodDefinition)
+                {
+                    Console.WriteLine($"MAPDEF {owner} {pos} {MetadataTokens.GetRowNumber(mapping.MethodBody)} " +
+                        MetadataTokens.GetRowNumber(mapping.MethodDeclaration));
+                }
+                else if (mapping.MethodDeclaration.Kind == HandleKind.MemberReference)
+                {
+                    var mr = md.GetMemberReference((MemberReferenceHandle)mapping.MethodDeclaration);
+                    Console.WriteLine($"MAPREF {owner} {md.GetString(mr.Name)} {pos} " +
+                        $"{MetadataTokens.GetToken(mapping.MethodBody):X8} " +
+                        $"{MetadataTokens.GetToken(mapping.MethodDeclaration):X8}");
+                }
+            }
+            foreach (var row in type.GetMethods())
+            {
+                var method = md.GetMethodDefinition(row);
+                string name = md.GetString(method.Name);
+                if (owner == "ICounter" && name is "Add" or "Spare")
+                    Console.WriteLine($"SLOT {name} {Convert.ToHexString(md.GetBlobBytes(method.Signature))} " +
+                        MetadataTokens.GetRowNumber(row));
+                if ((owner == "Increment`1" && name == "Read") ||
+                    (owner == "ICounter" && name is "Twice" or "Probe" or "Maybe" or "TakeOther") ||
+                    (owner == "IStore`1" && name == "Store") ||
+                    (owner == "IBox`1" && name is "Twice" or "Probe" or "TakeOther") ||
+                    (owner == "NestedCalls" && name is "WitnessUintBox" or "WitnessUintBoxRank" or "WitnessUintStoreFace"))
+                {
+                    var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
+                    Console.WriteLine($"IL {owner}.{name} {Convert.ToHexString(il)}");
+                }
+            }
+        }
+    }
+}

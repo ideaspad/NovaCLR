@@ -1,0 +1,10 @@
+stage	mode	passed_roots	passed_rows	rejected_rows	signed_target	prior_linked	scalar_rejection	dispatch_rows	managed_rows	signed_direct	signed_events
+removed	pair	178	890	0	0	0	0	59235	22975	6651	20715
+removed	reverse	178	890	0	0	0	0	59235	22975	6651	20715
+removed	none	0	0	890	330	25	535	0	0	0	0
+removed	facade	0	0	890	330	25	535	0	0	0	0
+removed	core	0	0	890	330	25	535	0	0	0	0
+removed	dupFacade	0	0	890	330	25	535	0	0	0	0
+removed	dupCore	0	0	890	330	25	535	0	0	0	0
+removed	all	178	890	0	0	0	0	59235	22975	6651	20715
+removed	restore	178	890	0	0	0	0	59235	22975	6651	20715

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>NovaCLR interpreter verification</title>
+<link rel="icon" href="data:,">
+<img alt="" src="hold">
+<script src="bundle.js"></script>
+<script>
+async function hash(bytes) {
+    const value = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(value), x => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function verify() {
+    const response = await fetch("bundle.wasm", { cache: "no-store" });
+    if (!response.ok) throw new Error("Wasm download failed");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const loads = /*NOVACLR_LOADS*/[];
+    const runs = [];
+    for (const table of ["cases.tsv", "x86.tsv", "x86-lf.tsv"]) {
+        const run = { table, exit: null, err: [] };
+        const lines = [];
+        const instance = await loadNova({
+            wasmBinary: bytes,
+            print: line => lines.push(line),
+            printErr: line => run.err.push(line),
+            onExit: code => { run.exit = code; }
+        });
+        const argv = [...loads, "/Priority.dll", "/" + table];
+        if (loads.length) run.argv = argv.slice();
+        run.status = instance.callMain(argv);
+        run.stdout = await hash(new TextEncoder().encode(lines.join("\n") + "\n"));
+        run.total = lines.at(-1);
+        runs.push(run);
+    }
+    return { userAgent: navigator.userAgent, wasm: await hash(bytes), runs };
+}
+verify().catch(error => ({ error: String(error) })).then(report =>
+    fetch("report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(report)
+    }));
+</script>
+</html>

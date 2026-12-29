@@ -1,0 +1,25 @@
+REJECT truncate | truncated typed frame
+REJECT drop root | missing typed roots
+REJECT duplicate root | missing typed roots
+REJECT caller digest | wrong root at Entry::Math_Clamp_sbyte_Limits_Low
+REJECT target digest | foreign target image
+REJECT caller IL | wrong root at Entry::Math_Clamp_sbyte_Limits_Low
+REJECT throw IL | missing or misplaced edge in System.Math::ThrowMinMaxException
+REJECT MethodSpec | wrong call at System.Math::Clamp+6
+REJECT MethodDef name | wrong target MethodDef
+REJECT omit System.SR::GetResourceString | missing or misplaced edge in System.SR::get_Argument_MinMaxValue
+REJECT omit System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated | missing or misplaced edge in System.MathF::CopySign
+REJECT omit System.ArgumentException::.ctor | missing or misplaced edge in System.Math::ThrowMinMaxException
+REJECT unwind as return | exception outcome mismatch
+REJECT IL frame as service | IL frame replaced with a service
+REJECT dispatch status | dispatch and typed evidence disagree
+REJECT other caller | wrong root at Entry::Math_Clamp_sbyte_Limits_Low
+REJECT wrong Single observer | dispatch and typed evidence disagree
+REJECT missing Single read | dispatch and typed evidence disagree
+REJECT wrong Double observer | dispatch and typed evidence disagree
+REJECT missing Double read | dispatch and typed evidence disagree
+REJECT swap successful branches | numeric summary differs from reviewed math-summary.json
+REJECT other observer summary | numeric summary differs from reviewed math-summary.json
+REJECT summary count | numeric summary differs from reviewed math-summary.json
+REJECT method count | numeric methods differ from reviewed math-methods.tsv
+PASS 24 rejections and exact recovery, managed SHA-256 f5a729368ebf15983e2f6cd0b6a80fea29f10ac2686a187d5d1bd8114321fb14

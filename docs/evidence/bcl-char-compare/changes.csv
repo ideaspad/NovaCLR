@@ -1,0 +1,3 @@
+task,scope,assembly_identity,type,kind,name,signature,indexed,module,tokens,static,before,after,handler_ids,prior_handler,direct,sites
+TASK-032,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Char,method,CompareTo,cc=20 arity=0 required=1 (Char)->Int32,1,System.Private.CoreLib,06000E1F,IL,NATIVE,ORIGINAL,,CharInstance/00000023,5,06000359/IL_001B/0A000983/5
+TASK-032,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Char,method,Equals,cc=20 arity=0 required=1 (Char)->Boolean,1,System.Private.CoreLib,06000E1D,IL,NATIVE,ORIGINAL,,CharInstance/00000025,5,06000359/IL_002D/0A000985/5

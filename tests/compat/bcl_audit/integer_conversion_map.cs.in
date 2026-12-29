@@ -1,0 +1,132 @@
+// Microsoft reference only. Methods are selected by constrained delegates and
+// reflection. Export potential calls, unmodified implementation IL and raw
+// input/output storage separately. A potential helper is not a trace event.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+
+internal static class ConversionMap
+{
+    private static readonly (Type Type, int Tag)[] Integers =
+    [
+        (typeof(char), 3), (typeof(sbyte), 4), (typeof(byte), 5),
+        (typeof(short), 6), (typeof(ushort), 7), (typeof(int), 8), (typeof(uint), 9),
+        (typeof(long), 10), (typeof(ulong), 11), (typeof(nint), 24), (typeof(nuint), 25)
+    ];
+
+    private static readonly ulong[] Inputs =
+    [
+        0, 1, 2, 0x7F, 0x80, 0xFE, 0xFF, 0x100, 0x101, 0x7FFF, 0x8000,
+        0xFFFE, 0xFFFF, 0x10000, 0x10001, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE,
+        0xFFFFFFFF, 0x100000000, 0x100000001, 0x7FFFFFFFFFFFFFFF,
+        0x8000000000000000, 0xFFFFFFFFFFFFFFFE, 0xFFFFFFFFFFFFFFFF
+    ];
+
+    private static readonly SortedDictionary<int, string> Bodies = new();
+    private static readonly StringBuilder Targets = new(), Cases = new();
+
+    private static ulong Bits<T>(T value) where T : unmanaged
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        bytes.Clear();
+        MemoryMarshal.Write(bytes, in value);
+        return BitConverter.ToUInt64(bytes);
+    }
+
+    private static MethodInfo Physical(MethodInfo slot, Type receiver)
+    {
+        var method = slot;
+        if (slot.DeclaringType != receiver)
+        {
+            var contract = typeof(INumberBase<>).MakeGenericType(receiver);
+            if (slot.DeclaringType != contract) throw new InvalidDataException("Wrong interface");
+            var map = receiver.GetInterfaceMap(contract);
+            int index = Array.IndexOf(map.InterfaceMethods, slot.GetGenericMethodDefinition());
+            if (index < 0) throw new InvalidDataException("Missing interface implementation");
+            method = map.TargetMethods[index].MakeGenericMethod(slot.GetGenericArguments());
+        }
+        if (method.Module != typeof(object).Module || !method.IsStatic)
+            throw new InvalidDataException("Expected a CoreLib static implementation");
+        var body = method.GetMethodBody();
+        int token = method.MetadataToken;
+        var module = method.Module;
+        string Signature(int id) => id == 0 ? "-" : Convert.ToHexString(module.ResolveSignature(id));
+        string row = $"{token:X8}\t{method.DeclaringType.MetadataToken:X8}\t{(int)method.Attributes:X4}\t" +
+                     $"{(int)method.GetMethodImplementationFlags():X4}\t{Signature(token)}\t" +
+                     $"{Signature(body.LocalSignatureMetadataToken)}\t{Convert.ToHexString(body.GetILAsByteArray())}";
+        if (Bodies.TryGetValue(token, out var previous) && row != previous)
+            throw new InvalidDataException("Inconsistent open MethodDef");
+        Bodies[token] = row;
+        return method;
+    }
+
+    private static string Edge(MethodInfo entry, int offset, string name, Type receiver, Type argument)
+    {
+        byte[] il = entry.GetMethodBody().GetILAsByteArray();
+        int raw = BitConverter.ToInt32(il, offset + 1);
+        var slot = (MethodInfo)entry.Module.ResolveMethod(raw, entry.DeclaringType.GetGenericArguments(),
+                                                          entry.GetGenericArguments());
+        if (il[offset] != 0x28 || raw >> 24 != 43 || slot.Name != name ||
+            slot.GetGenericArguments() is not [var actual] || actual != argument)
+            throw new InvalidDataException("Unexpected generic helper");
+        var helper = Physical(slot, receiver);
+        if (helper.DeclaringType != receiver || helper.ReturnType != typeof(bool) ||
+            helper.GetParameters() is not [_, { IsOut: true }])
+            throw new InvalidDataException("Wrong helper signature");
+        return $"{raw:X8}\t{helper.MetadataToken:X8}";
+    }
+
+    private static void Bind<T, U>(int source, int destination, string mode, Func<T, U> bound)
+        where T : IBinaryInteger<T> where U : IBinaryInteger<U>
+    {
+        var slot = typeof(INumberBase<U>).GetMethod("Create" + mode).MakeGenericMethod(typeof(T));
+        var entry = Physical(slot, typeof(U));
+        if (bound.Method != entry) throw new InvalidDataException("Wrong constrained method");
+        int first = entry.DeclaringType.IsInterface ? 0x32 : 0x2c;
+        string from = Edge(entry, first, "TryConvertFrom" + mode, typeof(U), typeof(T));
+        string to = Edge(entry, first + 16, "TryConvertTo" + mode, typeof(T), typeof(U));
+        Targets.Append($"{source:X2}\t{destination:X2}\t{mode}\t{entry.MetadataToken:X8}\t{from}\t{to}\n");
+    }
+
+    private static void Inspect<T, U>(int source, int destination)
+        where T : unmanaged, IBinaryInteger<T> where U : unmanaged, IBinaryInteger<U>
+    {
+        Func<T, U> saturate = U.CreateSaturating<T>, truncate = U.CreateTruncating<T>;
+        Bind(source, destination, "Saturating", saturate);
+        Bind(source, destination, "Truncating", truncate);
+        var seen = new HashSet<ulong>();
+        foreach (ulong bits in Inputs)
+        {
+            T value = MemoryMarshal.Read<T>(BitConverter.GetBytes(bits));
+            if (!seen.Add(Bits(value))) continue;
+            U a = U.CreateSaturating(value), b = U.CreateTruncating(value);
+            if (saturate(value) != a || truncate(value) != b)
+                throw new InvalidDataException("Constrained call differs from bound method");
+            Cases.Append($"{source:X2}\t{destination:X2}\t{Bits(value):X16}\t{Bits(a):X16}\t{Bits(b):X16}\n");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length != 1 || Environment.Version.ToString() != "10.0.14" ||
+            !OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64 ||
+            !string.Equals(typeof(object).Assembly.Location, Path.GetFullPath(args[0]),
+                           StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Expected Windows x64 .NET 10.0.14 CoreLib");
+        var inspect = typeof(ConversionMap).GetMethod("Inspect", BindingFlags.Static | BindingFlags.NonPublic);
+        foreach (var src in Integers)
+        {
+            foreach (var dst in Integers)
+                inspect.MakeGenericMethod(src.Type, dst.Type).Invoke(null, [src.Tag, dst.Tag]);
+        }
+        File.WriteAllText("targets.tsv", Targets.ToString());
+        File.WriteAllText("bodies.tsv", string.Join("\n", Bodies.Values) + "\n");
+        File.WriteAllText("cases.tsv", Cases.ToString());
+    }
+}

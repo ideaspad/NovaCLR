@@ -1,6 +1,8 @@
 # DESIGN-003 PE 与 CLI 解析
 
-[REQ-003](../product/PRD.md) · [ADR-0004](../adr/0004-native-abi.md) · [BR-003](../domain/business-rules.md) · P1 · 实施设计，未实现
+[REQ-003](../product/PRD.md) · [ADR-0004](../adr/0004-native-abi.md) · [BR-003](../domain/business-rules.md) · P1
+
+在[原版 BCL 第一阶段](../evidence/bcl-phase1.md)中，签名解析器允许 PTR 后的 TypedReference，仍将其排除在标量执行范围外。对 RVA 为零的静态方法，加载器按 CustomAttribute 的父方法、构造函数所属类型和程序集、UnsafeAccessorKind 签名及特性数据识别受支持的声明。仅 CoreLib 的已识别身份允许使用本地构造函数。合法无体声明不生成可执行入口，普通方法缺体继续返回 3。此处不解析访问器目标。
 
 ## 1. 需求背景
 
@@ -16,7 +18,9 @@
 
 ## 4. 当前基础
 
-只有参考映像生成路径，加载器尚未建立。
+[映像解析](../../src/metadata/image.cpp)组合受检节映射、表与签名。[宿主](../../src/host/loader.cpp)经[注册表](../../src/vm/registry.cpp)发布只读结果。
+
+按 [TASK-003 实施单](../tasks/003-loader.md)复验 DLL 输入释放、静态 i32 签名、重载和失效句柄。取得方法句柄后，可达 IL 的控制流与栈验证由[解释器](004-interpreter.md)负责。
 
 ## 5. 总体设计
 
@@ -33,10 +37,10 @@
 
 ### 从 TASK-002 接手
 
-- 先复跑[上下文 H08](../tasks/002-context.md)，复用上下文资格、线程、诊断和输出提交逻辑。新增 `novaclr_load` 与 `novaclr_resolve` 两个实现。第一条正例建立成功加载、释放原始字节、解析 Clamp、销毁的链，暂不调用方法。
+- 先复跑[上下文 H08](../tasks/002-context.md)，核对 `novaclr_load` 与 `novaclr_resolve` 复用上下文资格、线程、诊断和输出提交逻辑。第一条正例建立成功加载、释放原始字节、解析 Clamp、销毁的链，暂不调用方法。
 - 用 [Probe 工程](../examples/Probe/Probe.csproj) 和[源码](../examples/Probe/Program.cs)在独立目录按 Release 构建。`--probe` 会自动清理临时目录，需保存 DLL 时使用[兼容计划中的手工构建](../product/compatibility.md)。保留 SDK、哈希和方法体位置。
 - 输入空指针或零长度返回 2。结构损坏返回 3。签名有效但无匹配返回 4。失败时输出哨兵保持原值，已加载的有效映像仍能解析。方法体不在当前可执行子集与映像损坏分别记录。
-- 交给 TASK-004 的是由上下文持有的只读映像、受检方法体范围、声明签名和 IL 偏移。不要暴露被释放的宿主指针。未实现的 `invoke_i32` 不参与本阶段链接。
+- 交给 TASK-004 的是由上下文持有的只读映像、受检方法体范围、声明签名和 IL 偏移。不要暴露被释放的宿主指针。[加载测试](../../tests/metadata/loader_consumer.c)只引用六个公开符号，不调用 `novaclr_invoke_i32`。
 
 ## 7. 影响范围
 

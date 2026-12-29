@@ -1,0 +1,375 @@
+using System;
+using System.IO;
+using System.Runtime.CompilerServices;
+
+public static class Entry
+{
+    public static int PeekAndReadChars(int x)
+    {
+        char[] raw = new char[7];
+        raw[0] = (char)('A' + ((uint)x % 26));
+        raw[1] = '\0';
+        raw[2] = '\u00e9';
+        raw[3] = '\u4e2d';
+        raw[4] = '\uD83D';
+        raw[5] = '\uDE00';
+        raw[6] = 'Z';
+        string input = new string(raw);
+        var r = new StringReader(input);
+        int hash = 17;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            int p1 = r.Peek();
+            int p2 = r.Peek();
+            int c = r.Read();
+            if (p1 != raw[i] || p2 != raw[i] || c != raw[i]) return -1 - i;
+            hash = unchecked(hash * 31 + c);
+        }
+        if (r.Peek() != -1 || r.Read() != -1 || r.Peek() != -1 || r.Read() != -1) return -20;
+        r.Close();
+        r.Close();
+
+        var empty = new StringReader("");
+        if (empty.Peek() != -1 || empty.Read() != -1) return -21;
+        string end = empty.ReadToEnd();
+        if (end.Length != 0 || !object.ReferenceEquals(end, "")) return -22;
+        empty.Dispose();
+        return unchecked(hash ^ x);
+    }
+
+    public static int ReadLineEndings(int x)
+    {
+        char[] longChars = new char[19];
+        longChars[0] = (char)('a' + ((uint)x % 26));
+        for (int i = 1; i <= 15; i++) longChars[i] = (char)('0' + (i % 10));
+        longChars[16] = '\u9abc';
+        longChars[17] = '\ufffe';
+        longChars[18] = 'Z';
+        string long1 = new string(longChars);
+        string src = long1 + "\r\n\r\n\n\r" + "lf\n" + "cr\r" + "crlf\r\n" + "tail";
+        using var r = new StringReader(src);
+        string l0 = r.ReadLine();
+        string l1 = r.ReadLine();
+        string l2 = r.ReadLine();
+        string l3 = r.ReadLine();
+        string l4 = r.ReadLine();
+        string l5 = r.ReadLine();
+        string l6 = r.ReadLine();
+        string l7 = r.ReadLine();
+        if (l0 != long1 || l1 != "" || l2 != "" || l3 != "") return -10;
+        if (l4 != "lf" || l5 != "cr" || l6 != "crlf" || l7 != "tail") return -11;
+        if (r.ReadLine() != null || r.ReadLine() != null) return -30;
+
+        using var trailing = new StringReader("only\r\n");
+        if (trailing.ReadLine() != "only" || trailing.ReadLine() != null) return -31;
+
+        using var onlyCr = new StringReader("endcr\r");
+        if (onlyCr.ReadLine() != "endcr" || onlyCr.ReadLine() != null) return -32;
+
+        using var empty = new StringReader("");
+        if (empty.ReadLine() != null) return -33;
+        return unchecked(l0.Length * 31 + l0[0] * 7 + l4.Length * 11 + l5.Length * 13 + l6.Length * 17 + l7.Length * 19 + x);
+    }
+
+    public static int ReadToEndBehavior(int x)
+    {
+        char[] chars = new char[7];
+        chars[0] = 'R';
+        chars[1] = 't';
+        chars[2] = 'E';
+        chars[3] = (char)('0' + ((uint)x % 10));
+        chars[4] = '!';
+        chars[5] = '?';
+        chars[6] = '\u03a9';
+        string s = new string(chars);
+        using var r1 = new StringReader(s);
+        string all = r1.ReadToEnd();
+        if (!object.ReferenceEquals(all, s)) return -40;
+        string eof = r1.ReadToEnd();
+        if (eof.Length != 0) return -41;
+
+        using var r2 = new StringReader(s);
+        if (r2.Read() != 'R' || r2.Read() != 't') return -42;
+        string rest = r2.ReadToEnd();
+        if (rest.Length != 5 || rest[0] != 'E' || rest[4] != '\u03a9') return -43;
+        if (r2.ReadToEnd().Length != 0) return -44;
+
+        using var r3 = new StringReader("ab");
+        if (r3.Read() != 'a' || r3.Read() != 'b') return -45;
+        if (r3.ReadToEnd().Length != 0) return -46;
+
+        return unchecked(all.Length * 13 + rest.Length * 17 + rest[1] + x);
+    }
+
+    public static int ReadBufferAndBlock(int x)
+    {
+        char[] srcChars = new char[8];
+        for (int i = 0; i < 7; i++) srcChars[i] = (char)('0' + i);
+        srcChars[7] = (char)('A' + ((uint)x % 16));
+        string s = new string(srcChars);
+        using var r = new StringReader(s);
+        char[] buf = new char[8];
+        for (int i = 0; i < buf.Length; i++) buf[i] = '#';
+        if (r.Read(buf, 0, 0) != 0) return -50;
+        if (r.Read(buf, buf.Length, 0) != 0) return -51;
+        if (r.Read(buf, 2, 3) != 3) return -52;
+        if (buf[0] != '#' || buf[1] != '#' || buf[2] != '0' || buf[3] != '1' || buf[4] != '2' || buf[5] != '#')
+            return -53;
+
+        TextReader tr = r;
+        if (tr.ReadBlock(buf, 1, 2) != 2) return -54;
+        if (buf[0] != '#' || buf[1] != '3' || buf[2] != '4' || buf[3] != '1') return -55;
+
+        if (r.Read(buf, 0, 8) != 3) return -56;
+        if (buf[0] != '5' || buf[1] != '6' || buf[2] != s[7] || buf[3] != '1') return -57;
+        if (r.Read(buf, 0, 4) != 0 || tr.ReadBlock(buf, 0, 4) != 0) return -58;
+
+        return unchecked(buf[0] * 3 + buf[1] * 5 + buf[2] * 7 + x);
+    }
+
+    public static int ReadSpanAndBlockSpan(int x)
+    {
+        char[] srcChars = new char[8];
+        srcChars[0] = 'S'; srcChars[1] = 'p'; srcChars[2] = 'a'; srcChars[3] = 'n';
+        srcChars[4] = 'I'; srcChars[5] = 'O';
+        srcChars[6] = (char)('a' + ((uint)x % 26));
+        srcChars[7] = '9';
+        string s = new string(srcChars);
+        using var sr = new StringReader(s);
+        char[] buf = new char[8];
+        for (int i = 0; i < buf.Length; i++) buf[i] = '*';
+        if (sr.Read(Span<char>.Empty) != 0 || sr.ReadBlock(Span<char>.Empty) != 0) return -60;
+        if (sr.Read(buf.AsSpan(1, 3)) != 3) return -61;
+        if (buf[0] != '*' || buf[1] != 'S' || buf[2] != 'p' || buf[3] != 'a' || buf[4] != '*') return -62;
+
+        if (sr.ReadBlock(buf.AsSpan(4, 2)) != 2) return -63;
+        if (buf[4] != 'n' || buf[5] != 'I' || buf[6] != '*') return -64;
+
+        TextReader tr = sr;
+        if (tr.Read(buf.AsSpan(0, 1)) != 1 || buf[0] != 'O') return -65;
+        if (tr.ReadBlock(buf.AsSpan(0, 5)) != 2) return -66;
+        if (buf[0] != s[6] || buf[1] != '9' || buf[2] != 'p') return -67;
+        if (sr.Read(buf.AsSpan(0, 2)) != 0 || tr.ReadBlock(buf.AsSpan(0, 2)) != 0) return -68;
+
+        return unchecked(buf[0] * 11 + buf[1] * 13 + buf[4] * 17 + x);
+    }
+
+    public static int PolymorphicTextReaderAndUsing(int x)
+    {
+        int sum = 0;
+        char[] tailChar = new char[1];
+        tailChar[0] = (char)('0' + ((uint)x % 10));
+        string src = "line1\nline2\r\n" + new string(tailChar);
+        StringReader leaked;
+        using (var sr = new StringReader(src))
+        {
+            leaked = sr;
+            TextReader tr = sr;
+            sum += tr.Peek();
+            sum += tr.Read();
+            string l1 = tr.ReadLine();
+            if (l1 != "ine1") return -70;
+            char[] part = new char[5];
+            if (tr.Read(part, 0, 5) != 5 || part[0] != 'l' || part[4] != '2') return -71;
+            string rest = tr.ReadToEnd();
+            if (rest.Length != 3 || rest[0] != '\r' || rest[1] != '\n') return -72;
+            sum += rest[2];
+        }
+        bool disposed = false;
+        try { _ = leaked.Peek(); }
+        catch (ObjectDisposedException e)
+        {
+            disposed = e.HResult == unchecked((int)0x80131622) && e.Message.Contains("closed TextReader");
+        }
+        if (!disposed) return -73;
+
+        var sr2 = new StringReader("ok");
+        IDisposable disp = sr2;
+        disp.Dispose();
+        disp.Dispose();
+        bool disposed2 = false;
+        try { _ = sr2.Read(); }
+        catch (ObjectDisposedException) { disposed2 = true; }
+        if (!disposed2) return -74;
+
+        TextReader tr2 = new StringReader("xy");
+        if (tr2.Read() != 'x') return -75;
+        tr2.Dispose();
+        bool disposed3 = false;
+        try { _ = tr2.ReadLine(); }
+        catch (ObjectDisposedException) { disposed3 = true; }
+        if (!disposed3) return -76;
+
+        TextReader tr3 = new StringReader("z");
+        tr3.Close();
+        bool disposed4 = false;
+        try { _ = tr3.Peek(); }
+        catch (ObjectDisposedException) { disposed4 = true; }
+        if (!disposed4) return -77;
+
+        return unchecked(sum * 3 + x);
+    }
+
+    public static int NullAndSyncInterop(int x)
+    {
+        TextReader n = TextReader.Null;
+        char[] buf = new char[2];
+        buf[0] = '!'; buf[1] = '!';
+        if (n.Peek() != -1 || n.Read() != -1 || n.ReadLine() != null || n.ReadToEnd().Length != 0)
+            return -80;
+        if (n.Read(buf, 0, 2) != 0) return -81;
+        n.Close();
+        if (n.Read() != -1) return -82;
+
+        char[] mid = new char[1];
+        mid[0] = (char)('0' + ((uint)x % 10));
+        var sr = new StringReader("ab" + new string(mid) + "z");
+        TextReader sync = TextReader.Synchronized(sr);
+        if (sr.Read() != 'a') return -83;
+        if (sync.Read() != 'b') return -84;
+        string rest = sr.ReadToEnd();
+        if (rest.Length != 2 || rest[1] != 'z') return -85;
+        sync.Close();
+        bool closed = false;
+        try { _ = sr.Peek(); }
+        catch (ObjectDisposedException) { closed = true; }
+        if (!closed) return -86;
+        return unchecked(rest[0] * 19 + x);
+    }
+
+    public static int ExceptionsAndPrecedence(int x)
+    {
+        int bits = 0;
+        try { _ = new StringReader(null); }
+        catch (ArgumentNullException e)
+        {
+            if (e.ParamName == "s" && e.HResult == unchecked((int)0x80004003) &&
+                e.Message.Contains("Value cannot be null"))
+                bits |= 1;
+        }
+
+        using var r = new StringReader("hello");
+        char[] buf = new char[4];
+
+        try { _ = r.Read(null, 0, 0); }
+        catch (ArgumentNullException e)
+        {
+            if (e.ParamName == "buffer" && e.HResult == unchecked((int)0x80004003)) bits |= 2;
+        }
+        try { _ = r.Read(buf, -1, 1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "index" && e.HResult == unchecked((int)0x80131502) &&
+                e.ActualValue is int a && a == -1 && e.Message.Contains("non-negative"))
+                bits |= 4;
+        }
+        try { _ = r.Read(buf, 0, -2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "count" && e.HResult == unchecked((int)0x80131502) &&
+                e.ActualValue is int a && a == -2 && e.Message.Contains("non-negative"))
+                bits |= 8;
+        }
+        try { _ = r.Read(buf, 2, 3); }
+        catch (ArgumentException e)
+        {
+            if (!(e is ArgumentOutOfRangeException) && e.HResult == unchecked((int)0x80070057) &&
+                e.Message.Contains("Offset and length"))
+                bits |= 16;
+        }
+        try { _ = r.Read(buf, int.MaxValue, 1); }
+        catch (ArgumentException e)
+        {
+            if (!(e is ArgumentOutOfRangeException) && e.Message.Contains("Offset and length")) bits |= 32;
+        }
+
+        r.Close();
+        int disposedCount = 0;
+        try { _ = r.Peek(); } catch (ObjectDisposedException e) { if (e.ObjectName == "" && e.HResult == unchecked((int)0x80131622) && e.Message.Contains("closed TextReader")) disposedCount++; }
+        try { _ = r.Read(); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = r.Read(buf, 0, 1); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = ((TextReader)r).ReadBlock(buf, 0, 1); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = r.Read(buf.AsSpan()); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = r.ReadBlock(buf.AsSpan()); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = r.ReadLine(); } catch (ObjectDisposedException) { disposedCount++; }
+        try { _ = r.ReadToEnd(); } catch (ObjectDisposedException) { disposedCount++; }
+        if (disposedCount == 8) bits |= 64;
+
+        // Argument validation precedes disposed check on Read(char[], int, int).
+        try { _ = r.Read(null, -1, -1); } catch (ArgumentNullException e) { if (e.ParamName == "buffer") bits |= 128; }
+        try { _ = r.Read(buf, -1, 0); } catch (ArgumentOutOfRangeException e) { if (e.ParamName == "index") bits |= 256; }
+        try { _ = r.Read(buf, 0, -1); } catch (ArgumentOutOfRangeException e) { if (e.ParamName == "count") bits |= 512; }
+        try { _ = r.Read(buf, 3, 2); } catch (ArgumentException e) { if (!(e is ArgumentOutOfRangeException)) bits |= 1024; }
+
+        // Null receiver check.
+        StringReader nullReader = null;
+        try { _ = nullReader.Read(); }
+        catch (NullReferenceException) { bits |= 2048; }
+
+        // In-method recovery after all exceptions.
+        using var ok = new StringReader("ok");
+        if (ok.ReadToEnd() == "ok") bits |= 4096;
+
+        return unchecked(bits * 7 + x);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SeedTracked(string[] box, int x)
+    {
+        char[] chars = new char[12];
+        for (int i = 0; i < chars.Length; i++)
+            chars[i] = (char)('A' + ((uint)(x + i) % 26));
+        string s = new string(chars);
+        box[0] = s;
+        return new WeakReference(s);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static int GcRootLifecycle(int x)
+    {
+        int bits = 0;
+        string[] box = new string[1];
+        WeakReference w1 = SeedTracked(box, x);
+        var r1 = new StringReader(box[0]);
+        box[0] = null;
+        GC.Collect();
+        if (w1.IsAlive) bits |= 1;
+        int c1 = r1.Read();
+        r1.Dispose();
+        GC.Collect();
+        if (!w1.IsAlive) bits |= 2;
+
+        WeakReference w2 = SeedTracked(box, unchecked(x + 3));
+        var r2 = new StringReader(box[0]);
+        box[0] = null;
+        GC.Collect();
+        if (w2.IsAlive) bits |= 4;
+        char[] buf = new char[4];
+        int n2 = r2.Read(buf, 0, 4);
+        r2.Close();
+        GC.Collect();
+        if (!w2.IsAlive) bits |= 8;
+
+        return unchecked(bits * 31 + c1 + n2 * 7);
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Converter<int, int>[] cases =
+        [
+            PeekAndReadChars,
+            ReadLineEndings,
+            ReadToEndBehavior,
+            ReadBufferAndBlock,
+            ReadSpanAndBlockSpan,
+            PolymorphicTextReaderAndUsing,
+            NullAndSyncInterop,
+            ExceptionsAndPrecedence,
+            GcRootLifecycle,
+        ];
+        foreach (var fn in cases)
+            Console.WriteLine($"Entry\t{fn.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+    }
+}

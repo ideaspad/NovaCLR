@@ -1,0 +1,44 @@
+PASS other constrained interface constraint
+PASS generic prefix used as call constraint
+PASS wrong generic argument GenericS_0 IL_0031 GenericS
+PASS two MethodSpecs collapse GenericD_0 IL_003F GenericD
+PASS MemberRef instead of MethodSpec GenericD_0 IL_003F GenericD
+PASS misresolved bridge BothS_0 IL_0033 GenericS
+PASS unsigned reverse GenericS_0 IL_002C InputS
+PASS unsigned forward Extend_0 IL_0031 BitsS
+PASS Half targets float HalfSign_0 IL_0031 HalfSign
+PASS NFloat signature Native_0 IL_0044 Native
+PASS loaded other generic width loaded wrong call site, constrained instance or dispatch
+PASS loaded constrained prefix lost loaded wrong call site, constrained instance or dispatch
+PASS loaded wrong generic owner loaded wrong call site, constrained instance or dispatch
+PASS loaded NFloat as Double loaded wrong call site, constrained instance or dispatch
+PASS loaded Half as Single loaded wrong call site, constrained instance or dispatch
+PASS loaded reverse operation width loaded wrong call site, constrained instance or dispatch
+PASS loaded integer as floating loaded wrong call site, constrained instance or dispatch
+PASS loaded extra result result inventory
+PASS loaded missing row loaded wrong call site, constrained instance or dispatch
+PASS loaded wrong negative zero loaded GenericS_0 1: expected (1, 0), got (0, 0)
+PASS native fallback loaded wrong call site, constrained instance or dispatch
+PASS unsigned bitcast loaded wrong signed frame or unexpected managed alias
+PASS missing return loaded wrong signed frame or unexpected managed alias
+PASS signed extension hidden loaded Zero_0 1: expected (0, 0), got (-1, 0)
+PASS unsigned extension loaded Extend_0 1: expected (-1, 0), got (0, 0)
+PASS restored loaded (180, 0, 810, 285)
+PASS absent other generic width absent wrong call site, constrained instance or dispatch
+PASS absent constrained prefix lost absent wrong call site, constrained instance or dispatch
+PASS absent wrong generic owner absent wrong call site, constrained instance or dispatch
+PASS absent NFloat as Double absent wrong call site, constrained instance or dispatch
+PASS absent Half as Single absent wrong call site, constrained instance or dispatch
+PASS absent reverse operation width absent wrong call site, constrained instance or dispatch
+PASS absent integer as floating absent wrong call site, constrained instance or dispatch
+PASS absent extra result result inventory
+PASS absent missing row absent wrong call site, constrained instance or dispatch
+PASS absent wrong negative zero absent GenericS_0 1: expected (1, 0), got (0, 0)
+PASS extra event absent wrong signed frame or unexpected managed alias
+PASS absence hidden absent BothS_0 1: expected (-2147483648, 5), got (3, 0)
+PASS sentinel overwritten absent BothD_0 1: expected (-2147483648, 5), got (0, 5)
+PASS conversion misreported as binding absent wrong rejection
+PASS missing diagnostic absent wrong rejection
+PASS wrong diagnostic absent wrong rejection
+PASS premature dispatch absent wrong call site, constrained instance or dispatch
+PASS restored absent (105, 75, 420, 0)

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><DefineConstants>SECOND</DefineConstants></PropertyGroup>
+  <ItemGroup><Compile Include="Library.cs" /></ItemGroup>
+</Project>

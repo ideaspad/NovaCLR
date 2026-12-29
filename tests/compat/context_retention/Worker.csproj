@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <DefineConstants Condition="'$(Alternate)'=='true'">$(DefineConstants);ALTERNATE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Worker.cs" />
+  </ItemGroup>
+</Project>

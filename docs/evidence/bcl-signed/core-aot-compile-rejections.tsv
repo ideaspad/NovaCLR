@@ -1,0 +1,8 @@
+label	token	code	site	operand	message
+0600063A	0600063A	1	-	-	missing or unsupported AOT entry
+06000665	06000665	1	-	-	missing or unsupported AOT entry
+0600120D	0600120D	1	-	-	missing or unsupported AOT entry
+0600A450	0600A450	1	-	-	missing or unsupported AOT entry
+Abs	06000632	5	IL_000C	06000639	method 100664882 IL offset 12: unsupported call signature
+MathSign	06000018	5	IL_0001	0A00000D	method 100663320 IL offset 1: unsupported MemberRef call
+PopCount	06001683	5	IL_0001	06002CFD	method 100669059 IL offset 1: unsupported call signature

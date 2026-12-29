@@ -1,0 +1,143 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Classes(int x)
+    {
+        int h = 0;
+        for (int i = 0; i < 6; ++i)
+        {
+            int point;
+            if (i == 0) point = x == 0 ? 0 : x == 1 ? 0x09 : x == -1 ? 0x20 : x < 0 ? 0x21 : 0x7F;
+            else if (i == 1) point = x == 0 ? 0x2F : x == 1 ? 0x30 : x == -1 ? 0x39 : x < 0 ? 0x41 : 0x7A;
+            else if (i == 2) point = x == 0 ? 0x80 : x == 1 ? 0x85 : x == -1 ? 0xA0 : x < 0 ? 0xBD : 0xFF;
+            else if (i == 3) point = x == 0 ? 0x66B : x == 1 ? 0x661 : x == -1 ? 0xD7FF : x < 0 ? 0xE000 : 0xFFFF;
+            else if (i == 4) point = x == 0 ? 0x200B : x == 1 ? 0x2028 : x == -1 ? 0x2029 : x < 0 ? 0x2164 : 0x20AC;
+            else point = x == 0 ? 0x10000 : x == 1 ? 0x10400 : x == -1 ? 0x10428 : x < 0 ? 0x1D7DB : 0x10FFFF;
+            Rune r = new Rune(point);
+            int bits = ((int)Rune.GetUnicodeCategory(r) << 10)
+                | (Rune.IsDigit(r) ? 1 : 0)
+                | (Rune.IsLetter(r) ? 2 : 0)
+                | (Rune.IsLetterOrDigit(r) ? 4 : 0)
+                | (Rune.IsLower(r) ? 8 : 0)
+                | (Rune.IsNumber(r) ? 16 : 0)
+                | (Rune.IsPunctuation(r) ? 32 : 0)
+                | (Rune.IsSeparator(r) ? 64 : 0)
+                | (Rune.IsSymbol(r) ? 128 : 0)
+                | (Rune.IsUpper(r) ? 256 : 0)
+                | (Rune.IsWhiteSpace(r) ? 512 : 0);
+            h = unchecked(h * 31 + bits);
+            h = unchecked(h * 31 + (int)(Rune.GetNumericValue(r) * 4));
+        }
+        return h;
+    }
+
+    public static int OnlyCategory(int x) => (int)Rune.GetUnicodeCategory(default) ^ x;
+    public static int OnlyNumber(int x) => (int)Rune.GetNumericValue(default) ^ x;
+    public static int OnlyLetter(int x) => Rune.IsLetter(default) ? ~x : x ^ 73;
+
+    private static int Scalar(int x) =>
+        x == 0 ? 0x41 : x == 1 ? 0x7ff : x == -1 ? 0x20ac : x < 0 ? 0x10000 : 0x10ffff;
+
+    public static int ArraySnapshot(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        var bytes = new byte[7];
+        var counts = new int[3];
+        counts[0] = 23;
+        counts[1] = 91;
+        counts[2] = 47;
+        for (int i = 0; i < bytes.Length; ++i) bytes[i] = (byte)(61 + i);
+        Span<byte> span = bytes;
+        int length = value.Utf8SequenceLength;
+        int hash = 0;
+        for (int i = 0; i < bytes.Length; ++i) hash = unchecked(hash * 31 + bytes[i]);
+        if (value.TryEncodeToUtf8(span.Slice(2, length - 1), out counts[1]) || counts[1] != 0) return -1;
+        for (int i = 0; i < bytes.Length; ++i) if (bytes[i] != 61 + i) return -2;
+        if (!value.TryEncodeToUtf8(span.Slice(2, length), out counts[1]) || counts[1] != length) return -3;
+        if (counts[0] != 23 || counts[2] != 47) return -4;
+        for (int i = 0; i < bytes.Length; ++i) hash = unchecked(hash * 31 + bytes[i]);
+        var before = new byte[7];
+        for (int i = 0; i < bytes.Length; ++i) before[i] = bytes[i];
+        try { return value.EncodeToUtf8(span.Slice(1, length - 1)); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName != "destination") return -5;
+            for (int i = 0; i < bytes.Length; ++i) if (bytes[i] != before[i]) return -6;
+        }
+        ReadOnlySpan<byte> read = bytes;
+        int status = (int)Rune.DecodeFromUtf8(read.Slice(2, length), out Rune decoded, out counts[1]);
+        if (status != 0 || counts[1] != length || decoded != value) return -7;
+        return unchecked(hash * 31 + (int)Rune.GetUnicodeCategory(decoded));
+    }
+
+    public static int StackSnapshot(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        Span<byte> span = stackalloc byte[7];
+        for (int i = 0; i < span.Length; ++i) span[i] = (byte)(91 + i);
+        int length = value.Utf8SequenceLength;
+        int count = 41;
+        int hash = 0;
+        for (int i = 0; i < span.Length; ++i) hash = unchecked(hash * 31 + span[i]);
+        try { return value.TryEncodeToUtf8(span.Slice(7, 1), out count) ? -1 : -2; }
+        catch (ArgumentOutOfRangeException)
+        {
+            if (count != 41) return -3;
+            for (int i = 0; i < span.Length; ++i) if (span[i] != 91 + i) return -4;
+        }
+        if (value.TryEncodeToUtf8(span.Slice(1, length - 1), out count) || count != 0) return -5;
+        for (int i = 0; i < span.Length; ++i) if (span[i] != 91 + i) return -6;
+        int n = value.EncodeToUtf8(span.Slice(1, length));
+        if (n != length || count != 0) return -7;
+        for (int i = 0; i < span.Length; ++i) hash = unchecked(hash * 31 + span[i]);
+        ReadOnlySpan<byte> read = span;
+        int status = (int)Rune.DecodeLastFromUtf8(read.Slice(1, length), out Rune decoded, out count);
+        if (status != 0 || count != length || decoded != value) return -8;
+        return unchecked(hash * 31 + (Rune.IsSymbol(decoded) ? 1 : 0));
+    }
+
+    // Return each complete four-byte snapshot through the scalar host ABI.
+    // A non-zero offset keeps both surrounding guard bytes visible.
+    private static int Capture(int x, int phase)
+    {
+        Rune value = new Rune(Scalar(x));
+        Span<byte> buffer = stackalloc byte[6];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (byte)(0x11 * (i + 1));
+        int size = value.Utf8SequenceLength;
+        int written = 93;
+        if (phase >= 1)
+        {
+            if (value.TryEncodeToUtf8(buffer.Slice(1, size - 1), out written) || written != 0) return -1;
+        }
+        if (phase >= 2)
+        {
+            if (!value.TryEncodeToUtf8(buffer.Slice(1, size), out written) || written != size) return -2;
+        }
+        if (phase >= 3)
+        {
+            try { return value.EncodeToUtf8(buffer.Slice(1, size - 1)); }
+            catch (ArgumentException)
+            {
+                if (written != size) return -3;
+            }
+        }
+        if (buffer[0] != 0x11 || buffer[5] != 0x66) return -4;
+        return buffer[1] | (buffer[2] << 8) | (buffer[3] << 16) | (buffer[4] << 24);
+    }
+
+    public static int Before(int x) => Capture(x, 0);
+    public static int Rejected(int x) => Capture(x, 1);
+    public static int Written(int x) => Capture(x, 2);
+    public static int AfterThrow(int x) => Capture(x, 3);
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        foreach (var f in new Func<int, int>[] { Classes, OnlyCategory, OnlyNumber, OnlyLetter,
+                                               ArraySnapshot, StackSnapshot, Before, Rejected, Written, AfterThrow })
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                              + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+}

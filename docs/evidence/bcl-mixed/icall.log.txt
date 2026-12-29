@@ -1,0 +1,28 @@
+  正在确定要还原的项目…
+  已还原 F:\nclr-build\phase3\r7\accept\icall\original\caller\ReadOnlyCalls.csproj (用时 92 毫秒)。
+  ReadOnlyCalls -> F:\nclr-build\phase3\r7\accept\icall\original\caller\bin\Release\net10.0\ReadOnlyCalls.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.74
+  正在确定要还原的项目…
+  已还原 F:\nclr-build\phase3\r7\accept\icall\renamed\caller\OtherQueries.csproj (用时 72 毫秒)。
+  OtherQueries -> F:\nclr-build\phase3\r7\accept\icall\renamed\caller\bin\Release\net10.0\OtherQueries.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.50
+PASS six unindexed declarations, seven CoreLib definitions, static self reach only
+REJECT CoreLib MVID
+REJECT signature
+REJECT other accessor
+REJECT same signature
+REJECT wrong caller IL
+REJECT changed sentinel
+REJECT dispatch before refusal
+REJECT missing recovery
+PASS two callers per key, 4 unbound external targets, 160 refusals and 40 controls per host

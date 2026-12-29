@@ -1,0 +1,88 @@
+10.0.14
+StreamVersionDisplay	ContextCanonical	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	ContextCompact	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10	-	-
+StreamVersionDisplay	ContextPadded	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	-
+StreamVersionDisplay	ContextSpacing	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	ContextMixedCase	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	ContextReverse	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	ContextPartial	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral	<empty>	-
+StreamVersionDisplay	ContextToken	225	224	-226	-2147483423	2147483422	StreamVersionPayload, PublicKeyToken=null	-	-
+StreamVersionDisplay	ContextVersionMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=neutral	<empty>	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionDisplay	ContextCultureMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=fr-FR	fr-FR	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	ContextRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=fr-FR, PublicKeyToken=null	fr-FR	StreamVersionPayload, Version=2.11, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	ContextScript	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=zh-Hans, PublicKeyToken=0011223344556677	zh-Hans	StreamVersionPayload, Version=2.11, Culture=zh-Hans, PublicKeyToken=0011223344556677
+StreamVersionDisplay	ContextScriptRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.9, Culture=zh-Hant-TW	zh-Hant-TW	StreamVersionPayload, Version=2.9, Culture=zh-Hant-TW, PublicKeyToken=null
+StreamVersionDisplay	ContextTokenCase	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=abcd1234dcba5678	fr-FR	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=abcd1234dcba5678
+StreamVersionDisplay	ContextVersionTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextSameTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextCultureTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextTokenTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextEmptyVersion	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextEmptyCulture	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextEmptyToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextTrailing	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextGap	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextBadToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextLongToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextShortVersion	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextNoKey	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextNoEquals	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	ContextTwoEquals	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	TextCanonical	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextCompact	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextPadded	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextSpacing	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextMixedCase	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextReverse	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextPartial	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextToken	225	224	-226	-2147483423	2147483422	-	-	-
+StreamVersionDisplay	TextVersionMiss	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionDisplay	TextCultureMiss	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	TextRegion	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Version=2.11, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	TextScript	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Version=2.11, Culture=zh-Hans, PublicKeyToken=0011223344556677
+StreamVersionDisplay	TextScriptRegion	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Version=2.9, Culture=zh-Hant-TW, PublicKeyToken=null
+StreamVersionDisplay	TextTokenCase	232	233	-233	-2147483416	2147483415	-	-	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=abcd1234dcba5678
+StreamVersionDisplay	TextVersionTwice	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextSameTwice	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextCultureTwice	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextTokenTwice	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextEmptyVersion	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextEmptyCulture	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextEmptyToken	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextTrailing	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextGap	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextBadToken	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextLongToken	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextShortVersion	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextNoKey	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextNoEquals	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	TextTwoEquals	228	229	-229	-2147483420	2147483419	-	-	-
+StreamVersionDisplay	NameCanonical	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	NameCompact	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10	-	-
+StreamVersionDisplay	NamePadded	225	224	-226	-2147483423	2147483422	StreamVersionPayload	-	-
+StreamVersionDisplay	NameSpacing	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	NameMixedCase	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	NameReverse	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.9, Culture=neutral, PublicKeyToken=null	<empty>	-
+StreamVersionDisplay	NamePartial	225	224	-226	-2147483423	2147483422	StreamVersionPayload, Version=2.10, Culture=neutral	<empty>	-
+StreamVersionDisplay	NameToken	225	224	-226	-2147483423	2147483422	StreamVersionPayload, PublicKeyToken=null	-	-
+StreamVersionDisplay	NameVersionMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=neutral	<empty>	StreamVersionPayload, Version=2.11, Culture=neutral, PublicKeyToken=null
+StreamVersionDisplay	NameCultureMiss	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Culture=fr-FR	fr-FR	StreamVersionPayload, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	NameRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=fr-FR, PublicKeyToken=null	fr-FR	StreamVersionPayload, Version=2.11, Culture=fr-FR, PublicKeyToken=null
+StreamVersionDisplay	NameScript	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.11, Culture=zh-Hans, PublicKeyToken=0011223344556677	zh-Hans	StreamVersionPayload, Version=2.11, Culture=zh-Hans, PublicKeyToken=0011223344556677
+StreamVersionDisplay	NameScriptRegion	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.9, Culture=zh-Hant-TW	zh-Hant-TW	StreamVersionPayload, Version=2.9, Culture=zh-Hant-TW, PublicKeyToken=null
+StreamVersionDisplay	NameTokenCase	232	233	-233	-2147483416	2147483415	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=abcd1234dcba5678	fr-FR	StreamVersionPayload, Version=2.10, Culture=fr-FR, PublicKeyToken=abcd1234dcba5678
+StreamVersionDisplay	NameVersionTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameSameTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameCultureTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameTokenTwice	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameEmptyVersion	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameEmptyCulture	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameEmptyToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameTrailing	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameGap	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameBadToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameLongToken	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameShortVersion	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameNoKey	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameNoEquals	226	227	-227	-2147483422	2147483421	-	-	-
+StreamVersionDisplay	NameTwoEquals	226	227	-227	-2147483422	2147483421	-	-	-

@@ -1,0 +1,52 @@
+using System;
+
+public static class Entry
+{
+    private static string Text(int x) =>
+        x == 0 ? null : x == 1 ? "" : x == -1 ? "\u2003\u0085" : x < 0 ? " \u200b" : "\t\u3000";
+
+    private static int Observe(ArgumentException error, string name)
+    {
+        if (error.ParamName != name) return -100;
+        return unchecked(error.HResult * 31 + error.Message.Length);
+    }
+
+    public static int Empty(int x)
+    {
+        try { ArgumentException.ThrowIfNullOrEmpty(Text(x), "subject"); }
+        catch (ArgumentException error) { return Observe(error, "subject"); }
+        return 1;
+    }
+
+    public static int White(int x)
+    {
+        try { ArgumentException.ThrowIfNullOrWhiteSpace(Text(x), "subject"); }
+        catch (ArgumentException error) { return Observe(error, "subject"); }
+        return 1;
+    }
+
+    public static int Caller(int x)
+    {
+        try { ArgumentException.ThrowIfNullOrWhiteSpace(Text(x)); }
+        catch (ArgumentException error) { return Observe(error, "Text(x)"); }
+        return 1;
+    }
+
+    public static int NoName(int x)
+    {
+        try { ArgumentException.ThrowIfNullOrEmpty(Text(x), null); }
+        catch (ArgumentException error) { return Observe(error, null); }
+        return 1;
+    }
+
+    public static void Main()
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Converter<int, int> test in new Converter<int, int>[] { Empty, White, Caller, NoName })
+        {
+            Console.Error.WriteLine($"{test.Method.Name} {test.Method.MetadataToken:X8} " +
+                Convert.ToHexString(test.Method.GetMethodBody().GetILAsByteArray()));
+            Console.WriteLine("Entry\t" + test.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, test)));
+        }
+    }
+}

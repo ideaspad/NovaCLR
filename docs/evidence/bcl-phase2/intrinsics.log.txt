@@ -1,0 +1,44 @@
+SDK 10.0.403
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:13.56
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Math.Abs 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Math.Sign 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Math.Max 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Math.Min 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Math.Clamp 000308080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Min 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Max 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Clamp 000308080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Abs 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Sign 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.CopySign 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.LeadingZeroCount 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.TrailingZeroCount 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.PopCount 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.RotateLeft 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.RotateRight 0002080808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.Log2 00010808
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Int32.IsPow2 00010208
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.LeadingZeroCount 00010809
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.TrailingZeroCount 00010809
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.PopCount 00010809
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.RotateLeft 0002090908
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.RotateRight 0002090908
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.Log2 00010809
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.RoundUpToPowerOf2 00010909
+System.Runtime 10.0.0.0 B03F5F7F11D50A3A System.Numerics.BitOperations.IsPow2 00010209
+System.Memory 10.0.0.0 CC7B13FFCD2DDD51 System.Buffers.Binary.BinaryPrimitives.ReverseEndianness 00010808
+System.Memory 10.0.0.0 CC7B13FFCD2DDD51 System.Buffers.Binary.BinaryPrimitives.ReverseEndianness 00010909
+System.OverflowException 8
+System.ArgumentException 58
+System.ArgumentOutOfRangeException 31
+Microsoft .NET 10.0.14 intrinsics 28 wrappers 1792 rows
+IntrinsicProbe.dll 3da0def8d700ead355e753b373901d517db98c9882936208013ccdfb51422e88
+expected.txt b31a60b55eecaf504e658a1f4c6c409aa98b9f1f6d812588d7c545dc40e35322
+wrong-System.Runtime.dll 6d6003987fadfc73b4355bb341a357f61e045ede0b00600009fc94af7a97a4f0
+wrong-System.Memory.dll 333357c3422bc15faf93a865fe51f88814a96518f8d7e74336a157de606a8bba
+NovaCLR intrinsics 28 wrappers 1792 rows 97 exceptions, two forged scopes rejected

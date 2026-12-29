@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Bridge.cs" />
+    <ProjectReference Include="VarianceLib.csproj" />
+  </ItemGroup>
+</Project>

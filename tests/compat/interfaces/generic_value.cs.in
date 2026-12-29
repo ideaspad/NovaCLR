@@ -1,0 +1,126 @@
+using System;
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+#if CONTRACT
+public interface IAdjust<T> where T : struct, IAdjust<T>
+{
+    static abstract T Adjust(T value, int extra);
+    static virtual T Forward(T value, int extra) => T.Adjust(value, extra);
+}
+#else
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct Cell<T> : IAdjust<Cell<T>>, IMultiplyOperators<Cell<T>, int, Cell<T>>
+{
+    public byte Code;
+    public T Data;
+    public int Offset;
+
+    static Cell<T> IAdjust<Cell<T>>.Adjust(Cell<T> value, int extra)
+    {
+        value.Offset = value.Offset + extra + value.Code;
+        return value;
+    }
+
+    public static Cell<T> operator *(Cell<T> value, int factor)
+    {
+        value.Offset *= factor;
+        return value;
+    }
+}
+
+public struct Padding<T>
+{
+    public byte Code;
+    public T Middle;
+    public byte Tail;
+}
+
+public static class Client
+{
+    static U Echo<U>(U value) where U : struct => value;
+    static Cell<T> Copy<T>(Cell<T> value) => value;
+    static U Invoke<U>(U value, int extra) where U : struct, IAdjust<U> => U.Adjust(value, extra);
+    static U Forward<U>(U value, int extra) where U : struct, IAdjust<U> => U.Forward(value, extra);
+    static U Product<U>(U value, int factor) where U : struct, IMultiplyOperators<U, int, U> =>
+        checked(value * factor);
+
+    public static int Fields(int n)
+    {
+        Cell<int> t = default;
+        t.Data = n + 17;
+        t.Code = (byte)n;
+        t.Offset = n - 6;
+        return t.Code + t.Data - t.Offset;
+    }
+    public static int Wide(int n)
+    {
+        Cell<long> t = default;
+        t.Code = 17;
+        t.Data = ((long)n << 32) + 19;
+        t.Offset = 23;
+        var copy = Echo(t);
+        t.Data = 0;
+        return (int)(copy.Data >> 32) + copy.Code - copy.Offset;
+    }
+    public static int Narrow(int n)
+    {
+        Cell<short> signed = default;
+        Cell<ushort> unsigned = default;
+        signed.Data = (short)n;
+        unsigned.Data = (ushort)n;
+        return Echo(signed).Data - Echo(unsigned).Data;
+    }
+    public static int Ordinary(int n)
+    {
+        Cell<int> t = default;
+        t.Code = 13;
+        t.Data = n + 3;
+        t.Offset = n - 9;
+        var changed = Invoke(t, n + 7);
+        return changed.Offset - t.Offset + changed.Data;
+    }
+    public static int Default(int n)
+    {
+        Cell<int> t = default;
+        t.Code = 29;
+        t.Offset = n - 13;
+        t.Data = n + 31;
+        return Forward(t, 13).Offset - t.Offset + t.Data;
+    }
+    public static int Checked(int n)
+    {
+        Cell<long> t = default;
+        t.Data = ((long)n << 32) + 9;
+        t.Offset = n - 11;
+        var changed = Product(t, 5);
+        return changed.Offset + (int)(changed.Data >> 32) - t.Offset;
+    }
+    public static int Address(int n)
+    {
+        Cell<long> t = default;
+        t.Data = (long)n << 32;
+        t.Data += 3L << 32;
+        return (int)(Copy(t).Data >> 32);
+    }
+    public static unsafe int Sizes(int n)
+    {
+        int packed = sizeof(Cell<short>) + 32 * sizeof(Cell<int>) + 1024 * sizeof(Cell<long>);
+        int natural = sizeof(Padding<short>) + 32 * sizeof(Padding<int>) + 1024 * sizeof(Padding<long>);
+        return n + packed + 32768 * natural;
+    }
+    public static int Local(int n) => n + 37;
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        foreach (var fn in new Func<int, int>[] { Fields, Wide, Narrow, Ordinary, Default, Checked,
+                                                 Address, Sizes, Local })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}
+#endif

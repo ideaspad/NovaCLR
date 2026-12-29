@@ -1,0 +1,114 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Grow(int x)
+    {
+        var b = new StringBuilder(4);
+        var alias = b.Append("\ud800z");
+        string saved = b.ToString();
+        alias.Length = 4;
+        if (b[2] != 0 || b[3] != 0) return -1;
+        b.Length = 8 + (x & 15);
+        int code = 0;
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + alias[i]);
+        return unchecked(code * 31 + b.Capacity * 7 + saved[1] + b.Length);
+    }
+
+    public static int Trim(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("ab").Append("cd").Append("efgh").Append("ij");
+        string saved = b.ToString();
+        int n = x < 0 ? 2 : x == 0 ? 0 : x == 1 ? 5 : 8;
+        b.Length = n;
+        int code = b.Capacity * 31 + b.Length;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        b.Length = n + 3;
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return unchecked(code * 31 + b.Capacity + saved[9]);
+    }
+
+    public static int Recover(int x)
+    {
+        var b = new StringBuilder(3, 7);
+        var alias = b.Append("ab");
+        try { alias.Length = x < 0 ? x : int.MaxValue; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "value" || e.Message.Length == 0) return -1;
+            if (b.Length != 2 || b.Capacity != 3 || b[1] != 'b') return -2;
+            if (x < 0 ? (int)e.ActualValue != x : e.ActualValue != null) return -4;
+            alias.Length = 7;
+            return b[6] + b.Length * 31 + b.Capacity + e.Message.Length;
+        }
+        return -3;
+    }
+
+    public static int Repeat(int x)
+    {
+        var b = new StringBuilder(3);
+        b.Append('z');
+        var alias = b.Append((char)x, 2 + (x & 31));
+        int code = alias.Length;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        alias.Clear().Append('x', 0);
+        return unchecked(code * 31 + b.Capacity * 7 + b.Length);
+    }
+
+    public static int RepeatError(int x)
+    {
+        var b = new StringBuilder(2, 4);
+        b.Append('a');
+        try { b.Append('Q', x < 0 ? x : int.MaxValue); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "repeatCount" || e.Message.Length == 0) return -1;
+            if (x < 0 ? (int)e.ActualValue != x : e.ActualValue != null) return -3;
+            return b.Length * 31 + b[0] + b.Capacity + e.Message.Length;
+        }
+        return -2;
+    }
+
+    public static int Null(int x)
+    {
+        StringBuilder b = x == 0 ? null : new StringBuilder(2);
+        try { b.Length = 2; }
+        catch (NullReferenceException) { return -1; }
+        b.Length = b.Length;
+        b.Length = 0;
+        return b.Capacity + b.Length;
+    }
+
+    public static int Large(int x)
+    {
+        int n = x < 0 ? 1023 : x == 0 ? 1024 : 2049;
+        var b = new StringBuilder(n);
+        b.Append('\udfff', n);
+        b.Length = n + 1;
+        if (b[n] != 0 || b[n - 1] != '\udfff') return -1;
+        b.Length = n - 1;
+        b.Length = n;
+        return b.Capacity + b.Length * 31 + b[0] + b[n - 2] + b[n - 1];
+    }
+
+    static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Grow), Grow);
+        Row(nameof(Trim), Trim);
+        Row(nameof(Recover), Recover);
+        Row(nameof(Repeat), Repeat);
+        Row(nameof(RepeatError), RepeatError);
+        Row(nameof(Null), Null);
+        Row(nameof(Large), Large);
+    }
+}

@@ -1,0 +1,189 @@
+using System;
+
+public static class Entry
+{
+    public static int Flags(int x)
+    {
+        bool v = x < 0, n = !v;
+        bool[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Signed8(int x)
+    {
+        sbyte v = (sbyte)x, n = (sbyte)~v;
+        sbyte[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Bytes(int x)
+    {
+        byte v = (byte)x, n = (byte)~v;
+        byte[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Text(int x)
+    {
+        char v = (char)(x ^ 0xd800), n = (char)(v ^ 0x8000);
+        char[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Signed16(int x)
+    {
+        short v = (short)(x ^ 0x8000), n = (short)(v ^ 0x8000);
+        short[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Unsigned16(int x)
+    {
+        ushort v = (ushort)x, n = (ushort)(v ^ 0x8000);
+        ushort[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Signed32(int x)
+    {
+        int v = x, n = ~v;
+        int[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Unsigned32(int x)
+    {
+        uint v = (uint)x, n = ~v;
+        uint[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Signed64(int x)
+    {
+        long v = ((long)x << 32) | 0x9123abcdu, n = v ^ long.MinValue;
+        long[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Unsigned64(int x)
+    {
+        ulong v = (ulong)(uint)x | 0xfedcba9800000000ul, n = v ^ 0x8000000000000000ul;
+        ulong[] a = [n, n, v, n, n, n, n, n, n, n, v, n, n];
+        int h = Array.IndexOf(a, v) * 17 + Array.LastIndexOf(a, v);
+        h = h * 17 + Array.IndexOf(a, v, 3);
+        h = h * 17 + Array.LastIndexOf(a, v, 9);
+        h = h * 17 + Array.IndexOf(a, v, 3, 7);
+        return h * 17 + Array.LastIndexOf(a, v, 9, 7);
+    }
+
+    public static int Mixed(int x)
+    {
+        byte[] b = [0, 7, 255, (byte)x];
+        short[] s = [-1, 7, 1, (short)x];
+        long[] l = [x, 7L << 32, 7, 7L << 32];
+        char[] c = ['a', 'b', 'x', (char)x];
+        int h = Array.LastIndexOf(b, (byte)x) * 17 + Array.IndexOf(s, (short)x);
+        h = h * 17 + Array.IndexOf(l, 7L);
+        h = h * 17 + Array.LastIndexOf(c, (char)x);
+        Array.Reverse(l);
+        GC.Collect();
+        return h * 17 + Array.LastIndexOf(l, 7L << 32);
+    }
+
+    public static int Late(int x)
+    {
+        ulong[] a = new ulong[31];
+        ulong target = ((ulong)(uint)x << 32) | 0x12345678;
+        for (int i = 0; i < a.Length; ++i) a[i] = target ^ (1ul << 63);
+        int h = Array.IndexOf(a, target) * 17 + Array.LastIndexOf(a, target);
+        a[29] = target;
+        h = h * 17 + Array.IndexOf(a, target);
+        a[29] ^= 1ul << 63;
+        a[1] = target;
+        return h * 17 + Array.LastIndexOf(a, target);
+    }
+
+    public static int Empty(int x)
+    {
+        byte[] a = new byte[0];
+        char[] c = new char[0];
+        long[] l = [x];
+        int h = Array.LastIndexOf(a, (byte)x) * 17 + Array.IndexOf(c, (char)x);
+        h = h * 17 + Array.IndexOf(l, (long)x, 1, 0);
+        return h * 17 + Array.LastIndexOf(l, (long)x, 0, 0);
+    }
+
+    public static int NullArray(int x)
+    {
+        try { return Array.IndexOf<short>(null, (short)x, -1, -1); }
+        catch (ArgumentNullException e) { return e.ParamName == "array" ? e.Message.Length : -1; }
+    }
+
+    public static int Start(int x)
+    {
+        long[] a = [x, 1L << 40];
+        try { return Array.LastIndexOf(a, (long)x, int.MaxValue, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName == "startIndex" ? Array.IndexOf(a, (long)x) + e.Message.Length : -2;
+        }
+    }
+
+    public static int Count(int x)
+    {
+        ushort[] a = [(ushort)x, 3];
+        try { return Array.IndexOf(a, (ushort)x, 1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count") return -3;
+            return Array.LastIndexOf(a, (ushort)x) + e.Message.Length;
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            Flags, Signed8, Bytes, Text, Signed16, Unsigned16, Signed32, Unsigned32, Signed64, Unsigned64,
+            Mixed, Late, Empty, NullArray, Start, Count })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

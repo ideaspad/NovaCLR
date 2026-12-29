@@ -1,0 +1,131 @@
+{
+  "debug_binaries": 7,
+  "debug_explicit_trace": {
+    "dispatch": 9422,
+    "input_hashes_rechecked": 22,
+    "managed": 1681,
+    "per_case": {
+      "CallbackThrow": [
+        734,
+        38,
+        "d80f444eb40bbbddba172212da578dd941f6f99b0911408ff901109adff3cdb6"
+      ],
+      "CallbackValue": [
+        753,
+        0,
+        "9595b36a93bd81e9abd22a9b53343126839d7081b92c2d412e6f645f42f5bac6"
+      ],
+      "DelegateThrow": [
+        734,
+        38,
+        "94b8c9c854fbd4e883228a162a19fbd760c6add22223c56f8bed338a39c8091a"
+      ],
+      "DelegateValue": [
+        753,
+        0,
+        "1c6ad2b00f7d572f36824383b0e2ccb76fc0a664b67f9591af9aa7f75cf9cbc4"
+      ],
+      "ForeignRecover": [
+        9,
+        347,
+        "d2f85b9c012b0d858b39c22c28b4997ac4a92018457e00dd7045246c9103191d"
+      ],
+      "ForeignRecurse": [
+        9,
+        323,
+        "6d3cbc939948bef6fc626e78ccebfe61b17e57d8038afc23851162610f358be4"
+      ],
+      "ForeignRun": [
+        9,
+        319,
+        "c6332bafdad174eb31d7bbead42afe920906f661da5ec4c6e57c6cf3c57ca69b"
+      ],
+      "ForeignThrow": [
+        17,
+        343,
+        "be022a000f77b120e9061586bed9bb7eca5cd616dd46f411c951dd046c579e80"
+      ],
+      "ImmutableArrayValue": [
+        1375,
+        0,
+        "58b38251f8d790df20ab592da0da6294902c16c297e26785e14e135fa50ea82b"
+      ],
+      "ImmutableListValue": [
+        1127,
+        0,
+        "cfd2dc3b54dc4e2651ee7a34811d050bbfff1947eb3e45a053aa2596c3f27564"
+      ],
+      "ListThrow": [
+        1446,
+        38,
+        "70ecaa0726007aea509baa076e3ff0a1768c056679a34d69b6ae2f24676e4292"
+      ],
+      "ListValue": [
+        1757,
+        0,
+        "0f3bf4291fb00ab9d3599892509be7aabfa913f804135aa12b3e2c28ce2cb60c"
+      ],
+      "LocalBridge": [
+        107,
+        197,
+        "e1e274adcf8247c404e561a815be3bed1759ef065deaf76568731a4d6d0abf24"
+      ],
+      "LocalFault": [
+        200,
+        0,
+        "4d7192c8fdb83be03069cff7e40c2a518068de3ea9a9b8f7ea68a3ebe7a4ff32"
+      ],
+      "LocalHelper": [
+        200,
+        38,
+        "6697b45dd0b5fe3f7ec2b9c264ed86a28f7b916cac33a031f2e908c937f22279"
+      ],
+      "LocalValue": [
+        192,
+        0,
+        "104d9ac155991e567bbf5a7cece5a175903d543c23feb0fa410653a7dd7f618e"
+      ]
+    },
+    "per_case_columns": [
+      "dispatch",
+      "managed",
+      "combined_output_sha256"
+    ]
+  },
+  "depth_per_host": {
+    "accepted": 64,
+    "configurations": [
+      "Debug",
+      "Release"
+    ],
+    "pairs_per_configuration": 16,
+    "rejected7_with_sentinel": 16,
+    "rows": 80
+  },
+  "platform": "Windows x64",
+  "r8": "existing raw evidence, no rerun",
+  "release_binaries": 4,
+  "release_graph_per_host": {
+    "accepted": 40,
+    "oracle": [
+      128,
+      129,
+      4096,
+      4097,
+      128,
+      129,
+      128,
+      129
+    ],
+    "rejected7": 20,
+    "rows": 60
+  },
+  "release_plan_internal_test": "After parsing private image mutation, local plus external IL size 1048576 accepted and 1048577 rejected at original call with 7; verified both graph types.",
+  "release_scalar_per_host": {
+    "methods": 18,
+    "rows": 90
+  },
+  "stack_commit_bytes": 4096,
+  "stack_peak_bytes": null,
+  "stack_reserve_bytes": 1048576
+}

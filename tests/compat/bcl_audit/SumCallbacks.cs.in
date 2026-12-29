@@ -1,0 +1,63 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+// All cursor types are sealed, implement both interfaces directly and
+// return either this or another instance of exactly the same type.
+/* CURSORS */
+
+public static class SumPublic
+{
+    public static int Guard(int x) => x + 19;
+
+    // Base 4 with a leading 1 preserves the order and multiplicity of up to
+    // 14 events, including both disposals in a nested enumeration.
+    static int trace;
+    public static void Record(int code) => trace = checked(trace * 4 + code);
+
+    public static void Collect()
+    {
+        int before = GC.CollectionCount(0);
+        GC.Collect();
+        if (GC.CollectionCount(0) <= before)
+            throw new InvalidOperationException();
+    }
+
+    public static int Control(int x)
+    {
+        trace = 1;
+        Record(0);
+        Collect();
+        Record(3);
+        return trace ^ x;
+    }
+
+    /* METHODS */
+
+    static void Probe(string name, Func<int, int> method)
+    {
+        foreach (int input in new int[] { 0, 1, -1, int.MinValue, int.MaxValue, 2 })
+        {
+            try
+            {
+                int result = method(input);
+                Console.WriteLine($"{name}\t{input}\tok\t{result}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"{name}\t{input}\t{ex.GetType().FullName}\t{ex.HResult}");
+            }
+        }
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Console.Error.WriteLine(Environment.Version);
+        Console.Error.WriteLine(typeof(Enumerable).Assembly.Location);
+        Console.Error.WriteLine(typeof(int).Assembly.Location);
+        /* CALLS */
+    }
+}

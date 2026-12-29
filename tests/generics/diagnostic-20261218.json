@@ -1,0 +1,191 @@
+{
+  "format": "novaclr-generics-internal-v1",
+  "created": "2026-12-17T22:42:39.064991+00:00",
+  "base": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "sdk": "10.0.403",
+  "reference": "10.0.10",
+  "toolset": "14.44.35207",
+  "flags": "/nologo /EHsc /std:c++17 /utf-8 /W4 /WX /O2 /GL- /DNDEBUG /MD",
+  "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+  "os": "Windows-10-10.0.19045-SP0",
+  "input_sha256": {
+    "src/base/sha256.cpp": "a8074fee754972baa1f08aa2ef2cf7f076b1e6a322b7105adca11e9e31f0042c",
+    "src/base/sha256.h": "28a9a21887e76aecb738d573b40fdb042877d86a43b194e46157620d0e2bdda4",
+    "src/metadata/pe.cpp": "1ccd14c814e978aba8654de4d2900803ac7245a03bc3a97845f34c6a1a919ee6",
+    "src/metadata/pe.h": "a16c1958f1c75ddb0e092beda2e7dd55a10ed44409120bae7c54c42cacc32ce9",
+    "src/metadata/tables.cpp": "9f036dd344f95b8423619aa3793e1dd5f55d3fe90b10fa00e432daa802eb1205",
+    "src/metadata/tables.h": "97e582d95a4a305d417074b4547ffd83a12c1a7751576dbac98abb4967cf8bfd",
+    "src/metadata/image.cpp": "8a9483b8a00ab70cb9d3b164e555eb0247024eae153122592f8aea0445705d69",
+    "src/metadata/image.h": "0a815ae9e106725d065c8e9fe5e5b402d0236e2fcdc9fa369b43e45903acdff0",
+    "src/metadata/signature.cpp": "503ae1d9937d057b63bd34851b5158b17b77c50dd63d645bc53d3c8814023d07",
+    "src/metadata/signature.h": "ffb14d1a81ea57d4d9781cd26527bc898721d4db38c778bafee043eadf1aa298",
+    "src/interp/execute.cpp": "9b3c120d7c0470bcd42d53e82f15ec64199837770b9921d3b4d5dd581060bb03",
+    "src/interp/execute.h": "2726fbfc39600bcf6941fe03710f4afe31df7aff8341194a83c3e431e4432432",
+    "src/ir/program.cpp": "23866158b4774b4ccd871a07556e8ee18805c8a5c21ae16597d0731d3ab6a634",
+    "src/ir/program.h": "df10780e3ce369a07e01c95e897d458f131bbe2cffab4da6397392785dee5ce7",
+    "src/gc/heap.cpp": "d458474d97796678085a0b96cb3621fc7b452cedd011ab5de498ccf2497f5c7e",
+    "src/gc/heap.h": "c0feb37e612a94f64d3a5a09f1df75bdfc5c7c8323cb684521a097641cf52c4b",
+    "src/vm/semantics/instances.cpp": "d4e27a403cbd39e8ca59529d1f8e14de097b1cd6300987c4cf49aba7d68f34db",
+    "src/vm/semantics/instances.h": "32f8520f18aa0a25b5052fe398bfa6f0610b684e315e5ccf83e9104e7c843a6f",
+    "src/vm/generics/execute.cpp": "c8e66440901227fc6c4d2985eb1639d72de304479a489c6834bbda46ffea452f",
+    "src/vm/generics/execute.h": "59f78e66d534cd02dfd9059f0fb90bc0274837e0e7459e1e6a90302e6afc761d",
+    "src/metadata/utf8.h": "7455a163fd022db5a36035068645f890cec975c2197c5a5516dbb52a2b967bdd",
+    "src/interp/arithmetic.h": "ff106c724ed46f6befb1222ec93999df29f054cff7dc883d8923251923714edb",
+    "tests/generics/Program.cs": "6f70e68d95ee5b3eee70b47d6314e10a40855e381373f65cf1dfc4c58c2aa905",
+    "tests/generics/GenericCases.csproj": "9a5c4bba6b1005c5ef7ec9b2d8dc3bfc1d52d22973977de7a11e5c1d084b0e71",
+    "tests/generics/verify.py": "a12da772825de2bf9f05badca35a6c7b4f55ee2edecd441abcc163208c1089cd",
+    "tests/generics/diagnostic.cpp": "4f4b35e05f3d24284fcb6970c5e921ffcb9510281eabbfcd38a905ac77d60884",
+    "tests/generics/diagnostic.py": "0f02f869ffd224ef07f2ea642ccbb7a115aa43cdd765b29ae04496099a442ddf"
+  },
+  "dll_sha256": "1ea21dc485ce465e070b21aceb6458775a22f3ea45640afc10b760eb7f426127",
+  "calls_sha256": "3e296eeec77264a1fbf852cceae034f34c10eb06e238f459c55eca6eb67349d1",
+  "exe_sha256": "2b7c4751ba0b8be3643f367cd9270b2d4d4efe7da49c4570231b583916ea18ff",
+  "scope": [
+    "NovaCLR internal Session::invoke only. One session per case. No wrapper or ABI.",
+    "First call includes binding, verification, IR and execution. Repeats include checks.",
+    "No timed module load, session construction, object allocation or garbage collection.",
+    "Seven processes, alternating order, no outliers dropped. Background load uncontrolled."
+  ],
+  "runs": [
+    [
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 15000,
+        "repeat_ns": 3369600,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 1900,
+        "repeat_ns": 3639500,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 9200,
+        "repeat_ns": 3806400,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 1800,
+        "repeat_ns": 3506400,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 12400,
+        "repeat_ns": 3614600,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 5100,
+        "repeat_ns": 3896100,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 8700,
+        "repeat_ns": 3744900,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 1900,
+        "repeat_ns": 3363300,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 12200,
+        "repeat_ns": 5791500,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 7800,
+        "repeat_ns": 4573200,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 13500,
+        "repeat_ns": 4416500,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 5100,
+        "repeat_ns": 3577800,
+        "count": 65536,
+        "steps": 131072
+      }
+    ],
+    [
+      {
+        "case": "i32",
+        "spec": 721420301,
+        "method": 100663297,
+        "first_ns": 13800,
+        "repeat_ns": 5866400,
+        "count": 65536,
+        "steps": 131072
+      },
+      {
+        "case": "object",
+        "spec": 721420302,
+        "method": 100663297,
+        "first_ns": 7800,
+        "repeat_ns": 3922300,
+        "count": 65536,
+        "steps": 131072
+      }
+    ]
+  ]
+}

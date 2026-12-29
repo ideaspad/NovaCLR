@@ -1,0 +1,117 @@
+// Microsoft reference only. Resolve the scalar Sum site and compare its interface
+// map with a constrained method-group binding. This does not trace Sum execution.
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class CreateMap
+{
+    private static MethodInfo SumSlot(Type result)
+    {
+        var module = typeof(Enumerable).Module;
+        var sum = ((MethodInfo)module.ResolveMethod(0x06000113)).MakeGenericMethod(typeof(int), result);
+        var args = sum.GetGenericArguments();
+        byte[] il = sum.GetMethodBody().GetILAsByteArray();
+        int constraint = BitConverter.ToInt32(il, 0xCD);
+        int operand = BitConverter.ToInt32(il, 0xD2);
+        if (sum.Name != "Sum" || sum.ReturnType != result ||
+            sum.GetParameters().Single().ParameterType != typeof(ReadOnlySpan<int>) ||
+            il[0xCB] != 0xFE || il[0xCC] != 0x16 || il[0xD1] != 0x28 ||
+            module.ResolveType(constraint, null, args) != result || operand != 0x2B000013)
+            throw new InvalidDataException("Unexpected scalar Sum call site");
+
+        var slot = (MethodInfo)module.ResolveMethod(operand, null, args);
+        Console.WriteLine($"{module.Name}!{sum.MetadataToken:X8}<Int32,{result.Name}> " +
+            $"IL_00CB constrained. {constraint:X8} IL_00D1 call {operand:X8}");
+        return slot;
+    }
+
+    private static void Dump(string role, MethodInfo method)
+    {
+        var module = method.Module;
+        var body = method.GetMethodBody();
+        string signature = Convert.ToHexString(module.ResolveSignature(method.MetadataToken));
+        string locals = body.LocalSignatureMetadataToken == 0 ? "-" :
+            Convert.ToHexString(module.ResolveSignature(body.LocalSignatureMetadataToken));
+        Console.WriteLine($"{role} {module.Name}!{method.MetadataToken:X8} {method.DeclaringType}::{method}");
+        Console.WriteLine($"sig={signature} locals={locals} IL={Convert.ToHexString(body.GetILAsByteArray())}");
+    }
+
+    private static string Outcome<T>(Func<int, T> invoke, int input)
+    {
+        try
+        {
+            return invoke(input).ToString();
+        }
+        catch (OverflowException)
+        {
+            return typeof(OverflowException).FullName;
+        }
+    }
+
+    private static T Constrained<T>(int value) where T : INumberBase<T> => T.CreateChecked<int>(value);
+
+    private static void Check<T>(int token) where T : INumberBase<T>
+    {
+        var slot = SumSlot(typeof(T));
+        var contract = typeof(INumberBase<T>);
+        if (slot.DeclaringType != contract || slot.MetadataToken != 0x0600327C ||
+            slot.Name != "CreateChecked" || !slot.IsStatic || !slot.IsVirtual ||
+            slot.GetGenericArguments().Single() != typeof(int) || slot.ReturnType != typeof(T))
+            throw new InvalidDataException("Unexpected CreateChecked declaration");
+
+        var map = typeof(T).GetInterfaceMap(contract);
+        int index = Array.IndexOf(map.InterfaceMethods, slot.GetGenericMethodDefinition());
+        if (index < 0) throw new InvalidDataException("Missing interface mapping");
+        var target = map.TargetMethods[index].MakeGenericMethod(typeof(int));
+        Func<int, T> bound = T.CreateChecked<int>;
+        if (target != bound.Method || target.MetadataToken != token || target.DeclaringType != typeof(T)
+            || target.ReturnType != typeof(T) || target.GetParameters().Single().ParameterType != typeof(int))
+            throw new InvalidDataException($"Constrained binding mismatch for {typeof(T)}");
+        Dump("declaration", slot);
+        Dump("implementation", target);
+
+        try
+        {
+            map.TargetMethods[index].MakeGenericMethod(typeof(string));
+            throw new InvalidDataException("Invalid INumberBase constraint accepted");
+        }
+        catch (ArgumentException)
+        {
+            Console.WriteLine("CreateChecked<String> rejected before invocation");
+        }
+
+        foreach (int value in new[] { int.MinValue, -1, 0, 1, int.MaxValue })
+        {
+            string expected = typeof(T) == typeof(uint) && value < 0
+                ? typeof(OverflowException).FullName : value.ToString();
+            string direct = Outcome<T>(Constrained<T>, value);
+            string delegated = Outcome(bound, value);
+            if (direct != expected || delegated != expected)
+                throw new InvalidDataException($"{typeof(T)}({value}) returned {direct}, {delegated}");
+            Console.WriteLine($"input={value} constrained={direct} bound={delegated}");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length != 1 || Environment.Version.ToString() != "10.0.14" ||
+            RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsWindows())
+            throw new InvalidOperationException("Requires Windows x64 .NET 10.0.14");
+        foreach (var module in new[] { typeof(Enumerable).Module, typeof(object).Module })
+        {
+            string path = Path.GetFullPath(Path.Combine(args[0], module.Name));
+            if (!string.Equals(module.FullyQualifiedName, path, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Unexpected implementation for {module.Name}");
+            Console.WriteLine($"{module.Name} MVID={module.ModuleVersionId}");
+        }
+        Check<int>(0x060016B0);
+        Check<uint>(0x06002836);
+        Check<long>(0x06001742);
+    }
+}

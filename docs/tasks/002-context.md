@@ -4,25 +4,24 @@
 
 ## 目标与边界
 
-原生开发者交付一个能让独立 C11 程序完成版本查询、创建、诊断和销毁的 C++17 库。首批只验收 [ABI v1](../contracts/ABI.md) 的四个上下文符号。首个验证目标选择 Windows x64、CMake、Ninja 和 GCC/G++，便于复用当前环境。下列目标名和输出约定是供首次建库使用的实施建议，采用等价构建方案时同步更新命令和证据。
+原生开发者交付一个能让独立 C11 程序完成版本查询、创建、诊断和销毁的 C++17 库。首批只验收 [ABI v1](../contracts/ABI.md) 的四个上下文符号。本轮使用 Windows x64、CMake、Ninja 和 MSVC。另保留 MinGW-w64 复验路径。
 
 **本轮不做** PE 加载、方法解析、IL 执行、AOT、GC、DHE、引擎集成或 SDK 发布。不用假成功实现其余三个接口。[完整调用样例](../examples/consumer.c)需要 TASK-003/004，不能作为本任务的独立链接入口。
 
 ## 前置与现场
 
-无 NovaCLR 代码依赖。遵守[根指令](../../AGENTS.md)、[内核](../../src/AGENTS.md)、[宿主](../../src/host/AGENTS.md)与[测试](../../tests/AGENTS.md)目录约束。核对[编码规范](../development/coding-style.md)中的 C ABI、诊断、句柄和并发要求。先看[当前交接](HANDOFF.md)和已有修改。以本次设计状态为例，根 CMakeLists.txt、宿主实现和原生测试目标均待创建，已存在的是声明和消费样例。如果现场已有实现，先运行已有测试再决定缺什么。
+无 NovaCLR 代码依赖。遵守[根指令](../../AGENTS.md)、[内核](../../src/AGENTS.md)、[宿主](../../src/host/AGENTS.md)与[测试](../../tests/AGENTS.md)目录约束。核对[编码规范](../development/coding-style.md)中的 C ABI、诊断、句柄和并发要求。先看[当前交接](HANDOFF.md)和已有修改。当前已有[构建入口](../../CMakeLists.txt)、[宿主实现](../../src/host/context.cpp)和[验收脚本](../../tests/host/verify_install.py)。先复跑再改动。
 
-以下命令现在就能在仓库根的 PowerShell 下执行。每条原生命令须检查退出码，非零时先保留诊断。工具安装与 Python 依赖见[环境指南](../development/DEVELOPMENT.md)。
+以下命令在仓库根的 Visual Studio 2022 x64 Developer PowerShell 中执行。每条原生命令须检查退出码，非零时先保留诊断。工具安装与 Python 依赖见[环境指南](../development/DEVELOPMENT.md)。
 
 ```powershell
 if (Test-Path -LiteralPath .git) { git status --short --branch }
-Get-Command python,cmake,ctest,ninja,gcc,g++,nm -ErrorAction Stop
-gcc -dumpmachine
-python scripts/check_docs.py --native
+Get-Command python,cmake,ctest,ninja,cl,dumpbin -ErrorAction Stop
+python scripts/check_docs.py --native --toolchain msvc
 Test-Path -LiteralPath ./CMakeLists.txt
 ```
 
-本机期望 GCC 目标为 `x86_64-w64-mingw32`。`--native` 应通过声明检查。最后一行在尚未建库时输出 False，已经建库时应按现场查找目标。微软 .NET、Node 和游戏引擎均不参与原生库的四符号测试。
+声明检查应成功，最后一行输出 True。微软 .NET、Node 和游戏引擎均不参与原生库的四符号测试。
 
 ## 文件与契约
 
@@ -30,10 +29,10 @@ Test-Path -LiteralPath ./CMakeLists.txt
 | --- | --- | --- |
 | [docs/contracts/novaclr.h](../contracts/novaclr.h) | 使用现有声明 | 首次建库直接复用，安装时复制。不另写第二套声明。若迁移公开头，统一改引用、文档和检查器 |
 | [docs/examples/context_consumer.c](../examples/context_consumer.c) | 已有外部正反例 | C11 编译，四个外部符号。不要通过引入私有头获取内部状态 |
-| `CMakeLists.txt` | 新建或扩展 | 启用 C11、C++17 和 CTest。建议库目标 novaclr，安装公开头及可链接库 |
-| `src/host/context.cpp`、`src/host/diagnostic.cpp` | 新建或等价拆分 | ABI 边界、句柄代次、状态与线程校验、线程局部诊断，异常不得越过 C 边界 |
-| `tests/host/` | 新建 | 生命周期、错误容量、错误线程、并发与执行态测试。内部测试不能增加面向宿主的测试专用 ABI |
-| [开发指南](../development/DEVELOPMENT.md)、[验收](../development/acceptance.md)、[交接](HANDOFF.md) | 完成时更新 | 将下方计划命令替换为实际验证的构建、安装、测试和清理路径 |
+| `CMakeLists.txt` | 构建 | 启用 C11、C++17 和 CTest。静态库目标 novaclr，安装公开头及可链接库 |
+| `src/host/context.cpp`、`src/host/diagnostic.cpp` | 实现 | ABI 边界、句柄代次、状态与线程校验、线程局部诊断，异常不得越过 C 边界 |
+| `tests/host/` | 测试 | 生命周期、错误容量、错误线程、并发与执行态测试。内部测试不能增加面向宿主的测试专用 ABI |
+| [开发指南](../development/DEVELOPMENT.md)、[验收](../development/acceptance.md)、[交接](HANDOFF.md) | 同步 | 记录实测命令与未覆盖目标 |
 
 诊断缓冲区、错误优先级与所有权以 [ABI 契约](../contracts/ABI.md)为准，状态码见[错误表](../contracts/error-codes.md)。具体锁、内部分层和代次编码可自行选择。必须保证同时创建不会发布两个上下文，旧句柄不能误销毁新实例。外部只拿非零整数句柄，不暴露地址。
 
@@ -62,7 +61,19 @@ Test-Path -LiteralPath ./CMakeLists.txt
 
 ## 复验命令
 
-**现在可跑**　生成独立 C 对象并检查引用的外部符号。使用临时目录，路径可含空格。`nm` 在本机由 GCC 工具链提供。
+**Windows x64 / MSVC**　在 x64 Developer PowerShell 执行。先按[开发指南](../development/DEVELOPMENT.md)安装检查器依赖。
+
+```powershell
+python tests/host/verify_install.py --toolchain msvc
+if ($LASTEXITCODE -ne 0) { throw 'Context verification failed' }
+python scripts/check_docs.py --all --toolchain msvc
+if ($LASTEXITCODE -ne 0) { throw 'Checks failed' }
+git diff --check
+```
+
+脚本按 Debug、Release 分别在系统临时目录构建，运行四项 CTest，安装 `include/novaclr.h` 和 `lib/novaclr.lib`。独立目录复制 C 文件，使用 `cl /TC /std:c11` 编译，分别配套 /MDd、/MD，静态库传给 /link。每轮要求输出 H08 的成功行，脚本成功退出 0 并清理。失败保留现场，单条命令限时 180 秒。手工核对静态库时用 `dumpbin /linkermember:1 novaclr.lib` 检查四个 C 名称。[验证记录](verification.md)列出本轮实测。
+
+**MinGW-w64 备选步骤**　可用 `python tests/host/verify_install.py --toolchain gcc` 或按下列命令手工复验。生成独立 C 对象并检查引用的外部符号。使用临时目录，路径可含空格。MinGW-w64 环境需提供 `nm`。
 
 ```powershell
 $work = Join-Path $env:TEMP ("novaclr-context-" + [guid]::NewGuid().ToString('N'))
@@ -73,7 +84,7 @@ nm -u "$work/context.o" | Select-String 'novaclr_'
 
 输出应只有 `novaclr_abi_version`、`novaclr_create`、`novaclr_diagnostic`、`novaclr_destroy` 四个 NovaCLR 符号。此时它们仍待链接。
 
-**实现后再跑**　以下以首轮静态库和单配置 Ninja 为例。计划输出 `include/novaclr.h` 和 `lib/libnovaclr.a`。当前仓库未提供该库。若选用动态库或不同工具链，需记录等价的安装与运行时查找路径并复验。
+以下使用单配置 Ninja，预期安装 `include/novaclr.h` 和 `lib/libnovaclr.a`。
 
 ```powershell
 cmake -S . -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=ON

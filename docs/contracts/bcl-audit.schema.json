@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NovaCLR BCL audit v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "target", "patch", "counts", "edges", "loads", "rejected_scope", "boundary_flags", "intrinsic_attributes", "handlers", "hashes"],
+  "properties": {
+    "format": {"const": 1},
+    "target": {"const": "win-x64"},
+    "patch": {"const": "10.0.14"},
+    "counts": {"$ref": "#/$defs/totals", "required": ["NATIVE", "ORIGINAL", "UNKNOWN", "overlap", "mapped", "unresolved", "review_managed_body", "review_boundary"], "maxProperties": 8},
+    "edges": {"$ref": "#/$defs/totals", "required": ["direct", "dynamic_or_address", "generic_definition", "unresolved"], "maxProperties": 4},
+    "loads": {"$ref": "#/$defs/totals", "required": ["LOADED", "LOAD_REJECTED"], "maxProperties": 2},
+    "rejected_scope": {"$ref": "#/$defs/totals"},
+    "boundary_flags": {"$ref": "#/$defs/totals", "required": ["IL", "Abstract", "InternalCall", "NoBody", "QCall", "PInvoke"], "maxProperties": 6},
+    "intrinsic_attributes": {"type": "integer", "minimum": 0},
+    "handlers": {"$ref": "#/$defs/totals"},
+    "hashes": {
+      "type": "object",
+      "required": ["ledger.csv", "migration.csv", "methods.csv", "edges.csv", "boundaries.csv"],
+      "propertyNames": {"enum": ["ledger.csv", "migration.csv", "methods.csv", "edges.csv", "boundaries.csv", "linked.json"]},
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64}
+    }
+  },
+  "$defs": {
+    "totals": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+  }
+}

@@ -1,0 +1,12 @@
+100% tests passed out of 29
+Total Test time (real) =  89.20 sec
+Debug H08: TASK-002 context smoke OK
+Debug H08: TASK-003 loader consumer OK
+Debug H08: TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+Debug H08: TASK-010 batch consumer OK
+100% tests passed out of 29
+Total Test time (real) =  28.53 sec
+Release H08: TASK-002 context smoke OK
+Release H08: TASK-003 loader consumer OK
+Release H08: TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK
+Release H08: TASK-010 batch consumer OK

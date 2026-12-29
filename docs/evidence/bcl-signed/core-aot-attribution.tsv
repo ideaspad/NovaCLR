@@ -1,0 +1,6 @@
+source	original_log	line	token	classification	evidence
+AOT	run-original.stdout	105	0600068C	ORIGINAL	receipt
+INTERPRETER	run-original.stdout	110	0600068C	ORIGINAL	receipt
+BUILTIN	run-wrapper.stdout	3	06000024	NATIVE	receipt
+INDEX	-	-	-	UNKNOWN	classification-only
+UNKNOWN	-	-	-	UNKNOWN	classification-only

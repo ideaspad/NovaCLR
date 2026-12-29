@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+public static class AggregateChecks
+{
+    private static int Hash(string text)
+    {
+        if (text == null) return -97;
+        int h = 17;
+        for (int i = 0; i < text.Length; ++i) h = unchecked(h * 31 + text[i]);
+        return h;
+    }
+
+    private sealed class CustomAggregate : AggregateException
+    {
+        public CustomAggregate(string msg, Exception inner) : base(msg, inner) { }
+        public override string Message => "CUSTOM:" + base.Message;
+    }
+
+    public static int CtorOverloads(int x)
+    {
+        var e0 = new AggregateException();
+        if (e0.InnerException != null || e0.InnerExceptions.Count != 0) return -1;
+        if (e0.Message != "One or more errors occurred.") return -2;
+
+        var eNull = new AggregateException((string)null);
+        if (eNull.Message != "One or more errors occurred." || eNull.InnerExceptions.Count != 0) return -3;
+
+        var eEmpty = new AggregateException("");
+        if (eEmpty.Message != "" || eEmpty.InnerExceptions.Count != 0) return -4;
+
+        var a = new InvalidOperationException("alpha");
+        var b = new ArgumentException("beta");
+        var eSingle = new AggregateException(x == 0 ? null : "single", a);
+        if (eSingle.InnerException != a || eSingle.InnerExceptions.Count != 1 || eSingle.InnerExceptions[0] != a) return -5;
+
+        var arr = new Exception[] { a, b };
+        var eArr = new AggregateException(x < 0 ? null : "arr", arr);
+        arr[0] = b; // caller mutation must not affect _innerExceptions
+        if (eArr.InnerExceptions.Count != 2 || eArr.InnerExceptions[0] != a || eArr.InnerExceptions[1] != b) return -6;
+        if (eArr.InnerException != a) return -7;
+
+        var eParams = new AggregateException(a, b);
+        if (eParams.InnerExceptions.Count != 2 || eParams.InnerExceptions[1] != b) return -8;
+
+        // Pass ReadOnlyCollection<Exception> as IEnumerable<Exception>
+        IEnumerable<Exception> roc = eArr.InnerExceptions;
+        var eEnum1 = new AggregateException(roc);
+        if (eEnum1.InnerExceptions.Count != 2 || eEnum1.InnerExceptions[0] != a || eEnum1.InnerExceptions[1] != b) return -9;
+
+        var eEnum2 = new AggregateException(x == 1 ? null : "enum2", roc);
+        if (eEnum2.InnerExceptions.Count != 2 || eEnum2.InnerException != a) return -10;
+
+        var eZeroArr = new AggregateException(new Exception[0]);
+        if (eZeroArr.InnerException != null || eZeroArr.InnerExceptions.Count != 0) return -11;
+
+        return unchecked(Hash(eSingle.Message) ^ Hash(eArr.Message) ^ Hash(eEnum1.Message) ^ Hash(eEnum2.Message));
+    }
+
+    public static int CtorValidation(int x)
+    {
+        try
+        {
+            if (x == 0) _ = new AggregateException("m", (Exception)null);
+            else if (x == 1) _ = new AggregateException((Exception[])null);
+            else if (x == -1) _ = new AggregateException("m", (Exception[])null);
+            else if (x == int.MinValue) _ = new AggregateException((IEnumerable<Exception>)null);
+            else _ = new AggregateException("m", new Exception[] { new Exception("ok"), null });
+            return -1;
+        }
+        catch (ArgumentNullException ane)
+        {
+            var trace = new StackTrace(ane);
+            if (trace.FrameCount < 1) return -2;
+            var site = ane.TargetSite;
+            if (site == null || site != trace.GetFrame(0).GetMethod()) return -3;
+            int il0 = trace.GetFrame(0).GetILOffset();
+            if (!trace.GetFrame(0).HasILOffset() || il0 < 0) return -4;
+            string expectedParam = x == 0 ? "innerException" : "innerExceptions";
+            if (ane.ParamName != expectedParam) return -5;
+            if (ane.HResult != unchecked((int)0x80004003)) return -6;
+            if (x == 0)
+            {
+                if (trace.FrameCount < 2) return -7;
+                if (site.Name != "Throw" || site.Module.Name != "System.Private.CoreLib.dll") return -8;
+                if (il0 != 0x06) return -9;
+            }
+            if (trace.GetFrame(trace.FrameCount - 1).GetMethod().Name != nameof(CtorValidation)) return -10;
+            if (ane.StackTrace == null || !ane.StackTrace.Contains(nameof(CtorValidation))) return -11;
+            return unchecked(Hash(ane.Message) ^ Hash(ane.ParamName));
+        }
+        catch (ArgumentException ae)
+        {
+            var trace = new StackTrace(ae);
+            if (trace.FrameCount < 2) return -12;
+            var site = ae.TargetSite;
+            if (site == null || site != trace.GetFrame(0).GetMethod()) return -13;
+            int il0 = trace.GetFrame(0).GetILOffset();
+            if (!trace.GetFrame(0).HasILOffset() || il0 != 0x4C) return -14;
+            if (site.Name != ".ctor" || site.Module.Name != "System.Private.CoreLib.dll") return -15;
+            if (ae.HResult != unchecked((int)0x80070057)) return -16;
+            if (trace.GetFrame(trace.FrameCount - 1).GetMethod().Name != nameof(CtorValidation)) return -17;
+            if (ae.StackTrace == null || !ae.StackTrace.Contains("AggregateException..ctor")) return -18;
+            return unchecked(Hash(ae.Message) ^ (il0 * 17));
+        }
+    }
+
+    public static int ReadOnlyView(int x)
+    {
+        var a = new Exception("a");
+        var b = new Exception("b");
+        var agg1 = new AggregateException("one", a, b);
+        var agg2 = new AggregateException("two", a, b);
+        ReadOnlyCollection<Exception> v1 = agg1.InnerExceptions;
+        ReadOnlyCollection<Exception> v2 = agg1.InnerExceptions;
+        ReadOnlyCollection<Exception> v3 = agg2.InnerExceptions;
+        if (!ReferenceEquals(v1, v2)) return -1;
+        if (ReferenceEquals(v1, v3)) return -2;
+        if (v1.Count != 2 || v1[0] != a || v1[1] != b) return -3;
+
+        // Re-wrap via IEnumerable<Exception>
+        var copy = new AggregateException("copy", v1);
+        if (copy.InnerExceptions.Count != 2 || copy.InnerExceptions[0] != a || copy.InnerExceptions[1] != b) return -4;
+        if (ReferenceEquals(copy.InnerExceptions, v1)) return -5;
+
+        try
+        {
+            var idx = x == 0 ? 0 : x == 1 ? 1 : x < 0 ? -1 : 2;
+            return Hash(v1[idx].Message);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return x < 0 ? -100 : 100;
+        }
+    }
+
+    public static int FlattenDeep(int x)
+    {
+        var empty = new AggregateException("empty");
+        var emptyFlat = empty.Flatten();
+        if (ReferenceEquals(emptyFlat, empty) || emptyFlat.InnerExceptions.Count != 0) return -1;
+        if (emptyFlat.Message != "empty") return -2;
+
+        var a = new Exception("a");
+        var b = new Exception("b");
+        var c = new Exception("c");
+        var d = new Exception("d");
+        var leafAgg = new AggregateException("leaf", d);
+        var midAgg1 = new AggregateException("mid1", leafAgg, b);
+        var midAgg2 = new AggregateException("mid2"); // empty nested
+        var root = new AggregateException(x == 0 ? null : "root", midAgg1, c, midAgg2, a, b);
+        var flat = root.Flatten();
+        if (ReferenceEquals(flat, root)) return -3;
+        // BFS order:
+        // level 0 (root): c, a, b; queue adds midAgg1, midAgg2
+        // level 1 (midAgg1): b; queue adds leafAgg; (midAgg2): none
+        // level 2 (leafAgg): d
+        var items = flat.InnerExceptions;
+        if (items.Count != 5) return -4;
+        if (items[0] != c || items[1] != a || items[2] != b || items[3] != b || items[4] != d) return -5;
+        if (flat.InnerException != c) return -6;
+        return Hash(flat.Message);
+    }
+
+    public static int FlattenDerived(int x)
+    {
+        var leaf = new InvalidOperationException("leaf");
+        var inner = new AggregateException("inner", leaf);
+        var derived = new CustomAggregate("base", inner);
+        var flat = derived.Flatten();
+        if (flat.GetType() != typeof(AggregateException)) return -1;
+        if (flat.InnerExceptions.Count != 1 || flat.InnerExceptions[0] != leaf) return -2;
+        // For derived type, CoreLib Flatten passes virtual this.Message ("CUSTOM:base (inner (leaf))")
+        if (!flat.Message.StartsWith("CUSTOM:")) return -3;
+        return Hash(flat.Message) ^ (x & 7);
+    }
+
+    private static int visitedCount;
+
+    private static bool HandlePred(Exception e)
+    {
+        visitedCount++;
+        if (e is ArgumentException) return true;
+        return false;
+    }
+
+    private static bool HandleThrowPred(Exception e)
+    {
+        visitedCount++;
+        if (e is InvalidOperationException) throw new DivideByZeroException("boom");
+        return true;
+    }
+
+    private static bool HandleGcPred(Exception e)
+    {
+        visitedCount++;
+        GC.Collect();
+        return e is ArgumentException;
+    }
+
+    public static int HandleBehavior(int x)
+    {
+        if (x == 0)
+        {
+            try { new AggregateException().Handle(null); return -1; }
+            catch (ArgumentNullException ane)
+            {
+                var trace = new StackTrace(ane);
+                if (ane.ParamName != "predicate") return -2;
+                if (ane.TargetSite == null || ane.TargetSite.Name != "Throw") return -3;
+                int il0 = trace.GetFrame(0).GetILOffset();
+                if (!trace.GetFrame(0).HasILOffset() || il0 < 0) return -4;
+                bool sawHandle = false;
+                for (int i = 0; i < trace.FrameCount; i++)
+                {
+                    var f = trace.GetFrame(i);
+                    if (!f.HasILOffset() || f.GetILOffset() < 0) return -5;
+                    if (f.GetMethod().Name == "Handle" && f.GetMethod().Module.Name == "System.Private.CoreLib.dll")
+                        sawHandle = true;
+                }
+                if (!sawHandle) return -6;
+                if (trace.GetFrame(trace.FrameCount - 1).GetMethod().Name != nameof(HandleBehavior)) return -7;
+                if (ane.StackTrace == null || !ane.StackTrace.Contains("AggregateException.Handle")) return -8;
+                return il0 * 100 + ane.ParamName.Length;
+            }
+        }
+        if (x == 1)
+        {
+            visitedCount = 0;
+            new AggregateException().Handle(HandlePred);
+            if (visitedCount != 0) return -10;
+            var allOk = new AggregateException("ok", new ArgumentException("a"), new ArgumentNullException("p"));
+            allOk.Handle(HandlePred);
+            return visitedCount;
+        }
+        if (x == -1)
+        {
+            visitedCount = 0;
+            var a = new ArgumentException("ok");
+            var b = new InvalidOperationException("bad1");
+            var nested = new AggregateException("sub", a);
+            var src = new AggregateException("top", b, a, nested, b);
+            try { src.Handle(HandlePred); return -20; }
+            catch (AggregateException rem)
+            {
+                if (ReferenceEquals(rem, src)) return -21;
+                if (visitedCount != 4) return -22;
+                if (src.InnerExceptions.Count != 4) return -23;
+                var list = rem.InnerExceptions;
+                if (list.Count != 3 || list[0] != b || list[1] != nested || list[2] != b) return -24;
+                if (rem.InnerException != b) return -25;
+                var trace = new StackTrace(rem);
+                if (rem.TargetSite == null || rem.TargetSite.Name != "Handle") return -26;
+                if (rem.TargetSite.Module.Name != "System.Private.CoreLib.dll") return -27;
+                int il0 = trace.GetFrame(0).GetILOffset();
+                if (!trace.GetFrame(0).HasILOffset() || il0 < 0) return -28;
+                if (rem.StackTrace == null || !rem.StackTrace.Contains("AggregateException.Handle")) return -29;
+                return unchecked(Hash(rem.Message) ^ (il0 * 31));
+            }
+        }
+        if (x == int.MinValue)
+        {
+            visitedCount = 0;
+            var src = new AggregateException("stop",
+                new ArgumentException("first"),
+                new InvalidOperationException("second"),
+                new ArgumentException("third-never-visited"));
+            try { src.Handle(HandleThrowPred); return -30; }
+            catch (DivideByZeroException dz)
+            {
+                if (visitedCount != 2) return -31;
+                return Hash(dz.Message) ^ visitedCount;
+            }
+        }
+        // x == int.MaxValue: GC inside predicate with Data payload
+        visitedCount = 0;
+        var keep = new InvalidOperationException("keep");
+        keep.Data["tag"] = "alive-value";
+        var srcGc = new AggregateException("gc", new ArgumentException("drop"), keep);
+        try { srcGc.Handle(HandleGcPred); return -40; }
+        catch (AggregateException rem)
+        {
+            if (visitedCount != 2 || rem.InnerExceptions.Count != 1 || rem.InnerExceptions[0] != keep) return -41;
+            return Hash((string)rem.InnerExceptions[0].Data["tag"]);
+        }
+    }
+
+    public static int BaseException(int x)
+    {
+        var leaf = new ArgumentException("leaf");
+        var mid = new InvalidOperationException("mid", leaf);
+        if (x == 0)
+        {
+            var empty = new AggregateException("empty");
+            return ReferenceEquals(empty.GetBaseException(), empty) ? 1 : -1;
+        }
+        if (x == 1)
+        {
+            // Single-inner non-AggregateException with its own InnerException: must stop at mid, NOT leaf!
+            var single = new AggregateException("one", mid);
+            Exception asBase = single;
+            if (!ReferenceEquals(single.GetBaseException(), mid)) return -2;
+            if (!ReferenceEquals(asBase.GetBaseException(), mid)) return -3;
+            return 2;
+        }
+        if (x == -1)
+        {
+            // Nested single-inner chain Agg(Agg(Agg(mid))) -> stops at mid
+            var chain = new AggregateException("L1",
+                new AggregateException("L2",
+                    new AggregateException("L3", mid)));
+            return ReferenceEquals(chain.GetBaseException(), mid) ? 3 : -4;
+        }
+        if (x == int.MinValue)
+        {
+            // Single-then-multi Agg(Agg(leaf, mid)) -> stops at inner multi-aggregate
+            var multi = new AggregateException("multi", leaf, mid);
+            var outer = new AggregateException("outer", multi);
+            return ReferenceEquals(outer.GetBaseException(), multi) ? 4 : -5;
+        }
+        // Single-then-empty Agg(Agg()) -> stops at inner empty aggregate
+        var emptyInner = new AggregateException("emptyInner");
+        var wrapEmpty = new AggregateException("wrapEmpty", emptyInner);
+        return ReferenceEquals(wrapEmpty.GetBaseException(), emptyInner) ? 5 : -6;
+    }
+
+    public static int MessageFormatting(int x)
+    {
+        if (x == 0)
+        {
+            var nested = new AggregateException("outer",
+                new AggregateException("inner", new Exception("leaf")));
+            Exception asBase = nested;
+            if (nested.Message != asBase.Message) return -1;
+            return Hash(nested.Message);
+        }
+        if (x == 1)
+        {
+            // Exceed 256-char stackalloc buffer in ValueStringBuilder!
+            string chunk = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ__";
+            var items = new Exception[] {
+                new Exception(chunk), new Exception(chunk),
+                new Exception(chunk), new Exception(chunk),
+                new Exception(chunk)
+            };
+            var big = new AggregateException("prefix", items);
+            if (big.Message.Length <= 300) return -2;
+            return Hash(big.Message);
+        }
+        if (x == -1)
+        {
+            var e = new AggregateException((string)null, new Exception("x"), new Exception("y"));
+            return Hash(e.Message);
+        }
+        if (x == int.MinValue)
+        {
+            var e = new AggregateException("only-base", new Exception[0]);
+            return Hash(e.Message);
+        }
+        var d = new CustomAggregate("hdr", new Exception("tail"));
+        Exception b = d;
+        if (d.Message != b.Message) return -3;
+        return Hash(d.Message);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static AggregateException BuildTree()
+    {
+        var e1 = new InvalidOperationException("leaf1");
+        e1.Data["k"] = "v1-payload";
+        var e2 = new ArgumentException("leaf2");
+        e2.Data["k"] = "v2-payload";
+        var e3 = new DivideByZeroException("leaf3");
+        e3.Data["k"] = "v3-payload";
+        var sub = new AggregateException("sub", e2, e3);
+        return new AggregateException("root", e1, sub);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ReadOnlyCollection<Exception> BuildViewOnly() => BuildTree().InnerExceptions;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ProbeWeakNested(WeakReference<int[]> weak, int x)
+    {
+        var cells = new int[1];
+        cells[0] = x ^ 0x5A3;
+        weak.SetTarget(cells);
+        var leaf = new InvalidOperationException("weak-leaf");
+        leaf.Data["cells"] = cells;
+        var inner = new AggregateException("inner", leaf);
+        var outer = new AggregateException("outer", inner);
+        var view = outer.InnerExceptions;
+        GC.Collect();
+        if (!weak.TryGetTarget(out var kept1) || kept1[0] != (x ^ 0x5A3)) return -10;
+        var flat = outer.Flatten();
+        GC.Collect();
+        if (!weak.TryGetTarget(out var kept2) || kept2[0] != (x ^ 0x5A3)) return -11;
+        return ((int[])flat.InnerExceptions[0].Data["cells"])[0] ^ view.Count;
+    }
+
+    public static int GcNestedTree(int x)
+    {
+        if (x == 1)
+        {
+            var weak = new WeakReference<int[]>(new int[0]);
+            int kept = ProbeWeakNested(weak, x);
+            GC.Collect();
+            if (weak.TryGetTarget(out _)) return -12;
+            return kept;
+        }
+        if (x < 0)
+        {
+            var view = BuildViewOnly();
+            GC.Collect();
+            if (view.Count != 2) return -1;
+            var s1 = (string)view[0].Data["k"];
+            var sub = (AggregateException)view[1];
+            GC.Collect();
+            var s2 = (string)sub.InnerExceptions[0].Data["k"];
+            var s3 = (string)sub.InnerExceptions[1].Data["k"];
+            return unchecked(Hash(s1) ^ Hash(s2) ^ Hash(s3));
+        }
+        var tree = BuildTree();
+        GC.Collect();
+        var flat = tree.Flatten();
+        GC.Collect();
+        if (flat.InnerExceptions.Count != 3) return -2;
+        var a = (string)flat.InnerExceptions[0].Data["k"];
+        var b = (string)flat.InnerExceptions[1].Data["k"];
+        var c = (string)flat.InnerExceptions[2].Data["k"];
+        return unchecked(Hash(a) ^ Hash(b) ^ Hash(c) ^ Hash(flat.Message));
+    }
+
+    public static int RecoveryProbe(int x) => unchecked(x * 3 + 7);
+
+    private static void Write(string name, Converter<int, int> method)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("AggregateChecks\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, method)));
+    }
+
+    public static void Main()
+    {
+        Write(nameof(CtorOverloads), CtorOverloads);
+        Write(nameof(CtorValidation), CtorValidation);
+        Write(nameof(ReadOnlyView), ReadOnlyView);
+        Write(nameof(FlattenDeep), FlattenDeep);
+        Write(nameof(FlattenDerived), FlattenDerived);
+        Write(nameof(HandleBehavior), HandleBehavior);
+        Write(nameof(BaseException), BaseException);
+        Write(nameof(MessageFormatting), MessageFormatting);
+        Write(nameof(GcNestedTree), GcNestedTree);
+        Write(nameof(RecoveryProbe), RecoveryProbe);
+    }
+}

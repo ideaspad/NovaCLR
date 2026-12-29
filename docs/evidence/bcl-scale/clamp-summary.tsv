@@ -1,0 +1,5 @@
+phase	group	case	route	rows	managed_events
+removed	clamp	direct	managed	200	7376
+removed	clamp	absent	reject	200	0
+removed	clamp	no-core	reject	200	0
+removed	clamp	no-facade	reject	200	0

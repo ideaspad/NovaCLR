@@ -1,0 +1,250 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public static class TrackedArrayCases
+{
+    private sealed class Owner
+    {
+        public int Value;
+    }
+
+    private struct Links
+    {
+        public Owner Object;
+        public int[] Values;
+    }
+
+    private struct Record
+    {
+        public long Tag;
+        public Links Inner;
+        public string Label;
+    }
+
+    private struct Other
+    {
+        public Links Inner;
+    }
+
+    private struct Block
+    {
+        public Links Inner;
+        public long Tag;
+    }
+
+    private struct SingleLink
+    {
+        public Owner Value;
+    }
+
+    private static Record Make(int x)
+    {
+        Record value = default;
+        value.Tag = ((long)x << 32) | 17;
+        value.Inner.Object = new Owner();
+        value.Inner.Object.Value = unchecked(x + 3);
+        value.Inner.Values = new int[1];
+        value.Inner.Values[0] = unchecked(x * 5);
+        value.Label = "payload";
+        return value;
+    }
+
+    private static Record[] Create(int x, int count)
+    {
+        var values = new Record[count];
+        for (int i = 0; i < values.Length; ++i)
+            values[i] = Make(unchecked(x + i));
+        return values;
+    }
+
+    private static int Hash(Record value)
+    {
+        return unchecked((int)(value.Tag >> 32) * 5 + (int)value.Tag * 3 +
+                         (value.Inner.Object == null ? 0 : value.Inner.Object.Value * 7) +
+                         (value.Inner.Values == null ? 0 : value.Inner.Values[0] * 13) +
+                         (value.Label == null ? 0 : 7));
+    }
+
+    private static int HashAll(Record[] values)
+    {
+        int sum = 0;
+        for (int i = 0; i < values.Length; ++i)
+            sum = unchecked(sum * 37 + Hash(values[i]));
+        return sum;
+    }
+
+    public static int Prefix(int x)
+    {
+        Record[] a = Create(x, 4);
+        Record[] b = new Record[6];
+        b[5] = Make(9);
+        Array.Copy(a, b, 4);
+        b[1].Tag = 47;
+        a[0].Inner.Values[0] = unchecked(x - 37);
+        b[1].Inner.Object.Value = 17;
+        int saved = HashAll(a);
+        Array.Clear(a);
+        GC.Collect();
+        return unchecked(saved * 31 + HashAll(a) * 7 + HashAll(b));
+    }
+
+    public static int Shift(int x)
+    {
+        Record[] a = Create(x, 9);
+        ref Owner alias = ref a[2].Inner.Object;
+        ref int[] nested = ref a[5].Inner.Values;
+        Array.Copy(a, 0, a, 2, 7);
+        GC.Collect();
+        int right = unchecked(HashAll(a) + alias.Value + nested[0] * 3);
+        Array.Copy(a, 2, a, 0, 7);
+        Array.Copy(a, 0, a, 0, 9);
+        Array.Clear(a, 3, 3);
+        GC.Collect();
+        return unchecked(right * 7 + HashAll(a) + alias.Value + (nested == null ? 1 : 0));
+    }
+
+    private static Record[] Relay(int x)
+    {
+        var source = Create(x, 4);
+        Record[] target = new Record[5];
+        Transfer(source, target);
+        return target;
+    }
+
+    private static void Transfer(Array source, Array target)
+    {
+        Array.Copy(source, 1, target, 2, 3);
+        Array.Clear(source, 1, 3);
+    }
+
+    public static int SoleRoot(int x)
+    {
+        Record[] a = Relay(x);
+        GC.Collect();
+        int saved = HashAll(a);
+        Array.Clear(a, 0, 4);
+        GC.Collect();
+        return unchecked(saved * 3 + HashAll(a));
+    }
+
+    public static int Empty(int x)
+    {
+        Record[] a = new Record[0];
+        Array.Copy(a, a, 0);
+        Array.Copy(a, 0, a, 0, 0);
+        Array.Clear(a);
+        Array.Clear(a, 0, 0);
+        GC.Collect();
+        return unchecked(x + a.Length);
+    }
+
+    public static int MixedErrors(int x)
+    {
+        Record[] a = Create(x, 3);
+        Other[] b = new Other[3];
+        b[1].Inner = a[0].Inner;
+        int flags = 0;
+        try { Array.Copy(null, -1, a, -1, -1); }
+        catch (ArgumentNullException) { flags += 1; }
+        try { Array.Copy(a, 4, b, -1, 1); }
+        catch (ArgumentOutOfRangeException) { flags += 2; }
+        catch (ArgumentException) { flags += 4; }
+        try { Array.Copy(a, b, 0); }
+        catch (ArrayTypeMismatchException) { flags += 8; }
+        try { Array.Clear(a, x, 4); }
+        catch (IndexOutOfRangeException) { flags += 16; }
+        GC.Collect();
+        int saved = HashAll(a);
+        Array.Copy(a, 0, a, 1, 2);
+        Array.Clear(a, 0, 1);
+        GC.Collect();
+        return unchecked(flags + saved * 13 + HashAll(a) + b[1].Inner.Object.Value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference TransferWatch(Record[] target, int x)
+    {
+        var source = Create(x, 3);
+        var watch = new WeakReference(source[1].Inner.Object);
+        Array.Copy(source, 1, target, 0, 2);
+        Array.Clear(source);
+        return watch;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ObserveAndClear(Record[] target, WeakReference watch)
+    {
+        GC.Collect();
+        int result = watch.IsAlive ? 1 : 0;
+        if (target[0].Inner.Object != null) result += 2;
+        Array.Clear(target, 0, 1);
+        return result;
+    }
+
+    public static int Reclaim(int x)
+    {
+        Record[] target = new Record[2];
+        var watch = TransferWatch(target, x);
+        int bits = ObserveAndClear(target, watch);
+        GC.Collect();
+        if (!watch.IsAlive) bits += 4;
+        return unchecked(bits + target[1].Inner.Object.Value * 13);
+    }
+
+    private static Block[] Blocks(int x)
+    {
+        var values = Create(x, 7);
+        var blocks = new Block[704];
+        for (int i = 0; i < blocks.Length; ++i)
+        {
+            blocks[i].Tag = ((long)i << 32) | (uint)x;
+            blocks[i].Inner = values[i % values.Length].Inner;
+        }
+        return blocks;
+    }
+
+    private static int Digest(Block[] a)
+    {
+        int result = 0;
+        for (int i = 0; i < a.Length; ++i)
+        {
+            if (a[i].Inner.Object == null) continue;
+            result = unchecked(result * 31 + a[i].Inner.Object.Value + a[i].Inner.Values[0] * 5 +
+                               (int)(a[i].Tag >> 32) * 7 + (int)a[i].Tag);
+        }
+        return result;
+    }
+
+    public static int Batches(int x)
+    {
+        var a = Blocks(x);
+        var b = new Block[a.Length];
+        Array.Copy(a, 0, a, 1, 703);
+        Array.Copy(a, b, a.Length);
+        Array.Clear(a);
+        GC.Collect();
+        int moved = Digest(b);
+        Array.Copy(b, 1, b, 0, 703);
+        Array.Copy(b, 0, b, 0, b.Length);
+        GC.Collect();
+        return unchecked(moved * 37 + Digest(a) + Digest(b));
+    }
+
+    public static int Tails(int x)
+    {
+        SingleLink[] a = new SingleLink[12];
+        int sum = 0;
+        for (int count = 0; count < 10; ++count)
+        {
+            for (int i = 0; i < a.Length; ++i)
+            {
+                a[i].Value = new Owner();
+                a[i].Value.Value = unchecked(x - 3 * i);
+            }
+            Array.Clear(a, 1, count);
+            for (int i = 0; i < a.Length; ++i)
+                sum = unchecked(sum * 31 + (a[i].Value == null ? 17 : a[i].Value.Value));
+        }
+        return sum;
+    }
+}

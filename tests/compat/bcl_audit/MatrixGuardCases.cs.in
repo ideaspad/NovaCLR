@@ -1,0 +1,145 @@
+using System;
+
+public static class MatrixGuardCases
+{
+    public static int NegativeLength(int x)
+    {
+        var a = new int[1, 2];
+        var b = new int[1, 1];
+        b[0, 0] = x;
+        int bad = x | int.MinValue;
+        try { Array.Copy(a, b, bad); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "length" && e.ActualValue != null && (int)e.ActualValue == bad
+                && e.HResult == -2146233086 && b[0, 0] == x) return x ^ 23;
+        }
+        return x;
+    }
+
+    public static int LengthFirst(int x)
+    {
+        var a = new long[1, 2];
+        a[0, 1] = long.MinValue;
+        try { Array.Copy(a, -1, a, -2, -3); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "length" && (int)e.ActualValue == -3 && a[0, 1] == long.MinValue &&
+                e.Message == "length ('-3') must be a non-negative value. (Parameter 'length')\r\nActual value was -3.")
+                return x ^ 23;
+        }
+        return x;
+    }
+
+    public static int SourceFirst(int x)
+    {
+        var a = new ulong[2, 2];
+        var b = new ulong[1, 3];
+        b[0, 1] = ulong.MaxValue;
+        int bad = x | int.MinValue;
+        try { Array.ConstrainedCopy(a, bad, b, -2, 1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            object actual = e.ActualValue;
+            GC.Collect();
+            if (e.ParamName != "sourceIndex" || e.ActualValue != actual || (int)actual != bad ||
+                b[0, 1] != ulong.MaxValue) return x;
+            Array.ConstrainedCopy(a, 3, b, 1, 1);
+            return b[0, 1] == 0 ? x ^ 23 : x;
+        }
+        return x;
+    }
+
+    public static int Destination(int x)
+    {
+        var a = new int[2, 2, 2];
+        var b = new int[1, 4, 2];
+        b[0, 0, 0] = x;
+        try { Array.Copy(a, 8, b, int.MinValue, 0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "destinationIndex" && (int)e.ActualValue == int.MinValue && b[0, 0, 0] == x)
+                return x ^ 23;
+        }
+        return x;
+    }
+
+    public static int NonZero(int x)
+    {
+        var a = (long[,])Array.CreateInstance(typeof(long), new[] { 2, 3 }, new[] { 5, -1 });
+        var b = (long[,])Array.CreateInstance(typeof(long), new[] { 3, 2 }, new[] { -7, 3 });
+        a[5, 1] = x;
+        b[-7, 3] = long.MinValue;
+        int n = 0;
+        try { Array.Copy(a, 4, b, -8, 0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "sourceIndex" && (int)e.ActualValue == 4 &&
+                e.Message == "sourceIndex ('4') must be greater than or equal to '5'. " +
+                             "(Parameter 'sourceIndex')\r\nActual value was 4.") ++n;
+        }
+        try { Array.Copy(a, 7, b, -8, 2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "destinationIndex" && (int)e.ActualValue == -8 &&
+                e.Message == "destinationIndex ('-8') must be greater than or equal to '-7'. " +
+                             "(Parameter 'destinationIndex')\r\nActual value was -8.") ++n;
+        }
+        try { Array.ConstrainedCopy(a, 11, b, -8, 1); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "sourceArray" && e.HResult == -2147024809) ++n;
+        }
+        if (n != 3 || b[-7, 3] != long.MinValue) return x;
+        Array.Copy(a, 7, b, -7, 1);
+        return b[-7, 3] == x ? x ^ 23 : x;
+    }
+
+    public static int RankFirst(int x)
+    {
+        var a = new int[0, 1];
+        var b = new int[1, 1, 1];
+        b[0, 0, 0] = x;
+        try { Array.ConstrainedCopy(a, -1, b, -2, int.MinValue); }
+        catch (RankException e)
+        {
+            if (e.HResult == -2146233065 && b[0, 0, 0] == x) return x ^ 23;
+        }
+        return x;
+    }
+
+    public static int ClearEdges(int x)
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new[] { 2, 2 }, new[] { -9, 3 });
+        a[-9, 3] = x;
+        a[-8, 4] = 91;
+        int n = 0;
+        try { Array.Clear(a, -10, 0); } catch (IndexOutOfRangeException) { ++n; }
+        try { Array.Clear(a, -9, int.MinValue); } catch (IndexOutOfRangeException) { ++n; }
+        try { Array.Clear(a, -6, 2); } catch (IndexOutOfRangeException) { ++n; }
+        try { Array.Clear(a, int.MaxValue, 0); } catch (IndexOutOfRangeException) { ++n; }
+        if (n != 4 || a[-9, 3] != x || a[-8, 4] != 91) return x;
+        Array.Clear(a, -5, 0);
+        Array.Clear(a, -6, 1);
+        return a[-8, 4] == 0 && a[-9, 3] == x ? x ^ 23 : x;
+    }
+
+    public static int Overflow(int x)
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new[] { 2, 2 }, new[] { int.MinValue, 0 });
+        var b = new int[2, 2];
+        b[1, 1] = x;
+        int matches = 0;
+        try { Array.Copy(a, int.MaxValue, b, -1, 0); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "sourceArray") ++matches;
+        }
+        try { Array.Copy(b, 2, a, int.MaxValue, 0); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destinationArray") ++matches;
+        }
+        return matches == 2 && b[1, 1] == x ? x ^ 23 : x;
+    }
+}

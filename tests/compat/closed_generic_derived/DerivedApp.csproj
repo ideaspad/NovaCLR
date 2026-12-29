@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>DerivedApp</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DerivedApp.cs" />
+    <Compile Include="Sites.cs" />
+    <ProjectReference Include="Derived.csproj" />
+  </ItemGroup>
+</Project>

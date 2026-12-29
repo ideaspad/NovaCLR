@@ -1,0 +1,117 @@
+using System;
+using System.Reflection;
+using System.Xml;
+
+public static class Entry
+{
+    public static int High(int x)
+    {
+        char high = x == 0 ? '\uD800' : x == 1 ? '\uDBFF' : x == -1 ? '\uD7FF' :
+            x < 0 ? '\uDC00' : '\uFFFF';
+        return XmlConvert.IsXmlSurrogatePair('\uDC00', high) ? 1 : 0;
+    }
+
+    public static int Low(int x)
+    {
+        char low = x == 0 ? '\uDC00' : x == 1 ? '\uDFFF' : x == -1 ? '\uDBFF' :
+            x < 0 ? '\uE000' : '\uFFFF';
+        return XmlConvert.IsXmlSurrogatePair(low, '\uDBFF') ? 1 : 0;
+    }
+
+    public static int Order(int x)
+    {
+        char a = x < 0 ? '\uD83D' : '\uDE80';
+        char b = x < 0 ? '\uDE80' : '\uD83D';
+        return XmlConvert.IsXmlSurrogatePair(a, b) ? 1 : 0;
+    }
+
+    public static int BooleanText(int x)
+    {
+        string text = XmlConvert.ToString(x != 0);
+        int hash = 17;
+        for (int i = 0; i < text.Length; ++i)
+        {
+            hash = unchecked(hash * 31 + text[i]);
+        }
+        return hash;
+    }
+
+    public static int BooleanIdentity(int x)
+    {
+        string text = XmlConvert.ToString(x >= 0);
+        return ReferenceEquals(text, x >= 0 ? "true" : "false") ? 1 : 0;
+    }
+
+    public static int Data(int x)
+    {
+        char c = x == 0 ? '\0' : x == 1 ? '\t' : x == -1 ? '\uD7FF' : x < 0 ? '\uD800' : '\uDFFF';
+        return XmlConvert.IsXmlChar(c) ? 1 : 0;
+    }
+
+    public static int Tail(int x)
+    {
+        char c = x == 0 ? '\uE000' : x == 1 ? '\uFFFD' : x == -1 ? '\uFFFE' : x < 0 ? '\uFFFF' : '\u001F';
+        return XmlConvert.IsXmlChar(c) ? 1 : 0;
+    }
+
+    public static int Space(int x)
+    {
+        char c = x == 0 ? '\t' : x == 1 ? '\r' : x == -1 ? ' ' : x < 0 ? '\u00A0' : '\f';
+        return XmlConvert.IsWhitespaceChar(c) ? 1 : 0;
+    }
+
+    public static int Start(int x)
+    {
+        char c = x == 0 ? '_' : x == 1 ? ':' : x == -1 ? '9' : x < 0 ? '\u4E00' : 'z';
+        return XmlConvert.IsStartNCNameChar(c) ? 1 : 0;
+    }
+
+    public static int Name(int x)
+    {
+        char c = x == 0 ? '-' : x == 1 ? ':' : x == -1 ? '9' : x < 0 ? '\u0301' : '\uD800';
+        return XmlConvert.IsNCNameChar(c) ? 1 : 0;
+    }
+
+    public static int PublicId(int x)
+    {
+        char c = x == 0 ? 'A' : x == 1 ? '\t' : x == -1 ? '\u007F' : x < 0 ? '\u0080' : '\uFFFF';
+        return XmlConvert.IsPublicIdChar(c) ? 1 : 0;
+    }
+
+    // One entry plan charges all four dependencies against the same byte budget.
+    public static int Combined(int x)
+    {
+        return Data(x) | (Space(x) << 1) | (Name(x) << 2) | (Start(x) << 3);
+    }
+}
+
+internal static class Program
+{
+    private static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14")
+        {
+            throw new InvalidOperationException("This fixture requires x64 .NET 10.0.14.");
+        }
+        Console.Error.WriteLine(typeof(XmlConvert).Assembly.Location);
+        foreach (MethodInfo method in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            Console.Write($"Entry\t{method.Name}");
+            foreach (int x in new int[] { 0, 1, -1, int.MinValue, int.MaxValue })
+            {
+                Console.Write($"\t{method.Invoke(null, new object[] { x })}");
+            }
+            Console.WriteLine();
+            var il = method.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 4 < il.Length; ++i)
+            {
+                if (il[i] != 0x28 || il[i + 4] != 0x0A) continue;
+                int operand = BitConverter.ToInt32(il, i + 1);
+                var definition = method.Module.ResolveMethod(operand);
+                if (definition.DeclaringType != typeof(XmlConvert)) continue;
+                Console.Error.WriteLine($"{method.Name}\t{method.MetadataToken:X8}\tIL_{i:X4}\t{operand:X8}\t" +
+                    $"{definition.MetadataToken:X8}\t{definition.Name}");
+            }
+        }
+    }
+}

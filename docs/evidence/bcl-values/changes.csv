@@ -1,0 +1,4 @@
+task,module,type,name,signature,tokens,before,candidate_before,handler_ids_before,after,entries,handler_ids_after
+TASK-034,System.Private.CoreLib,System.Decimal,Abs,cc=00 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal,06000420,NATIVE,review_managed_body,Decimal/00000012,ORIGINAL,2,
+TASK-034,System.Private.CoreLib,System.Decimal,CopySign,"cc=00 arity=0 required=2 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal",06000417,NATIVE,review_managed_body,Decimal/0000002A,ORIGINAL,1,
+TASK-034,System.Private.CoreLib,System.Math,Abs,cc=00 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->valuetype [System.Runtime]System.Decimal,06000636,NATIVE,review_managed_body,Decimal/00000012,ORIGINAL,1,

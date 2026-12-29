@@ -1,0 +1,2 @@
+PASS absent 50 patterns x signed/unsigned arrays, 150 raw + 150 recovery words, 1350 checked calls, zero scalar bit conversions or IsNegative
+PASS loaded 50 patterns x signed/unsigned arrays, 150 raw + 150 recovery words, 1350 checked calls, zero scalar bit conversions or IsNegative

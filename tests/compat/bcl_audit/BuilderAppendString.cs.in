@@ -1,0 +1,78 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Empty(int x)
+    {
+        var b = new StringBuilder(1, 1);
+        b.Append('q');
+        string text = x == 0 ? null : "";
+        var alias = b.Append(text);
+        alias[0] = 'r';
+        return b[0] + alias.Length + b.Capacity;
+    }
+
+    public static int Local(int x)
+    {
+        string text = x == 0 ? "Q" : x < 0 ? "\0\ud800" : "a\0bc\udfff";
+        var b = new StringBuilder(8);
+        var alias = b.Append(text);
+        alias[0] = 'X';
+        return text[0] * 13 + b[0] + b[b.Length - 1] + b.Length * 31;
+    }
+
+    public static int Across(int x)
+    {
+        var b = new StringBuilder(3);
+        b.Append("ab");
+        string frozen = b.ToString();
+        var alias = b.Append(x == 1 ? "C\ud83d\ude42\0E" : "CDEF");
+        alias.Append(frozen);
+        b[1] = '\udfff';
+        int result = frozen[1];
+        foreach (var chunk in alias.GetChunks()) result = unchecked(result * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) result = unchecked(result * 31 + b[i]);
+        return unchecked(result + alias.Capacity);
+    }
+
+    public static int Full(int x)
+    {
+        var b = new StringBuilder(3, 4);
+        var alias = b.Append("ab");
+        try { b.Append("cde"); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "valueCount") return -1;
+            if (b.Length != 2 || alias[1] != 'b') return -2;
+            return alias.Append(x == 0 ? "cd" : "xy").Length * 31 + b[2] + b[3] + b.Capacity;
+        }
+        return -3;
+    }
+
+    public static int Large(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append('z', 1536);
+        string frozen = b.ToString();
+        var alias = b.Append(frozen);
+        alias[1536] = (char)x;
+        return frozen[0] * 31 + b[1535] * 17 + b[1536] + b[3071] + b.Length + b.Capacity;
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Empty), Empty);
+        Row(nameof(Local), Local);
+        Row(nameof(Across), Across);
+        Row(nameof(Full), Full);
+        Row(nameof(Large), Large);
+    }
+}

@@ -1,0 +1,1215 @@
+{
+  "inputs": {
+    "consumer": "8a70b953063dc10f729d76db9bb715f3911b85f0e2d695f26ed075865c3f3738",
+    "oracle": "dac868f1699963a786515668e558bcb51fc16a25d320adf76b1c0e692c380a11"
+  },
+  "native": "bbbbfa5f6c272d748ed8bd28e2bea200a79c9bb24b3e3cf13a2f3dab48698ae1",
+  "plain": "c11672917cf92a41b90497a95780977cb31107d32c0208d69d9b254c5998a51d",
+  "raw": "549311a2a1501805f0ddfcf69da0e3fd38dda0cf676425b38dd87e313498cda8",
+  "reference": {
+    "SpanRefs.dll": "8960ae2f1237b72a057fe808c3d66acbc8743862822787c5a61e6708eb55c274",
+    "cases.tsv": "ae67812d612b89bd71e5a25fcd5b71275e4eec8117a528a72a4e950ef50281ff",
+    "sites.tsv": "fc9893585df4ea81a89283d70b664c673cc94ce609bca05fa8e6269c6d0e7378"
+  },
+  "runtime": "10.0.14",
+  "sdk": "10.0.403",
+  "sites": [
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::BinarySearch_I",
+      "entry": "SpanRefs::BinarySearch_I",
+      "method": "06000002",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "fe5c9697f419ea8664a55db97ef3424835bd5c543e4a2ebdf29c93ad026640fd",
+      "caller": "SpanRefs::BinarySearch_I",
+      "entry": "SpanRefs::BinarySearch_I",
+      "method": "06000002",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000002"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::BinarySearch_X",
+      "entry": "SpanRefs::BinarySearch_X",
+      "method": "06000001",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "37016f4ee1439aa1e89daa63558abf1028388625a3e73a2ec40f2522c0b61e4c",
+      "caller": "SpanRefs::BinarySearch_X",
+      "entry": "SpanRefs::BinarySearch_X",
+      "method": "06000001",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000001"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::BinarySearch_XD",
+      "entry": "SpanRefs::BinarySearch_XD",
+      "method": "06000034",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "abfadaefc179f1ea81acbafeadd1859ee136ed1f6ed9613382e71e4797ae0c79",
+      "caller": "SpanRefs::BinarySearch_XD",
+      "entry": "SpanRefs::BinarySearch_XD",
+      "method": "06000034",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "0A000004"
+    },
+    {
+      "binding": "2e32274b1cf6e3b7395c3b8acc63cbe384e7e00a6a9c0507f39853cc2a21cd78",
+      "caller": "SpanRefs::BinarySearch_XD",
+      "entry": "SpanRefs::BinarySearch_XD",
+      "method": "06000034",
+      "opcode": "28",
+      "site": "IL_0028",
+      "token": "2B000034"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::CommonPrefixLength_R",
+      "entry": "SpanRefs::CommonPrefixLength_R",
+      "method": "0600000D",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::CommonPrefixLength_R",
+      "entry": "SpanRefs::CommonPrefixLength_R",
+      "method": "0600000D",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "2c477b6790768426f5925af6fcf72d945ae6dde38042495a42a89b15b6250f81",
+      "caller": "SpanRefs::CommonPrefixLength_R",
+      "entry": "SpanRefs::CommonPrefixLength_R",
+      "method": "0600000D",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00000D"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::CommonPrefixLength_RC",
+      "entry": "SpanRefs::CommonPrefixLength_RC",
+      "method": "0600000E",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::CommonPrefixLength_RC",
+      "entry": "SpanRefs::CommonPrefixLength_RC",
+      "method": "0600000E",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "7126e412ff2a296be9b5dba85815f9fc9cb0c865ac98d10576a1bce18dd5bb00",
+      "caller": "SpanRefs::CommonPrefixLength_RC",
+      "entry": "SpanRefs::CommonPrefixLength_RC",
+      "method": "0600000E",
+      "opcode": "28",
+      "site": "IL_0036",
+      "token": "2B00000E"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExceptInRange_XB",
+      "entry": "SpanRefs::ContainsAnyExceptInRange_XB",
+      "method": "0600001D",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "6c3f70a83fc77c747df91013e76673cdbf029cae67d6f7e0e1c5ee5939ab92a6",
+      "caller": "SpanRefs::ContainsAnyExceptInRange_XB",
+      "entry": "SpanRefs::ContainsAnyExceptInRange_XB",
+      "method": "0600001D",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B00001D"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExcept_R",
+      "entry": "SpanRefs::ContainsAnyExcept_R",
+      "method": "06000014",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::ContainsAnyExcept_R",
+      "entry": "SpanRefs::ContainsAnyExcept_R",
+      "method": "06000014",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "bcd865d2d7dd24a16c30964fac8196cbedf6a26d874416d98e9c36e8a411c903",
+      "caller": "SpanRefs::ContainsAnyExcept_R",
+      "entry": "SpanRefs::ContainsAnyExcept_R",
+      "method": "06000014",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000014"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExcept_S",
+      "entry": "SpanRefs::ContainsAnyExcept_S",
+      "method": "0600001B",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "070e5001c562f01107cb9985a09dfa9e45c9739189bdc1feb6895232d597e091",
+      "caller": "SpanRefs::ContainsAnyExcept_S",
+      "entry": "SpanRefs::ContainsAnyExcept_S",
+      "method": "0600001B",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B00001B"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExcept_X",
+      "entry": "SpanRefs::ContainsAnyExcept_X",
+      "method": "06000019",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "800fda97aee476225b659c78d51554673e8aebf37c0fd0bd01f27e921c28f514",
+      "caller": "SpanRefs::ContainsAnyExcept_X",
+      "entry": "SpanRefs::ContainsAnyExcept_X",
+      "method": "06000019",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000019"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExcept_XA",
+      "entry": "SpanRefs::ContainsAnyExcept_XA",
+      "method": "06000016",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "282929be351cc8a25e7594ca087a6111d040a627429326c04dda41173f19544d",
+      "caller": "SpanRefs::ContainsAnyExcept_XA",
+      "entry": "SpanRefs::ContainsAnyExcept_XA",
+      "method": "06000016",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B000016"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyExcept_XAB",
+      "entry": "SpanRefs::ContainsAnyExcept_XAB",
+      "method": "06000018",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "4fe1495db0dbd063caa4d5630f8c889f91b6caf69eb1754f3ba472784a48b4fd",
+      "caller": "SpanRefs::ContainsAnyExcept_XAB",
+      "entry": "SpanRefs::ContainsAnyExcept_XAB",
+      "method": "06000018",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B000018"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAnyInRange_XB",
+      "entry": "SpanRefs::ContainsAnyInRange_XB",
+      "method": "0600001C",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "b8132fae69cce6d7354694b9b83d24c8eb4261d7551c5df3274f5c3b4813091a",
+      "caller": "SpanRefs::ContainsAnyInRange_XB",
+      "entry": "SpanRefs::ContainsAnyInRange_XB",
+      "method": "0600001C",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B00001C"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAny_R",
+      "entry": "SpanRefs::ContainsAny_R",
+      "method": "06000013",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::ContainsAny_R",
+      "entry": "SpanRefs::ContainsAny_R",
+      "method": "06000013",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "b3fefdbd0e84d1f70860c84f58bee290f4ff1c5b0eb8404dd9ed9a994ab2cfb3",
+      "caller": "SpanRefs::ContainsAny_R",
+      "entry": "SpanRefs::ContainsAny_R",
+      "method": "06000013",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000013"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAny_S",
+      "entry": "SpanRefs::ContainsAny_S",
+      "method": "0600001A",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "65163f61ecb6a99aa703c801c2c1a25e5b13a21dc793964a1c6218492aef0012",
+      "caller": "SpanRefs::ContainsAny_S",
+      "entry": "SpanRefs::ContainsAny_S",
+      "method": "0600001A",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B00001A"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAny_XA",
+      "entry": "SpanRefs::ContainsAny_XA",
+      "method": "06000015",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "23db38568ae8aa4daab794df14724e52825317e5840237d10fb617c4b1eeb24f",
+      "caller": "SpanRefs::ContainsAny_XA",
+      "entry": "SpanRefs::ContainsAny_XA",
+      "method": "06000015",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B000015"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::ContainsAny_XAB",
+      "entry": "SpanRefs::ContainsAny_XAB",
+      "method": "06000017",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "52eb25a03851770c06e5bc80eabe740c40011c36f65048613dde64e923006a96",
+      "caller": "SpanRefs::ContainsAny_XAB",
+      "entry": "SpanRefs::ContainsAny_XAB",
+      "method": "06000017",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B000017"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::Contains_X",
+      "entry": "SpanRefs::Contains_X",
+      "method": "06000003",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "3bac3eb1936e2e33dbae10e9a8fa683a8ff271897e6a34c747ae35f2ae499c8c",
+      "caller": "SpanRefs::Contains_X",
+      "entry": "SpanRefs::Contains_X",
+      "method": "06000003",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000003"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::Count_R",
+      "entry": "SpanRefs::Count_R",
+      "method": "06000005",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::Count_R",
+      "entry": "SpanRefs::Count_R",
+      "method": "06000005",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "de012546ab7be9e28ffbb7b5903493d21995a9a32ed8a524d3fbe1f5224cea88",
+      "caller": "SpanRefs::Count_R",
+      "entry": "SpanRefs::Count_R",
+      "method": "06000005",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000005"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::Count_X",
+      "entry": "SpanRefs::Count_X",
+      "method": "06000004",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "bc1d903ff25894b035ed5c085a70e5ebb17dfaacbf625c73491c07e9547f758b",
+      "caller": "SpanRefs::Count_X",
+      "entry": "SpanRefs::Count_X",
+      "method": "06000004",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000004"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::EndsWith_R",
+      "entry": "SpanRefs::EndsWith_R",
+      "method": "0600000C",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::EndsWith_R",
+      "entry": "SpanRefs::EndsWith_R",
+      "method": "0600000C",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "a4f1c20fbba2e6b55d6f52b541ef2a689106455abd3c2778eaff859c4b8a917c",
+      "caller": "SpanRefs::EndsWith_R",
+      "entry": "SpanRefs::EndsWith_R",
+      "method": "0600000C",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00000C"
+    },
+    {
+      "binding": "24f26ddf5003583a11796afea686d05837cf5089660638d853bd12cbd1636959",
+      "caller": "SpanRefs::EnumerateLines",
+      "entry": "SpanRefs::EnumerateLines",
+      "method": "06000036",
+      "opcode": "73",
+      "site": "IL_0017",
+      "token": "0A000039"
+    },
+    {
+      "binding": "e2f4531897555568856aff112cbd423016a5ea2544ed72e27128f7a9fe3db72a",
+      "caller": "SpanRefs::EnumerateLines",
+      "entry": "SpanRefs::EnumerateLines",
+      "method": "06000036",
+      "opcode": "28",
+      "site": "IL_001C",
+      "token": "0A00003E"
+    },
+    {
+      "binding": "71004162bf4306e232f936c6404b1515acb972f0da0c96c80553a072dda3a5ab",
+      "caller": "SpanRefs::EnumerateLines",
+      "entry": "SpanRefs::EnumerateLines",
+      "method": "06000036",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "0A00003F"
+    },
+    {
+      "binding": "d8f55e489ca38c0c3457fa786a5a62094507e2fbf48be9f2a19f899d74693282",
+      "caller": "SpanRefs::EnumerateLines",
+      "entry": "SpanRefs::EnumerateLines",
+      "method": "06000036",
+      "opcode": "28",
+      "site": "IL_002C",
+      "token": "0A000040"
+    },
+    {
+      "binding": "285f606f7e9d4e753b57bcf82df14ca3796a851f492ab48952e92b033efd4a99",
+      "caller": "SpanRefs::EnumerateLines",
+      "entry": "SpanRefs::EnumerateLines",
+      "method": "06000036",
+      "opcode": "28",
+      "site": "IL_0034",
+      "token": "0A000041"
+    },
+    {
+      "binding": "24f26ddf5003583a11796afea686d05837cf5089660638d853bd12cbd1636959",
+      "caller": "SpanRefs::EnumerateRunes",
+      "entry": "SpanRefs::EnumerateRunes",
+      "method": "06000035",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000039"
+    },
+    {
+      "binding": "f57addd696ca5fab73d8172f72d47c4986355c670a8e11b836a7156b081f5136",
+      "caller": "SpanRefs::EnumerateRunes",
+      "entry": "SpanRefs::EnumerateRunes",
+      "method": "06000035",
+      "opcode": "28",
+      "site": "IL_0022",
+      "token": "0A00003A"
+    },
+    {
+      "binding": "a47a79a708928854d59c25553418ec08ff2fa369640040b5d7f1adfd8fda19dc",
+      "caller": "SpanRefs::EnumerateRunes",
+      "entry": "SpanRefs::EnumerateRunes",
+      "method": "06000035",
+      "opcode": "28",
+      "site": "IL_002A",
+      "token": "0A00003B"
+    },
+    {
+      "binding": "1128a00a2ef603090be406dbd876ccceedea62a4bf11d2d7ef5938e50b47ee3a",
+      "caller": "SpanRefs::EnumerateRunes",
+      "entry": "SpanRefs::EnumerateRunes",
+      "method": "06000035",
+      "opcode": "28",
+      "site": "IL_0032",
+      "token": "0A00003C"
+    },
+    {
+      "binding": "ae532d0874f22cf8ff407a9546f5e384786796dde68206f0c1f936791bae0c1c",
+      "caller": "SpanRefs::EnumerateRunes",
+      "entry": "SpanRefs::EnumerateRunes",
+      "method": "06000035",
+      "opcode": "28",
+      "site": "IL_003A",
+      "token": "0A00003D"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExceptInRange_XB",
+      "entry": "SpanRefs::IndexOfAnyExceptInRange_XB",
+      "method": "06000028",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "d3aabdf2f98cc94c3e8113a7aa9cbf3634b7fe5ed877cdaa98ed995625f2d449",
+      "caller": "SpanRefs::IndexOfAnyExceptInRange_XB",
+      "entry": "SpanRefs::IndexOfAnyExceptInRange_XB",
+      "method": "06000028",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B000028"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExcept_R",
+      "entry": "SpanRefs::IndexOfAnyExcept_R",
+      "method": "0600001F",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::IndexOfAnyExcept_R",
+      "entry": "SpanRefs::IndexOfAnyExcept_R",
+      "method": "0600001F",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "122e3002745dc55ddc386b16370b0ad5e720182e6796214ff0058f783a9828a1",
+      "caller": "SpanRefs::IndexOfAnyExcept_R",
+      "entry": "SpanRefs::IndexOfAnyExcept_R",
+      "method": "0600001F",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00001F"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExcept_S",
+      "entry": "SpanRefs::IndexOfAnyExcept_S",
+      "method": "06000026",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "5d2667989b0d3276c9aaba80f5fd72d4f33e14dd58cee28bec100be178406752",
+      "caller": "SpanRefs::IndexOfAnyExcept_S",
+      "entry": "SpanRefs::IndexOfAnyExcept_S",
+      "method": "06000026",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000026"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExcept_X",
+      "entry": "SpanRefs::IndexOfAnyExcept_X",
+      "method": "06000024",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "db8e292ac47267cf2fe578bc23b130a8062646242887fbc085ffd4e5738f512b",
+      "caller": "SpanRefs::IndexOfAnyExcept_X",
+      "entry": "SpanRefs::IndexOfAnyExcept_X",
+      "method": "06000024",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000024"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExcept_XA",
+      "entry": "SpanRefs::IndexOfAnyExcept_XA",
+      "method": "06000021",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "c89269264b3c51e1b1f45a14913dde4e0bb619a4f147759201b8e7ca2398ced5",
+      "caller": "SpanRefs::IndexOfAnyExcept_XA",
+      "entry": "SpanRefs::IndexOfAnyExcept_XA",
+      "method": "06000021",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B000021"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyExcept_XAB",
+      "entry": "SpanRefs::IndexOfAnyExcept_XAB",
+      "method": "06000023",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "7584c5dec405ba5dacf787c05f01db10a13dbdec5fba6407593d94034d0ad550",
+      "caller": "SpanRefs::IndexOfAnyExcept_XAB",
+      "entry": "SpanRefs::IndexOfAnyExcept_XAB",
+      "method": "06000023",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B000023"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAnyInRange_XB",
+      "entry": "SpanRefs::IndexOfAnyInRange_XB",
+      "method": "06000027",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "ad01f458539fe828a97d1f2347f179d3579ae0170e8ac867d97b3e1e5c35fc34",
+      "caller": "SpanRefs::IndexOfAnyInRange_XB",
+      "entry": "SpanRefs::IndexOfAnyInRange_XB",
+      "method": "06000027",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B000027"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAny_R",
+      "entry": "SpanRefs::IndexOfAny_R",
+      "method": "0600001E",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::IndexOfAny_R",
+      "entry": "SpanRefs::IndexOfAny_R",
+      "method": "0600001E",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "04e4e89f3fa37fbe34d5c6efa6202bdfccf91ce623101b2be4581e0f81b832e6",
+      "caller": "SpanRefs::IndexOfAny_R",
+      "entry": "SpanRefs::IndexOfAny_R",
+      "method": "0600001E",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00001E"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAny_S",
+      "entry": "SpanRefs::IndexOfAny_S",
+      "method": "06000025",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "3edbe535455d05d18565bf01b1ab5c3491f53c45646fd9d283b6c413bcf1652b",
+      "caller": "SpanRefs::IndexOfAny_S",
+      "entry": "SpanRefs::IndexOfAny_S",
+      "method": "06000025",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000025"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAny_XA",
+      "entry": "SpanRefs::IndexOfAny_XA",
+      "method": "06000020",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "cf95917099efa9dbe0c9f82d5d5b3ab17df836dfd58dac3a76306cd668afafac",
+      "caller": "SpanRefs::IndexOfAny_XA",
+      "entry": "SpanRefs::IndexOfAny_XA",
+      "method": "06000020",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B000020"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOfAny_XAB",
+      "entry": "SpanRefs::IndexOfAny_XAB",
+      "method": "06000022",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "4fecfb6e2db0b1e86b5b485ad6ba7d6b4f59d9895332d4c4d19bd90bb834daeb",
+      "caller": "SpanRefs::IndexOfAny_XAB",
+      "entry": "SpanRefs::IndexOfAny_XAB",
+      "method": "06000022",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B000022"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOf_R",
+      "entry": "SpanRefs::IndexOf_R",
+      "method": "06000007",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::IndexOf_R",
+      "entry": "SpanRefs::IndexOf_R",
+      "method": "06000007",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "a1a862f8f67993d1213eb1c504f02549d7e80efdb56d388f820995dc90bd5142",
+      "caller": "SpanRefs::IndexOf_R",
+      "entry": "SpanRefs::IndexOf_R",
+      "method": "06000007",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000007"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::IndexOf_X",
+      "entry": "SpanRefs::IndexOf_X",
+      "method": "06000006",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "aef499ef4715bb08bd58bb9831be4ca2f060e57afd77feabf466f09aceb35c4f",
+      "caller": "SpanRefs::IndexOf_X",
+      "entry": "SpanRefs::IndexOf_X",
+      "method": "06000006",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000006"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExceptInRange_XB",
+      "entry": "SpanRefs::LastIndexOfAnyExceptInRange_XB",
+      "method": "06000033",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "721f5ed5e9f28a4bad93eea7e055db308457af492c8d7286d9a1bb392dd1399a",
+      "caller": "SpanRefs::LastIndexOfAnyExceptInRange_XB",
+      "entry": "SpanRefs::LastIndexOfAnyExceptInRange_XB",
+      "method": "06000033",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B000033"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_R",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_R",
+      "method": "0600002A",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_R",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_R",
+      "method": "0600002A",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "64a51bcbe8fc4f44e388959c7679852da9661cca8bfd63b69145c1e620a43a1b",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_R",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_R",
+      "method": "0600002A",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00002A"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_S",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_S",
+      "method": "06000031",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "cf76638e1628a46e90dc4f783ee47f03f9b3b6213ff7a3ef2d892e6220090d20",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_S",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_S",
+      "method": "06000031",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000031"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_X",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_X",
+      "method": "0600002F",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "0610a34495efc4c41f6a8808783bb0a1cae35902f15666f1f4f74b155540aaba",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_X",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_X",
+      "method": "0600002F",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B00002F"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_XA",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_XA",
+      "method": "0600002C",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "1c76b2fb8a04c341f5238a7241bd97aedef9893c0f92a37a54f718867ec6d44e",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_XA",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_XA",
+      "method": "0600002C",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B00002C"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_XAB",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_XAB",
+      "method": "0600002E",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "2c0dd4bc13283dd0af7b50149197b8f31b5d91e9ddc6608c6561e8d1b3a60ffe",
+      "caller": "SpanRefs::LastIndexOfAnyExcept_XAB",
+      "entry": "SpanRefs::LastIndexOfAnyExcept_XAB",
+      "method": "0600002E",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B00002E"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAnyInRange_XB",
+      "entry": "SpanRefs::LastIndexOfAnyInRange_XB",
+      "method": "06000032",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "e8cb714339666efe48952c9196ced4e9795dcf045e70970983700a4b1f23ebad",
+      "caller": "SpanRefs::LastIndexOfAnyInRange_XB",
+      "entry": "SpanRefs::LastIndexOfAnyInRange_XB",
+      "method": "06000032",
+      "opcode": "28",
+      "site": "IL_0024",
+      "token": "2B000032"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAny_R",
+      "entry": "SpanRefs::LastIndexOfAny_R",
+      "method": "06000029",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::LastIndexOfAny_R",
+      "entry": "SpanRefs::LastIndexOfAny_R",
+      "method": "06000029",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "7ecba26e948ab9db1bfc0f301c764f939f143f292588155b142f723dd3c6f0fa",
+      "caller": "SpanRefs::LastIndexOfAny_R",
+      "entry": "SpanRefs::LastIndexOfAny_R",
+      "method": "06000029",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000029"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAny_S",
+      "entry": "SpanRefs::LastIndexOfAny_S",
+      "method": "06000030",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "1373849969fa5bac67fdb630062139adcac8c3834098fd6b1eadcab09cfef2e9",
+      "caller": "SpanRefs::LastIndexOfAny_S",
+      "entry": "SpanRefs::LastIndexOfAny_S",
+      "method": "06000030",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000030"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAny_XA",
+      "entry": "SpanRefs::LastIndexOfAny_XA",
+      "method": "0600002B",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "075aa29f8fd88ae5073a0f22e0f620f72160802a73ad13acc9e152e90e91c055",
+      "caller": "SpanRefs::LastIndexOfAny_XA",
+      "entry": "SpanRefs::LastIndexOfAny_XA",
+      "method": "0600002B",
+      "opcode": "28",
+      "site": "IL_0025",
+      "token": "2B00002B"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOfAny_XAB",
+      "entry": "SpanRefs::LastIndexOfAny_XAB",
+      "method": "0600002D",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "1f0d070d2b817efcc05347e81345d83d118d566139cc73319141be81894ee13c",
+      "caller": "SpanRefs::LastIndexOfAny_XAB",
+      "entry": "SpanRefs::LastIndexOfAny_XAB",
+      "method": "0600002D",
+      "opcode": "28",
+      "site": "IL_0026",
+      "token": "2B00002D"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOf_R",
+      "entry": "SpanRefs::LastIndexOf_R",
+      "method": "06000009",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::LastIndexOf_R",
+      "entry": "SpanRefs::LastIndexOf_R",
+      "method": "06000009",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "52d0de1c095192408125ae3f86f4a67ce67a14c1a97d032f1495518b7ad359be",
+      "caller": "SpanRefs::LastIndexOf_R",
+      "entry": "SpanRefs::LastIndexOf_R",
+      "method": "06000009",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B000009"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::LastIndexOf_X",
+      "entry": "SpanRefs::LastIndexOf_X",
+      "method": "06000008",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "8a0470ace4a3bdb3c941814d19b2063b18dcc0503cd910141e064cb730c2812f",
+      "caller": "SpanRefs::LastIndexOf_X",
+      "entry": "SpanRefs::LastIndexOf_X",
+      "method": "06000008",
+      "opcode": "28",
+      "site": "IL_0023",
+      "token": "2B000008"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::Overlaps_R",
+      "entry": "SpanRefs::Overlaps_R",
+      "method": "06000011",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "886d3d118e03a9a9a285a761f2d07af95e398b76b21b144c8bdddebe8f5f1c65",
+      "caller": "SpanRefs::Overlaps_R",
+      "entry": "SpanRefs::Overlaps_R",
+      "method": "06000011",
+      "opcode": "73",
+      "site": "IL_0027",
+      "token": "0A000003"
+    },
+    {
+      "binding": "add8ddf4bc2d3099035f8f55b27c1b429d37f92b608c7734d04500a428bb1f86",
+      "caller": "SpanRefs::Overlaps_R",
+      "entry": "SpanRefs::Overlaps_R",
+      "method": "06000011",
+      "opcode": "28",
+      "site": "IL_002C",
+      "token": "2B000011"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::Overlaps_RO",
+      "entry": "SpanRefs::Overlaps_RO",
+      "method": "06000012",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "886d3d118e03a9a9a285a761f2d07af95e398b76b21b144c8bdddebe8f5f1c65",
+      "caller": "SpanRefs::Overlaps_RO",
+      "entry": "SpanRefs::Overlaps_RO",
+      "method": "06000012",
+      "opcode": "73",
+      "site": "IL_0027",
+      "token": "0A000003"
+    },
+    {
+      "binding": "4366e92f54d5447a159e8f8933826c2f6b9c5c877efa3730d9657f52d7b93aac",
+      "caller": "SpanRefs::Overlaps_RO",
+      "entry": "SpanRefs::Overlaps_RO",
+      "method": "06000012",
+      "opcode": "28",
+      "site": "IL_002E",
+      "token": "2B000012"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::SequenceCompareTo_R",
+      "entry": "SpanRefs::SequenceCompareTo_R",
+      "method": "0600000A",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::SequenceCompareTo_R",
+      "entry": "SpanRefs::SequenceCompareTo_R",
+      "method": "0600000A",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "eaa4a8745daa72b4ed8b3122959f6b1184e699e9bdba4ba5829e5d239a602219",
+      "caller": "SpanRefs::SequenceCompareTo_R",
+      "entry": "SpanRefs::SequenceCompareTo_R",
+      "method": "0600000A",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00000A"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::SequenceEqual_R",
+      "entry": "SpanRefs::SequenceEqual_R",
+      "method": "0600000F",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::SequenceEqual_R",
+      "entry": "SpanRefs::SequenceEqual_R",
+      "method": "0600000F",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "f861284e507e2ea6bab7f4ec2226d7ed10f68b53f68ce9cbacda99280daeeb26",
+      "caller": "SpanRefs::SequenceEqual_R",
+      "entry": "SpanRefs::SequenceEqual_R",
+      "method": "0600000F",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00000F"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::SequenceEqual_RC",
+      "entry": "SpanRefs::SequenceEqual_RC",
+      "method": "06000010",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::SequenceEqual_RC",
+      "entry": "SpanRefs::SequenceEqual_RC",
+      "method": "06000010",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "62061734240100d5e89d7b481e6772cfd6116502665d846d0ed8e475c6bceb0d",
+      "caller": "SpanRefs::SequenceEqual_RC",
+      "entry": "SpanRefs::SequenceEqual_RC",
+      "method": "06000010",
+      "opcode": "28",
+      "site": "IL_0036",
+      "token": "2B000010"
+    },
+    {
+      "binding": "4c45f710723d189ab80234b690f14ffc51d86b605723264219b547649c9704b8",
+      "caller": "SpanRefs::StartsWith_R",
+      "entry": "SpanRefs::StartsWith_R",
+      "method": "0600000B",
+      "opcode": "73",
+      "site": "IL_001D",
+      "token": "0A000001"
+    },
+    {
+      "binding": "559f65024b6f145ed3b8da900d6349d3bad661f522a107625b6434fa178837fb",
+      "caller": "SpanRefs::StartsWith_R",
+      "entry": "SpanRefs::StartsWith_R",
+      "method": "0600000B",
+      "opcode": "73",
+      "site": "IL_0030",
+      "token": "0A000002"
+    },
+    {
+      "binding": "e60f9c0e46edfa0e3c1515c58cf3c2585f9366ffae0b8b6d5168e70fd6e23bb8",
+      "caller": "SpanRefs::StartsWith_R",
+      "entry": "SpanRefs::StartsWith_R",
+      "method": "0600000B",
+      "opcode": "28",
+      "site": "IL_0035",
+      "token": "2B00000B"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "cases": "1791768815d86e51fb06e7adbacf4277bf056bd2183e20261b1559f3a8e09dad",
+  "dll": "525f8e1f58061453ed17b464e72d2af529a2fc6f59ed6e63e0ffea1b94d14568",
+  "hosts": {
+    "plain": {
+      "exit": 1,
+      "matched": 0,
+      "sha256": "3163e088ec2e30382bbefcf132b40ee82b9435e0ba6a0c69cb0f4cf0c5626b1e",
+      "stages": {
+        "binding": 168,
+        "body": 7091
+      },
+      "status_5": 36295,
+      "unmatched": 7259
+    },
+    "traced": {
+      "exit": 1,
+      "matched": 0,
+      "sha256": "cb0ca435e0a99424361bb54c9a7bbea500ddc532723ecc36670f865843592262",
+      "stages": {
+        "binding": 168,
+        "body": 7091
+      },
+      "status_5": 36295,
+      "unmatched": 7259
+    }
+  },
+  "inputs": 36295,
+  "members": "f3900aee9517f4a427f365c3626d26e1f9751401a3d22c6a3694e96a4ccf25fb",
+  "methods": 7259,
+  "reference": {
+    "PlatformNotSupportedException": 7258,
+    "return": 1
+  }
+}

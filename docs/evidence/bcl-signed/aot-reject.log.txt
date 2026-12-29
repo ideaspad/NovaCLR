@@ -1,0 +1,19 @@
+PASS parsed 357 archived receipts
+PASS rejected 0600068C compiled aot_hits
+PASS rejected 0600068C interpreted aot_hits
+PASS rejected 0600068C interpreted root_aot
+PASS rejected 060016AB root_interpreted child_aot
+PASS rejected 060016AB child_interpreted root_aot
+PASS rejected 060016AB compiled root
+PASS rejected 060016AB compiled frames
+PASS rejected 060016AB compiled site
+PASS rejected 060016AB compiled operand
+PASS rejected 060016AB compiled managed_target
+PASS rejected 060016AB compiled steps
+PASS rejected IntPopCount compiled intrinsic_id
+PASS rejected IntPopCount interpreted managed_target
+PASS rejected MathSign linked child_aot
+PASS rejected MathSign linked intrinsic_id
+PASS rejected wrong package
+PASS rejected duplicate column
+PASS rejected trailing field

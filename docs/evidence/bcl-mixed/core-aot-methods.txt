@@ -1,0 +1,23 @@
+System.Private.CoreLib.dll	47f87616-cc44-40db-91db-a39140060003	69D56E12535D3A8F2F8F89AC8F97577E6DC788D26F2E7B69BE8FB5F6FF17FF28
+Compatibility.dll	fdbe8f8c-4cae-4856-aa5c-265762aae561	7E8DA4D28915F82CB4AEAF588D7DC302E553A012C7836FF6275E83515E30FB89
+060002EC	System.Private.CoreLib.dll	060002EC	System.Array::get_MaxLength	000008	20C7FFFF7F2A
+06000F76	System.Private.CoreLib.dll	06000F76	System.Convert::ToInt32	00010808	022A
+06000667	System.Private.CoreLib.dll	06000667	System.Math::Max	0002080808	02032F02032A022A
+06000675	System.Private.CoreLib.dll	06000675	System.Math::Min	0002080808	02033102032A022A
+0600068C	System.Private.CoreLib.dll	0600068C	System.Math::Sign	00010808	021F1F6302651F1F64602A
+site	060016A7	IL_0002	06000667	System.Private.CoreLib.dll	06000667	System.Math::Max
+060016A7	System.Private.CoreLib.dll	060016A7	System.Int32::Max	0002080808	020328670600062A
+site	060016A9	IL_0002	06000675	System.Private.CoreLib.dll	06000675	System.Math::Min
+060016A9	System.Private.CoreLib.dll	060016A9	System.Int32::Min	0002080808	020328750600062A
+site	060016AB	IL_0001	0600068C	System.Private.CoreLib.dll	0600068C	System.Math::Sign
+060016AB	System.Private.CoreLib.dll	060016AB	System.Int32::Sign	00010808	02288C0600062A
+site	06000024	IL_0001	0A000019	System.Private.CoreLib.dll	06001683	System.Int32::PopCount
+IntPopCount	Compatibility.dll	06000024	IntrinsicProbe::IntPopCount	00010808	02281900000A2A
+site	06000018	IL_0001	0A00000D	System.Private.CoreLib.dll	0600068C	System.Math::Sign
+MathSign	Compatibility.dll	06000018	IntrinsicProbe::MathSign	00010808	02280D00000A2A
+site	06000632	IL_000C	06000639	System.Math::Void ThrowNegateTwosCompOverflow()
+site	06001683	IL_0001	06002CFD	System.Numerics.BitOperations::Int32 PopCount(UInt32)
+entry	06000665	System.Math::Double Max(Double, Double)	00020D0D0D
+entry	0600120D	System.Double::Boolean IsNaN(Double)	0001020D
+entry	0600A450	System.Collections.Generic.List`1[T]::Void Add(T)	2001011300
+entry	0600063A	System.Math::UInt64 BigMul(UInt32, UInt32)	00020B0909

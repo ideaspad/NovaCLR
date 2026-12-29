@@ -1,0 +1,60 @@
+using System;
+using System.Numerics;
+
+public static class Entry
+{
+    private static T Limit<T>(T x, T low, T high) where T : INumber<T> => T.Clamp(x, low, high);
+    private static T Range<T>(T x, T low, T high) where T : INumber<T> =>
+        T.MinNumber(T.MaxNumber(x, low), high);
+    private static T Signed<T>(T x, T sign) where T : INumber<T> => T.CopySign(x, sign);
+    private static U Second<T, U>(T unused, U x, U lo, U hi) where U : INumber<U> =>
+        U.Clamp(U.MaxNumber(x, lo), lo, U.MinNumber(x, hi));
+    private static int Fold(long x) => (int)x ^ (int)(x >> 32);
+    private static int Fold(ulong x) => (int)x ^ (int)(x >> 32);
+
+    /*ROOTS*/
+
+    public static int Mixed(int x) =>
+        Fold(Second((uint)x, (long)(uint)x << 31, 0L, 1L << 49));
+    public static int OwnerUInt(int x) => (int)Bounds<uint>.Apply((uint)x, 3u, 0x80000001u);
+    public static int OwnerInt(int x) => Bounds<int>.Apply(x, -23, 15);
+    public static int OwnerOrder(int x) => Bounds<int>.Order(x, -3);
+    public static int EqualBounds(int x) => Limit(x, -4, -4);
+    public static int FloatControl(int x) => (int)Limit((double)x, -5d, 7d) + (int)Range((float)x, -9f, 4f);
+    public static int Repeated(int x) => (int)Limit(Limit((uint)x, 1u, 0x80000001u), 7u, 71u);
+    public static int Recover(int x)
+    {
+        try { return Limit(x, 9, -3); }
+        catch (ArgumentException) { return Range(x, -13, 19); }
+    }
+
+    private static void Row(string name, Func<int, int> f)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine($"Entry\t{name}\t{string.Join('\t', Array.ConvertAll(inputs, f.Invoke))}");
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        /*ROWS*/
+        Row(nameof(Mixed), Mixed);
+        Row(nameof(OwnerUInt), OwnerUInt);
+        Row(nameof(OwnerInt), OwnerInt);
+        Row(nameof(OwnerOrder), OwnerOrder);
+        Row(nameof(EqualBounds), EqualBounds);
+        Row(nameof(FloatControl), FloatControl);
+        Row(nameof(Repeated), Repeated);
+        Row(nameof(Recover), Recover);
+    }
+}
+
+public static class Bounds<T> where T : INumber<T>
+{
+    public static int Order(T x, T y) => T.Sign(T.Min(T.Max(x, y), x));
+    public static T Apply(T x, T low, T high) =>
+        T.Clamp(T.MinNumber(x, high), low, T.MaxNumber(low, high));
+}

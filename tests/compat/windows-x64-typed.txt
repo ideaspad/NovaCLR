@@ -1,0 +1,187 @@
+Test project F:/nclr-build/compat-first
+      Start 15: make_fixtures
+      Start 28: make_bindings
+      Start 74: typed_csharp14_fixture
+      Start 55: assembly_oracle
+      Start 58: loading_resources
+ 1/91 Test #55: assembly_oracle ..................   Passed   15.25 sec
+      Start 57: loading_alternative
+ 2/91 Test #58: loading_resources ................   Passed   15.74 sec
+      Start 64: csharp14_host
+ 3/91 Test #74: typed_csharp14_fixture ...........   Passed   16.85 sec
+      Start 69: csharp14_variants
+ 4/91 Test #28: make_bindings ....................   Passed   17.33 sec
+      Start 35: managed_generics
+ 5/91 Test #15: make_fixtures ....................   Passed   22.42 sec
+      Start 73: compat_typed_handlers
+ 6/91 Test #57: loading_alternative ..............   Passed   10.11 sec
+      Start 60: compat_linked
+ 7/91 Test #35: managed_generics .................   Passed   33.46 sec
+      Start 40: compat_atomic
+ 8/91 Test #60: compat_linked ....................   Passed   31.40 sec
+      Start 62: compat_intrinsics
+ 9/91 Test #73: compat_typed_handlers ............   Passed   39.74 sec
+      Start 80: compat_typed_strings
+10/91 Test #69: csharp14_variants ................   Passed   52.89 sec
+      Start 61: managed_type_spec
+11/91 Test #64: csharp14_host ....................   Passed   56.77 sec
+      Start 81: compat_vectors
+12/91 Test #40: compat_atomic ....................   Passed   25.31 sec
+      Start 33: managed_semantics
+13/91 Test #62: compat_intrinsics ................   Passed   24.09 sec
+      Start 72: compat_typed_dispatch
+14/91 Test #80: compat_typed_strings .............   Passed   26.93 sec
+      Start 34: managed_dispatch
+15/91 Test #33: managed_semantics ................   Passed   17.82 sec
+      Start 82: wide_integer_differential
+16/91 Test #81: compat_vectors ...................   Passed   26.92 sec
+      Start 79: typed_negative
+17/91 Test #61: managed_type_spec ................   Passed   31.37 sec
+      Start 54: compat_integer
+18/91 Test #34: managed_dispatch .................   Passed   16.36 sec
+      Start 42: compat_typed_delegates
+19/91 Test #72: compat_typed_dispatch ............   Passed   31.16 sec
+      Start 66: managed_field_data
+20/91 Test #82: wide_integer_differential ........   Passed   25.65 sec
+      Start 41: compat_text
+21/91 Test #79: typed_negative ...................   Passed   21.99 sec
+      Start 67: compat_instances
+22/91 Test #54: compat_integer ...................   Passed   26.12 sec
+      Start 63: managed_user_strings
+23/91 Test #42: compat_typed_delegates ...........   Passed   23.97 sec
+      Start 44: managed_collections
+24/91 Test #66: managed_field_data ...............   Passed   17.79 sec
+      Start 68: compat_boxing
+25/91 Test #41: compat_text ......................   Passed   16.69 sec
+      Start 87: dhe_legacy_inline
+26/91 Test #67: compat_instances .................   Passed   15.07 sec
+      Start 88: dhe_legacy_folded
+27/91 Test #88: dhe_legacy_folded ................   Passed    4.91 sec
+      Start 86: dhe_legacy_direct
+28/91 Test #63: managed_user_strings .............   Passed   14.62 sec
+      Start 19: ownership_test
+29/91 Test #19: ownership_test ...................   Passed    0.99 sec
+      Start 24: batch_test
+30/91 Test #86: dhe_legacy_direct ................   Passed    3.52 sec
+31/91 Test #87: dhe_legacy_inline ................   Passed    8.79 sec
+      Start 30: corelib_test
+      Start 11: heap_test
+32/91 Test #44: managed_collections ..............   Passed   18.01 sec
+33/91 Test #68: compat_boxing ....................   Passed   17.52 sec
+      Start 12: slot_test
+      Start 53: aot_initialization_test
+34/91 Test #24: batch_test .......................   Passed    7.88 sec
+35/91 Test #30: corelib_test .....................   Passed    5.69 sec
+      Start 39: compat_numeric_test
+      Start 38: stack_types_test
+36/91 Test #12: slot_test ........................   Passed    5.25 sec
+37/91 Test #11: heap_test ........................   Passed    5.66 sec
+      Start  2: diagnostic_test
+      Start 17: invalid_image_test
+38/91 Test #39: compat_numeric_test ..............   Passed    4.98 sec
+39/91 Test #53: aot_initialization_test ..........   Passed    6.21 sec
+      Start 89: sdk_corelib_consumer
+      Start 21: scalar_rejection_test
+40/91 Test #38: stack_types_test .................   Passed    8.31 sec
+41/91 Test  #2: diagnostic_test ..................   Passed    6.71 sec
+      Start  1: context_consumer
+      Start 85: thread_dhe
+42/91 Test #17: invalid_image_test ...............   Passed    7.95 sec
+43/91 Test #89: sdk_corelib_consumer .............   Passed    6.39 sec
+      Start 27: scalar_renamed
+      Start 59: load_context_test
+44/91 Test #21: scalar_rejection_test ............   Passed    6.74 sec
+45/91 Test  #1: context_consumer .................   Passed    4.87 sec
+      Start 52: initialization_reference
+      Start 46: aot_refs_reject
+46/91 Test #85: thread_dhe .......................   Passed    3.52 sec
+47/91 Test #27: scalar_renamed ...................   Passed    2.29 sec
+      Start 22: scalar_consumer
+      Start 51: aot_roots_test
+48/91 Test #59: load_context_test ................   Passed    3.59 sec
+49/91 Test #52: initialization_reference .........   Passed    2.94 sec
+50/91 Test #22: scalar_consumer ..................   Passed    2.73 sec
+      Start 47: aot_test
+      Start  8: program_test
+      Start 50: bm401_routes
+51/91 Test #46: aot_refs_reject ..................   Passed    6.39 sec
+      Start 49: aot_selected
+52/91 Test #51: aot_roots_test ...................   Passed    5.64 sec
+53/91 Test #47: aot_test .........................   Passed    5.10 sec
+54/91 Test  #8: program_test .....................   Passed    4.13 sec
+      Start 65: csharp14_matrix_checks
+      Start 29: binding_test
+      Start  9: execute_test
+55/91 Test #50: bm401_routes .....................   Passed    5.60 sec
+      Start  7: signature_test
+56/91 Test #49: aot_selected .....................   Passed    5.04 sec
+57/91 Test #65: csharp14_matrix_checks ...........   Passed    3.48 sec
+58/91 Test #29: binding_test .....................   Passed    3.44 sec
+      Start 26: scalar_after
+      Start  6: tables_test
+      Start 91: sdk_bcl_aot_consumer
+59/91 Test  #9: execute_test .....................   Passed    5.65 sec
+      Start 90: sdk_bcl_consumer
+60/91 Test  #7: signature_test ...................   Passed    5.12 sec
+61/91 Test #26: scalar_after .....................   Passed    4.83 sec
+62/91 Test  #6: tables_test ......................   Passed    3.09 sec
+      Start 84: dhe_routing
+      Start 18: identity_test
+      Start  4: concurrency_test
+63/91 Test #91: sdk_bcl_aot_consumer .............   Passed    6.23 sec
+      Start 37: compat_ir_test
+64/91 Test #90: sdk_bcl_consumer .................   Passed    5.91 sec
+65/91 Test #84: dhe_routing ......................   Passed    4.76 sec
+66/91 Test #18: identity_test ....................   Passed    3.13 sec
+      Start 32: corelib_negative
+      Start 16: loader_consumer
+      Start 31: object_test
+67/91 Test  #4: concurrency_test .................   Passed    4.32 sec
+      Start 14: semantics_tests
+68/91 Test #37: compat_ir_test ...................   Passed    2.73 sec
+69/91 Test #32: corelib_negative .................   Passed    2.24 sec
+70/91 Test #16: loader_consumer ..................   Passed    1.20 sec
+      Start 78: compat_typed_signatures
+      Start  5: pe_test
+      Start  3: context_test
+71/91 Test #31: object_test ......................   Passed    2.29 sec
+72/91 Test  #5: pe_test ..........................   Passed    1.11 sec
+      Start 56: assembly_refs_test
+      Start 45: aot_refs_test
+73/91 Test #14: semantics_tests ..................   Passed    2.49 sec
+74/91 Test #78: compat_typed_signatures ..........   Passed    2.24 sec
+      Start 20: invoke_test
+      Start 48: aot_bad_token
+75/91 Test  #3: context_test .....................   Passed    1.99 sec
+76/91 Test #56: assembly_refs_test ...............   Passed    1.78 sec
+      Start 70: csharp14_variant_checks
+      Start 76: compat_typed_verify
+77/91 Test #45: aot_refs_test ....................   Passed    1.90 sec
+78/91 Test #20: invoke_test ......................   Passed    1.61 sec
+      Start 23: batch_consumer
+      Start 13: thread_roots_test
+79/91 Test #70: csharp14_variant_checks ..........   Passed    0.84 sec
+80/91 Test #48: aot_bad_token ....................   Passed    0.88 sec
+      Start 10: coordinator_test
+      Start 25: scalar_before
+81/91 Test #76: compat_typed_verify ..............   Passed    1.15 sec
+82/91 Test #23: batch_consumer ...................   Passed    0.87 sec
+      Start 36: member_ref_test
+      Start 71: compat_typed_arithmetic
+83/91 Test #13: thread_roots_test ................   Passed    1.45 sec
+84/91 Test #10: coordinator_test .................   Passed    1.16 sec
+      Start 77: compat_typed_decode
+      Start 83: compat_aot_test
+85/91 Test #25: scalar_before ....................   Passed    1.52 sec
+86/91 Test #36: member_ref_test ..................   Passed    1.38 sec
+      Start 75: compat_typed_module
+      Start 43: typed_storage_test
+87/91 Test #71: compat_typed_arithmetic ..........   Passed    1.35 sec
+88/91 Test #77: compat_typed_decode ..............   Passed    1.08 sec
+89/91 Test #83: compat_aot_test ..................   Passed    0.81 sec
+90/91 Test #75: compat_typed_module ..............   Passed    0.50 sec
+91/91 Test #43: typed_storage_test ...............   Passed    0.28 sec
+
+100% tests passed out of 91
+
+Total Test time (real) = 194.29 sec

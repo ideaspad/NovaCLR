@@ -1,0 +1,168 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    public static int EmptySource(int x)
+    {
+        var dest = new MemoryStream();
+        dest.Position = 3;
+        Stream.Null.CopyTo(dest);
+        Stream.Null.CopyTo(null, x);
+        return (int)(dest.Position + dest.Length);
+    }
+
+    public static int EmptyAsync(int x)
+    {
+        var stream = Stream.Null;
+        var a = stream.CopyToAsync(null);
+        var b = stream.CopyToAsync(null, x);
+        var c = stream.CopyToAsync(null, CancellationToken.None);
+        var d = stream.CopyToAsync(null, x, default);
+        return a == Task.CompletedTask && a == b && b == c && c == d ? 1 : -1;
+    }
+
+    public static int EmptyCancel(int x)
+    {
+        var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var a = Stream.Null.CopyToAsync(null, cancellation.Token);
+        var b = Stream.Null.CopyToAsync(null, x, new CancellationToken(true));
+        return a.IsCanceled && b.IsCanceled ? 1 : -1;
+    }
+
+    public static int Sink(int x)
+    {
+        var data = new byte[] { 9, (byte)x, 3, 5 };
+        var source = new MemoryStream(data, 1, 2, false);
+        source.WriteTo(Stream.Null);
+        if (source.Position != 0) return -1;
+        source.CopyTo(Stream.Null);
+        return (int)source.Position + data[1] * 256;
+    }
+
+    public static int SinkAsync(int x)
+    {
+        var source = new MemoryStream(new byte[] { 7, (byte)x, 1, 2 });
+        source.Position = 1;
+        var a = source.CopyToAsync(Stream.Null, 1);
+        var b = source.CopyToAsync(Stream.Null, 2, default);
+        return a == Task.CompletedTask && b == a ? (int)source.Position : -1;
+    }
+
+    public static int SinkCancel(int x)
+    {
+        var source = new MemoryStream(new byte[] { (byte)x });
+        var task = source.CopyToAsync(Stream.Null, new CancellationToken(true));
+        return task.IsCanceled && source.Position == 0 ? source.ReadByte() : -1;
+    }
+
+    public static int Invalid(int x)
+    {
+        var source = new MemoryStream(new byte[] { (byte)x });
+        try
+        {
+            _ = source.CopyToAsync(Stream.Null, 0, new CancellationToken(true));
+            return -1;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            try { source.CopyTo(Stream.Null, -2); }
+            catch (ArgumentOutOfRangeException) { return source.ReadByte(); }
+            return -2;
+        }
+    }
+
+    public static int Closed(int x)
+    {
+        var source = new MemoryStream();
+        source.Close();
+        try { _ = source.CopyToAsync(Stream.Null, new CancellationToken(true)); }
+        catch (ObjectDisposedException) { return 1; }
+        return -1;
+    }
+
+    public static int Flush(int x)
+    {
+        Stream stream = new MemoryStream();
+        stream.Close();
+        stream.Flush();
+        var a = stream.FlushAsync();
+        var b = stream.FlushAsync(new CancellationToken(true));
+        return a == Task.CompletedTask && b.IsCanceled ? 1 : -1;
+    }
+
+    public static int EmptyFlush(int x)
+    {
+        Stream stream = Stream.Null;
+        stream.Flush();
+        var a = stream.FlushAsync();
+        var b = stream.FlushAsync(new CancellationToken(true));
+        return a == Task.CompletedTask && b.IsCanceled ? 1 : -1;
+    }
+
+    public static int Read(int x)
+    {
+        var a = Stream.Null.ReadAsync(null, -1, x);
+        var b = Stream.Null.ReadAsync(null, x, -1, default);
+        var c = Stream.Null.ReadAsync(null, -1, -1, new CancellationToken(true));
+        return a.Result == 0 && b.Result == 0 && a == b && c.IsCanceled ? 1 : -1;
+    }
+
+    public static int Write(int x)
+    {
+        var a = Stream.Null.WriteAsync(null, -1, x);
+        var b = Stream.Null.WriteAsync(null, x, -1, default);
+        var c = Stream.Null.WriteAsync(null, -1, -1, new CancellationToken(true));
+        return a == Task.CompletedTask && a == b && c.IsCanceled ? 1 : -1;
+    }
+
+    public static int Mixed(int x)
+    {
+        var data = new MemoryStream(new byte[] { (byte)x });
+        var output = new MemoryStream();
+        for (int i = 0; i < 5; ++i)
+        {
+            Stream source = data, dest = output;
+            if (i == 1) source = Stream.Null;
+            if (i == 2) dest = Stream.Null;
+            if (i == 3) dest = Stream.Synchronized(output);
+            data.Position = 0;
+            var task = source.CopyToAsync(dest, 4, default);
+            task.GetAwaiter().GetResult();
+            if (!task.IsCompletedSuccessfully) return -1;
+            if (data.Position != (i == 1 ? 0 : 1)) return -2;
+        }
+        return (int)output.Length + 256 * output.GetBuffer()[2];
+    }
+
+    public static void Main()
+    {
+        var core = typeof(Stream).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] {
+            EmptySource, EmptyAsync, EmptyCancel, Sink, SinkAsync, SinkCancel, Invalid,
+            Closed, Flush, EmptyFlush, Read, Write, Mixed })
+        {
+            var caller = run.Method;
+            var il = caller.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= il.Length; ++i)
+            {
+                if (il[i] != 0x6f || il[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(il, i + 1);
+                var slot = caller.Module.ResolveMethod(member);
+                if (slot.Name is not ("CopyTo" or "WriteTo" or "CopyToAsync" or "ReadAsync" or
+                                     "WriteAsync" or "Flush" or "FlushAsync")) continue;
+                if (slot.DeclaringType != (slot.Name == "WriteTo" ? typeof(MemoryStream) : typeof(Stream)))
+                    throw new InvalidOperationException();
+                Console.Error.WriteLine($"{caller.Name}\t{caller.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{slot.MetadataToken:X8}\t{Convert.ToHexString(caller.Module.ResolveSignature(member))}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + caller.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

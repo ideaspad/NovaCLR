@@ -1,0 +1,144 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Globalization;
+
+public static class Entry
+{
+    private static int Fingerprint(string s)
+    {
+        int hash = s.Length;
+        for (int i = 0; i < s.Length; ++i) hash = unchecked(31 * hash + s[i]);
+        return hash;
+    }
+
+    public static int Text(int x)
+    {
+        var h = new DefaultInterpolatedStringHandler(1, 4);
+        string word = x < 0 ? "minus" : "plus";
+        h.AppendFormatted(word);
+        h.AppendLiteral("|");
+        h.AppendFormatted<string>(word, "D6");
+        h.AppendFormatted((string)null, 6, "ignored");
+        h.AppendFormatted((object)"end", -7, "X");
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    public static int Aligned(int x)
+    {
+        var h = new DefaultInterpolatedStringHandler(0, 3, NumberFormatInfo.InvariantInfo);
+        h.AppendFormatted<string>(x == 0 ? null : "one", 24);
+        h.AppendFormatted("long", x < 0 ? -300 : 300, "D8");
+        h.AppendFormatted<string>("?", -8, "F1");
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    public static int Seeded(int x)
+    {
+        Span<char> dst = new char[8];
+        dst[0] = 'x'; dst[7] = 'y';
+        var h = new DefaultInterpolatedStringHandler(0, 2, CultureInfo.InvariantCulture, dst.Slice(1, 6));
+        h.AppendFormatted<string>("a");
+        h.AppendFormatted(x < 0 ? "negative" : "positive");
+        return unchecked(Fingerprint(h.ToStringAndClear()) * 31 + Fingerprint(new string(dst)));
+    }
+
+    public static int Flags(int x)
+    {
+        var h = new DefaultInterpolatedStringHandler(0, 3, CultureInfo.InvariantCulture);
+        h.AppendFormatted(x < 0 ? '-' : '+', 3, "D6");
+        h.AppendFormatted(x < 0, -8, "X");
+        h.AppendFormatted(x == 0 ? '\0' : '\u4e2d');
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    public static int Reused(int x)
+    {
+        var first = new DefaultInterpolatedStringHandler(0, 1);
+        first.AppendFormatted(x < 0 ? "abc" : "m");
+        int a = Fingerprint(first.ToStringAndClear());
+        var second = new DefaultInterpolatedStringHandler(0, 1, CultureInfo.InvariantCulture);
+        second.AppendFormatted<string>(x == 0 ? null : "-", 6, "decimal");
+        return unchecked(31 * a + Fingerprint(second.ToStringAndClear()));
+    }
+
+    // Both live handlers initially rent the same capacity. The second
+    // return moves the old local entry into the shared partition. A new
+    // pair must retrieve both arrays without leaking their previous text.
+    public static int Pair(int x)
+    {
+        int result = 0;
+        for (int i = 0; i < 2; ++i)
+        {
+            var a = new DefaultInterpolatedStringHandler(0, 1);
+            var b = new DefaultInterpolatedStringHandler(0, 1);
+            a.AppendFormatted(i == 0 ? "left" : "l", 9, "ignored");
+            b.AppendFormatted(x == i ? "right" : "r");
+            result = unchecked(result * 31 + Fingerprint(a.ToStringAndClear()));
+            result = unchecked(result * 31 + Fingerprint(b.ToStringAndClear()));
+        }
+        return result;
+    }
+
+    public static int Nested(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:F180}"));
+
+    private static int Observe(Span<char> dst, bool ok, int count)
+    {
+        int hash = count * 41 + (ok ? 17 : -1);
+        for (int i = 0; i < dst.Length; ++i) hash = unchecked(31 * hash + dst[i]);
+        return hash;
+    }
+
+    public static int WriteFlags(int x)
+    {
+        Span<char> dst = new char[x < 0 ? 10 : 40];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture,
+            $"[{(x < 0),-7:X}|{(x == 0 ? '\0' : '\ud800'),4:D6}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int WideSigned(int x)
+    {
+        long value = ((long)x << 32) | (uint)x;
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberGroupSeparator = "_" };
+        return Fingerprint(string.Create(info,
+            $"[{value,28:D22}|{value,-20:X}|{value,27:N2}|{value:B}]"));
+    }
+
+    public static int WideUnsigned(int x)
+    {
+        ulong value = ((ulong)(uint)x << 32) | (uint)~x;
+        return Fingerprint(string.Create(CultureInfo.InvariantCulture,
+            $"{value}|{value,24}|{value,-22:x18}|{value,26:000' kg'}|{value:B65}"));
+    }
+
+    public static int WriteWide(int x)
+    {
+        long signed = x < 0 ? long.MinValue : long.MaxValue;
+        ulong unsigned = x == 0 ? 0UL : ulong.MaxValue;
+        Span<char> dst = new char[x < 0 ? 44 : 90];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture,
+            $"[{signed,23:D}|{unsigned,-24:N0}|{signed:X}|{unsigned:X}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Limit(int x)
+    {
+        Span<char> dst = new char[(16 * 1024 * 1024 - 64) / 2];
+        var h = new DefaultInterpolatedStringHandler(0, 1);
+        h.AppendFormatted(x < 0 ? "a" : "b");
+        return dst.Length + h.ToStringAndClear().Length;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

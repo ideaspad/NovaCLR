@@ -1,0 +1,183 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+public static class Entry
+{
+    public static int Attributes(int x)
+    {
+        var s = new MemoryStream(new byte[7], 1, 3, (x & 1) == 0, false);
+        if (x < 0) s.Close();
+        return (s.CanRead ? 1 : 0) + (s.CanSeek ? 2 : 0) + (s.CanWrite ? 4 : 0);
+    }
+
+    public static int Window(int x)
+    {
+        var a = new byte[9];
+        a[3] = (byte)x;
+        a[4] = 255;
+        var s = new MemoryStream(a, 3, 2, false);
+        int capacity = s.Capacity;
+        int length = (int)s.Length;
+        int first = s.ReadByte();
+        int second = s.ReadByte();
+        int eof = s.ReadByte();
+        return first + second * 256 + eof * 65536 + length * 1000000 +
+               capacity * 100000 + (int)s.Position * 10000;
+    }
+
+    public static int Expand(int x)
+    {
+        var s = new MemoryStream(x & 7);
+        int capacity = s.Capacity;
+        s.Position = 10;
+        s.WriteByte((byte)x);
+        long length = s.Length;
+        s.Seek(-1, SeekOrigin.End);
+        int value = s.ReadByte();
+        return (capacity << 24) ^ (s.Capacity << 10) ^ ((int)length << 8) ^ value ^ (int)s.Position;
+    }
+
+    public static int End(int x)
+    {
+        var s = new MemoryStream(new byte[6], 2, 3);
+        s.Position = x >= 0 ? int.MaxValue - 2 : 4;
+        int b = s.ReadByte();
+        return (int)s.Position ^ (int)s.Length ^ s.Capacity ^ b;
+    }
+
+    public static int Closed(int x)
+    {
+        var s = new MemoryStream();
+        s.WriteByte((byte)x);
+        s.Close();
+        int state = 0;
+        try { return (int)s.Position; }
+        catch (ObjectDisposedException e) { state += e.Message.Length + e.ObjectName.Length; }
+        try { return (int)s.Length; }
+        catch (ObjectDisposedException) { state += 100; }
+        try { return s.Capacity; }
+        catch (ObjectDisposedException) { state += 200; }
+        try { return s.ReadByte(); }
+        catch (ObjectDisposedException) { state += 400; }
+        var again = new MemoryStream(s.ToArray());
+        return state * 1000 + again.ReadByte();
+    }
+
+    public static int Mixed(int x)
+    {
+        var m = new MemoryStream(new byte[3], false);
+        int result = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 2) s = Stream.Synchronized(m);
+            result = result * 10 + (s.CanRead ? 1 : 0) + (s.CanSeek ? 2 : 0) + (s.CanWrite ? 4 : 0);
+        }
+        return result ^ x;
+    }
+
+    public static int Wrapped(int x)
+    {
+        var m = new MemoryStream();
+        Stream s = Stream.Synchronized(m);
+        s.Close();
+        return (m.CanRead ? 1 : 0) + (m.CanWrite ? 2 : 0) + (m.CanSeek ? 4 : 0) + x;
+    }
+
+    public static int Null(int x)
+    {
+        Stream s = null;
+        int state = 0;
+        try { return s.CanRead ? 1 : 0; }
+        catch (NullReferenceException) { ++state; }
+        try { return (int)s.Position; }
+        catch (NullReferenceException) { ++state; }
+        try { return s.ReadByte(); }
+        catch (NullReferenceException) { ++state; }
+        return state ^ x;
+    }
+
+    public static int Shared(int x)
+    {
+        byte[] array = new byte[4];
+        var a = new MemoryStream(array, 1, 2, true, true);
+        var b = new MemoryStream(array, 1, 2, false);
+        a.WriteByte((byte)x);
+        int one = b.ReadByte();
+        a.GetBuffer()[2] = (byte)~x;
+        int two = a.ReadByte();
+        int three = b.ReadByte();
+        return one + (two << 8) + (three << 16) + ((int)a.Position << 24) + (int)b.Position;
+    }
+
+    public static int VirtualRead(int x)
+    {
+        var data = new byte[4];
+        data[0] = 193;
+        data[1] = (byte)x;
+        data[2] = 127;
+        data[3] = 255;
+        var m = new MemoryStream(data, false);
+        int result = 0;
+        for (int i = 0; i < 5; ++i)
+        {
+            Stream s = m;
+            if (i == 1) s = Stream.Null;
+            if (i == 3) s = Stream.Synchronized(m);
+            result = unchecked(result * 31 + s.ReadByte() + (int)s.Position * 10 + (int)s.Length * 100);
+        }
+        return result;
+    }
+
+    public static int Message(int x)
+    {
+        var m = new MemoryStream();
+        m.Close();
+        try { return m.ReadByte(); }
+        catch (ObjectDisposedException e)
+        {
+            if (!string.IsNullOrEmpty(e.ObjectName) || e.Message != "Cannot access a closed Stream.") return -1;
+            return e.HResult ^ x;
+        }
+    }
+
+    public static void Main()
+    {
+        var core = typeof(MemoryStream).Module;
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
+                                   BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var field in typeof(MemoryStream).GetFields(flags))
+            Console.Error.WriteLine($"field\t{field.Name}\t{field.MetadataToken:X8}\t{field.FieldType}");
+        foreach (var method in typeof(MemoryStream).GetMethods(flags))
+        {
+            if (method.Name is not ("get_CanRead" or "get_CanWrite" or "get_CanSeek" or
+                "get_Length" or "get_Position" or "set_Position" or "get_Capacity" or
+                "ReadByte" or "WriteByte" or "Seek" or "EnsureNotClosed")) continue;
+            var il = method.GetMethodBody().GetILAsByteArray();
+            string signature = Convert.ToHexString(core.ResolveSignature(method.MetadataToken));
+            Console.Error.WriteLine($"target\t{method.Name}\t{method.MetadataToken:X8}\t{signature}\t{Convert.ToHexString(il)}");
+        }
+        foreach (var run in new Converter<int, int>[]
+            { Attributes, Window, Expand, End, Closed, Mixed, Wrapped, Null, Shared, VirtualRead, Message })
+        {
+            var caller = run.Method;
+            var bytes = caller.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc + 5 <= bytes.Length; ++pc)
+            {
+                if (bytes[pc] != 0x6f || bytes[pc + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(bytes, pc + 1);
+                var target = caller.Module.ResolveMethod(member);
+                if (target.DeclaringType != typeof(Stream) && target.DeclaringType != typeof(MemoryStream)) continue;
+                Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{pc:X4}\t" +
+                                        $"{member:X8}\t{target.DeclaringType}\t{target.Name}");
+                pc += 4;
+            }
+            int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+            Console.WriteLine($"Entry\t{caller.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+        }
+    }
+}

@@ -1,0 +1,35 @@
+{
+  "seed": "0x4e6f7661434c5208",
+  "patterns": 1280,
+  "methods": 640,
+  "rows": 3200,
+  "host_negative_controls": 3200,
+  "rejected": [
+    "SignS-zero",
+    "SignD-zero",
+    "RawS-sNaN",
+    "RawLo-qNaN",
+    "RawHi-sNaN",
+    "RawHi-subnormal",
+    "native alias",
+    "wrong BitCast",
+    "missing return"
+  ],
+  "dispatch": 12800,
+  "events": {
+    "enter": 4480,
+    "service": 3200,
+    "return": 4480
+  },
+  "enters": {
+    "06001D97": 640,
+    "06000D4B": 1280,
+    "0600120F": 640,
+    "06000D49": 1920
+  },
+  "bitcasts": {
+    "2B000237": 1280,
+    "2B000235": 1920
+  },
+  "actual_sha256": "cb999675a5fd3e9a50d9d18e3cd6dba51169a4b96c7d71d4ef9db5df2eb353a8"
+}

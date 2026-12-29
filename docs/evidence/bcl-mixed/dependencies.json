@@ -1,0 +1,578 @@
+{
+  "removed-batch-none": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "unbound external method": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-batch-facade": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: missing identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-batch-core": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "unbound external method": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-batch-pair": {
+    "passed": 57,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 933780,
+    "raw_bytes": 1852275
+  },
+  "removed-batch-reverse": {
+    "passed": 57,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 933780,
+    "raw_bytes": 1852275
+  },
+  "removed-batch-dupFacade": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: ambiguous identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-batch-dupCore": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: ambiguous identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-literal-none": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "unbound external method": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-literal-facade": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: missing identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-literal-core": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "unbound external method": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-literal-pair": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 45760,
+    "raw_bytes": 10465
+  },
+  "removed-literal-reverse": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 45760,
+    "raw_bytes": 10465
+  },
+  "removed-literal-dupFacade": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: ambiguous identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "removed-literal-dupCore": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: ambiguous identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "3f77b5a00ca2497cec8c556abb191dc1cef3823f5d3320514fdee0e0b1908c2f",
+      "bcl_audit_host": "79f1c95766dce74702811bb89f984378b0ec8e12c750441944391836f0d30f4f"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-batch-none": {
+    "passed": 50,
+    "rejected": 7,
+    "status5_rows": 35,
+    "reason": {
+      "unbound external method": 35
+    },
+    "position": {
+      "prior-linked": 35
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [],
+    "managed_bytes": 0,
+    "raw_bytes": 1780425
+  },
+  "prefer-batch-facade": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: missing identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-batch-core": {
+    "passed": 50,
+    "rejected": 7,
+    "status5_rows": 35,
+    "reason": {
+      "unbound external method": 35
+    },
+    "position": {
+      "prior-linked": 35
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 1780425
+  },
+  "prefer-batch-pair": {
+    "passed": 57,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 933780,
+    "raw_bytes": 1852275
+  },
+  "prefer-batch-reverse": {
+    "passed": 57,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 933780,
+    "raw_bytes": 1852275
+  },
+  "prefer-batch-dupFacade": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: ambiguous identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-batch-dupCore": {
+    "passed": 0,
+    "rejected": 57,
+    "status5_rows": 285,
+    "reason": {
+      "assembly: ambiguous identity": 120,
+      "unsupported method, sections or locals": 140,
+      "unsupported IL opcode": 20,
+      "unsupported MemberRef call": 5
+    },
+    "position": {
+      "batch-target": 95,
+      "scalar-rejection": 165,
+      "prior-linked": 25
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-literal-none": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [],
+    "managed_bytes": 0,
+    "raw_bytes": 9165
+  },
+  "prefer-literal-facade": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: missing identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-literal-core": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 9165
+  },
+  "prefer-literal-pair": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 45760,
+    "raw_bytes": 10465
+  },
+  "prefer-literal-reverse": {
+    "passed": 13,
+    "rejected": 0,
+    "status5_rows": 0,
+    "reason": {},
+    "position": {},
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 45760,
+    "raw_bytes": 10465
+  },
+  "prefer-literal-dupFacade": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: ambiguous identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Runtime.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  },
+  "prefer-literal-dupCore": {
+    "passed": 0,
+    "rejected": 13,
+    "status5_rows": 65,
+    "reason": {
+      "assembly: ambiguous identity": 65
+    },
+    "position": {
+      "inline": 65
+    },
+    "host_sha256": {
+      "priority_plain": "e0362006e9464dde9b3fba9d82a2bce70fa4b0cc1a011580cb80782d076f69c3",
+      "bcl_audit_host": "ed1d9b1694acf69d6a153efb8d88bc345457dc90ca806aeb7f3320fc86db86c0"
+    },
+    "dependencies": [
+      "System.Runtime.dll",
+      "System.Private.CoreLib.dll",
+      "System.Private.CoreLib.dll"
+    ],
+    "managed_bytes": 0,
+    "raw_bytes": 0
+  }
+}

@@ -1,0 +1,101 @@
+own-clean-simple	-	own	hhhhhmh
+own-clean-simple	-	old	mmmmmmm
+own-clean-simple	-	fresh	mmmmmmm
+own-clean-simple	-	Default	mmmmmmm
+own-own-simple	missing	own	mmmhhmm
+own-own-simple	missing	old	mmmmmmm
+own-own-simple	missing	fresh	mmmmmmm
+own-own-simple	missing	Default	mmmmmmm
+own-peer-simple	missing	own	hhhhhmh
+own-peer-simple	missing	old	mmmmmmm
+own-peer-simple	missing	fresh	mmmmmmm
+own-peer-simple	missing	Default	mmmmmmm
+own-default-simple	missing	own	hhhhhmh
+own-default-simple	missing	old	mmmmmmm
+own-default-simple	missing	fresh	mmmmmmm
+own-default-simple	missing	Default	mmmmmmm
+own-own-full	missing	own	hhhhhmh
+own-own-full	missing	old	mmmmmmm
+own-own-full	missing	fresh	mmmmmmm
+own-own-full	missing	Default	mmmmmmm
+own-peer-full	missing	own	hhhhhmh
+own-peer-full	missing	old	mmmmmmm
+own-peer-full	missing	fresh	mmmmmmm
+own-peer-full	missing	Default	mmmmmmm
+own-default-full	missing	own	hhhhhmh
+own-default-full	missing	old	mmmmmmm
+own-default-full	missing	fresh	mmmmmmm
+own-default-full	missing	Default	mmmmmmm
+own-own-lower	missing	own	mmmhhmm
+own-own-lower	missing	old	mmmmmmm
+own-own-lower	missing	fresh	mmmmmmm
+own-own-lower	missing	Default	mmmmmmm
+own-own-upper	missing	own	mmmhhmm
+own-own-upper	missing	old	mmmmmmm
+own-own-upper	missing	fresh	mmmmmmm
+own-own-upper	missing	Default	mmmmmmm
+own-own-lowerFull	missing	own	hhhhhmh
+own-own-lowerFull	missing	old	mmmmmmm
+own-own-lowerFull	missing	fresh	mmmmmmm
+own-own-lowerFull	missing	Default	mmmmmmm
+own-own-higher	missing	own	hhhhhmh
+own-own-higher	missing	old	mmmmmmm
+own-own-higher	missing	fresh	mmmmmmm
+own-own-higher	missing	Default	mmmmmmm
+default-clean-simple	-	own	hhhhhmh
+default-clean-simple	-	old	hhhhhmh
+default-clean-simple	-	fresh	hhhhhmh
+default-clean-simple	-	Default	hhhhhmh
+default-own-simple	missing	own	mmmhhmm
+default-own-simple	missing	old	mmmhhmm
+default-own-simple	missing	fresh	mmmhhmm
+default-own-simple	missing	Default	mmmhhmm
+default-peer-simple	missing	own	mmmhhmm
+default-peer-simple	missing	old	mmmhhmm
+default-peer-simple	missing	fresh	mmmhhmm
+default-peer-simple	missing	Default	mmmhhmm
+default-default-simple	missing	own	mmmhhmm
+default-default-simple	missing	old	mmmhhmm
+default-default-simple	missing	fresh	mmmhhmm
+default-default-simple	missing	Default	mmmhhmm
+default-own-full	missing	own	hhhhhmh
+default-own-full	missing	old	hhhhhmh
+default-own-full	missing	fresh	hhhhhmh
+default-own-full	missing	Default	hhhhhmh
+default-peer-full	missing	own	hhhhhmh
+default-peer-full	missing	old	hhhhhmh
+default-peer-full	missing	fresh	hhhhhmh
+default-peer-full	missing	Default	hhhhhmh
+default-default-full	missing	own	hhhhhmh
+default-default-full	missing	old	hhhhhmh
+default-default-full	missing	fresh	hhhhhmh
+default-default-full	missing	Default	hhhhhmh
+default-own-lower	missing	own	mmmhhmm
+default-own-lower	missing	old	mmmhhmm
+default-own-lower	missing	fresh	mmmhhmm
+default-own-lower	missing	Default	mmmhhmm
+default-own-upper	missing	own	mmmhhmm
+default-own-upper	missing	old	mmmhhmm
+default-own-upper	missing	fresh	mmmhhmm
+default-own-upper	missing	Default	mmmhhmm
+default-own-lowerFull	missing	own	hhhhhmh
+default-own-lowerFull	missing	old	hhhhhmh
+default-own-lowerFull	missing	fresh	hhhhhmh
+default-own-lowerFull	missing	Default	hhhhhmh
+default-own-higher	missing	own	hhhhhmh
+default-own-higher	missing	old	hhhhhmh
+default-own-higher	missing	fresh	hhhhhmh
+default-own-higher	missing	Default	hhhhhmh
+supply-exact	1	hhmmhh
+supply-lower	1	mhhmhm
+supply-upper	1	mhmhhm
+supply-lowerFull	1	hhhhhh
+unsigned	same	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	hit1	hit1	hit1	hit1
+signed	same	System.Console, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	hit1	hit1	hit1	hit1
+unsigned	collectible	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	hit1	hit2	hit3	missing3
+signed	collectible	System.Console, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	hit1	hit2	hit3	missing3
+unsigned	fixed	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	hit1	hit2	hit3	missing3
+signed	fixed	System.Console, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	hit1	hit2	hit3	missing3
+unsigned	default	StreamVersionPayload, Version=2.10.20.30, Culture=neutral, PublicKeyToken=null	hit1	hit2	hit3	missing3
+signed	default	System.Console, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	hit1	hit2	hit3	missing3
+entry	default	ResolverReference, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null	hit1	hit2	hit3	missing3

@@ -1,0 +1,13 @@
+module,caller,il,op,token,instantiation,target,resolution,reference
+System.Private.CoreLib,060006EB,1,call,0600811B,,System.Private.CoreLib:0600811B,direct,0600811B
+System.Private.CoreLib,060006EB,6,call,060006FC,,System.Private.CoreLib:060006FC,direct,060006FC
+System.Private.CoreLib,060006EB,12,call,060005E0,,System.Private.CoreLib:060005E0,direct,060005E0
+System.Private.CoreLib,060009E1,9,call,06002449,,System.Private.CoreLib:06002449,direct,06002449
+System.Private.CoreLib,060009E1,22,call,2B0001BF,Char,System.Private.CoreLib:06008364,generic_definition,06008364
+System.Private.CoreLib,06008369,19,call,06000A81,,System.Private.CoreLib:06000A81,direct,06000A81
+System.Private.CoreLib,06008369,24,call,06000ACC,,System.Private.CoreLib:06000ACC,direct,06000ACC
+System.Private.CoreLib,06008369,36,call,06000A81,,System.Private.CoreLib:06000A81,direct,06000A81
+System.Private.CoreLib,06008369,41,call,06000ACC,,System.Private.CoreLib:06000ACC,direct,06000ACC
+System.Private.CoreLib,06008369,48,call,06002489,,System.Private.CoreLib:06002489,direct,06002489
+System.Private.CoreLib,06008369,55,call,2B000055,"!!0,Byte",System.Private.CoreLib:06008362,generic_definition,06008362
+System.Private.CoreLib,06008369,60,call,2B00121A,!!1,System.Private.CoreLib:06008379,generic_definition,06008379

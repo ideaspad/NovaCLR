@@ -1,0 +1,192 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Aliases(int x)
+    {
+        var builder = new StringBuilder(1);
+        builder.Append("a").Append("bcdefg").Append("hi");
+        var it = builder.GetChunks();
+        if (!it.MoveNext() || !it.MoveNext()) return -1;
+        var memory = it.Current;
+        var sub = memory.Slice(1, 4).Slice(1);
+        var span = sub.Span;
+        var tail = memory.Span.Slice(2, 3);
+        GC.Collect();
+        builder[3] = (char)x;
+        if (!it.MoveNext()) return -2;
+        builder[5] = '\0';
+        GC.Collect();
+        return span[0] * 101 + tail[0] * 31 + sub.Span[0] + tail[2] + it.Current.Span[0];
+    }
+
+    public static int Growth(int x)
+    {
+        var b = new StringBuilder(4);
+        b.Append("abc");
+        var it = b.GetChunks();
+        if (!it.MoveNext()) return -1;
+        var before = it.Current;
+        var span = before.Span;
+        b.Append("d");
+        var now = b.GetChunks();
+        if (!now.MoveNext()) return -2;
+        var after = now.Current;
+        var same = after.Slice(0, 3);
+        GC.Collect();
+        b[1] = (char)x;
+        int result = before.Equals(same) ? 101 : 0;
+        return result + span[1] * 31 + same.Span[1] + after.Span[3];
+    }
+
+    public static int Default(int x)
+    {
+        ReadOnlyMemory<char> m = default;
+        var tail = m.Slice(0).Slice(0, 0);
+        var empty = tail.Span;
+        GC.Collect();
+        return empty.Length + (tail.Equals(m) ? x : -1);
+    }
+
+    public static int Many(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 10; ++i) b.Append((char)('A' + i), b.Capacity);
+        int pos = 0, sum = 0;
+        foreach (var block in b.GetChunks())
+        {
+            var end = block.Slice(block.Length - 1, 1);
+            var part = end.Span;
+            pos += block.Length;
+            b[pos - 1] = (char)(x + pos);
+            GC.Collect();
+            sum = unchecked(sum * 31 + part[0] + end.Span[0]);
+        }
+        return sum;
+    }
+
+    public static int Array(int x)
+    {
+        char[] a = new char[8];
+        a[3] = 'A';
+        ReadOnlyMemory<char> m = new ReadOnlyMemory<char>(a, 1, 6);
+        var slice = m.Slice(2).Slice(0, 2);
+        var view = slice.Span;
+        a[3] = (char)x;
+        GC.Collect();
+        return view[0] * 31 + slice.Span[0] + m.Slice(6).Span.Length;
+    }
+
+    public static int Text(int x)
+    {
+        var m = "a\0\ud800DEFG".AsMemory(1, 5);
+        var sub = m.Slice(1).Slice(0, 2);
+        GC.Collect();
+        return sub.Span[0] + sub.Span[1] + sub.ToString().Length + (x & 1);
+    }
+
+    public static int Invalid(int x)
+    {
+        var b = new StringBuilder("abc");
+        var it = b.GetChunks();
+        if (!it.MoveNext()) return -1;
+        var m = it.Current;
+        int answer = 0;
+        try { answer += m.Slice(-1).Length; }
+        catch (ArgumentOutOfRangeException ex) { answer += ex.ParamName.Length; }
+        try { answer += m.Slice(1, int.MaxValue).Length; }
+        catch (ArgumentOutOfRangeException ex) { answer += ex.ParamName.Length * 101; }
+        GC.Collect();
+        return answer + m.Slice(1, 2).Span[0] + (x & 1);
+    }
+
+    public static int Replace(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("AA").Append("ABCAXA");
+        var it = b.GetChunks();
+        if (!it.MoveNext() || !it.MoveNext()) return -1;
+        var m = it.Current;
+        var sub = m.Slice(1, 4);
+        var span = sub.Span;
+        b.Replace('A', (char)x, 3, 4);
+        GC.Collect();
+        return span[2] * 101 + sub.Span[2] * 31 + m.Span[5];
+    }
+
+    public static int SpanTail(int x)
+    {
+        var b = new StringBuilder(8);
+        b.Append("a\0z\udffe");
+        var cursor = b.GetChunks();
+        if (!cursor.MoveNext()) return -1;
+        var m = cursor.Current.Slice(1);
+        var view = m.Span.Slice(1).Slice(0, 2);
+        b[2] = (char)x;
+        GC.Collect();
+        int h = 0;
+        try { h = view.Slice(int.MinValue, int.MinValue).Length; }
+        catch (ArgumentOutOfRangeException ex) { h = ex.ParamName == null ? 101 : -1; }
+        try { h += view.Slice(-1).Length; }
+        catch (ArgumentOutOfRangeException ex) { h += ex.HResult; }
+        return unchecked(h + view[0] * 31 + view[1] + view.Slice(2).Length);
+    }
+
+    public static int Separate(int x)
+    {
+        var b = new StringBuilder(1);
+        var other = new StringBuilder(1);
+        b.Append("a").Append("bca");
+        other.Append("a").Append("bca");
+        var it = b.GetChunks();
+        var c = other.GetChunks();
+        if (!it.MoveNext() || !c.MoveNext()) return -1;
+        var first = it.Current.Span;
+        if (!it.MoveNext() || !c.MoveNext()) return -2;
+        var old = it.Current.Slice(1, 2);
+        var separate = c.Current.Slice(1, 2);
+        if (old.Equals(separate)) return -3;
+        var span = old.Span;
+        b.Replace('a', (char)x);
+        GC.Collect();
+        return first[0] * 101 + span[1] * 31 + separate.Span[1];
+    }
+
+    public static int EmptyBlock(int x)
+    {
+        var cursor = new StringBuilder(3).GetChunks();
+        if (!cursor.MoveNext()) return -1;
+        var empty = cursor.Current;
+        var slice = empty.Slice(0, 0);
+        GC.Collect();
+        int h = 0;
+        if (slice.Equals(default(ReadOnlyMemory<char>))) return -2;
+        if (!slice.Equals(empty)) return -3;
+        try { h = empty.Slice(int.MaxValue, -1).Length; }
+        catch (ArgumentOutOfRangeException ex) { h = ex.ParamName.Length; }
+        return h + empty.Span.Slice(0).Length + (x & 7);
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", System.Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Aliases), Aliases);
+        Row(nameof(Growth), Growth);
+        Row(nameof(Default), Default);
+        Row(nameof(Many), Many);
+        Row(nameof(Array), Array);
+        Row(nameof(Text), Text);
+        Row(nameof(Invalid), Invalid);
+        Row(nameof(Replace), Replace);
+        Row(nameof(SpanTail), SpanTail);
+        Row(nameof(Separate), Separate);
+        Row(nameof(EmptyBlock), EmptyBlock);
+    }
+}

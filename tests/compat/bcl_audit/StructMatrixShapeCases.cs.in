@@ -1,0 +1,147 @@
+using System;
+
+public static class StructMatrixShapeCases
+{
+    private struct Pair { public int Value; public long Tag; }
+    private sealed class Link { public int Value; }
+    private struct Tracked { public Link Node; public int Code; }
+
+    public static int Shape(int x)
+    {
+        var a = new Pair[2, 3, 4];
+        a[1, 1, 3].Tag = long.MinValue;
+        int dim = x & 1;
+        if (a.Rank != 3 || a.Length != 24 || a.LongLength != 24 ||
+            a.GetLength(dim) != dim + 2 || a.GetLongLength(2) != 4 ||
+            a.GetLowerBound(dim) != 0 || a.GetUpperBound(2) != 3) return x;
+        return a[1, 1, 3].Tag == long.MinValue ? x ^ 23 : x;
+    }
+
+    public static int Erased(int x)
+    {
+        var a = new Tracked[1, 4];
+        a[0, 2].Node = new Link { Value = x };
+        Array b = a;
+        Array clone = (Array)b.Clone();
+        a[0, 2].Node = null;
+        GC.Collect();
+        if (clone.Rank != 2 || clone.Length != 4 || b.GetLength(0) != 1 ||
+            clone.GetUpperBound(1) != 3 || clone.GetLowerBound(0) != 0) return x;
+        return ((Tracked[,])clone)[0, 2].Node.Value == x ? x ^ 23 : x;
+    }
+
+    public static int Empty(int x)
+    {
+        var a = new Pair[2, 0, 9];
+        if (a.Length != 0 || a.LongLength != 0 || a.GetLength(0) != 2 ||
+            a.GetUpperBound(1) != -1 || a.GetLowerBound(1) != 0 ||
+            a.GetLongLength(2) != 9) return x;
+        try { a[0, 0, 0].Value = x; }
+        catch (IndexOutOfRangeException) { return x ^ 23; }
+        return x;
+    }
+
+    private static int Extent(Array a, int dimension) => a.GetLength(dimension);
+
+    public static int Shared(int x)
+    {
+        var a = new Pair[2, 3];
+        var b = new int[7, 5];
+        var c = new Tracked[1, 4, 2];
+        if (Extent(a, 1) != 3 || Extent(b, 1) != 5 || Extent(c, 1) != 4) return x;
+        try { Extent(a, 2); }
+        catch (IndexOutOfRangeException)
+        {
+            return Extent(c, 2) == 2 && Extent(b, 0) == 7 ? x ^ 23 : x;
+        }
+        return x;
+    }
+
+    public static int RankLimit(int x)
+    {
+        var a = new Pair[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2];
+        if (a.Rank != 32 || a.Length != 2 || a.GetLength(31) != 2 ||
+            a.GetLowerBound(31) != 0 || a.GetUpperBound(31) != 1) return x;
+        try { a.GetLongLength(32); }
+        catch (IndexOutOfRangeException) { return x ^ 23; }
+        return x;
+    }
+
+    public static int Faults(int x)
+    {
+        var a = new Tracked[1, 2];
+        a[0, 0].Code = x;
+        int hits = 0;
+        try { a.GetLength(-1); } catch (IndexOutOfRangeException e) { if (e.HResult == -2146233080) ++hits; }
+        try { a.GetLongLength(2); } catch (IndexOutOfRangeException) { ++hits; }
+        try { a.GetLowerBound(int.MinValue); } catch (IndexOutOfRangeException) { ++hits; }
+        try { a.GetUpperBound(int.MaxValue); } catch (IndexOutOfRangeException) { ++hits; }
+        return hits == 4 && a.GetLength(1) == 2 && a[0, 0].Code == x ? x ^ 23 : x;
+    }
+
+    private static int Step(ref int order, int step, int value)
+    {
+        order = order * 10 + step;
+        return value;
+    }
+
+    public static int IndexOrder(int x)
+    {
+        var a = new Pair[2, 2];
+        a[1, 1].Value = x;
+        int order = 0;
+        try
+        {
+            a[Step(ref order, 1, a.GetLength(0)), Step(ref order, 2, a.GetUpperBound(1))].Value =
+                Step(ref order, 3, 91);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            if (order != 12 || a[1, 1].Value != x) return x;
+            order = 0;
+            try
+            {
+                a[Step(ref order, 1, 0), a.GetLength(Step(ref order, 2, -1))].Value =
+                    Step(ref order, 3, 17);
+            }
+            catch (IndexOutOfRangeException)
+            {
+                if (order == 12 && a[1, 1].Value == x) return x ^ 23;
+            }
+        }
+        return x;
+    }
+
+    public static int StoreOrder(int x)
+    {
+        var a = new Pair[2, 3];
+        a[1, 2].Value = x;
+        int order = 0;
+        try
+        {
+            a[Step(ref order, 1, -1), Step(ref order, 2, a.GetLength(1))] =
+                new Pair { Value = Step(ref order, 3, 17) };
+        }
+        catch (IndexOutOfRangeException)
+        {
+            if (order != 123 || a[1, 2].Value != x) return x;
+            var b = a[a.GetUpperBound(0), a.GetUpperBound(1)];
+            b.Value = ~x;
+            if (a[1, 2].Value == x && b.Value != x) return x ^ 23;
+        }
+        return x;
+    }
+
+    public static int Interior(int x)
+    {
+        var a = new Tracked[2, 2];
+        ref Tracked cell = ref a[a.GetLowerBound(0), a.GetUpperBound(1)];
+        cell.Node = new Link { Value = x };
+        try { a.GetLength(2); } catch (IndexOutOfRangeException) { cell.Code = ~x; }
+        GC.Collect();
+        if (a.GetLongLength(0) != 2 || cell.Node.Value != x || a[0, 1].Code != ~x) return x;
+        cell.Node.Value = ~x;
+        return a[0, 1].Node.Value == ~x ? x ^ 23 : x;
+    }
+}

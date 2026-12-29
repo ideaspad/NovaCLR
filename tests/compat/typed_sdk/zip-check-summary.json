@@ -1,0 +1,43 @@
+{
+  "accepted": true,
+  "backend": "interpreter",
+  "baseline_sha256": "c9b63af5f6bb049bc0d2a9b25398a6d2bb14fabeb0668d93ed488003df91a7e9",
+  "cases": 17,
+  "cases_sha256": "384cbd734b4e0a7a833b5b11cf0d5cd13427ce6b9da77cfd6bc58ac2f8a1b6f7",
+  "compiler_flags": [
+    "/nologo",
+    "/TC",
+    "/std:c11",
+    "/MD",
+    "/W4",
+    "/WX",
+    "/utf-8",
+    "/Iinclude",
+    "host.c",
+    "/Fehost.exe",
+    "/link",
+    "/machine:x64",
+    "lib/novaclr.lib"
+  ],
+  "counts": {
+    "passed": 17
+  },
+  "host_sha256": "ab33b0d7f6c5af708a8cf3b511be6b61b713afe275d32eac8e4352a0a00241b3",
+  "image_sha256": "d1e4e0de50bb1378cca5d313e8c0a04128570762bd20a64c670aebfc42629429",
+  "inputs_sha256": {
+    "host.c": "26caee485763ec7caade39763aea42e5aef7ca03780e81a824924bc923783025",
+    "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+    "lib/novaclr.lib": "a05c3ebefd7a2069aa0e30712aab873815c37a6e0b1868e4deff2b25581f6733"
+  },
+  "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "package_inputs_sha256": "a8f1f2f7c62519f87674e3ed0aa19dce37310288178e9bdcb330060809c6c099",
+  "package_sha256": "250d64e2a1d4eba0562b127c4b8e6bc77e5fb232cd379cbf2b18f4562a342f5c",
+  "reference_sha256": "7eee4da1f56bbeed4a58e56e9bd6eca2e9c9f054d40689c1fa1093f1e2ac0fef",
+  "strict": true,
+  "subject": "NovaCLR installed C ABI v1",
+  "toolchain": {
+    "VCToolsVersion": "14.44.35207",
+    "WindowsSDKVersion": "10.0.22621.0"
+  },
+  "verifier_git_head": "3b234c8a32865b00aeed15e7933c849a217d358e"
+}

@@ -1,0 +1,15 @@
+Before {"boundaries.csv": "18e188a97528573a58824655842a76b3d40e4d840756c10e6388357280e71a46", "edges.csv": "30760b34de6cac6efb8f3e1332d63ecd0ee738532b1d37a87050cd386523a547", "ledger.csv": "7b631c5e9766402b412c1dd5c3c5bff97c71731433f500ae8e9963ed7feb9142", "linked.json": "6860f7612db5e773c25176380523798cf20779abbc4b10144c50328c9eda49e6", "methods.csv": "5552999e81230a44bfa147f562f0a72e44623e0116d39b78510da0f3cf3cef91", "migration.csv": "2efab760414a8af4e36a7ae3190e7c93cdb21be87c13cf31bc1fdeadb04ede48", "summary.json": "8a4ac1b47a6e34048f7621acf321b07be4f3fcb0c10fab52ce4cadc2378eea2f"}
+checking historical inputs 0
+checking historical inputs 1
+checking historical inputs 2
+Checked frozen capture IDs 0,1,2,3
+existing-output REJECT output already exists no publication
+missing-managed REJECT unexpected or missing managed evidence no publication
+historical-managed REJECT wrong managed evidence no publication
+single-byte-mutated-managed REJECT wrong managed evidence no publication
+single-byte-mutated-audit REJECT wrong capture: priority/audit.tsv no publication
+historical-audit REJECT wrong managed evidence no publication
+phase1-audit-with-phase3-managed REJECT unexpected or missing managed evidence no publication
+archived-loads-with-phase3-audit REJECT wrong capture: priority/audit.tsv no publication
+Restored copies validated as phase 3
+PASS 8 report rejections. Existing report unchanged (all 7 SHA256); original capture still valid.

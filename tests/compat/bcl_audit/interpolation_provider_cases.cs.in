@@ -1,0 +1,270 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Writer = System.MemoryExtensions.TryWriteInterpolatedStringHandler;
+using Default = System.Runtime.CompilerServices.DefaultInterpolatedStringHandler;
+
+public static class Entry
+{
+    private static int Observe(Span<char> buffer, string result, int count)
+    {
+        int hash = unchecked(count * 31 + result.Length);
+        for (int i = 0; i < result.Length; ++i) hash = unchecked(hash * 31 + result[i]);
+        for (int i = 0; i < buffer.Length; ++i) hash = unchecked(hash * 31 + buffer[i]);
+        return hash;
+    }
+
+    public static int Direct(int x)
+    {
+        Span<char> buffer = new char[56];
+        var info = new NumberFormatInfo { NegativeSign = "~", NumberGroupSeparator = "_" };
+        string result = string.Create(info, buffer.Slice(2, 48), $"[{x,14:N2}|{(uint)x:X8}]");
+        return Observe(buffer, result, x);
+    }
+
+    private static string Make(IFormatProvider provider, Span<char> scratch, ReadOnlySpan<char> prefix, int x) =>
+        string.Create(provider, scratch, $"[{prefix,6}:{x,-16:N1}]");
+
+    public static int Mutable(int x)
+    {
+        Span<char> buffer = new char[54];
+        buffer[0] = '!'; buffer[53] = '?';
+        var info = new NumberFormatInfo { NegativeSign = "neg", NumberGroupSeparator = "_" };
+        string a = Make(info, buffer.Slice(2, 46), "0abλ9".AsSpan(1, 3), x);
+        int first = Observe(buffer, a, x);
+        info.NegativeSign = "minus";
+        string b = Make(info, buffer.Slice(3, 9), "0abλ9".AsSpan(1, 3), ~x);
+        return Observe(buffer, b, first);
+    }
+
+    private static IFormatProvider Choose(int x)
+    {
+        if (x == 0) return null;
+        if (x < 0) return CultureInfo.InvariantCulture;
+        return new NumberFormatInfo { NumberDecimalSeparator = ",", NegativeSign = "(neg)" };
+    }
+
+    public static int Chosen(int x)
+    {
+        Span<char> buffer = new char[44];
+        return Observe(buffer, Make(Choose(x), buffer, "tag".AsSpan(), ~x), x);
+    }
+
+    private static int Try(Span<char> destination, IFormatProvider provider, ReadOnlySpan<char> label, int x)
+    {
+        bool written = destination.TryWrite(provider, $"{label,-7}|{x,18:N2}", out int count);
+        return written ? count : -count - 1;
+    }
+
+    public static int Partial(int x)
+    {
+        Span<char> buffer = new char[44];
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberGroupSeparator = "_" };
+        buffer[1] = '!'; buffer[43] = '?';
+        int count = Try(buffer.Slice(2, x < 0 ? 12 : 40), info, "label".AsSpan(), x);
+        return Observe(buffer, "", count);
+    }
+
+    private static string Generic<T>(Span<char> scratch, IFormatProvider provider, T item) =>
+        string.Create(provider, scratch, $"<{item,-14:X8}|{item,24:D11}>");
+
+    public static int GenericCall(int x)
+    {
+        Span<char> buffer = new char[45];
+        var info = new NumberFormatInfo { NegativeSign = "~" };
+        int first = Observe(buffer, Generic(buffer, info, x), 0);
+        int second = Observe(buffer, Generic(buffer.Slice(3, 20), null, (uint)x), first);
+        return Observe(buffer, Generic(buffer.Slice(1, 42), CultureInfo.InvariantCulture, (long)x << 32), second);
+    }
+
+    private static int GenericTry<T>(IFormatProvider provider, Span<char> buffer, T item)
+    {
+        bool ok = buffer.TryWrite(provider, $"<{item,14:X8}|{item,-25:D12}>", out int n);
+        return ok ? n : -n - 1;
+    }
+
+    public static int GenericWrite(int x)
+    {
+        Span<char> buffer = new char[46];
+        var info = new NumberFormatInfo { NegativeSign = "neg" };
+        int a = GenericTry(info, buffer.Slice(2, 42), x);
+        int b = GenericTry(null, buffer.Slice(3, 22), (uint)x);
+        return Observe(buffer, "", unchecked(a * 31 + b));
+    }
+
+    private static string Flush(IFormatProvider provider, Span<char> scratch,
+        [InterpolatedStringHandlerArgument("provider", "scratch")] ref Default handler) =>
+        string.Create(provider, scratch, ref handler);
+
+    public static int Wrapper(int x)
+    {
+        Span<char> buffer = new char[46];
+        var info = new NumberFormatInfo { NegativeSign = "minus" };
+        string result = Flush(info, buffer.Slice(2, x < 0 ? 5 : 40), $"[{x,-14:D9}|{(uint)x:X8}]");
+        return Observe(buffer, result, x);
+    }
+
+    private static int Commit(Span<char> buffer, IFormatProvider provider,
+        [InterpolatedStringHandlerArgument("buffer", "provider")] ref Writer handler)
+    {
+        bool ok = buffer.TryWrite(provider, ref handler, out int count);
+        return ok ? count : -count - 1;
+    }
+
+    public static int WriteWrapper(int x)
+    {
+        Span<char> buffer = new char[48];
+        buffer[1] = 'a'; buffer[47] = 'z';
+        var info = new NumberFormatInfo { NegativeSign = "~", NumberDecimalSeparator = "," };
+        int count = Commit(buffer.Slice(2, x < 0 ? 8 : 40), info, $"[{x,-16:N1}|{(uint)x:X8}]");
+        return Observe(buffer, "", count);
+    }
+
+    private static void Add(ref Default handler, ReadOnlySpan<char> text, int x)
+    {
+        handler.AppendFormatted(text, 7, "ignored");
+        handler.AppendLiteral(":");
+        handler.AppendFormatted(x, -15, "N2");
+    }
+
+    private static void Relay(ref Default handler, ReadOnlySpan<char> text, int x) =>
+        Add(ref handler, text, x);
+
+    public static int Borrow(int x)
+    {
+        Span<char> buffer = new char[46];
+        var info = new NumberFormatInfo { NumberGroupSeparator = "_", NegativeSign = "~" };
+        var h = new Default(2, 4, info, buffer.Slice(1, 40));
+        Relay(ref h, "text".AsSpan(), x);
+        int first = Observe(buffer, h.ToString(), 0);
+        info.NegativeSign = "neg";
+        Relay(ref h, "λ".AsSpan(), ~x);
+        return Observe(buffer, h.ToStringAndClear(), first);
+    }
+
+    private static bool AddWrite(ref Writer handler, ReadOnlySpan<char> text, int x) =>
+        handler.AppendFormatted(text, -7, null) && handler.AppendLiteral(":") && handler.AppendFormatted(x, 20, "N2");
+
+    public static int BorrowWrite(int x)
+    {
+        Span<char> buffer = new char[52];
+        Span<char> dst = buffer.Slice(2, x < 0 ? 13 : 44);
+        var h = new Writer(1, 2, dst, CultureInfo.InvariantCulture, out bool enabled);
+        bool ok = AddWrite(ref h, "abc".AsSpan(), x);
+        bool completed = dst.TryWrite(CultureInfo.InvariantCulture, ref h, out int count);
+        return Observe(buffer, "", count ^ (enabled ? 1 : 0) ^ (ok ? 2 : 0) ^ (completed ? 4 : 0));
+    }
+
+    private static string Create(IFormatProvider provider,
+        [InterpolatedStringHandlerArgument("provider")] ref Default handler) =>
+        string.Create(provider, ref handler);
+
+    private static int Write(Span<char> destination,
+        [InterpolatedStringHandlerArgument("destination")] ref Writer handler)
+    {
+        bool ok = destination.TryWrite(ref handler, out int count);
+        return ok ? count : -count - 1;
+    }
+
+    public static int SingleArgument(int x)
+    {
+        Span<char> buffer = new char[48];
+        var info = new NumberFormatInfo { NegativeSign = "neg" };
+        string result = Create(info, $"({x:N1})");
+        int count = Write(buffer.Slice(2, 42), $"[{result,-22}|{x:X8}]");
+        return Observe(buffer, result, count);
+    }
+
+    public static int Overlap(int x)
+    {
+        Span<char> buffer = new char[32];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (char)('A' + i + (x & 3));
+        ReadOnlySpan<char> part = buffer.Slice(4, 6);
+        int count = Commit(buffer.Slice(2, 27), CultureInfo.InvariantCulture, $"{part,9}|{x,-12:X5}");
+        return Observe(buffer, "", count);
+    }
+
+    private static void Both(scoped ref Default first, scoped ref Default second, int x)
+    {
+        first.AppendFormatted(x, 16, "D10");
+        second.AppendLiteral("|");
+        second.AppendFormatted((uint)x, "X8");
+    }
+
+    public static int Shared(int x)
+    {
+        Span<char> buffer = new char[24];
+        var h = new Default(1, 2, CultureInfo.InvariantCulture, buffer.Slice(2, 18));
+        Both(ref h, ref h, x);
+        return Observe(buffer, h.ToStringAndClear(), x);
+    }
+
+    private static void Initialize(out Default handler) => handler = new Default(0, 0);
+    private static string Read(in Default handler) => handler.ToString();
+    private static void Reset(ref Default handler) => handler = default;
+
+    public static int UnsupportedOut(int x)
+    {
+        Initialize(out Default handler);
+        return handler.ToStringAndClear().Length ^ x;
+    }
+
+    public static int UnsupportedIn(int x)
+    {
+        var h = new Default(0, 1);
+        h.AppendFormatted(x);
+        int length = Read(in h).Length;
+        h.Clear();
+        return length;
+    }
+
+    public static int UnsupportedReset(int x)
+    {
+        Span<char> buffer = new char[32];
+        var h = new Default(0, 1, CultureInfo.InvariantCulture, buffer);
+        h.AppendFormatted(x);
+        Reset(ref h);
+        return h.ToStringAndClear().Length;
+    }
+
+    public static int UnsupportedProvider(int x)
+    {
+        Span<char> buffer = new char[48];
+        return Make(DateTimeFormatInfo.InvariantInfo, buffer, "bad".AsSpan(), x).Length;
+    }
+
+    // Record the actual MemberRefs and MethodSpecs selected by Roslyn. The
+    // probes compare these exact positions with completed CoreLib frames.
+    private static void Sites(MethodInfo source)
+    {
+        byte[] body = source.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < body.Length; ++i)
+        {
+            if ((body[i] != 0x28 && body[i] != 0x73) || (body[i+4] != 0x0a && body[i+4] != 0x2b)) continue;
+            int token = BitConverter.ToInt32(body, i + 1);
+            var target = source.Module.ResolveMethod(token, null, source.GetGenericArguments());
+            Type owner = target.DeclaringType;
+            if (owner != typeof(Default) && owner != typeof(Writer) &&
+                !(owner == typeof(string) && target.Name == "Create") &&
+                !(owner == typeof(MemoryExtensions) && target.Name == "TryWrite")) continue;
+            Console.Error.WriteLine($"{source.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}\t{target.MetadataToken:X8}\t{source.Name}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public |
+                                                        BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            if (method.Name != "Main" && method.Name != "Sites" && !method.Name.StartsWith("Unsupported"))
+                Sites(method);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

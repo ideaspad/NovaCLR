@@ -1,0 +1,116 @@
+// Independent .NET 10 reference. The native host reads this PE as input
+// metadata and runs the borrowed CoreLib bodies with its own interpreter.
+using System;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+public static class HalfCalls
+{
+    public static D Checked<D>(Half value) where D : INumberBase<D> => D.CreateChecked(value);
+    public static D Saturating<D>(Half value) where D : INumberBase<D> => D.CreateSaturating(value);
+    public static D Truncating<D>(Half value) where D : INumberBase<D> => D.CreateTruncating(value);
+    public static D OtherValue<D>(decimal value) where D : INumberBase<D> => D.CreateChecked(value);
+    public static D OtherScalar<D>(ushort value) where D : INumberBase<D> => D.CreateChecked(value);
+
+    // Each non-generic root encodes the destination in a local MethodSpec.
+    public static float CheckedSingle(Half x) => Checked<float>(x);
+    public static float SaturatingSingle(Half x) => Saturating<float>(x);
+    public static float TruncatingSingle(Half x) => Truncating<float>(x);
+    public static int CheckedInt32(Half x) => Checked<int>(x);
+    public static int SaturatingInt32(Half x) => Saturating<int>(x);
+    public static int TruncatingInt32(Half x) => Truncating<int>(x);
+    public static uint CheckedUInt32(Half x) => Checked<uint>(x);
+    public static uint SaturatingUInt32(Half x) => Saturating<uint>(x);
+    public static uint TruncatingUInt32(Half x) => Truncating<uint>(x);
+    public static long CheckedInt64(Half x) => Checked<long>(x);
+    public static long SaturatingInt64(Half x) => Saturating<long>(x);
+    public static long TruncatingInt64(Half x) => Truncating<long>(x);
+    public static ulong CheckedUInt64(Half x) => Checked<ulong>(x);
+    public static ulong SaturatingUInt64(Half x) => Saturating<ulong>(x);
+    public static ulong TruncatingUInt64(Half x) => Truncating<ulong>(x);
+    public static nint CheckedIntPtr(Half x) => Checked<nint>(x);
+    public static nint SaturatingIntPtr(Half x) => Saturating<nint>(x);
+    public static nint TruncatingIntPtr(Half x) => Truncating<nint>(x);
+    public static nuint CheckedUIntPtr(Half x) => Checked<nuint>(x);
+    public static nuint SaturatingUIntPtr(Half x) => Saturating<nuint>(x);
+    public static nuint TruncatingUIntPtr(Half x) => Truncating<nuint>(x);
+    public static char CheckedChar(Half x) => Checked<char>(x);
+    public static sbyte CheckedSByte(Half x) => Checked<sbyte>(x);
+    public static byte CheckedByte(Half x) => Checked<byte>(x);
+    public static short CheckedInt16(Half x) => Checked<short>(x);
+    public static ushort CheckedUInt16(Half x) => Checked<ushort>(x);
+
+    static void Measure<D>(BinaryWriter stream, byte tag, byte mode, Func<Half, D> run, Func<D, ulong> bits)
+        where D : INumberBase<D>
+    {
+        MethodInfo root = run.Method;
+        byte[] outer = root.GetMethodBody().GetILAsByteArray();
+        if (outer.Length != 7 || outer[0] != 2 || outer[1] != 0x28 || outer[6] != 0x2a)
+            throw new InvalidOperationException("unexpected concrete root");
+        var caller = (MethodInfo)root.Module.ResolveMethod(BitConverter.ToInt32(outer, 2));
+        byte[] il = caller.GetMethodBody().GetILAsByteArray();
+        if (il.Length != 13 || il[0] != 2 || il[1] != 0xfe || il[2] != 0x16 || il[7] != 0x28 || il[12] != 0x2a)
+            throw new InvalidOperationException("unexpected caller");
+        int operand = BitConverter.ToInt32(il, 8);
+        var args = caller.GetGenericArguments();
+        var slot = (MethodInfo)caller.Module.ResolveMethod(operand, null, args);
+        if (caller.Module.ResolveType(BitConverter.ToInt32(il, 3), null, args) != typeof(D)
+            || slot.DeclaringType != typeof(INumberBase<D>) || slot.GetGenericArguments()[0] != typeof(Half)
+            || slot.Name != "Create" + caller.Name) throw new InvalidOperationException("wrong slot");
+        var map = typeof(D).GetInterfaceMap(slot.DeclaringType);
+        int position = Array.IndexOf(map.InterfaceMethods, slot.GetGenericMethodDefinition());
+        var implementation = map.TargetMethods[position].MakeGenericMethod(typeof(Half));
+        stream.Write(tag);
+        stream.Write(mode);
+        stream.Write(root.MetadataToken);
+        stream.Write(caller.MetadataToken);
+        stream.Write(operand);
+        stream.Write(slot.MetadataToken);
+        stream.Write(implementation.MetadataToken);
+        for (int i = 0; i <= ushort.MaxValue; i++)
+        {
+            var value = BitConverter.UInt16BitsToHalf((ushort)i);
+            try
+            {
+                D actual = run(value);
+                stream.Write((byte)0);
+                stream.Write(bits(actual));
+            }
+            catch (OverflowException)
+            {
+                stream.Write((byte)6);
+                stream.Write(0UL);
+            }
+        }
+    }
+
+    static void Routes<D>(BinaryWriter stream, byte tag, Func<D, ulong> bits, params Func<Half, D>[] roots)
+        where D : INumberBase<D>
+    {
+        for (byte mode = 0; mode < roots.Length; mode++) Measure(stream, tag, mode, roots[mode], bits);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version != new Version(10, 0, 14) || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            throw new PlatformNotSupportedException();
+        using var stream = new BinaryWriter(new BufferedStream(Console.OpenStandardOutput()));
+        stream.Write(0x48414c46);
+        stream.Write(typeof(Half).MetadataToken);
+        Routes<float>(stream, 12, x => BitConverter.SingleToUInt32Bits(x),
+                      CheckedSingle, SaturatingSingle, TruncatingSingle);
+        Routes<int>(stream, 8, x => (uint)x, CheckedInt32, SaturatingInt32, TruncatingInt32);
+        Routes<uint>(stream, 9, x => x, CheckedUInt32, SaturatingUInt32, TruncatingUInt32);
+        Routes<long>(stream, 10, x => (ulong)x, CheckedInt64, SaturatingInt64, TruncatingInt64);
+        Routes<ulong>(stream, 11, x => x, CheckedUInt64, SaturatingUInt64, TruncatingUInt64);
+        Routes<nint>(stream, 24, x => (ulong)x, CheckedIntPtr, SaturatingIntPtr, TruncatingIntPtr);
+        Routes<nuint>(stream, 25, x => x, CheckedUIntPtr, SaturatingUIntPtr, TruncatingUIntPtr);
+        Routes<char>(stream, 3, x => x, CheckedChar);
+        Routes<sbyte>(stream, 4, x => (uint)x, CheckedSByte);
+        Routes<byte>(stream, 5, x => x, CheckedByte);
+        Routes<short>(stream, 6, x => (uint)x, CheckedInt16);
+        Routes<ushort>(stream, 7, x => x, CheckedUInt16);
+    }
+}

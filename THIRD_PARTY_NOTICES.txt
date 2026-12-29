@@ -1,0 +1,91 @@
+NovaCLR dependency and distribution notes
+
+The accompanying LICENSE covers the original NovaCLR sources, documentation,
+and examples, including the source for the Probe test input. It does not
+relicense third-party software, dependencies, or external reference material.
+
+The Windows x64 scalar development package contains a NovaCLR static library,
+its C header, the C example, a compiled Probe test input, and supporting
+metadata and notices. Probe.dll is an assembly built from the project's own
+example. The package does not supply a .NET runtime, CoreLib, reference pack,
+Mono, LeanCLR, Emscripten, Node.js, or a game engine.
+
+The Windows host supplies its system and C/C++ runtime dependencies. See the
+specific package manifest for the toolchain and host imports. Build tools,
+runtime installers, and optional test inputs acquired separately retain
+their own terms. Review those terms before bundling any such components.
+
+Upstream information
+  .NET runtime and libraries   https://github.com/dotnet/runtime
+  .NET SDK                     https://github.com/dotnet/sdk
+  Microsoft Visual C++         https://visualstudio.microsoft.com/license-terms/
+  CMake                        https://cmake.org/licensing/
+  Ninja                        https://github.com/ninja-build/ninja
+  Python                       https://docs.python.org/3/license.html
+  Emscripten                   https://github.com/emscripten-core/emscripten
+  Node.js                      https://github.com/nodejs/node
+
+These notes describe the scope of the local scalar package. They do not
+approve a product release or distribution of third-party binaries.
+
+Unicode character data
+
+The normalization tables in src/vm/typed/normalization_data.inc are derived
+from Unicode 16.0.0 using Python unicodedata. They contain combining classes,
+canonical and compatibility decompositions and canonical composition pairs.
+See tests/compat/priority/normalization29/generate.py.
+
+The NovaCLR static library includes tables generated in
+src/vm/typed/char_data.inc from the following Unicode data files.
+
+Character categories and numeric values (Unicode 16.0.0)
+  https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt
+  SHA256 ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f
+
+Invariant case mappings (UnicodeData.txt from the ICU 64.2 source tree)
+  https://raw.githubusercontent.com/unicode-org/icu/release-64-2/icu4c/source/data/unidata/UnicodeData.txt
+  SHA256 93ab1acd8fd9d450463b50ae77eab151a7cda48f98b25b56baed8070f80fc936
+
+The data tables are derived from selected fields of these files and
+compressed into ranges and lookup tables. The ICU runtime is not bundled.
+See https://www.unicode.org/copyright.html and https://www.unicode.org/license.txt.
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.

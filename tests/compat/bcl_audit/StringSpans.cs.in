@@ -1,0 +1,206 @@
+using System;
+
+public static class StringSpans
+{
+    public static int All(int x)
+    {
+        ReadOnlySpan<char> view = "A\0\uD800\uFFFF\uDC00Z".AsSpan();
+        return view.Slice(1).Slice(0, 4)[x & 3] ^ view.Length;
+    }
+
+    public static int Tail(int x)
+    {
+        string text = (x & 1) == 0 ? "a\0\U0001F600b" : "q\uD800B\0r";
+        ReadOnlySpan<char> part = text.AsSpan(x & 1);
+        return part[1] ^ part.Length;
+    }
+
+    public static int Window(int x)
+    {
+        ReadOnlySpan<char> view = "abcd\0ef".AsSpan(1 + (x & 1), 4);
+        return view.Slice(1, 2)[x & 1] + view.Length;
+    }
+
+    public static int FromEnd(int x)
+    {
+        Index index = ^(2 + (x & 1));
+        ReadOnlySpan<char> part = "a\0\U0001F600b".AsSpan(index);
+        return part[0] ^ part.Length;
+    }
+
+    public static int Middle(int x)
+    {
+        var range = new Range(new Index(x & 1), ^1);
+        ReadOnlySpan<char> part = "X\0\uFFFF\uD800Z".AsSpan(range);
+        return part[^2] ^ part.Length;
+    }
+
+    public static int Reuse(int x)
+    {
+        string text = "abcde";
+        var view = text.AsSpan(^4..^1);
+        ref readonly char held = ref view.Slice(1)[0];
+        GC.Collect();
+        return held + text.AsSpan(2, 2)[x & 1];
+    }
+
+    public static int Empty(int x)
+    {
+        string text = "abc";
+        // All these spans are empty. Equality also observes the backing
+        // reference, so an empty suffix must stay distinct from a null view.
+        ReadOnlySpan<char> noOwner = default;
+        ReadOnlySpan<char> atEnd = text.AsSpan(^0);
+        return atEnd == text.AsSpan(3, 0) && atEnd != noOwner &&
+               "".AsSpan() != noOwner && text.AsSpan(3..3) == atEnd ? x : ~x;
+    }
+
+    public static int NullDefaults(int x)
+    {
+        string s = null;
+        ReadOnlySpan<char> noOwner = default;
+        return s.AsSpan() == noOwner && s.AsSpan(0) == noOwner && s.AsSpan(0, 0) == noOwner &&
+               s.AsSpan(default(Index)) == noOwner && s.AsSpan(default(Range)) == noOwner ? x : ~x;
+    }
+
+    public static int StartError(int x)
+    {
+        try { return "abcd".AsSpan(x).Length; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return (e.ParamName == "start" ? 37 : 19) ^ e.Message.Length ^ e.HResult;
+        }
+    }
+
+    public static int LengthError(int x)
+    {
+        try { return "ab".AsSpan(1, x).Length; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return (e.ParamName == "start" ? 13 : 43) ^ e.Message.Length;
+        }
+    }
+
+    public static int Overflow(int x)
+    {
+        try { return "ab".AsSpan(int.MaxValue, int.MaxValue).Length; }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName == "start" ? x : ~x; }
+    }
+
+    public static int NullIndex(int x)
+    {
+        string s = null;
+        try { return s.AsSpan(^0).Length; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return (e.ParamName == "startIndex" ? x : ~x) ^ e.Message.Length;
+        }
+    }
+
+    public static int NullRange(int x)
+    {
+        string s = null;
+        try { return s.AsSpan(Range.All).Length; }
+        catch (ArgumentNullException e)
+        {
+            return (e.ParamName == "text" ? x : ~x) ^ e.Message.Length ^ e.HResult;
+        }
+    }
+
+    public static int BadRange(int x)
+    {
+        try { return "ab".AsSpan(2..1).Length; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return (e.ParamName == "length" ? x : ~x) ^ e.Message.Length;
+        }
+    }
+
+    public static int BadFromEnd(int x)
+    {
+        try { return "ab".AsSpan(^int.MaxValue).Length; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return (e.ParamName == "startIndex" ? x : ~x) ^ e.Message.Length;
+        }
+    }
+
+    public static int Recover(int x)
+    {
+        try { return "ab".AsSpan(4..^0).Length; }
+        catch (ArgumentOutOfRangeException) { return "az".AsSpan(0..^0)[x & 1]; }
+    }
+
+    private static ReadOnlySpan<char> Read(string value, Range part) => value.AsSpan(part);
+
+    public static int Returned(int x)
+    {
+        var view = Read("a\0\U0001F600b", 1..^1);
+        GC.Collect();
+        return view.Slice(x & 1)[1];
+    }
+
+    public static int Dynamic(int x)
+    {
+        string text = string.Concat("ab", (x & 1) == 0 ? "\uD800cd" : "c\0d");
+        var view = text.AsSpan(new Index(2, true));
+        return view == text.AsSpan(3, 2) ? view[0] : -1;
+    }
+
+    public static int Identity(int x)
+    {
+        string a = new string('x', 4);
+        string b = new string('x', 4);
+        return a.AsSpan(1, 2) == b.AsSpan(1..3) ? ~x : x;
+    }
+
+    public static int NullTail(int x)
+    {
+        string s = null;
+        try { return s.AsSpan(x).Length; }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName == "start" ? x : ~x; }
+    }
+
+    public static int NullWindow(int x)
+    {
+        string s = null;
+        try { return s.AsSpan(0, x).Length; }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName == "start" ? x : ~x; }
+    }
+
+    public static int MaxRange(int x)
+    {
+        try { return "abcd".AsSpan(^int.MaxValue..^0).Length; }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName == "length" ? x : ~x; }
+    }
+
+    public static int SliceFault(int x)
+    {
+        try { return "abc".AsSpan(1..^1).Slice(x).Length; }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName == null ? x : ~x; }
+    }
+
+    public static int RangeChoice(int x)
+    {
+        var start = new Index(x & 1, false);
+        var end = new Index(2 + (x & 1), (x & 2) != 0);
+        var view = "abcde".AsSpan(new Range(start, end));
+        return view[0] ^ view.Length ^ view[^1];
+    }
+
+    private static Index End(int n) => new Index(n, true);
+    private static Range Bounds(Index start, Index end) => new Range(start, end);
+    private static ReadOnlySpan<char> Read(string value, Index start) => value.AsSpan(start);
+
+    public static int ForwardedIndex(int x)
+    {
+        var part = Read("abcd", End(2 + (x & 1)));
+        return part[0] + part.Length;
+    }
+
+    public static int ForwardedRange(int x)
+    {
+        var part = Read("abcde", Bounds(End(4), End(x & 1)));
+        return part[^1] ^ part.Length;
+    }
+}

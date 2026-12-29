@@ -1,0 +1,69 @@
+TASK-008 / TEST-008　Wasm32 标量混调浏览器实验
+
+复验环境
+Windows x64，.NET SDK 10.0.403，Python 3.14，Emscripten 3.1.56 的 win-x64 Sdk、Cache、Python 包 10.0.14。
+需要本机 Node 供编译工具使用。运行主体为浏览器实例，脚本不使用 Node 运行生成的 JS。
+从仓库根执行，先按 docs/tasks/008-aot.md 在 x64 开发环境中构建 novaclr_aotc 和 aot_test。
+下面的 $b 指向该说明中的 Visual Studio 构建目录。若使用 Ninja 单配置构建，生成器路径去掉 Release 子目录。
+
+$web = Join-Path $b "web"
+$dll = Join-Path $b "tools/aot/aot_test/fixture/bin/Release/net10.0/Scalar.dll"
+python -B tests/aot/browser/build.py "$b/tools/aot/Release/novaclr_aotc.exe" $dll $web --packs "$env:ProgramFiles/dotnet/packs"
+python -B tests/aot/browser/run.py "$env:ProgramFiles/Google/Chrome/Application/chrome.exe" $web
+python -B tests/aot/browser/run.py "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe" $web
+
+每条命令成功应退出 0。--mode count 或 --mode final 可单独复验一组。仅用自行构建、来源可信的产物。
+build.py 从 tests/aot/wasm.py 复用源清单和槽位审核，参数固定 -sENVIRONMENT=web、-g2、-fexceptions。
+count 使用 -O0 -fno-inline，final 使用 -O2。启用模块工厂、显式 callMain 和退出钩子。
+检查 .wat 的四个 i32 → i32 表槽和 Frame::call 路径，同时核对该版本 JS invoke_ii 的表派发。
+
+run.py 按构建各启动一次 --headless=new --dump-dom，使用独立临时配置，结束后关闭本机临时 HTTP 服务。
+绑定 127.0.0.1 随机端口和一次性路径，只提供固定 HTML、JS 和 Wasm。浏览器先校验模块和 SHA-256。
+每次实例化加载同一模块字节，建立独立虚拟文件系统。测试顺序为有效 Scalar.dll、缺失路径、空输入、再次加载有效 Scalar.dll。
+一次页面加载只请求一次 JS 和 Wasm，日志字节数为未压缩内容长度，不含 HTML、请求头和传输协议。
+接受条件为浏览器报告与本地 Wasm 摘要、长度一致，两个成功实例输出两条准确调用边和 PASS，返回码均为 0。
+两次错误均要求返回码和退出钩子为 1，标准输出为空。缺失路径 /missing.dll 的标准错误仅报告 input: cannot open DLL。
+空输入读取虚拟 /dev/null，标准错误仅报告 metadata: empty image input。错误文本互换也会判失败。
+运行脚本的输出含浏览器 UA、两个资源的 SHA-256、字节数、每次实例化与主函数耗时及 stdout、stderr、退出码。
+
+主函数复用 tests/aot/bridge_test.cpp。Top → Scale → Divide 的 8 个后端组合逐一核对三次进入和两次调用。
+输入 (10,2) 得 16，除零和溢出均为状态 6，每个不足的指令预算为 7。还核对实际 AOT 位图、异常不重放、
+回退原因、两条原始 IL 调用边、循环与回边。缺失入口仅回退相关调用，不使用微软 CLR 计算结果。
+
+2026-12-18 作者自检
+基于 3b234c8 加同期工作区。实测用单独编译的当前生成器和 CMake 生成的 Scalar.dll。
+Windows 安装版本为 Chrome 159.0.8154.59 和 Edge 159.0.4402.55。
+两个页面报告的 UA 分别包含 HeadlessChrome/159.0.0.0，以及 HeadlessChrome/159.0.0.0 和 Edg/159.0.0.0。
+两组 WAT 和 JS 均通过 4 个 i32 → i32 表槽、调用帧和间接派发核验。
+
+产物            字节数    SHA-256
+aotc.exe                  fbe84d02103a80f2dda7d8bdc5d0baccaf7b214499dd083587084dc92443124b
+Scalar.dll                84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a
+generated.cpp             56a316d80c60698f276871b3a38c4d4b2a7374b9e559208ec4be42aa1805bbf8
+count.js         202570   59e6b431b996e72186d3fc88f3e714b966742bd91a9d9b913239a1f002c4f29f
+count.wasm      1635128   65ea7a0071ad050a05dd3835a309f05b3196cbf4696e07b0e971d4e71ee1aed1
+final.js         107675   eec7f8059581b114593a2743d1c8dbc71496be8ddf62c6297a4d6231a942082e
+final.wasm       367195   20968f0f6c7aafa0df06db653c9882e5299fe561c437446cb024fc8f6657122b
+
+四组均通过。下表各时间为同一次执行中四个实例的毫秒数，四舍五入至 0.1 ms。
+浏览器  构建    initMs              mainMs               callMain 返回码  onExit 退出码
+Chrome  count   7.9/3.1/2.8/3.0     27.2/0.4/1.1/8.4     0/1/1/0          0/1/1/0
+Chrome  final   3.6/1.2/1.4/0.9      4.9/0.2/0.6/0.7     0/1/1/0          0/1/1/0
+Edge    count   6.0/3.4/2.6/2.9     28.9/0.6/1.2/9.3     0/1/1/0          0/1/1/0
+Edge    final   4.5/1.8/1.4/0.9      5.7/0.4/0.5/0.8     0/1/1/0          0/1/1/0
+
+每组首次及恢复的完整 stdout
+verified call 06000001 IL_0002 -> 06000002 via Frame::call
+verified call 06000002 IL_0004 -> 06000003 via Frame::call
+AOT wasm32-emscripten PASS: 8 routes, exceptions, budgets, fallback, loop
+
+限制与失败记录
+Edge 首轮启动程序提前返回，导致本机服务器过早关闭。改为等待页面回传，并为临时配置锁的释放设置有界重试。
+首次 Chrome count 使用不存在的虚拟 DLL 路径，测试宿主中的 CHECK 调用 std::exit(1) 后出现
+“native function stackRestore called after runtime exit” 断言。已改为在测试主函数中正常返回错误码。
+重新构建后，四组缺路径均给出预期诊断，未再出现退出断言。空输入另行验证自研元数据加载器。
+同一工作区的 x64 Release 全程序优化构建复跑三个 aot 测试通过。另对 aot_test.exe 传入无参数、
+缺失 DLL 和零字节 DLL，分别返回 2、1、1，无参数打印 expected one input DLL，后两项与浏览器一致。
+恢复使用全新实例，未验证同一实例重启。
+本机浏览器单次观测只用于诊断。initMs 在取得网络字节后开始，mainMs 是包含所有测试的首次 callMain，
+不等价于某个标量方法的独立首调耗时。未提供浏览器性能结论、真实公网部署、引用桥、DHE 或 Wasm32 CoreLib 验收。

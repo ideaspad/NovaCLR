@@ -1,0 +1,241 @@
+using System;
+using System.Text;
+using System.Globalization;
+using System.Buffers;
+
+public static class Entry
+{
+    private static int Scalar(int x) => x == 0 ? 0x7f : x == 1 ? 0x80 : x == -1 ? 0xd7ff :
+        x < 0 ? 0x10000 : 0x10ffff;
+
+    public static int Bytes(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        int n = value.Utf8SequenceLength;
+        Span<byte> dest = stackalloc byte[7];
+        for (int i = 0; i < dest.Length; ++i) dest[i] = (byte)(0x41 + i);
+        if (!((IUtf8SpanFormattable)value).TryFormat(dest.Slice(2, n), out int count, default, null)
+            || count != n) return -1;
+        int h = count;
+        for (int i = 0; i < dest.Length; ++i) h = unchecked(h * 31 + dest[i]);
+        return h;
+    }
+
+    public static int Chars(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        int n = value.Utf16SequenceLength;
+        char[] dest = new char[5];
+        Span<char> span = dest;
+        if (!((ISpanFormattable)value).TryFormat(span.Slice(2, n), out int count, default, null)
+            || count != n) return -1;
+        int h = count;
+        for (int i = 0; i < dest.Length; ++i) h = unchecked(h * 31 + dest[i]);
+        return h;
+    }
+
+    public static int Number(int x)
+    {
+        byte[] data = new byte[10];
+        Span<byte> dest = data;
+        if (!((IUtf8SpanFormattable)x).TryFormat(dest.Slice(1, 8), out int count, "X8", null) ||
+            count != 8 || data[0] != 0 || data[9] != 0) return -1;
+        if (((IUtf8SpanFormattable)x).TryFormat(dest.Slice(1, 7), out count, "X8", null) || count != 0) return -2;
+        int h = 0;
+        for (int i = 0; i < data.Length; i++) h = unchecked(h * 31 + data[i]);
+        return h;
+    }
+
+    private static int Capture(int x, int phase)
+    {
+        Rune value = new Rune(Scalar(x));
+        int size = value.Utf8SequenceLength;
+        int[] counts = new int[3];
+        counts[0] = 17;
+        counts[1] = 53;
+        counts[2] = 83;
+        byte[] data = new byte[6];
+        Span<byte> dest = data;
+        for (int i = 0; i < data.Length; ++i) data[i] = (byte)(0x11 * (i + 1));
+        if (phase >= 1)
+        {
+            if (((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, size - 1), out counts[1], "X", null)
+                || counts[1] != 0) return -1;
+        }
+        if (phase >= 2)
+        {
+            if (!((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, size), out counts[1],
+                "ignored", CultureInfo.InvariantCulture) || counts[1] != size) return -2;
+        }
+        if (phase >= 3)
+        {
+            if (((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, size - 1), out counts[1], default, null)
+                || counts[1] != 0) return -3;
+            try { return value.EncodeToUtf8(dest.Slice(1, size - 1)); }
+            catch (ArgumentException) { if (counts[1] != 0) return -4; }
+        }
+        if (counts[0] != 17 || counts[2] != 83 || data[0] != 0x11 || data[5] != 0x66) return -5;
+        return data[1] | (data[2] << 8) | (data[3] << 16) | (data[4] << 24);
+    }
+
+    public static int Before(int x) => Capture(x, 0);
+    public static int Rejected(int x) => Capture(x, 1);
+    public static int Written(int x) => Capture(x, 2);
+    public static int Retried(int x) => Capture(x, 3);
+
+    public static int Pairs(int x)
+    {
+        char hi = x == 0 ? '\ud800' : x == 1 ? '\udbff' : x == -1 ? '\udc00' : x < 0 ? '\ud800' : '\ud7ff';
+        char lo = x == 0 ? '\udc00' : x == 1 ? '\udfff' : x == -1 ? '\ud800' : x < 0 ? '\ue000' : '\udfff';
+        Rune value = new Rune('Z');
+        bool ok = Rune.TryCreate(hi, lo, out value);
+        if (ok != (x == 0 || x == 1) || (!ok && value.Value != 0)) return -1;
+        Span<byte> dest = stackalloc byte[6];
+        for (int i = 0; i < dest.Length; ++i) dest[i] = 91;
+        if (!((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, 4), out int count, default, null)
+            || count != (ok ? 4 : 1) || dest[0] != 91 || dest[5] != 91) return -2;
+        if (!ok && (dest[1] != 0 || dest[2] != 91 || dest[3] != 91 || dest[4] != 91)) return -3;
+        if (Rune.DecodeFromUtf8(dest.Slice(1, count), out Rune read, out int used) != OperationStatus.Done ||
+            read.Value != value.Value || count != used) return -4;
+        return (count << 24) | read.Value;
+    }
+
+    public static int Decode(int x)
+    {
+        char[] source = new char[2];
+        source[0] = x == 0 ? 'A' : x == 1 ? '\ud83d' : x == -1 ? '\udfff' : '\ud800';
+        source[1] = x == 1 ? '\ude80' : 'B';
+        ReadOnlySpan<char> text = source;
+        OperationStatus status = Rune.DecodeFromUtf16(text.Slice(0, x < -1 ? 1 : 2), out Rune value, out int consumed);
+        byte[] data = new byte[6];
+        Span<byte> dest = data;
+        if (!((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, 4), out int count, default, null)) return -1;
+        if (data[0] != 0 || data[5] != 0) return -2;
+        if (Rune.DecodeLastFromUtf8(dest.Slice(1, count), out Rune read, out int used) != OperationStatus.Done ||
+            count != used || value.Value != read.Value) return -3;
+        return ((int)status << 28) | (consumed << 24) | (count << 21) | read.Value;
+    }
+
+    public static int Empty(int x)
+    {
+        int count = 41;
+        if (((IUtf8SpanFormattable)default(Rune)).TryFormat(default, out count, default, null)) return -1;
+        return count ^ x;
+    }
+
+    public static int Short16(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        char[] data = new char[4];
+        Span<char> dest = data;
+        for (int i = 0; i < data.Length; i++) data[i] = (char)(0x4321 + i);
+        if (((ISpanFormattable)value).TryFormat(dest.Slice(1, value.Utf16SequenceLength - 1),
+            out int count, "D", CultureInfo.InvariantCulture) || count != 0) return -1;
+        for (int i = 0; i < data.Length; i++) if (data[i] != 0x4321 + i) return -2;
+        return x ^ data[2];
+    }
+
+    public static int Direct(int x)
+    {
+        Rune value = new Rune(x == 0 ? 0 : x == 1 ? 0x7ff : x == -1 ? 0x800 : x < 0 ? 0xe000 : 0xffff);
+        Span<byte> dest = stackalloc byte[6];
+        int size = value.Utf8SequenceLength;
+        for (int i = 0; i < dest.Length; ++i) dest[i] = 0x3f;
+        if (value.TryEncodeToUtf8(dest.Slice(1, size - 1), out int count) || count != 0) return -1;
+        if (!((IUtf8SpanFormattable)value).TryFormat(dest.Slice(1, 4), out count, default, null)
+            || count != size || dest[0] != 0x3f || dest[5] != 0x3f) return -2;
+        Span<byte> other = stackalloc byte[4];
+        if (value.EncodeToUtf8(other) != count) return -3;
+        for (int i = 0; i < 4; ++i) if (dest[i + 1] != (i < count ? other[i] : 0x3f)) return -4;
+        return dest[1] | (dest[2] << 8) | (dest[3] << 16) | (dest[4] << 24);
+    }
+
+    public static int Mixed(int x)
+    {
+        byte[] data = new byte[16];
+        Span<byte> dest = data;
+        bool ok = (x < 0 ? (IUtf8SpanFormattable)x : (IUtf8SpanFormattable)new Rune(Scalar(x)))
+            .TryFormat(dest.Slice(1, 14), out int count, default, null);
+        if (!ok || data[0] != 0 || data[15] != 0) return -1;
+        int h = count;
+        for (int i = 0; i < count; ++i) h = unchecked(h * 31 + data[i + 1]);
+        return h;
+    }
+
+    public static int Null(int x)
+    {
+        int count = 39;
+        byte[] data = new byte[3];
+        data[0] = 37;
+        try
+        {
+            return ((IUtf8SpanFormattable)null).TryFormat(data, out count, default, null) ? -1 : -2;
+        }
+        catch (NullReferenceException)
+        {
+            return count == 39 && data[0] == 37 ? x ^ 37 : -3;
+        }
+    }
+
+    public static int BadSlice(int x)
+    {
+        Rune value = new Rune(Scalar(x));
+        Span<byte> dest = stackalloc byte[3];
+        int count = 29;
+        dest[2] = 38;
+        try
+        {
+            return ((IUtf8SpanFormattable)value).TryFormat(dest.Slice(2, 2), out count, default, null) ? -1 : -2;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            if (count != 29 || dest[2] != 38) return -3;
+        }
+        bool ok = ((IUtf8SpanFormattable)value).TryFormat(dest.Slice(3, 0), out count, default, null);
+        return !ok && count == 0 && dest[2] == 38 ? x ^ 39 : -4;
+    }
+
+    public static int Collected(int x)
+    {
+        IUtf8SpanFormattable box = new Rune(Scalar(x));
+        Span<byte> dest = stackalloc byte[6];
+        for (int i = 0; i < dest.Length; i++) dest[i] = 0x5a;
+        GC.Collect();
+        if (!box.TryFormat(dest.Slice(1, 4), out int count, default, null)) return -1;
+        GC.Collect();
+        if (box.TryFormat(dest.Slice(1, count - 1), out int retry, default, null) || retry != 0) return -2;
+        if (dest[0] != 0x5a || dest[5] != 0x5a) return -3;
+        if (Rune.DecodeFromUtf8(dest.Slice(1, count), out Rune scalar, out int used) != OperationStatus.Done ||
+            used != count || scalar.Value != Scalar(x)) return -4;
+        return scalar.Value;
+    }
+
+    private static bool Forward(int x, out int count)
+    {
+        Span<byte> dest = stackalloc byte[3];
+        return ((IUtf8SpanFormattable)new Rune(Scalar(x))).TryFormat(dest, out count, default, null);
+    }
+
+    public static int Forwarded(int x)
+    {
+        int count = 64;
+        bool success = Forward(x, out count);
+        return success ? count : count ^ 13;
+    }
+
+    public static int Convertible(int x)
+    {
+        IConvertible value = x < 0 ? (IConvertible)(byte)x : (IConvertible)x;
+        return value.ToInt32(null);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        foreach (var f in new Func<int, int>[] { Bytes, Chars, Number, Before, Rejected, Written, Retried,
+                                                Pairs, Decode, Empty, Short16, Direct, Mixed, Null, BadSlice,
+                                                Collected, Forwarded, Convertible })
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                              + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+}

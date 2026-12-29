@@ -1,0 +1,7 @@
+PASS removed sign direct: 60 rows per host, route=managed, events=280
+PASS removed sign absent: 60 rows per host, route=reject, events=0
+PASS removed sign foreign: 60 rows per host, route=managed, events=400
+PASS removed sign no-bridge: 60 rows per host, route=reject, events=0
+PASS removed sign bridge-only: 60 rows per host, route=reject, events=0
+PASS removed sign no-core: 60 rows per host, route=reject, events=0
+PASS removed sign no-facade: 60 rows per host, route=reject, events=0

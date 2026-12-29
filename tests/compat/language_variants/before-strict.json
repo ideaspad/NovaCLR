@@ -1,0 +1,210 @@
+{
+  "executor": "NovaCLR public C ABI v1",
+  "backend": "interpreter",
+  "reference": "Microsoft .NET",
+  "sdk": "10.0.403",
+  "git_head": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "host_sha256": "5c66d45bfb6ab779a75d0aa58521d79d9725f476852255041e1ea8b0e7c8e7ff",
+  "strict": true,
+  "accepted": false,
+  "assemblies": [
+    {
+      "config": "Release",
+      "variant": "original",
+      "image_sha256": "d1e4e0de50bb1378cca5d313e8c0a04128570762bd20a64c670aebfc42629429",
+      "mvid": "22b707fc-d2db-41f6-ba27-9929def568c2",
+      "reference_sha256": "d82c0aae354ad8e19885668056b66211be177aecb21c4e3f173eed5ec15a2e23",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [],
+      "accepted": false
+    },
+    {
+      "config": "Release",
+      "variant": "renamed",
+      "image_sha256": "f1e241234d3d3ad446955410d7a9eaed31f2d483fd7bbef5578293d881508228",
+      "mvid": "fb261a1c-b075-40d1-a374-3dbaeb32fa63",
+      "reference_sha256": "2d16ceaa3fe527bc2073ce1fc3e4fb1724b4d964fdf8a74d0735cf1e06d687b4",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [
+        "ExtensionProperty",
+        "ExtensionMethod",
+        "ExtensionStatic",
+        "ExtensionOperator",
+        "NullAssignment",
+        "NullIndex",
+        "UnboundNameof",
+        "SpanReadOnly",
+        "SpanInference",
+        "SpanWritable",
+        "SpanEmpty",
+        "LambdaModifiers",
+        "FieldProperty",
+        "PartialConstructor",
+        "PartialEvent",
+        "CompoundAssignment",
+        "Increment"
+      ],
+      "accepted": false
+    },
+    {
+      "config": "Release",
+      "variant": "changed",
+      "image_sha256": "f005619af9f8c1d4e1fa7ebcd77b020343415b0de7453413a8850ce4da0a1883",
+      "mvid": "78e2a40e-04f6-4098-ad98-66c16a864d91",
+      "reference_sha256": "c713dc4691c7b601a6683630752a89786a8ff1865cbff9e253c3ca365e2265ca",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [],
+      "accepted": false
+    },
+    {
+      "config": "Release",
+      "variant": "combined",
+      "image_sha256": "84bcd4bca8426b967b9778fa90fcabb93ead65dd5f0a31973a21bbd0bb55e9b6",
+      "mvid": "86154d56-2385-4f62-aa7d-c5d9c605bce2",
+      "reference_sha256": "5bef2d836dfef7b91cdf530727475b50eee204b68d354485a22c8cea8aeb8752",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [
+        "ExtensionProperty",
+        "ExtensionMethod",
+        "ExtensionStatic",
+        "ExtensionOperator",
+        "NullAssignment",
+        "NullIndex",
+        "UnboundNameof",
+        "SpanReadOnly",
+        "SpanInference",
+        "SpanWritable",
+        "SpanEmpty",
+        "LambdaModifiers",
+        "FieldProperty",
+        "PartialConstructor",
+        "PartialEvent",
+        "CompoundAssignment",
+        "Increment"
+      ],
+      "accepted": false
+    },
+    {
+      "config": "Debug",
+      "variant": "original",
+      "image_sha256": "e89fb9d21c91e61a9731fba23dfced108249c546a573bee64bf45c050ceca884",
+      "mvid": "cc5ca6c2-d779-4cf7-b61d-df5281939630",
+      "reference_sha256": "076e9766e407f87bbdc819e6481f52636e4014b2d1c4431d592b0b19546a87ba",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [],
+      "accepted": false
+    },
+    {
+      "config": "Debug",
+      "variant": "renamed",
+      "image_sha256": "6f8802a007056d49fdfa385049a85919b545ba22cb2869cc6a4840384447c4e3",
+      "mvid": "da8f00ba-2c9a-4f71-bc58-ceba2efef04e",
+      "reference_sha256": "0a4b00fae35a5deb8f4a62622e5c2db6e5ca3206c19d40cb18aaa185b9240330",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [
+        "ExtensionProperty",
+        "ExtensionMethod",
+        "ExtensionStatic",
+        "ExtensionOperator",
+        "NullAssignment",
+        "NullIndex",
+        "UnboundNameof",
+        "SpanReadOnly",
+        "SpanInference",
+        "SpanWritable",
+        "SpanEmpty",
+        "LambdaModifiers",
+        "FieldProperty",
+        "PartialConstructor",
+        "PartialEvent",
+        "CompoundAssignment",
+        "Increment"
+      ],
+      "accepted": false
+    },
+    {
+      "config": "Debug",
+      "variant": "changed",
+      "image_sha256": "25fbec595b3258600079f1ab46cb0e6bfe39d04a52a3406e49321ce1d373a28b",
+      "mvid": "1ce7522b-a2f1-4a5c-9b7f-096b21496d65",
+      "reference_sha256": "29be75b7be0a505d121a3084392abba205b92efe16bbeb53e8e43339190cec15",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [],
+      "accepted": false
+    },
+    {
+      "config": "Debug",
+      "variant": "combined",
+      "image_sha256": "342a6acb87007de19a4891082af463f1afcb6c7e164297f2c72f70b023bdee18",
+      "mvid": "5406f764-7c0a-45b2-8afe-d2b3fc824cc9",
+      "reference_sha256": "8cf3f2f731b59c44dfb7a3dd2f7ad201ecb3d825a53b0e51b35d50791c5b7bbb",
+      "runtime": ".NET 10.0.14",
+      "architecture": "X64",
+      "counts": {
+        "passed": 4,
+        "known-rejection": 13
+      },
+      "old_names_refused": [
+        "ExtensionProperty",
+        "ExtensionMethod",
+        "ExtensionStatic",
+        "ExtensionOperator",
+        "NullAssignment",
+        "NullIndex",
+        "UnboundNameof",
+        "SpanReadOnly",
+        "SpanInference",
+        "SpanWritable",
+        "SpanEmpty",
+        "LambdaModifiers",
+        "FieldProperty",
+        "PartialConstructor",
+        "PartialEvent",
+        "CompoundAssignment",
+        "Increment"
+      ],
+      "accepted": false
+    }
+  ],
+  "policy_sha256": "6287569530f0dc57a368a4122b0fc0e45e0feb3e10e62cf300d264b065e11cb1",
+  "counts": {
+    "passed": 32,
+    "known-rejection": 104
+  },
+  "lost_coverage": {}
+}

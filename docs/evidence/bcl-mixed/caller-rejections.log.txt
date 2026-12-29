@@ -1,0 +1,34 @@
+REJECT host-split without host disagreement
+REJECT wrong-il without status, first error or output
+REJECT wrong-caller without status, first error or output
+REJECT repeat-input without status, first error or output
+REJECT flipped-sentinel without status, first error or output
+REJECT second-deletion List source ablation
+REJECT wrong-obj List link record
+REJECT collateral-removal List controls under ablation
+REJECT forged-execution without execution before refusal
+REJECT control-chain List control
+REJECT wrong-target call site/target mismatch 100B8
+REJECT incomplete-restore List restore dispatch.tsv
+REJECT oracle-drift list/oracle.tsv
+REJECT wrong-callsite gettype/sites.tsv
+REJECT call-vs-validation loaded status, first error or output
+REJECT other-type-control loaded status, first error or output
+REJECT same-status isolated status, first error or output
+REJECT null-visit GetType null
+REJECT stale-group GetType wrong historical batch
+REJECT altered-history GetType wrong historical batch
+REJECT wrong-core gettype caller/host identity
+REJECT wrong-pointer argument-null/oracle.log
+REJECT inner-as-outer foreign status, first error or output
+REJECT lost-diagnostic foreign status, first error or output
+REJECT escaped-as-refusal escape status, first error or output
+REJECT lost-recovery escape results
+REJECT service-drift call site/target mismatch 10075
+REJECT wrong-isa sum/default.out
+REJECT sum-disagree default Sum host err
+REJECT sum-site unpaired service 1002F
+REJECT wrong-handler call site/target mismatch 1002F
+REJECT masked-overflow Sum comparison
+REJECT managed-claim Sum hardware comparison
+PASS 33 mutations rejected, edited copy restored, original still valid

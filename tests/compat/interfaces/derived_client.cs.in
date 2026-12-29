@@ -1,0 +1,132 @@
+using System;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime;
+using Derived;
+
+public struct Amount { public int N; }
+public struct Delta { public int N; }
+
+public struct Pair : IJoin<Pair, int, Amount>, ITop<Pair, Delta, uint>, IRoute<Pair, Delta, Amount>
+{
+    public int N;
+    public static Amount operator *(Pair left, int right) => new Amount { N = left.N * 3 + right };
+    public static Amount operator -(Pair left, int right) => new Amount { N = left.N - right * 7 };
+    public static Amount operator +(Pair left, int right) => new Amount { N = left.N + right * 11 };
+    public static Delta operator *(Pair left, uint right) => new Delta { N = left.N * 13 + (int)right };
+    public static Delta operator -(Pair left, uint right) => new Delta { N = left.N - (int)right * 17 };
+    public static Delta operator +(Pair left, uint right) => new Delta { N = checked(left.N + (int)right * 19) };
+    public static Amount operator *(Pair left, Delta right) => new Amount { N = left.N * 23 + right.N };
+    public static Amount operator -(Pair left, Delta right) => new Amount { N = left.N - right.N * 29 };
+    public static Amount operator +(Pair left, Delta right) => new Amount { N = left.N + right.N * 31 };
+}
+
+public struct Explicit : ITop<Explicit, Amount, int>, IJoin<Explicit, uint, Delta>
+{
+    public int N;
+    public static Amount operator *(Explicit left, int right) => new Amount { N = left.N + right };
+    public static Amount operator -(Explicit left, int right) => new Amount { N = left.N - right };
+    public static Amount operator +(Explicit left, int right) => new Amount { N = left.N + right * 2 };
+    static Amount IMultiplyOperators<Explicit, int, Amount>.operator checked *(Explicit left, int right)
+        => new Amount { N = left.N + right * 37 };
+    public static Delta operator *(Explicit left, uint right) => new Delta { N = left.N + (int)right };
+    public static Delta operator -(Explicit left, uint right) => new Delta { N = left.N - (int)right };
+    public static Delta operator +(Explicit left, uint right) => new Delta { N = left.N + (int)right * 2 };
+    static Delta IMultiplyOperators<Explicit, uint, Delta>.operator checked *(Explicit left, uint right)
+        => new Delta { N = left.N - (int)right * 41 };
+}
+
+public struct Product : IProduct<Product, Amount, int>
+{
+    public int N;
+    public static Amount operator -(Product left, int right) => new Amount { N = left.N - right * 43 };
+    public static Amount operator +(Product left, int right) => new Amount { N = left.N + right * 47 };
+}
+
+public static class Client
+{
+    static V Direct<T, U, V>(T x, U y) where T : struct, IRoute<T, U, V>
+        where U : struct where V : struct => checked(x * y);
+    static V Through<T, U, V>(T x, U y) where T : struct, IRoute<T, U, V>
+        where U : struct where V : struct => T.Forward(x, y);
+    static V Other<T, U, V>(T x, U y) where T : struct, IRoute<T, U, V>
+        where U : struct where V : struct => T.Alternate(x, y);
+    static V Pending<T, V>(T x, int y) where T : struct, IRoute<T, int, V>
+        where V : struct => checked(x * (10 / y));
+    static V Regular<T, U, V>(T x, U y) where T : struct, IRoute<T, U, V>
+        where U : struct where V : struct => x * y;
+    public static int Plain(int n) => Regular<Product, int, Amount>(new Product { N = n }, 5).N;
+    public static int Lifted(int n) => Through<Product, int, Amount>(new Product { N = n }, 5).N;
+    public static int Left(int n)
+    {
+        try { return Direct<Pair, int, Amount>(new Pair { N = n }, 5).N; }
+        catch (AmbiguousImplementationException) { return -7101; }
+    }
+    public static int Forward(int n)
+    {
+        try { return Through<Pair, int, Amount>(new Pair { N = n }, 5).N; }
+        catch (AmbiguousImplementationException) { return -7102; }
+    }
+    public static int Top(int n)
+    {
+        try { return Direct<Pair, uint, Delta>(new Pair { N = n }, 5u).N; }
+        catch (EntryPointNotFoundException) { return -7103; }
+        catch (OverflowException) { return -7104; }
+    }
+    public static int Deep(int n)
+    {
+        try { return Through<Pair, uint, Delta>(new Pair { N = n }, 5u).N; }
+        catch (EntryPointNotFoundException) { return -7105; }
+        catch (OverflowException) { return -7106; }
+    }
+    public static int Fallback(int n) => Through<Pair, Delta, Amount>(
+        new Pair { N = n }, new Delta { N = 5 }).N;
+    public static int Alternate(int n) => Other<Pair, int, Amount>(new Pair { N = n }, 5).N;
+    public static int Argument(int n)
+    {
+        try { return Pending<Pair, Amount>(new Pair { N = n }, n).N; }
+        catch (DivideByZeroException) { return -7107; }
+        catch (AmbiguousImplementationException) { return -7108; }
+    }
+    public static int Priority(int n) => Through<Explicit, int, Amount>(new Explicit { N = n }, 5).N;
+    public static int Joint(int n) => Through<Explicit, uint, Delta>(new Explicit { N = n }, 5u).N;
+    public static int Together(int n) => Left(n) + Top(n) + Fallback(n) + Deep(n) + Forward(n) -
+                                         Priority(n) - Joint(n) + Alternate(n) - Argument(n);
+    public static int Local(int n) => n * 5 + 37;
+
+    static void Inspect(Type owner)
+    {
+        foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.DeclaredOnly |
+                                                BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            var code = method.GetMethodBody()?.GetILAsByteArray();
+            var parameters = method.GetParameters();
+            var last = parameters.Length == 0 ? "-" : parameters[^1].ParameterType.Name;
+            Console.WriteLine($"il\t{owner.Assembly.GetName().Name}\t{method.MetadataToken:X8}\t" +
+                              $"{owner.FullName}::{method.Name}\t{Convert.ToHexString(code ?? [])}\t" +
+                              $"{method.ReturnType.Name}\t{last}\t{(int)method.Attributes:X4}");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length != 0)
+        {
+            foreach (var t in new[] { typeof(Client), typeof(Pair), typeof(Explicit), typeof(IRoute<,,>),
+                     typeof(Product), typeof(IProduct<,,>),
+                     typeof(ILeft<,,>), typeof(IRight<,,>), typeof(IJoin<,,>), typeof(ITop<,,>),
+                     typeof(IMultiplyOperators<,,>), typeof(ISubtractionOperators<,,>),
+                     typeof(IAdditionOperators<,,>) }) Inspect(t);
+            if (args[0] == "copies") Variants.Write();
+            return;
+        }
+        foreach (var fn in new Func<int, int>[] { Left, Forward, Top, Deep, Fallback, Priority, Joint,
+                                                 Alternate, Argument, Plain, Lifted, Together, Local })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}

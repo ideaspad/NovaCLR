@@ -1,0 +1,4 @@
+cases 45 341 Counter({'enter': 144, 'return': 99, 'unwind': 45, 'service': 34, 'throw': 13, 'suspend': 2, 'resume': 2, 'rethrow': 2}) 80f303ea7913644bd6ccef2fa996c1265fb2654bc7681a79770ffad83fa0bf98
+escapes 20 113 Counter({'enter': 51, 'return': 39, 'unwind': 12, 'service': 8, 'throw': 3}) b13a87829ef166bc759b03a616cbd9665bed1e115cbe28978509fa143270ed14
+stack 70 528 Counter({'enter': 225, 'return': 150, 'unwind': 75, 'service': 52, 'throw': 20, 'rethrow': 6}) 1f6d3cbf82550f72c1c7316eb82171bcf282ec2aa676aadfec474e60df8c7ebe
+PASS 982 Counter({'enter': 420, 'return': 288, 'unwind': 132, 'service': 94, 'throw': 36, 'rethrow': 8, 'suspend': 2, 'resume': 2}) 20 negative controls rejected

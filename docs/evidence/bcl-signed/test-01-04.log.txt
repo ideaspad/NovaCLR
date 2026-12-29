@@ -1,0 +1,18 @@
+three reports x seven files byte-identical
+runtime 172 loaded, CoreLib 47f87616-cc44-40db-91db-a39140060003
+reference 167 Counter({'public': 52442, 'protected': 2160})
+method identities 137880 Counter({'IL': 131802, 'Abstract': 3737, 'NoBody': 923, 'PInvoke': 821, 'QCall': 390, 'InternalCall': 207})
+ledger 54602 forwarded 29372 multiple tokens 2370 Counter({'IL': 44850, 'field': 6577, 'Abstract': 2183, 'NoBody': 608, 'unresolved': 317, 'InternalCall': 67})
+observed Counter({'UNKNOWN': 34524, 'NATIVE': 19989, 'ORIGINAL': 85, 'NATIVE+ORIGINAL': 4})
+candidates Counter({'': 34609, 'review_managed_body': 13209, 'review_boundary': 6784})
+math 48 signatures 719 returns 191 unwinds {'System.Math::ThrowMinMaxException': 170, 'System.Math::ThrowNegateTwosCompOverflow': 21}
+math three missing dependency checks x 910 preserved output
+caught 45, escapes 3 state=6 with original error sites and sentinels
+limits 40 passed, 20 state 7, 1MiB/+1 test program receipt
+typed controls {'bigmul': {'0': 250, '5': 260}, 'float': {'0': 330, '5': 600}, 'minmax': {'0': 740, '5': 2240}, 'signed': {'0': 750, '5': 750}}
+legacy prefer vs removed Math, six inputs and outputs unchanged
+r7 prefer and removed four matching files, targets 17
+r8 prefer and removed four matching files, targets 4
+signed direct and foreign 4/4, same handle recovery log unchanged
+actual IL 103 public match 89 additional [] missing []
+PASS R8 identity, declaration classification, scoped checks 1-4

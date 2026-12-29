@@ -1,0 +1,99 @@
+using System;
+
+public static class Entry
+{
+    public static int Single(int x)
+    {
+        float nan = BitConverter.Int32BitsToSingle(0x7fc01234);
+        float alt = BitConverter.Int32BitsToSingle(unchecked((int)0xffc00123));
+        float[] a = [float.NegativeInfinity, -0f, nan, x, alt, 0f, float.PositiveInfinity];
+        int h = Array.IndexOf(a, alt) * 17 + Array.LastIndexOf(a, nan);
+        h = h * 17 + Array.IndexOf(a, 0f, 1);
+        h = h * 17 + Array.LastIndexOf(a, -0f, 5);
+        h = h * 17 + Array.IndexOf(a, nan, 3, 4);
+        h = h * 17 + Array.LastIndexOf(a, alt, 3, 4);
+        return BitConverter.SingleToInt32Bits(a[2]) == 0x7fc01234 ? h : -101;
+    }
+
+    public static int Double(int x)
+    {
+        double nan = BitConverter.Int64BitsToDouble(0x7ff8000000000123L);
+        double alt = BitConverter.Int64BitsToDouble(unchecked((long)0xfff80000abcde123ul));
+        double[] a = [double.NegativeInfinity, -0d, nan, x, alt, 0d, double.PositiveInfinity];
+        int h = Array.LastIndexOf(a, nan) * 17 + Array.IndexOf(a, alt);
+        h = h * 17 + Array.LastIndexOf(a, -0d, 5);
+        h = h * 17 + Array.IndexOf(a, 0d, 1);
+        h = h * 17 + Array.LastIndexOf(a, alt, 3, 4);
+        h = h * 17 + Array.IndexOf(a, nan, 3, 4);
+        return BitConverter.DoubleToInt64Bits(a[1]) == long.MinValue ? h : -102;
+    }
+
+    public static int Mixed(int x)
+    {
+        float[] s = [1, -0f, float.NaN, x];
+        double[] d = [1, 0d, double.NaN, x];
+        int[] i = [1, 0, -1, x];
+        int h = Array.IndexOf(s, (float)x) * 17 + Array.IndexOf(d, (double)x);
+        GC.Collect();
+        h = h * 17 + Array.LastIndexOf(i, x);
+        Array.Reverse(d);
+        h = h * 17 + Array.LastIndexOf(d, double.NaN);
+        return h * 17 + Array.LastIndexOf(s, float.NaN);
+    }
+
+    public static int Precision(int x)
+    {
+        double next = BitConverter.Int64BitsToDouble(0x3ff0000000000001L);
+        double[] a = [1d, double.PositiveInfinity, next, double.NaN, 1d];
+        int h = Array.IndexOf(a, next) * 17 + Array.LastIndexOf(a, next);
+        h = h * 17 + Array.IndexOf(a, double.PositiveInfinity);
+        h = h * 17 + Array.LastIndexOf(a, double.NegativeInfinity);
+        return h * 17 + Array.IndexOf(a, (double)x);
+    }
+
+    public static int Empty(int x)
+    {
+        float[] a = new float[0];
+        double[] b = [x];
+        int h = Array.LastIndexOf(a, float.NaN) * 17 + Array.IndexOf(a, -0f);
+        h = h * 17 + Array.IndexOf(b, (double)x, 1, 0);
+        return h * 17 + Array.LastIndexOf(b, (double)x, 0, 0);
+    }
+
+    public static int Null(int x)
+    {
+        try { return Array.LastIndexOf<double>(null, double.NaN, -2, -1); }
+        catch (ArgumentNullException e) { return e.ParamName == "array" ? e.Message.Length : -103; }
+    }
+
+    public static int Count(int x)
+    {
+        float[] a = [x, float.NaN, 0f];
+        try { return Array.IndexOf(a, 0f, 1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count") return -104;
+            return Array.LastIndexOf(a, float.NaN) + e.Message.Length;
+        }
+    }
+
+    public static int Start(int x)
+    {
+        double[] a = [double.NaN, x];
+        try { return Array.LastIndexOf(a, 0d, 2, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "startIndex") return -105;
+            return Array.IndexOf(a, double.NaN) + e.Message.Length;
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] { Single, Double, Mixed, Precision, Empty, Null, Count, Start })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

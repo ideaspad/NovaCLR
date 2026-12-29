@@ -1,0 +1,211 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+
+public static class Entry
+{
+    private static int Observe(string text)
+    {
+        int hash = text.Length;
+        for (int i = 0; i < text.Length; ++i)
+            hash = unchecked(hash * 31 + text[i]);
+        return hash;
+    }
+
+    private static int Four(string a, string b, string c, string d) =>
+        unchecked(((Observe(a) * 33 + Observe(b)) * 33 + Observe(c)) * 33 + Observe(d));
+
+    public static int Basic(int x) => Observe(x.ToString());
+
+    public static int Direct(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(x.ToString(), x.ToString("D13"), x.ToString(info), x.ToString("N2", info));
+    }
+
+    public static int Unsigned(int x)
+    {
+        uint n = (uint)x;
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(n.ToString(), n.ToString("x10"), n.ToString(info), n.ToString("N3", info));
+    }
+
+    public static int Long(int x)
+    {
+        long n = ((long)x << 32) | (uint)~x;
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(n.ToString(), n.ToString("D22"), n.ToString(info), n.ToString("X18", info));
+    }
+
+    public static int WideUnsigned(int x)
+    {
+        ulong n = ((ulong)(uint)x << 32) | (uint)~x;
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(n.ToString(), n.ToString("B65"), n.ToString(info), n.ToString("N3", info));
+    }
+
+    private static string Concrete(long value, string format, IFormatProvider provider) =>
+        value.ToString(format, provider);
+
+    public static int Passed(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(Concrete((long)x << 32, null, info), Concrete(x, "", null),
+                    Concrete(x, "X16", null), Concrete(x, "0' kg'", CultureInfo.InvariantCulture));
+    }
+
+    private static string Default<T>(T value) where T : struct => value.ToString();
+
+    private static string Render<T>(T value, string format, IFormatProvider provider) where T : IFormattable =>
+        value.ToString(format, provider);
+
+    private static string Relay<T>(T value, string format, IFormatProvider provider) where T : struct, IFormattable =>
+        Render(value, format, provider);
+
+    public static int Constrained(int x) =>
+        Four(Default(x), Default((uint)x), Default((long)x << 32), Default((ulong)(uint)x << 32));
+
+    public static int Mixed(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Four(Render(x, "D12", info), Render((uint)x, "X10", null),
+                    Render((long)x << 32, "N1", info), Render((ulong)(uint)x << 32, "B66", null));
+    }
+
+    public static int Mutable(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        string a = Relay(x, "N2", info);
+        string b = Relay((long)x << 32, "N2", info);
+        info.NegativeSign = "~";
+        info.NumberGroupSeparator = " ";
+        return Four(a, b, Relay(x, "N2", info), Relay((long)x << 32, "N2", info));
+    }
+
+    private static class Holder<T> where T : IFormattable
+    {
+        public static string Print(T value, IFormatProvider provider) => value.ToString("X12", provider);
+    }
+
+    public static int Nested(int x) =>
+        Four(Holder<int>.Print(x, null), Holder<uint>.Print((uint)x, null),
+             Holder<long>.Print((long)x << 32, null), Holder<ulong>.Print((ulong)(uint)x << 32, null));
+
+    private static string Later<T,U>(T other, U value) where U : IFormattable => value.ToString("D14", null);
+
+    public static int LaterSlot(int x) =>
+        Four(Later(~x, x), Later((uint)x, (uint)~x), Later(x, (long)x << 32), Later(x, (ulong)(uint)x));
+
+    public static int DecimalPadding(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Observe(Render((long)x << 32, "D0000600", info));
+    }
+
+    public static int LargeFixed(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Observe(Render((ulong)(uint)x << 32, "F520", info));
+    }
+
+    public static int Custom(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        return Observe(Render((long)x << 32, "#,##0.00;[#,##0.00];'zero'", info));
+    }
+
+    public static int Empty(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "\u2212\u2212" };
+        string text = Render(x, "#", info);
+        if (x == 0 && !object.ReferenceEquals(text, "")) return -1;
+        return Observe(text);
+    }
+
+    private static int Identity(int value, string a)
+    {
+        uint n = (uint)value;
+        string b = n.ToString();
+        string c = Default((long)value);
+        string d = Default((ulong)(uint)value);
+        return (object.ReferenceEquals(a, b) ? 1 : 0) + (object.ReferenceEquals(a, c) ? 2 : 0) +
+               (object.ReferenceEquals(a, d) ? 4 : 0) + (object.ReferenceEquals(a, value.ToString()) ? 8 : 0);
+    }
+
+    public static int Cache(int x)
+    {
+        int low = 299, high = 300, zero = 0;
+        return Identity(x, x.ToString()) + 16 * Identity(low, low.ToString()) +
+               256 * Identity(high, high.ToString()) + 4096 * Identity(zero, zero.ToString());
+    }
+
+    public static int Combined(int x)
+    {
+        var info = new NumberFormatInfo {
+            NegativeSign = "neg", NumberGroupSeparator = "_", NumberDecimalSeparator = ","
+        };
+        Span<char> target = new char[60];
+        bool ok = x.TryFormat(target, out int n, "N2", info);
+        string text = Render(x, "N2", info);
+        string other = string.Create(info, $"{x:N2}");
+        if (!ok || n != text.Length || text != other) return -1;
+        for (int i = 0; i < n; ++i)
+            if (target[i] != text[i]) return -2;
+        return Observe(text);
+    }
+
+    public static int ProviderOutsideProfile(int x) =>
+        Observe(Render(x, "D4", DateTimeFormatInfo.InvariantInfo));
+
+    private static void Sites(MethodInfo source)
+    {
+        byte[] body = source.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < body.Length; ++i)
+        {
+            if ((body[i] != 0x28 && body[i] != 0x6f) || body[i + 4] != 0x0a) continue;
+            int token = BitConverter.ToInt32(body, i + 1);
+            var target = source.Module.ResolveMethod(token, source.DeclaringType.GetGenericArguments(),
+                                                     source.GetGenericArguments());
+            if (target.Name != "ToString") continue;
+            string prefix = body[i] == 0x6f ? BitConverter.ToInt32(body, i - 4).ToString("X8") : "-";
+            Console.Error.WriteLine($"{source.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}\t" +
+                                    $"{target.MetadataToken:X8}\t{source.Name}\t{prefix}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        foreach (var owner in new[] { typeof(Entry), typeof(Holder<>) })
+            foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.Public |
+                                                    BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                if (method.ReturnType != typeof(void)) Sites(method);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

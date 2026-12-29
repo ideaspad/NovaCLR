@@ -1,0 +1,105 @@
+using System;
+using System.Numerics;
+
+#if CONTRACT
+public interface IStore<TSelf, TValue> : IMultiplicativeIdentity<TSelf, TValue>
+    where TSelf : struct, IStore<TSelf, TValue>
+{
+    static abstract TValue Swap(TValue value);
+    static virtual TValue Save(TValue value) => TSelf.Swap(value);
+    static virtual TValue Get() => TSelf.MultiplicativeIdentity;
+}
+#else
+public struct Storage<T> : IStore<Storage<T>, T>
+{
+    static T current;
+    public static T Swap(T value)
+    {
+        T previous = current;
+        current = value;
+        return previous;
+    }
+    static T IMultiplicativeIdentity<Storage<T>, T>.MultiplicativeIdentity => current;
+}
+
+public struct Ticket<T> : IStore<Ticket<T>, int>
+{
+    static int active = 31;
+    static int IStore<Ticket<T>, int>.Swap(int value)
+    {
+        int previous = active;
+        active = value + 17;
+        return previous;
+    }
+    public static int MultiplicativeIdentity => active;
+}
+
+public static class Dispatch<TImpl> where TImpl : struct, IStore<TImpl, int>
+{
+    public static int Save(int n)
+    {
+        TImpl.Save(n);
+        return TImpl.Get();
+    }
+}
+
+public static class Mixed<V>
+{
+    public static V Save<TImpl>(V value) where TImpl : struct, IStore<TImpl, V>
+    {
+        TImpl.Swap(value);
+        return TImpl.MultiplicativeIdentity;
+    }
+}
+
+public static class Client
+{
+    static V Direct<P, V>(V value) where P : struct, IStore<P, V> => P.Swap(value);
+    static V Save<P, V>(V value) where P : struct, IStore<P, V> => P.Save(value);
+    static V Read<P, V>() where P : struct, IStore<P, V> => P.Get();
+    static V Property<P, V>() where P : struct, IMultiplicativeIdentity<P, V> => P.MultiplicativeIdentity;
+
+    public static int Immediate(int n)
+    {
+        Direct<Storage<int>, int>(n + 3);
+        return Direct<Storage<int>, int>(n - 5);
+    }
+    public static int PropertyOnly(int n)
+    {
+        Direct<Storage<int>, int>(n + 7);
+        return Property<Storage<int>, int>();
+    }
+    public static int Through(int n)
+    {
+        Save<Storage<int>, int>(n + 11);
+        return Read<Storage<int>, int>();
+    }
+    public static int Wide(int n)
+    {
+        Save<Storage<long>, long>(((long)n << 32) + 13);
+        return (int)(Read<Storage<long>, long>() >> 32);
+    }
+    public static int Independent(int n)
+    {
+        Save<Ticket<int>, int>(n + 13);
+        Save<Ticket<uint>, int>(n - 19);
+        return Read<Ticket<int>, int>() + 3 * Read<Ticket<uint>, int>();
+    }
+    public static int Initial(int n) => n + Read<Ticket<double>, int>();
+    public static int Declared(int n) => Dispatch<Ticket<int>>.Save(n);
+    public static int Both(int n) => Mixed<int>.Save<Ticket<uint>>(n - 5);
+    public static int Local(int n) => n + 31;
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        foreach (var fn in new Func<int, int>[] { Immediate, PropertyOnly, Through, Wide, Independent,
+                                                 Initial, Declared, Both, Local })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}
+#endif

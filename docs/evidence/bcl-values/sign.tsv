@@ -1,0 +1,8 @@
+phase	group	case	route	rows	managed_events
+removed	sign	direct	managed	60	280
+removed	sign	absent	reject	60	0
+removed	sign	foreign	managed	60	400
+removed	sign	no-bridge	reject	60	0
+removed	sign	bridge-only	reject	60	0
+removed	sign	no-core	reject	60	0
+removed	sign	no-facade	reject	60	0

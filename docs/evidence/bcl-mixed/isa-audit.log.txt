@@ -1,0 +1,9 @@
+isa_refs unique=7258 platform=36290 range=0 per_host=36290 image=0ee4714cc954d760d8bd75b30f75605ad555213d85e3d40ef9a2582c7df81e12
+isa_pointer_refs unique=1756 platform=8588 range=192 per_host=8780 image=8831ff3fb35f279d1ea7fcf7f074fa26573e7211ff706d2b9d8830800ac49ec1
+matching caller-name/token pairs across two distinct images=1756, declaration overlap=0
+priority sites=90922 bindings=23675 shared_with_ISA=0
+checked 27 traced groups and evidence.csv, no other ISA source
+TASK-034 UNKNOWN=9308 split={'other_indexed': 95, 'no_index': 199, 'ISA': 9014}
+unique CoreLib MethodDefs=9014 by namespace={'Wasm': 470, 'X86': 3644, 'Arm': 4900}
+UNKNOWN=34524 split={'no_index': 24168, 'other_indexed': 1342, 'ISA': 9014}
+PASS R7 ISA exception evidence only, no inferred arithmetic or body hits

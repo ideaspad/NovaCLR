@@ -1,0 +1,72 @@
+using System;
+using System.Reflection;
+
+public static class Entry
+{
+    private const string Units = "a \u0085\u3000\ud800\u200B\u2028\u2029\0\udfff";
+
+    private static int Offset(int x) => x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 2 : x < 0 ? 3 : 4;
+    private static string BadText(int x) => x == 0 || x == -1 ? null : x == 1 ? "" : Units;
+    private static int BadIndex(int x) => x == 0 || x == 1 ? 0 : x;
+
+    public static int First(int x) => char.IsWhiteSpace(Units, Offset(x)) ? 1 : 0;
+    public static int Last(int x) => char.IsWhiteSpace(Units, 5 + Offset(x)) ? 1 : 0;
+    public static int Unit(int x) => char.IsWhiteSpace(Units[Offset(x)]) ? 1 : 0;
+    public static int Bounds(int x)
+    {
+        try { return char.IsWhiteSpace(BadText(x), BadIndex(x)) ? 1 : 0; }
+        catch (ArgumentNullException) { return -10; }
+        catch (ArgumentOutOfRangeException) { return -11; }
+        catch (IndexOutOfRangeException) { return -12; }
+    }
+
+    public static int Names(int x)
+    {
+        try { return char.IsWhiteSpace(BadText(x), BadIndex(x)) ? 1 : 0; }
+        catch (ArgumentException error)
+        {
+            string name = error.ParamName;
+            return name == null ? -9 : name.Length * 10000 + name[0];
+        }
+    }
+
+    private static void Report(MethodBase method)
+    {
+        var body = method.GetMethodBody();
+        int locals = body?.LocalSignatureMetadataToken ?? 0;
+        Console.Error.WriteLine(string.Join(" ", method.DeclaringType.FullName + "::" + method.Name,
+            method.MetadataToken.ToString("X8"),
+            Convert.ToHexString(method.Module.ResolveSignature(method.MetadataToken)),
+            method.Attributes.ToString("D"), method.MethodImplementationFlags.ToString("D"),
+            locals == 0 ? "-" : Convert.ToHexString(method.Module.ResolveSignature(locals)),
+            body == null ? "-" : Convert.ToHexString(body.GetILAsByteArray())));
+    }
+
+    public static void Main()
+    {
+        var c = typeof(char);
+        Console.Error.WriteLine(c.Assembly.Location);
+        Console.Error.WriteLine(c.Module.ModuleVersionId);
+        var indexed = c.GetMethod(nameof(char.IsWhiteSpace), [typeof(string), typeof(int)]);
+        Report(indexed);
+        var il = indexed.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < il.Length; ++i)
+            if ((il[i] == 0x28 || il[i] == 0x6f) && il[i + 4] == 6)
+            {
+                var callee = c.Module.ResolveMethod(BitConverter.ToInt32(il, i + 1));
+                Report(callee);
+                if (callee.DeclaringType.FullName == "System.ThrowHelper")
+                {
+                    var helper = callee.GetMethodBody().GetILAsByteArray();
+                    Report(c.Module.ResolveMethod(BitConverter.ToInt32(helper, 2)));
+                    Report(c.Module.ResolveMethod(BitConverter.ToInt32(helper, 7)));
+                }
+            }
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var fn in new Converter<int, int>[] { First, Last, Unit, Bounds, Names })
+        {
+            Report(fn.Method);
+            Console.WriteLine("Entry\t" + fn.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+    }
+}

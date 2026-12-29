@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="WeakPrivateCalls.cs" />
+    <EmbeddedResource Include="$(Original)" LogicalName="Initial.dll" />
+    <EmbeddedResource Include="$(Replacement)" LogicalName="Other.dll" />
+  </ItemGroup>
+</Project>

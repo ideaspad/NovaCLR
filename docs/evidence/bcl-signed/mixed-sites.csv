@@ -1,0 +1,5 @@
+wave,task,module,type,name,signature,token,handler,direct_all,witness,nested,physical_sites,roots
+,TASK-034,System.Private.CoreLib,System.Decimal,op_GreaterThan,"cc=00 arity=0 required=2 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->Boolean",060003F3,Decimal/0000000F,5,5,16,1,1
+,TASK-034,System.Private.CoreLib,System.Decimal,op_LessThan,"cc=00 arity=0 required=2 (valuetype [System.Runtime]System.Decimal,valuetype [System.Runtime]System.Decimal)->Boolean",060003F1,Decimal/0000000D,5,5,10,1,1
+,TASK-034,System.Private.CoreLib,System.Math,BigMul,"cc=00 arity=0 required=3 (UInt64,UInt64,UInt64&)->UInt64",0600063E,MathScalar/0000290B,5,5,4,1,1
+,TASK-031,System.Private.CoreLib,System.ReadOnlySpan`1,Item,cc=28 arity=0 required=1 (Int32)->modreq([System.Runtime]System.Runtime.InteropServices.InAttribute) !0&,06001CD9,SpanItem/00000000,4408,5,4,191,113

@@ -1,0 +1,236 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+
+public static class Entry
+{
+    // Include every cell, also checking untouched prefixes, suffixes and
+    // writes that happened before a failed alignment or literal append.
+    private static int Observe(Span<char> destination, bool ok, int count)
+    {
+        int hash = count * 41 + (ok ? 17 : -1);
+        for (int i = 0; i < destination.Length; ++i)
+            hash = unchecked(31 * hash + destination[i]);
+        return hash;
+    }
+
+    public static int Unqualified(int x)
+    {
+        Span<char> dst = new char[72];
+        bool ok = dst.TryWrite($"<{x}|{x:D4}|{x,12}|{x,-10:x6}>", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Provider(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberGroupSeparator = "_",
+                                          NumberDecimalSeparator = "," };
+        Span<char> dst = new char[96];
+        bool ok = dst.TryWrite(info, $"[{x,16:D5}/{x,-24:N3}/{x:0' kg'}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Region(int x)
+    {
+        var culture = new CultureInfo("");
+        culture.NumberFormat.NegativeSign = "~";
+        Span<char> dst = new char[72];
+        dst[1] = '!'; dst[70] = '?';
+        bool ok = dst.Slice(2, 68).TryWrite(culture, $"#{x:E3}|{x,16:G7}#", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Disabled(int x)
+    {
+        Span<char> dst = new char[3];
+        dst[0] = '~';
+        bool ok = dst.TryWrite($"head{x}tail", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Small(int x)
+    {
+        Span<char> dst = new char[5];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture, $"!{x:D4}.", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Padding(int x)
+    {
+        Span<char> dst = new char[6];
+        bool ok = dst.TryWrite($"!{x,8:D4}.", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    // The large case crosses GC.AllocateUninitializedArray<Char>'s worker
+    // threshold. The short destination must still release its temporary.
+    public static int LargeGrowth(int x)
+    {
+        Span<char> dst = new char[560];
+        dst[0] = '!'; dst[559] = '?';
+        bool ok = dst.Slice(1, 558).TryWrite(NumberFormatInfo.InvariantInfo, $"[{x:F520}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int ShortGrowth(int x)
+    {
+        Span<char> dst = new char[30];
+        dst[29] = '?';
+        bool ok = dst.TryWrite(NumberFormatInfo.InvariantInfo, $"[{x:F40}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    // Leave no space in NovaCLR's invocation-local Char[] budget.
+    public static int GrowthBudget(int x)
+    {
+        Span<char> dst = new char[(16 * 1024 * 1024 - 64) / 2];
+        bool ok = dst.TryWrite(NumberFormatInfo.InvariantInfo, $"{x:F40}", out int count);
+        return ok ? count : -1;
+    }
+
+    public static int Partial(int x)
+    {
+        Span<char> dst = new char[18];
+        bool ok = dst.TryWrite(NumberFormatInfo.InvariantInfo, $"({x,7:N1}:{x,-9:N2})", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int Mutable(int x)
+    {
+        var info = new NumberFormatInfo();
+        Span<char> dst = new char[56];
+        var h = new MemoryExtensions.TryWriteInterpolatedStringHandler(1, 2, dst, info, out bool enabled);
+        bool first = h.AppendFormatted(x, 8, "D4");
+        info.NegativeSign = "neg";
+        bool separator = h.AppendLiteral("|");
+        bool second = h.AppendFormatted(x, -8, "D4");
+        bool ok = dst.TryWrite(info, ref h, out int count);
+        return Observe(dst, ok && enabled && first && separator && second, count);
+    }
+
+    public static int Sticky(int x)
+    {
+        Span<char> dst = new char[4];
+        var h = new MemoryExtensions.TryWriteInterpolatedStringHandler(1, 1, dst, out bool enabled);
+        bool first = h.AppendFormatted(x, "D6");
+        bool second = h.AppendLiteral(".");
+        bool ok = dst.TryWrite(ref h, out int count);
+        return Observe(dst, ok, count) ^ (enabled ? 1 : 0) ^ (first ? 2 : 0) ^ (second ? 4 : 0);
+    }
+
+    public static int Text(int x)
+    {
+        string value = x < 0 ? null : x == 0 ? "" : "abλ";
+        Span<char> dst = new char[36];
+        bool ok = dst.TryWrite($"[{value}|{value,6}|{value,-7:unused}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int TextSmall(int x)
+    {
+        string value = x < 0 ? "zz" : "abc";
+        Span<char> dst = new char[6];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture, $"[{value,12}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int SpanText(int x)
+    {
+        string text = x < 0 ? "-alpha-" : "0123456";
+        ReadOnlySpan<char> value = text.AsSpan(1, 4);
+        Span<char> dst = new char[40];
+        bool ok = dst.TryWrite(CultureInfo.InvariantCulture, $"({value}|{value,-6}|{value,7})", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int SpanSmall(int x)
+    {
+        ReadOnlySpan<char> value = (x < 0 ? "ab" : "abc").AsSpan();
+        Span<char> dst = new char[6];
+        bool ok = dst.TryWrite($"<{value,9}>", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int OverlapRight(int x)
+    {
+        Span<char> dst = new char[24];
+        for (int i = 0; i < dst.Length; ++i) dst[i] = (char)('A' + i + (x & 3));
+        ReadOnlySpan<char> source = dst.Slice(3, 5);
+        // The leading spaces modify the source before its contents are copied.
+        bool ok = dst.Slice(2, 12).TryWrite($"[{source,8}]", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int OverlapLeft(int x)
+    {
+        Span<char> dst = new char[24];
+        for (int i = 0; i < dst.Length; ++i) dst[i] = (char)('A' + i + (x & 3));
+        ReadOnlySpan<char> source = dst.Slice(2, 6);
+        bool ok = dst.Slice(5, 13).TryWrite($"{source,-10}", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int OverlapCopy(int x)
+    {
+        Span<char> dst = new char[24];
+        for (int i = 0; i < dst.Length; ++i) dst[i] = (char)('A' + i + (x & 3));
+        ReadOnlySpan<char> source = dst.Slice(5, 9);
+        bool ok = dst.Slice(2, 18).TryWrite($"{source}", out int count);
+        return Observe(dst, ok, count);
+    }
+
+    public static int StickyCopy(int x)
+    {
+        Span<char> dst = new char[4];
+        ReadOnlySpan<char> source = (x < 0 ? "alpha" : "0123456").AsSpan();
+        var h = new MemoryExtensions.TryWriteInterpolatedStringHandler(1, 2, dst, out bool enabled);
+        bool first = h.AppendFormatted(source);
+        bool second = h.AppendFormatted("!");
+        bool ok = dst.TryWrite(ref h, out int count);
+        return Observe(dst, ok, count) ^ (enabled ? 1 : 0) ^ (first ? 2 : 0) ^ (second ? 4 : 0);
+    }
+
+    public static int ObjectText(int x)
+    {
+        string value = x == 0 ? null : x < 0 ? "negative" : "positive";
+        Span<char> dst = new char[32];
+        var h = new MemoryExtensions.TryWriteInterpolatedStringHandler(0, 2, dst, out bool enabled);
+        bool first = h.AppendFormatted((object)value, -12, null);
+        bool second = h.AppendFormatted((object)value, 10, "ignored");
+        bool ok = dst.TryWrite(ref h, out int count);
+        return Observe(dst, enabled && first && second && ok, count);
+    }
+
+    public static int EmptySpan(int x)
+    {
+        Span<char> dst = new char[8];
+        ReadOnlySpan<char> empty = default;
+        bool ok = dst.TryWrite($"[{empty}|{empty,4}]", out int count);
+        return Observe(dst, ok, count) ^ x;
+    }
+
+    public static int GenericText(int x)
+    {
+        string value = x == 0 ? null : x < 0 ? "xy" : "+";
+        Span<char> dst = new char[32];
+        var h = new MemoryExtensions.TryWriteInterpolatedStringHandler(0, 4, dst, out bool enabled);
+        bool first = h.AppendFormatted<string>(value);
+        bool second = h.AppendFormatted<string>(value, "unused");
+        bool third = h.AppendFormatted<string>(value, -6);
+        bool fourth = h.AppendFormatted<string>(value, 8, "unused");
+        bool ok = dst.TryWrite(ref h, out int count);
+        return Observe(dst, enabled && first && second && third && fourth && ok, count);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

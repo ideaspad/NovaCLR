@@ -1,0 +1,1286 @@
+{
+  "format": 1,
+  "target": ".NETCoreApp,Version=v10.0/win-x64",
+  "patch": "10.0.14",
+  "revision": "0427b9abbead3fa64c6655eb4290c537397131fa",
+  "corpusSha256": "53ffeafff78b376c0da1519e7baca4b345c577f0944efa0c619dd3fb963721f0",
+  "coreLibSha256": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+  "managedDlls": 172,
+  "nativeDlls": 13,
+  "mode": "System.Reflection.Metadata static inventory",
+  "novaClrExecution": "NOT_RUN",
+  "comparison": "scalar Decoder::next opcode syntax only",
+  "scan": {
+    "tables": {
+      "Assembly": 172,
+      "AssemblyRef": 965,
+      "ClassLayout": 522,
+      "Constant": 17699,
+      "CustomAttribute": 78033,
+      "DeclSecurity": 2,
+      "Event": 166,
+      "EventMap": 74,
+      "ExportedType": 8945,
+      "Field": 58156,
+      "FieldLayout": 228,
+      "FieldMarshal": 638,
+      "FieldRva": 744,
+      "GenericParam": 10370,
+      "GenericParamConstraint": 2881,
+      "ImplMap": 1211,
+      "InterfaceImpl": 6795,
+      "ManifestResource": 181,
+      "MemberRef": 60871,
+      "MethodDef": 137880,
+      "MethodImpl": 10819,
+      "MethodSemantics": 30934,
+      "MethodSpec": 13009,
+      "Module": 172,
+      "ModuleRef": 74,
+      "NestedClass": 5442,
+      "Param": 182587,
+      "Property": 26948,
+      "PropertyMap": 5080,
+      "StandAloneSig": 20057,
+      "TypeDef": 14246,
+      "TypeRef": 14449,
+      "TypeSpec": 11652
+    },
+    "il": {
+      "opCodes": {
+        "add": {
+          "encoding": "58",
+          "count": 25861,
+          "methods": 10138,
+          "inScalarDecoder": true
+        },
+        "add.ovf": {
+          "encoding": "D6",
+          "count": 1105,
+          "methods": 525,
+          "inScalarDecoder": true
+        },
+        "add.ovf.un": {
+          "encoding": "D7",
+          "count": 31,
+          "methods": 22,
+          "inScalarDecoder": true
+        },
+        "and": {
+          "encoding": "5F",
+          "count": 6337,
+          "methods": 3300,
+          "inScalarDecoder": true
+        },
+        "beq": {
+          "encoding": "3B",
+          "count": 2010,
+          "methods": 908,
+          "inScalarDecoder": true
+        },
+        "beq.s": {
+          "encoding": "2E",
+          "count": 11374,
+          "methods": 6274,
+          "inScalarDecoder": true
+        },
+        "bge": {
+          "encoding": "3C",
+          "count": 318,
+          "methods": 216,
+          "inScalarDecoder": true
+        },
+        "bge.s": {
+          "encoding": "2F",
+          "count": 4967,
+          "methods": 3586,
+          "inScalarDecoder": true
+        },
+        "bge.un": {
+          "encoding": "41",
+          "count": 135,
+          "methods": 77,
+          "inScalarDecoder": true
+        },
+        "bge.un.s": {
+          "encoding": "34",
+          "count": 753,
+          "methods": 515,
+          "inScalarDecoder": true
+        },
+        "bgt": {
+          "encoding": "3D",
+          "count": 204,
+          "methods": 150,
+          "inScalarDecoder": true
+        },
+        "bgt.s": {
+          "encoding": "30",
+          "count": 2357,
+          "methods": 1775,
+          "inScalarDecoder": true
+        },
+        "bgt.un": {
+          "encoding": "42",
+          "count": 64,
+          "methods": 35,
+          "inScalarDecoder": true
+        },
+        "bgt.un.s": {
+          "encoding": "35",
+          "count": 942,
+          "methods": 597,
+          "inScalarDecoder": true
+        },
+        "ble": {
+          "encoding": "3E",
+          "count": 385,
+          "methods": 303,
+          "inScalarDecoder": true
+        },
+        "ble.s": {
+          "encoding": "31",
+          "count": 4816,
+          "methods": 3470,
+          "inScalarDecoder": true
+        },
+        "ble.un": {
+          "encoding": "43",
+          "count": 112,
+          "methods": 95,
+          "inScalarDecoder": true
+        },
+        "ble.un.s": {
+          "encoding": "36",
+          "count": 1147,
+          "methods": 887,
+          "inScalarDecoder": true
+        },
+        "blt": {
+          "encoding": "3F",
+          "count": 1179,
+          "methods": 923,
+          "inScalarDecoder": true
+        },
+        "blt.s": {
+          "encoding": "32",
+          "count": 8149,
+          "methods": 6037,
+          "inScalarDecoder": true
+        },
+        "blt.un": {
+          "encoding": "44",
+          "count": 88,
+          "methods": 60,
+          "inScalarDecoder": true
+        },
+        "blt.un.s": {
+          "encoding": "37",
+          "count": 583,
+          "methods": 438,
+          "inScalarDecoder": true
+        },
+        "bne.un": {
+          "encoding": "40",
+          "count": 1149,
+          "methods": 672,
+          "inScalarDecoder": true
+        },
+        "bne.un.s": {
+          "encoding": "33",
+          "count": 13490,
+          "methods": 7648,
+          "inScalarDecoder": true
+        },
+        "box": {
+          "encoding": "8C",
+          "count": 9715,
+          "methods": 3663,
+          "inScalarDecoder": false
+        },
+        "br": {
+          "encoding": "38",
+          "count": 10827,
+          "methods": 2764,
+          "inScalarDecoder": true
+        },
+        "br.s": {
+          "encoding": "2B",
+          "count": 37020,
+          "methods": 16484,
+          "inScalarDecoder": true
+        },
+        "brfalse": {
+          "encoding": "39",
+          "count": 4286,
+          "methods": 2375,
+          "inScalarDecoder": true
+        },
+        "brfalse.s": {
+          "encoding": "2C",
+          "count": 58659,
+          "methods": 24915,
+          "inScalarDecoder": true
+        },
+        "brtrue": {
+          "encoding": "3A",
+          "count": 3045,
+          "methods": 1541,
+          "inScalarDecoder": true
+        },
+        "brtrue.s": {
+          "encoding": "2D",
+          "count": 45944,
+          "methods": 24290,
+          "inScalarDecoder": true
+        },
+        "call": {
+          "encoding": "28",
+          "count": 324081,
+          "methods": 89694,
+          "inScalarDecoder": true
+        },
+        "calli": {
+          "encoding": "29",
+          "count": 138,
+          "methods": 132,
+          "inScalarDecoder": false
+        },
+        "callvirt": {
+          "encoding": "6F",
+          "count": 156869,
+          "methods": 39841,
+          "inScalarDecoder": false
+        },
+        "castclass": {
+          "encoding": "74",
+          "count": 6584,
+          "methods": 4078,
+          "inScalarDecoder": false
+        },
+        "ceq": {
+          "encoding": "FE01",
+          "count": 5158,
+          "methods": 3993,
+          "inScalarDecoder": true
+        },
+        "cgt": {
+          "encoding": "FE02",
+          "count": 517,
+          "methods": 415,
+          "inScalarDecoder": true
+        },
+        "cgt.un": {
+          "encoding": "FE03",
+          "count": 2447,
+          "methods": 2088,
+          "inScalarDecoder": true
+        },
+        "clt": {
+          "encoding": "FE04",
+          "count": 666,
+          "methods": 528,
+          "inScalarDecoder": true
+        },
+        "clt.un": {
+          "encoding": "FE05",
+          "count": 100,
+          "methods": 81,
+          "inScalarDecoder": true
+        },
+        "constrained.": {
+          "encoding": "FE16",
+          "count": 5097,
+          "methods": 1929,
+          "inScalarDecoder": false
+        },
+        "conv.i": {
+          "encoding": "D3",
+          "count": 3514,
+          "methods": 1266,
+          "inScalarDecoder": false
+        },
+        "conv.i1": {
+          "encoding": "67",
+          "count": 218,
+          "methods": 160,
+          "inScalarDecoder": true
+        },
+        "conv.i2": {
+          "encoding": "68",
+          "count": 340,
+          "methods": 236,
+          "inScalarDecoder": true
+        },
+        "conv.i4": {
+          "encoding": "69",
+          "count": 7960,
+          "methods": 4444,
+          "inScalarDecoder": true
+        },
+        "conv.i8": {
+          "encoding": "6A",
+          "count": 6064,
+          "methods": 2915,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.i": {
+          "encoding": "D4",
+          "count": 35,
+          "methods": 29,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.i.un": {
+          "encoding": "8A",
+          "count": 20,
+          "methods": 10,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.i1": {
+          "encoding": "B3",
+          "count": 43,
+          "methods": 27,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i1.un": {
+          "encoding": "82",
+          "count": 16,
+          "methods": 9,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i2": {
+          "encoding": "B5",
+          "count": 118,
+          "methods": 64,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i2.un": {
+          "encoding": "83",
+          "count": 13,
+          "methods": 8,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i4": {
+          "encoding": "B7",
+          "count": 78,
+          "methods": 56,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i4.un": {
+          "encoding": "84",
+          "count": 38,
+          "methods": 32,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.i8": {
+          "encoding": "B9",
+          "count": 23,
+          "methods": 11,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.i8.un": {
+          "encoding": "85",
+          "count": 10,
+          "methods": 8,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.u": {
+          "encoding": "D5",
+          "count": 13,
+          "methods": 13,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.u.un": {
+          "encoding": "8B",
+          "count": 7,
+          "methods": 6,
+          "inScalarDecoder": false
+        },
+        "conv.ovf.u1": {
+          "encoding": "B4",
+          "count": 67,
+          "methods": 43,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u1.un": {
+          "encoding": "86",
+          "count": 20,
+          "methods": 11,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u2": {
+          "encoding": "B6",
+          "count": 67,
+          "methods": 40,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u2.un": {
+          "encoding": "87",
+          "count": 22,
+          "methods": 14,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u4": {
+          "encoding": "B8",
+          "count": 40,
+          "methods": 26,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u4.un": {
+          "encoding": "88",
+          "count": 11,
+          "methods": 9,
+          "inScalarDecoder": true
+        },
+        "conv.ovf.u8": {
+          "encoding": "BA",
+          "count": 35,
+          "methods": 17,
+          "inScalarDecoder": false
+        },
+        "conv.r.un": {
+          "encoding": "76",
+          "count": 103,
+          "methods": 64,
+          "inScalarDecoder": false
+        },
+        "conv.r4": {
+          "encoding": "6B",
+          "count": 415,
+          "methods": 284,
+          "inScalarDecoder": false
+        },
+        "conv.r8": {
+          "encoding": "6C",
+          "count": 837,
+          "methods": 483,
+          "inScalarDecoder": false
+        },
+        "conv.u": {
+          "encoding": "E0",
+          "count": 7399,
+          "methods": 2938,
+          "inScalarDecoder": false
+        },
+        "conv.u1": {
+          "encoding": "D2",
+          "count": 1442,
+          "methods": 716,
+          "inScalarDecoder": true
+        },
+        "conv.u2": {
+          "encoding": "D1",
+          "count": 962,
+          "methods": 591,
+          "inScalarDecoder": true
+        },
+        "conv.u4": {
+          "encoding": "6D",
+          "count": 518,
+          "methods": 284,
+          "inScalarDecoder": true
+        },
+        "conv.u8": {
+          "encoding": "6E",
+          "count": 1823,
+          "methods": 938,
+          "inScalarDecoder": false
+        },
+        "cpblk": {
+          "encoding": "FE17",
+          "count": 1,
+          "methods": 1,
+          "inScalarDecoder": false
+        },
+        "div": {
+          "encoding": "5B",
+          "count": 1251,
+          "methods": 761,
+          "inScalarDecoder": true
+        },
+        "div.un": {
+          "encoding": "5C",
+          "count": 277,
+          "methods": 177,
+          "inScalarDecoder": true
+        },
+        "dup": {
+          "encoding": "25",
+          "count": 32908,
+          "methods": 11286,
+          "inScalarDecoder": true
+        },
+        "endfilter": {
+          "encoding": "FE11",
+          "count": 260,
+          "methods": 238,
+          "inScalarDecoder": false
+        },
+        "endfinally": {
+          "encoding": "DC",
+          "count": 6410,
+          "methods": 4831,
+          "inScalarDecoder": false
+        },
+        "initblk": {
+          "encoding": "FE18",
+          "count": 1,
+          "methods": 1,
+          "inScalarDecoder": false
+        },
+        "initobj": {
+          "encoding": "FE15",
+          "count": 9828,
+          "methods": 5247,
+          "inScalarDecoder": false
+        },
+        "isinst": {
+          "encoding": "75",
+          "count": 7480,
+          "methods": 4268,
+          "inScalarDecoder": false
+        },
+        "ldarg.0": {
+          "encoding": "02",
+          "count": 329545,
+          "methods": 102629,
+          "inScalarDecoder": true
+        },
+        "ldarg.1": {
+          "encoding": "03",
+          "count": 124836,
+          "methods": 62876,
+          "inScalarDecoder": true
+        },
+        "ldarg.2": {
+          "encoding": "04",
+          "count": 51119,
+          "methods": 27365,
+          "inScalarDecoder": true
+        },
+        "ldarg.3": {
+          "encoding": "05",
+          "count": 23227,
+          "methods": 12336,
+          "inScalarDecoder": true
+        },
+        "ldarg.s": {
+          "encoding": "0E",
+          "count": 20968,
+          "methods": 6039,
+          "inScalarDecoder": true
+        },
+        "ldarga.s": {
+          "encoding": "0F",
+          "count": 16771,
+          "methods": 6509,
+          "inScalarDecoder": false
+        },
+        "ldc.i4": {
+          "encoding": "20",
+          "count": 15035,
+          "methods": 6464,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.0": {
+          "encoding": "16",
+          "count": 70436,
+          "methods": 30570,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.1": {
+          "encoding": "17",
+          "count": 54988,
+          "methods": 24580,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.2": {
+          "encoding": "18",
+          "count": 13627,
+          "methods": 7565,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.3": {
+          "encoding": "19",
+          "count": 5450,
+          "methods": 3806,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.4": {
+          "encoding": "1A",
+          "count": 5744,
+          "methods": 3599,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.5": {
+          "encoding": "1B",
+          "count": 2825,
+          "methods": 1846,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.6": {
+          "encoding": "1C",
+          "count": 1872,
+          "methods": 1281,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.7": {
+          "encoding": "1D",
+          "count": 1803,
+          "methods": 1338,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.8": {
+          "encoding": "1E",
+          "count": 3447,
+          "methods": 2262,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.m1": {
+          "encoding": "15",
+          "count": 9235,
+          "methods": 5692,
+          "inScalarDecoder": true
+        },
+        "ldc.i4.s": {
+          "encoding": "1F",
+          "count": 39149,
+          "methods": 12847,
+          "inScalarDecoder": true
+        },
+        "ldc.i8": {
+          "encoding": "21",
+          "count": 984,
+          "methods": 442,
+          "inScalarDecoder": false
+        },
+        "ldc.r4": {
+          "encoding": "22",
+          "count": 982,
+          "methods": 314,
+          "inScalarDecoder": false
+        },
+        "ldc.r8": {
+          "encoding": "23",
+          "count": 1752,
+          "methods": 567,
+          "inScalarDecoder": false
+        },
+        "ldelem": {
+          "encoding": "A3",
+          "count": 752,
+          "methods": 527,
+          "inScalarDecoder": false
+        },
+        "ldelem.i": {
+          "encoding": "97",
+          "count": 9,
+          "methods": 8,
+          "inScalarDecoder": false
+        },
+        "ldelem.i1": {
+          "encoding": "90",
+          "count": 19,
+          "methods": 10,
+          "inScalarDecoder": false
+        },
+        "ldelem.i2": {
+          "encoding": "92",
+          "count": 19,
+          "methods": 9,
+          "inScalarDecoder": false
+        },
+        "ldelem.i4": {
+          "encoding": "94",
+          "count": 744,
+          "methods": 311,
+          "inScalarDecoder": false
+        },
+        "ldelem.i8": {
+          "encoding": "96",
+          "count": 68,
+          "methods": 43,
+          "inScalarDecoder": false
+        },
+        "ldelem.r4": {
+          "encoding": "98",
+          "count": 17,
+          "methods": 9,
+          "inScalarDecoder": false
+        },
+        "ldelem.r8": {
+          "encoding": "99",
+          "count": 33,
+          "methods": 15,
+          "inScalarDecoder": false
+        },
+        "ldelem.ref": {
+          "encoding": "9A",
+          "count": 4983,
+          "methods": 2475,
+          "inScalarDecoder": false
+        },
+        "ldelem.u1": {
+          "encoding": "91",
+          "count": 738,
+          "methods": 304,
+          "inScalarDecoder": false
+        },
+        "ldelem.u2": {
+          "encoding": "93",
+          "count": 780,
+          "methods": 202,
+          "inScalarDecoder": false
+        },
+        "ldelem.u4": {
+          "encoding": "95",
+          "count": 197,
+          "methods": 73,
+          "inScalarDecoder": false
+        },
+        "ldelema": {
+          "encoding": "8F",
+          "count": 2105,
+          "methods": 1096,
+          "inScalarDecoder": false
+        },
+        "ldfld": {
+          "encoding": "7B",
+          "count": 136440,
+          "methods": 40611,
+          "inScalarDecoder": false
+        },
+        "ldflda": {
+          "encoding": "7C",
+          "count": 26834,
+          "methods": 9257,
+          "inScalarDecoder": false
+        },
+        "ldftn": {
+          "encoding": "FE06",
+          "count": 2439,
+          "methods": 1481,
+          "inScalarDecoder": false
+        },
+        "ldind.i": {
+          "encoding": "4D",
+          "count": 442,
+          "methods": 184,
+          "inScalarDecoder": false
+        },
+        "ldind.i1": {
+          "encoding": "46",
+          "count": 78,
+          "methods": 50,
+          "inScalarDecoder": false
+        },
+        "ldind.i2": {
+          "encoding": "48",
+          "count": 126,
+          "methods": 59,
+          "inScalarDecoder": false
+        },
+        "ldind.i4": {
+          "encoding": "4A",
+          "count": 2253,
+          "methods": 783,
+          "inScalarDecoder": false
+        },
+        "ldind.i8": {
+          "encoding": "4C",
+          "count": 321,
+          "methods": 181,
+          "inScalarDecoder": false
+        },
+        "ldind.r4": {
+          "encoding": "4E",
+          "count": 66,
+          "methods": 49,
+          "inScalarDecoder": false
+        },
+        "ldind.r8": {
+          "encoding": "4F",
+          "count": 78,
+          "methods": 53,
+          "inScalarDecoder": false
+        },
+        "ldind.ref": {
+          "encoding": "50",
+          "count": 1895,
+          "methods": 642,
+          "inScalarDecoder": false
+        },
+        "ldind.u1": {
+          "encoding": "47",
+          "count": 2060,
+          "methods": 710,
+          "inScalarDecoder": false
+        },
+        "ldind.u2": {
+          "encoding": "49",
+          "count": 1696,
+          "methods": 624,
+          "inScalarDecoder": false
+        },
+        "ldind.u4": {
+          "encoding": "4B",
+          "count": 576,
+          "methods": 249,
+          "inScalarDecoder": false
+        },
+        "ldlen": {
+          "encoding": "8E",
+          "count": 7229,
+          "methods": 3942,
+          "inScalarDecoder": false
+        },
+        "ldloc.0": {
+          "encoding": "06",
+          "count": 84286,
+          "methods": 30834,
+          "inScalarDecoder": true
+        },
+        "ldloc.1": {
+          "encoding": "07",
+          "count": 57747,
+          "methods": 19006,
+          "inScalarDecoder": true
+        },
+        "ldloc.2": {
+          "encoding": "08",
+          "count": 32587,
+          "methods": 12833,
+          "inScalarDecoder": true
+        },
+        "ldloc.3": {
+          "encoding": "09",
+          "count": 22488,
+          "methods": 8664,
+          "inScalarDecoder": true
+        },
+        "ldloc.s": {
+          "encoding": "11",
+          "count": 74804,
+          "methods": 7029,
+          "inScalarDecoder": true
+        },
+        "ldloca.s": {
+          "encoding": "12",
+          "count": 64077,
+          "methods": 15696,
+          "inScalarDecoder": false
+        },
+        "ldnull": {
+          "encoding": "14",
+          "count": 22919,
+          "methods": 13027,
+          "inScalarDecoder": false
+        },
+        "ldobj": {
+          "encoding": "71",
+          "count": 2463,
+          "methods": 1214,
+          "inScalarDecoder": false
+        },
+        "ldsfld": {
+          "encoding": "7E",
+          "count": 20787,
+          "methods": 10644,
+          "inScalarDecoder": false
+        },
+        "ldsflda": {
+          "encoding": "7F",
+          "count": 1318,
+          "methods": 992,
+          "inScalarDecoder": false
+        },
+        "ldstr": {
+          "encoding": "72",
+          "count": 45930,
+          "methods": 20125,
+          "inScalarDecoder": false
+        },
+        "ldtoken": {
+          "encoding": "D0",
+          "count": 12799,
+          "methods": 3744,
+          "inScalarDecoder": false
+        },
+        "ldvirtftn": {
+          "encoding": "FE07",
+          "count": 52,
+          "methods": 38,
+          "inScalarDecoder": false
+        },
+        "leave": {
+          "encoding": "DD",
+          "count": 3874,
+          "methods": 1396,
+          "inScalarDecoder": false
+        },
+        "leave.s": {
+          "encoding": "DE",
+          "count": 13915,
+          "methods": 7305,
+          "inScalarDecoder": false
+        },
+        "localloc": {
+          "encoding": "FE0F",
+          "count": 990,
+          "methods": 831,
+          "inScalarDecoder": false
+        },
+        "mul": {
+          "encoding": "5A",
+          "count": 4716,
+          "methods": 2154,
+          "inScalarDecoder": true
+        },
+        "mul.ovf": {
+          "encoding": "D8",
+          "count": 182,
+          "methods": 153,
+          "inScalarDecoder": true
+        },
+        "mul.ovf.un": {
+          "encoding": "D9",
+          "count": 188,
+          "methods": 164,
+          "inScalarDecoder": true
+        },
+        "neg": {
+          "encoding": "65",
+          "count": 496,
+          "methods": 341,
+          "inScalarDecoder": true
+        },
+        "newarr": {
+          "encoding": "8D",
+          "count": 5718,
+          "methods": 3656,
+          "inScalarDecoder": false
+        },
+        "newobj": {
+          "encoding": "73",
+          "count": 47245,
+          "methods": 30540,
+          "inScalarDecoder": false
+        },
+        "nop": {
+          "encoding": "00",
+          "count": 1323,
+          "methods": 1113,
+          "inScalarDecoder": true
+        },
+        "not": {
+          "encoding": "66",
+          "count": 254,
+          "methods": 196,
+          "inScalarDecoder": true
+        },
+        "or": {
+          "encoding": "60",
+          "count": 3074,
+          "methods": 1647,
+          "inScalarDecoder": true
+        },
+        "pop": {
+          "encoding": "26",
+          "count": 15006,
+          "methods": 9502,
+          "inScalarDecoder": true
+        },
+        "readonly.": {
+          "encoding": "FE1E",
+          "count": 32,
+          "methods": 30,
+          "inScalarDecoder": false
+        },
+        "refanytype": {
+          "encoding": "FE1D",
+          "count": 3,
+          "methods": 3,
+          "inScalarDecoder": false
+        },
+        "rem": {
+          "encoding": "5D",
+          "count": 430,
+          "methods": 321,
+          "inScalarDecoder": true
+        },
+        "rem.un": {
+          "encoding": "5E",
+          "count": 165,
+          "methods": 130,
+          "inScalarDecoder": true
+        },
+        "ret": {
+          "encoding": "2A",
+          "count": 162641,
+          "methods": 122983,
+          "inScalarDecoder": true
+        },
+        "rethrow": {
+          "encoding": "FE1A",
+          "count": 650,
+          "methods": 603,
+          "inScalarDecoder": false
+        },
+        "shl": {
+          "encoding": "62",
+          "count": 1351,
+          "methods": 743,
+          "inScalarDecoder": true
+        },
+        "shr": {
+          "encoding": "63",
+          "count": 664,
+          "methods": 425,
+          "inScalarDecoder": true
+        },
+        "shr.un": {
+          "encoding": "64",
+          "count": 764,
+          "methods": 404,
+          "inScalarDecoder": true
+        },
+        "sizeof": {
+          "encoding": "FE1C",
+          "count": 1376,
+          "methods": 550,
+          "inScalarDecoder": false
+        },
+        "starg.s": {
+          "encoding": "10",
+          "count": 4177,
+          "methods": 2364,
+          "inScalarDecoder": true
+        },
+        "stelem": {
+          "encoding": "A4",
+          "count": 1455,
+          "methods": 425,
+          "inScalarDecoder": false
+        },
+        "stelem.i": {
+          "encoding": "9B",
+          "count": 6,
+          "methods": 6,
+          "inScalarDecoder": false
+        },
+        "stelem.i1": {
+          "encoding": "9C",
+          "count": 815,
+          "methods": 280,
+          "inScalarDecoder": false
+        },
+        "stelem.i2": {
+          "encoding": "9D",
+          "count": 361,
+          "methods": 155,
+          "inScalarDecoder": false
+        },
+        "stelem.i4": {
+          "encoding": "9E",
+          "count": 492,
+          "methods": 216,
+          "inScalarDecoder": false
+        },
+        "stelem.i8": {
+          "encoding": "9F",
+          "count": 32,
+          "methods": 25,
+          "inScalarDecoder": false
+        },
+        "stelem.r4": {
+          "encoding": "A0",
+          "count": 5,
+          "methods": 4,
+          "inScalarDecoder": false
+        },
+        "stelem.r8": {
+          "encoding": "A1",
+          "count": 8,
+          "methods": 6,
+          "inScalarDecoder": false
+        },
+        "stelem.ref": {
+          "encoding": "A2",
+          "count": 8901,
+          "methods": 2397,
+          "inScalarDecoder": false
+        },
+        "stfld": {
+          "encoding": "7D",
+          "count": 66708,
+          "methods": 20971,
+          "inScalarDecoder": false
+        },
+        "stind.i": {
+          "encoding": "DF",
+          "count": 317,
+          "methods": 136,
+          "inScalarDecoder": false
+        },
+        "stind.i1": {
+          "encoding": "52",
+          "count": 2008,
+          "methods": 782,
+          "inScalarDecoder": false
+        },
+        "stind.i2": {
+          "encoding": "53",
+          "count": 852,
+          "methods": 306,
+          "inScalarDecoder": false
+        },
+        "stind.i4": {
+          "encoding": "54",
+          "count": 4173,
+          "methods": 1633,
+          "inScalarDecoder": false
+        },
+        "stind.i8": {
+          "encoding": "55",
+          "count": 376,
+          "methods": 178,
+          "inScalarDecoder": false
+        },
+        "stind.r4": {
+          "encoding": "56",
+          "count": 53,
+          "methods": 22,
+          "inScalarDecoder": false
+        },
+        "stind.r8": {
+          "encoding": "57",
+          "count": 72,
+          "methods": 28,
+          "inScalarDecoder": false
+        },
+        "stind.ref": {
+          "encoding": "51",
+          "count": 2863,
+          "methods": 1205,
+          "inScalarDecoder": false
+        },
+        "stloc.0": {
+          "encoding": "0A",
+          "count": 52650,
+          "methods": 30189,
+          "inScalarDecoder": true
+        },
+        "stloc.1": {
+          "encoding": "0B",
+          "count": 26903,
+          "methods": 18506,
+          "inScalarDecoder": true
+        },
+        "stloc.2": {
+          "encoding": "0C",
+          "count": 19821,
+          "methods": 12849,
+          "inScalarDecoder": true
+        },
+        "stloc.3": {
+          "encoding": "0D",
+          "count": 14301,
+          "methods": 8935,
+          "inScalarDecoder": true
+        },
+        "stloc.s": {
+          "encoding": "13",
+          "count": 46393,
+          "methods": 6996,
+          "inScalarDecoder": true
+        },
+        "stobj": {
+          "encoding": "81",
+          "count": 2424,
+          "methods": 904,
+          "inScalarDecoder": false
+        },
+        "stsfld": {
+          "encoding": "80",
+          "count": 6212,
+          "methods": 3341,
+          "inScalarDecoder": false
+        },
+        "sub": {
+          "encoding": "59",
+          "count": 13771,
+          "methods": 6859,
+          "inScalarDecoder": true
+        },
+        "sub.ovf": {
+          "encoding": "DA",
+          "count": 461,
+          "methods": 223,
+          "inScalarDecoder": true
+        },
+        "sub.ovf.un": {
+          "encoding": "DB",
+          "count": 19,
+          "methods": 17,
+          "inScalarDecoder": true
+        },
+        "switch": {
+          "encoding": "45",
+          "count": 2438,
+          "methods": 1972,
+          "inScalarDecoder": true
+        },
+        "throw": {
+          "encoding": "7A",
+          "count": 21958,
+          "methods": 17042,
+          "inScalarDecoder": false
+        },
+        "unaligned.": {
+          "encoding": "FE12",
+          "count": 1,
+          "methods": 1,
+          "inScalarDecoder": false
+        },
+        "unbox": {
+          "encoding": "79",
+          "count": 26,
+          "methods": 26,
+          "inScalarDecoder": false
+        },
+        "unbox.any": {
+          "encoding": "A5",
+          "count": 4923,
+          "methods": 1698,
+          "inScalarDecoder": false
+        },
+        "volatile.": {
+          "encoding": "FE13",
+          "count": 1814,
+          "methods": 842,
+          "inScalarDecoder": false
+        },
+        "xor": {
+          "encoding": "61",
+          "count": 494,
+          "methods": 283,
+          "inScalarDecoder": true
+        }
+      },
+      "instructions": 2851785,
+      "bodies": 131802,
+      "outsideScalarMethods": 108564,
+      "bytes": 7297997
+    },
+    "zeroRvaAbstract": 3737,
+    "zeroRvaExternal": 2312,
+    "zeroRvaOther": 29,
+    "nonILWithRva": 0,
+    "pInvokeFlag": 1211,
+    "internalCallFlag": 207,
+    "runtimeCode": 894,
+    "nativeCode": 0,
+    "bodiesWithEH": 7331,
+    "exceptionRegions": 10608
+  }
+}

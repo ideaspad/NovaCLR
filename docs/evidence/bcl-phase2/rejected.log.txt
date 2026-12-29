@@ -1,0 +1,21 @@
+Entry::Chain input=0 expected=7 actual=-2147483648 status=5
+  invoke: 0x0600000D IL_0001: unsupported MemberRef call [Client.dll!Entry.Chain]
+Entry::Chain input=1 expected=8 actual=-2147483648 status=5
+  invoke: 0x0600000D IL_0001: unsupported MemberRef call [Client.dll!Entry.Chain]
+Entry::Chain input=-1 expected=6 actual=-2147483648 status=5
+  invoke: 0x0600000D IL_0001: unsupported MemberRef call [Client.dll!Entry.Chain]
+Entry::Chain input=-2147483648 expected=6 actual=-2147483648 status=5
+  invoke: 0x0600000D IL_0001: unsupported MemberRef call [Client.dll!Entry.Chain]
+Entry::Chain input=2147483647 expected=8 actual=-2147483648 status=5
+  invoke: 0x0600000D IL_0001: unsupported MemberRef call [Client.dll!Entry.Chain]
+Entry::TypedChain input=0 expected=7 actual=-2147483648 status=5
+  invoke: 0x0600000E IL_000C: unsupported MemberRef call [Client.dll!Entry.TypedChain]
+Entry::TypedChain input=1 expected=8 actual=-2147483648 status=5
+  invoke: 0x0600000E IL_000C: unsupported MemberRef call [Client.dll!Entry.TypedChain]
+Entry::TypedChain input=-1 expected=6 actual=-2147483648 status=5
+  invoke: 0x0600000E IL_000C: unsupported MemberRef call [Client.dll!Entry.TypedChain]
+Entry::TypedChain input=-2147483648 expected=6 actual=-2147483648 status=5
+  invoke: 0x0600000E IL_000C: unsupported MemberRef call [Client.dll!Entry.TypedChain]
+Entry::TypedChain input=2147483647 expected=8 actual=-2147483648 status=5
+  invoke: 0x0600000E IL_000C: unsupported MemberRef call [Client.dll!Entry.TypedChain]
+NovaCLR priority methods=2 rows=10 exceptions=0

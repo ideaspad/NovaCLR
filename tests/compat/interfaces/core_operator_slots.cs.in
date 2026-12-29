@@ -1,0 +1,57 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+// Mutate only copies of the application. No framework image is rewritten.
+internal static class OperatorSlots
+{
+    public static void Write()
+    {
+        var bytes = File.ReadAllBytes(typeof(Factor).Assembly.Location);
+        using var pe = new PEReader(new MemoryStream(bytes));
+        var md = pe.GetMetadataReader();
+        var table = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(TableIndex.MethodImpl);
+        if (md.GetTableRowSize(TableIndex.MethodImpl) != 6) throw new InvalidDataException();
+        var owner = md.GetTypeDefinition((TypeDefinitionHandle)MetadataTokens.Handle(typeof(Factor).MetadataToken));
+        var multiply = typeof(Factor).GetMethod("op_Multiply", new[] { typeof(Factor), typeof(int) })!;
+        var other = typeof(Factor).GetMethod("op_Multiply", new[] { typeof(Factor), typeof(long) })!;
+        int primary = -1, second = -1;
+        foreach (var handle in owner.GetMethodImplementations())
+        {
+            var item = md.GetMethodImplementation(handle);
+            int body = MetadataTokens.GetToken(item.MethodBody);
+            int offset = table + (MetadataTokens.GetRowNumber(handle) - 1) * 6;
+            int coded = MetadataTokens.GetRowNumber((MethodDefinitionHandle)item.MethodBody) << 1;
+            if (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset + 2)) != coded)
+                throw new InvalidDataException();
+            if (body == multiply.MetadataToken) primary = offset;
+            if (body == other.MetadataToken) second = offset;
+        }
+        if (primary < 0 || second < 0 || primary == second) throw new InvalidDataException();
+
+        void Save(string kind, byte[] copy)
+        {
+            Directory.CreateDirectory(kind);
+            File.WriteAllBytes(Path.Combine(kind, "Client.dll"), copy);
+            Console.WriteLine($"copy\t{kind}");
+        }
+        void Replace(string kind, MethodInfo method)
+        {
+            var copy = (byte[])bytes.Clone();
+            BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(primary + 2),
+                checked((ushort)((method.MetadataToken & 0xffffff) << 1)));
+            Save(kind, copy);
+        }
+        Replace("rebound", typeof(Factor).GetMethod(nameof(Factor.Alternative))!);
+        Replace("signedness", typeof(Factor).GetMethod(nameof(Factor.WrongSignedness))!);
+        Replace("result", typeof(Factor).GetMethod(nameof(Factor.WrongResult))!);
+        Replace("owner", typeof(Explicit).GetMethod("op_Multiply")!);
+        var duplicate = (byte[])bytes.Clone();
+        bytes.AsSpan(primary + 2, 4).CopyTo(duplicate.AsSpan(second + 2));
+        Save("duplicate", duplicate);
+    }
+}

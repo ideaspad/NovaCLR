@@ -1,0 +1,49 @@
+{
+  "inputs": {
+    "Foreign.dll": "f3f19cb02fc244187443e7b354d940ae806f2b4f00fdffa805e9d0482ac4f1d3",
+    "foreign-negative.tsv": "941613e427f4c7dc7b087eb58253240bc4c0bcd6d108031e29b1def24c418c31",
+    "foreign-positive.tsv": "992453bd98e40a3f4a0210f30299796d5c775408c79de3b69e6a6603bcad95f2"
+  },
+  "reports": {
+    "b21-priority_plain-negative": {
+      "host": "3ad63892fb4a91ca8eab9bd284e44e36780ea8f5decebb6feb450ede9e243c2d",
+      "matched": 0,
+      "refused": 35
+    },
+    "b21-priority_plain-positive": {
+      "host": "3ad63892fb4a91ca8eab9bd284e44e36780ea8f5decebb6feb450ede9e243c2d",
+      "matched": 30,
+      "refused": 0
+    },
+    "b21-compat_priority-negative": {
+      "host": "c444e8dea6e6cd98b91141afb0d1a921678333fd6e26ec70c44813a3dcca5024",
+      "matched": 0,
+      "refused": 35
+    },
+    "b21-compat_priority-positive": {
+      "host": "c444e8dea6e6cd98b91141afb0d1a921678333fd6e26ec70c44813a3dcca5024",
+      "matched": 30,
+      "refused": 0
+    },
+    "b22-priority_plain-negative": {
+      "host": "99476a3fd66828f1a1f0603da0312532b647981a3fbd63855a11cac1d1cff68f",
+      "matched": 30,
+      "refused": 5
+    },
+    "b22-priority_plain-positive": {
+      "host": "99476a3fd66828f1a1f0603da0312532b647981a3fbd63855a11cac1d1cff68f",
+      "matched": 30,
+      "refused": 0
+    },
+    "b22-compat_priority-negative": {
+      "host": "b8028eae4e901c3caa1c519ae48a4242d3950a5f59c240f8f8f8a311fd7c6a8b",
+      "matched": 30,
+      "refused": 5
+    },
+    "b22-compat_priority-positive": {
+      "host": "b8028eae4e901c3caa1c519ae48a4242d3950a5f59c240f8f8f8a311fd7c6a8b",
+      "matched": 30,
+      "refused": 0
+    }
+  }
+}

@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+
+public static class Entry
+{
+    private static bool Negative(int n)
+    {
+        GC.Collect();
+        return n < 0;
+    }
+
+    public static int Direct(int x)
+    {
+        bool yes = new List<int>(new int[] { ~x, x, 7, 4 }).Remove(x);
+        bool no = new List<int>(new int[] { ~x, ~x }).Remove(x);
+        new List<int>(new int[] { 1, x, ~x }).RemoveAt(0);
+        new List<int>(new int[] { x, 9, ~x, 4 }).RemoveRange(1, 2);
+        int n = new List<int>(new int[] { -5, x, 7, -9 }).RemoveAll(Negative);
+        return yes && !no ? n : -11;
+    }
+
+    public static int Mixed(int x)
+    {
+        var a = new List<int>(new int[] { x, ~x, 2, 3, 4 });
+        a.RemoveAt(1);
+        new List<int>(new int[] { x }).RemoveAt(0);
+        bool removed = new List<int>(new int[] { x, ~x }).Remove(x);
+        if (!removed || !a.Remove(x)) return -12;
+        a.RemoveRange(0, 1);
+        new List<int>().RemoveRange(0, 0);
+        return a.Count * 31 + a[0] + a[1];
+    }
+
+    public static int Shift(int x)
+    {
+        var items = new List<int>(13) { x, 4, 7, ~x, x, 91, 81, 71 };
+        var alias = items;
+        var e = items.GetEnumerator();
+        if (!e.MoveNext()) return -13;
+        alias.RemoveRange(1, 2);
+        GC.Collect();
+        if (e.Current != x) return -14;
+        try { e.MoveNext(); return -15; }
+        catch (InvalidOperationException)
+        {
+            e.Dispose();
+            if (items.Count != 6 || items.Capacity != 13 || items[1] != ~x || items[2] != x) return -16;
+            items.Add(33);
+            return unchecked(items[0] + 13 * items[5] + 7 * items[6]);
+        }
+    }
+
+    public static int Tail(int x)
+    {
+        var a = new List<int> { x, ~x, 1, 2, 3 };
+        var e = a.GetEnumerator();
+        a.RemoveRange(2, 3);
+        try { e.MoveNext(); return -17; }
+        catch (InvalidOperationException) {}
+        if (a.Count != 2 || a[1] != ~x) return -18;
+        a.RemoveRange(0, a.Count);
+        return a.Count;
+    }
+
+    public static int Unchanged(int x)
+    {
+        var a = new List<int> { x, ~x };
+        var e = a.GetEnumerator();
+        a.RemoveRange(0, 0);
+        if (!e.MoveNext() || e.Current != x) return -19;
+        a.RemoveRange(a.Count, 0);
+        if (!e.MoveNext() || e.Current != ~x || e.MoveNext()) return -20;
+        return a.Count + 41;
+    }
+
+    public static int BadIndex(int x)
+    {
+        var a = new List<int> { x, ~x };
+        var e = a.GetEnumerator();
+        try { a.RemoveRange(int.MinValue, -1); return -21; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            if (error.ParamName != "index" || !e.MoveNext() || e.Current != x) return -22;
+            return error.Message.Length;
+        }
+    }
+
+    public static int BadCount(int x)
+    {
+        var a = new List<int> { x };
+        try { a.RemoveRange(int.MaxValue, -1); return -23; }
+        catch (ArgumentOutOfRangeException error)
+        {
+            if (error.ParamName != "count" || a.Count != 1) return -24;
+            return error.Message.Length;
+        }
+    }
+
+    public static int BadWindow(int x)
+    {
+        var a = new List<int> { x, ~x };
+        var e = a.GetEnumerator();
+        try { a.RemoveRange(1, int.MaxValue); return -25; }
+        catch (ArgumentException error)
+        {
+            if (error.ParamName != null || a.Count != 2 || !e.MoveNext() || e.Current != x) return -26;
+            GC.Collect();
+            a.RemoveRange(0, 1);
+            return a[0] == ~x ? error.Message.Length : -27;
+        }
+    }
+
+    public static int DirectWindow(int x)
+    {
+        try { new List<int>(new int[] { x }).RemoveRange(2, 0); return -28; }
+        catch (ArgumentException error) { return error.ParamName == null ? error.Message.Length : -29; }
+    }
+
+    public static int DirectAt(int x)
+    {
+        try { new List<int>(new int[] { x }).RemoveAt(1); return -30; }
+        catch (ArgumentOutOfRangeException error) { return error.ParamName == "index" ? error.Message.Length : -31; }
+    }
+
+    public static int DirectNull(int x)
+    {
+        try { return new List<int>(new int[] { x }).RemoveAll(null); }
+        catch (ArgumentNullException error) { return error.ParamName == "match" ? error.Message.Length : -32; }
+    }
+
+    public static int Predicate(int x)
+    {
+        var a = new List<int> { 1, 7, -5, x, -1, 8 };
+        var e = a.GetEnumerator();
+        int removed = a.RemoveAll(Negative);
+        try { e.MoveNext(); return -33; }
+        catch (InvalidOperationException)
+        {
+            int next = new List<int>(new int[] { 2, 3 }).RemoveAll(Negative);
+            return removed * 100 + a.Count * 10 + a[a.Count - 1] + next;
+        }
+    }
+
+    public static int NoHit(int x)
+    {
+        var a = new List<int> { 0, 1, x & int.MaxValue };
+        var e = a.GetEnumerator();
+        if (a.Remove(-1) || a.RemoveAll(Negative) != 0) return -34;
+        if (!e.MoveNext() || e.Current != 0) return -35;
+        a.RemoveAt(2);
+        try { e.MoveNext(); return -36; }
+        catch (InvalidOperationException) { return a.Count + 17; }
+    }
+
+    public static int Blocks(int x)
+    {
+        var a = new List<int>(64);
+        for (int i = 0; i < 53; ++i) a.Add(unchecked(x + i));
+        a.RemoveRange(5, 27);
+        a.RemoveRange(1, 2);
+        if (a.Count != 24 || a[0] != x || a[1] != unchecked(x + 3) || a[2] != unchecked(x + 4)) return -37;
+        for (int i = 3; i < a.Count; ++i)
+            if (a[i] != unchecked(x + i + 29)) return -38;
+        return a[23];
+    }
+
+    public static int Interface(int x)
+    {
+        IList<int> items = new List<int>(new int[] { x, ~x });
+        items.RemoveAt(0);
+        return items[0];
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            Direct, Mixed, Shift, Tail, Unchanged, BadIndex, BadCount, BadWindow, DirectWindow,
+            DirectAt, DirectNull, Predicate, NoHit, Blocks, Interface })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

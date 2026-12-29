@@ -1,0 +1,17 @@
+ExtensionProperty	pass
+ExtensionMethod	pass
+ExtensionStatic	pass
+ExtensionOperator	pass
+NullAssignment	pass
+NullIndex	pass
+UnboundNameof	pass
+SpanReadOnly	pass
+SpanInference	pass
+SpanWritable	pass
+SpanEmpty	pass
+LambdaModifiers	pass
+FieldProperty	pass
+PartialConstructor	pass
+PartialEvent	pass
+CompoundAssignment	pass
+Increment	pass

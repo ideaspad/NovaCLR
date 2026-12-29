@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Oracle.cs" />
+  </ItemGroup>
+
+  <!-- Compile every variant against the same SDK reference set, without
+       restoring extra projects or changing an already built assembly. -->
+  <Target Name="CompileFixtures" AfterTargets="Build">
+    <ItemGroup>
+      <Names Include="$(TargetDir)Left.dll" Aliases="Left" />
+      <Names Include="$(TargetDir)Right.dll" Aliases="Right" />
+      <Api Include="$(TargetDir)normal/Api.dll" Variant="NORMAL" />
+      <Api Include="$(TargetDir)reordered/Api.dll" Variant="REORDERED" />
+      <Api Include="$(TargetDir)changed/Api.dll" Variant="CHANGED" />
+      <Api Include="$(TargetDir)forwarded/Moved.dll" Variant="MOVED" />
+    </ItemGroup>
+    <MakeDir Directories="@(Api->'%(RootDir)%(Directory)')" />
+    <Csc Sources="Names.cs" OutputAssembly="%(Names.Identity)" UseSharedCompilation="true"
+         References="@(ReferencePath)" LangVersion="$(LangVersion)" TargetType="Library"
+         NoConfig="true" NoStandardLib="true" Deterministic="true" Optimize="true"
+         TreatWarningsAsErrors="true" />
+    <Csc Sources="Api.cs" OutputAssembly="%(Api.Identity)" DefineConstants="%(Api.Variant)"
+         UseSharedCompilation="true"
+         References="@(ReferencePath);@(Names)" LangVersion="$(LangVersion)" TargetType="Library"
+         NoConfig="true" NoStandardLib="true" Deterministic="true" Optimize="true"
+         TreatWarningsAsErrors="true" AllowUnsafeBlocks="true" />
+    <Csc Sources="Facade.cs" OutputAssembly="$(TargetDir)forwarded/Api.dll" UseSharedCompilation="true"
+         References="@(ReferencePath);$(TargetDir)forwarded/Moved.dll" LangVersion="$(LangVersion)"
+         TargetType="Library" NoConfig="true" NoStandardLib="true" Deterministic="true"
+         Optimize="true" TreatWarningsAsErrors="true" />
+    <Csc Sources="Sites.cs" OutputAssembly="$(TargetDir)Caller.dll" UseSharedCompilation="true"
+         References="@(ReferencePath);@(Names);$(TargetDir)normal/Api.dll" LangVersion="$(LangVersion)"
+         TargetType="Library" NoConfig="true" NoStandardLib="true" Deterministic="true"
+         Optimize="true" TreatWarningsAsErrors="true" AllowUnsafeBlocks="true" />
+    <!-- Each layer is compiled separately. Caller.dll still uses normal/Api.dll. -->
+    <MakeDir Directories="$(TargetDir)projections" />
+    <Csc Sources="Projection.cs" OutputAssembly="$(TargetDir)projections/Outside.dll" DefineConstants="ROOT"
+         References="@(ReferencePath);@(Names)" LangVersion="$(LangVersion)" TargetType="Library"
+         NoConfig="true" NoStandardLib="true" Deterministic="true" Optimize="true"
+         UseSharedCompilation="true" TreatWarningsAsErrors="true" />
+    <Csc Sources="Projection.cs" OutputAssembly="$(TargetDir)projections/Relay.dll" DefineConstants="RELAY"
+         References="@(ReferencePath);@(Names);$(TargetDir)projections/Outside.dll"
+         LangVersion="$(LangVersion)" TargetType="Library" NoConfig="true" NoStandardLib="true"
+         Deterministic="true" Optimize="true" UseSharedCompilation="true" TreatWarningsAsErrors="true" />
+    <Csc Sources="Projection.cs" OutputAssembly="$(TargetDir)projections/Api.dll"
+         References="@(ReferencePath);@(Names);$(TargetDir)projections/Relay.dll;$(TargetDir)projections/Outside.dll"
+         LangVersion="$(LangVersion)" TargetType="Library" NoConfig="true" NoStandardLib="true"
+         Deterministic="true" Optimize="true" UseSharedCompilation="true" TreatWarningsAsErrors="true" />
+  </Target>
+</Project>

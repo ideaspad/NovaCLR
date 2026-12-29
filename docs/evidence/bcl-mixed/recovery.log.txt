@@ -1,0 +1,11 @@
+batch bcl-mixed summary 996ddc296e07bcff598d7df858d714bdc088c4ca4fd6982acdf298e43c185218
+INTERRUPTED interrupt\task054-xg0kpkw5\tmpm7a9exvk\report\edges.csv 373258 bytes
+REJECT patch wrong implementation corpus or target
+REJECT reference wrong implementation corpus or target
+REJECT target wrong implementation corpus or target
+REJECT conflict wrong capture: loads.csv
+REJECT source-image wrong managed evidence
+REJECT target-image wrong managed evidence
+REJECT cross-batch wrong managed evidence
+VERIFIED recovery 7 file hashes
+PASS preserved prior, no invalid publication, recovered the interrupted destination

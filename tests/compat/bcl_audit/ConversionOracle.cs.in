@@ -1,0 +1,53 @@
+// Microsoft .NET 10.0.14 x64 reference only. The native executable reads
+// the input as raw bits. The last column records CLI evaluation-stack bits.
+using System;
+using System.Globalization;
+using System.Numerics;
+
+internal static class ConversionOracle
+{
+    private static T Convert<T>(T input) where T : INumberBase<T> => T.CreateChecked<T>(input);
+
+    private static void Cases<T>(int element, int count, Func<ulong, T> input, Func<T, ulong> bits)
+        where T : INumberBase<T>
+    {
+        var map = typeof(T).GetInterfaceMap(typeof(INumberBase<T>));
+        int index = Array.FindIndex(map.InterfaceMethods, m => m.Name == "CreateChecked");
+        var target = map.TargetMethods[index].MakeGenericMethod(typeof(T));
+        if (target.ReturnType != typeof(T) || target.GetParameters()[0].ParameterType != typeof(T))
+            throw new InvalidOperationException("Unexpected conversion signature");
+        void Emit(ulong raw)
+        {
+            T result = Convert(input(raw));
+            Console.WriteLine($"{element}\t{target.MetadataToken:X8}\t{raw:X16}\t{bits(result):X16}");
+        }
+        for (int n = 0; n < count; ++n) Emit((ulong)n);
+        foreach (ulong edge in new ulong[] {
+            0x80, 0xff, 0x100, 0x8000, 0xffff, 0x10000,
+            0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1_0000_0000,
+            0x7fff_ffff_ffff_ffff, 0x8000_0000_0000_0000, ulong.MaxValue,
+            0x1234_5678_89ab_cdef, 0xfedc_ba98_7654_3210, 0xff00_ff00_8000_0081
+        }) Emit(edge);
+    }
+
+    private static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8)
+            throw new InvalidOperationException("Expected .NET 10.0.14 x64");
+        unchecked
+        {
+            Cases<char>(3, 65536, x => (char)x, x => x);
+            Cases<sbyte>(4, 256, x => (sbyte)x, x => (uint)x);
+            Cases<byte>(5, 256, x => (byte)x, x => x);
+            Cases<short>(6, 65536, x => (short)x, x => (uint)x);
+            Cases<ushort>(7, 65536, x => (ushort)x, x => x);
+            Cases<int>(8, 256, x => (int)x, x => (uint)x);
+            Cases<uint>(9, 256, x => (uint)x, x => x);
+            Cases<long>(10, 256, x => (long)x, x => (ulong)x);
+            Cases<ulong>(11, 256, x => x, x => x);
+            Cases<nint>(24, 256, x => (nint)x, x => (ulong)x);
+            Cases<nuint>(25, 256, x => (nuint)x, x => x);
+        }
+    }
+}

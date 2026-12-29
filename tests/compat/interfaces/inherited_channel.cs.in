@@ -1,0 +1,25 @@
+using System.Numerics;
+
+namespace Arithmetic;
+
+public interface IChannel<T, V, U> : ILayer<V, T, U> where T : struct, IChannel<T, V, U>
+{
+#if TWIN
+    static virtual V Apply(T left, U right) => checked(left - right);
+    static virtual V Alternate(T left, U right) => checked(left * right);
+#else
+    static virtual V Apply(T left, U right) => checked(left * right);
+    static virtual V Alternate(T left, U right) => checked(left - right);
+#endif
+}
+
+public interface IInteger<T, V> : ILayer<V, T, int> where T : struct, IInteger<T, V>
+{
+    static virtual V Execute(T left, int right) => checked(left * right);
+}
+
+public interface IDetached<T, V, U> where T : struct, IDetached<T, V, U>
+{
+    static abstract V Decoy(T left, U right);
+    static virtual V Invoke(T left, U right) => T.Decoy(left, right);
+}

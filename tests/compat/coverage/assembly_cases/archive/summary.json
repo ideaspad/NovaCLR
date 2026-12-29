@@ -1,0 +1,18 @@
+{
+  "calls": {
+    "GetManifestResourceStream": 60,
+    "get_CultureName": 30,
+    "get_Location": 20,
+    "get_Version": 30
+  },
+  "declarations": 4,
+  "entries": 6,
+  "entry_sites": 23,
+  "historical_index_changed": false,
+  "image": "7ceec60b7b43109bbe960d25f081bfecf26c8cb3b2f987c933d748ffb291b3bd",
+  "managed_bcl_frames": 0,
+  "path": "native dispatch",
+  "physical_sites": 16,
+  "samples": 30,
+  "source": "compat_assembly_cases"
+}

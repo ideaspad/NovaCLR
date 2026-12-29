@@ -1,0 +1,13 @@
+IL decoder fixtures OK
+Unknown patch, mismatched version and incomplete runtime rejected
+patch=10.0.14 managed=172 methods=137880 IL=131802 instructions=2851785 observed=203 outside_scalar=99 outside_instructions=807170 outside_methods=108564 NovaCLR=NOT_RUN
+callvirt     count=156869 methods=39841
+ldfld        count=136440 methods=40611
+stfld        count= 66708 methods=20971
+ldloca.s     count= 64077 methods=15696
+newobj       count= 47245 methods=30540
+ldstr        count= 45930 methods=20125
+ldflda       count= 26834 methods= 9257
+ldnull       count= 22919 methods=13027
+throw        count= 21958 methods=17042
+ldsfld       count= 20787 methods=10644

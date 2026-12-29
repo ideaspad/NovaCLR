@@ -1,0 +1,147 @@
+{
+  "version": "dev.20261218.22",
+  "snapshot": "8dd9324e2c76b3e23fce951f979cd241f54817770300f98b20da4f829edcbc7a",
+  "file_count": 268,
+  "base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "target": "windows-x64",
+  "manifest": "25d31b56048ef6792a5c7cfddbfe351bde806b4d0e75fd3078e0d5c3d471a9bc",
+  "zip_sha256": "a66cdd8a95b5ea94f0bd8173d89ea37ce57249b30a7a9c0b81dca5b9a7d35ee7",
+  "zip_bytes": 8880777,
+  "library": "58649c3e1ce9ed5f7b6619b0b335921eef7276e2e692f7dd49c7bfbbab741253",
+  "inputs": {
+    "trial22final/Priority.dll": "1afd16ad947e50ff7e5c8be684ae880179aff92af01660313632c035a7970d4f",
+    "trial22final/cases.tsv": "76e42e9780592e3bbcfd2d0a5a00b05ef5b4b8c3908d8cd529d6174bcbb43f96",
+    "missing22/LoadNames.dll": "f684d6da67f0b21f3db3402373a45fd3f99cefd31b91ab4fbe8964f818870d83",
+    "missing22/valid.tsv": "358c7499795d634aa7bd7629156af8cee18165eb2bf736d14dad74f60f520741",
+    "missing22/denied.tsv": "692c0bf3c2f41bffe863ed547c41e48d1e04c8108d9fcb60526d1f35d1d7fe65",
+    "missing22/recovery.tsv": "168ebd130cf7067c428eb11fc2ae0e7feb13a0d1f8606658b6cda4969c42c5ea",
+    "missing22/valid.trace.tsv": "6579dcd8c85f5c61e120a4a50f1cefc46d178e1b2b35afeba7268386eeef12fc",
+    "missing22/denied.trace.tsv": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "missing22/recovery.trace.tsv": "982e3d2ea5dc93df74e2a60c6d829abb85379c73e9491bc775fb9a66ae2d2969",
+    "missing22/priority_plain.valid.log": "8f5db01afbf72fc172e1e1db832fb4dc56f951fb29afabf87d3ed093a31e3639",
+    "missing22/compat_priority.valid.log": "8f5db01afbf72fc172e1e1db832fb4dc56f951fb29afabf87d3ed093a31e3639",
+    "missing22/priority_plain.denied.log": "3a3d150454b6127cf7502ac96191d60b868427f79aae2221713ad470b6b7ee63",
+    "missing22/compat_priority.denied.log": "3a3d150454b6127cf7502ac96191d60b868427f79aae2221713ad470b6b7ee63",
+    "missing22/priority_plain.recovery.log": "e8ec6304bb2b8018c306e678757bd5c5f0e5c2d28a03e147df57831c27f58096",
+    "missing22/compat_priority.recovery.log": "e8ec6304bb2b8018c306e678757bd5c5f0e5c2d28a03e147df57831c27f58096"
+  },
+  "drivers": {
+    "tests/compat/priority/consumer.c": "06aadaf81acd037de079a472cf4dee290b380b299155dc7b9b63ee3fbdb58813",
+    "tests/compat/priority/missing_literal/verify.py": "30f9d88be7bfeccedfebc31cd720fb85fecf777e00df906c7a117c5538a694bd",
+    "tests/compat/typed_sdk/run.py": "21f62e404652283f79c8a5a76ccff4c119e1acd4b313c8391a6c34021be5ec75"
+  },
+  "logs": {
+    "package-build": "26919efb96349ca49215657444fd77b06a3747fdde98ee459368495f41301718",
+    "package-verify": "f0924b927d4132b2f1d45678f5721f00129e26ba26a55a8ed128c2cf8bdc854e",
+    "export": "b6089517d32d5ddd3d25f2af771a1ff2adf4a8c2a0d66b541b3fd49c6ba45800",
+    "unpack": "efd841b68aad0db871589613aee8add360af928b9ff0433e67ee7759726c4e42",
+    "unpack-verify": "f0924b927d4132b2f1d45678f5721f00129e26ba26a55a8ed128c2cf8bdc854e"
+  },
+  "hosts": {
+    "package": {
+      "inputs_sha256": {
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "58649c3e1ce9ed5f7b6619b0b335921eef7276e2e692f7dd49c7bfbbab741253",
+        "host.c": "06aadaf81acd037de079a472cf4dee290b380b299155dc7b9b63ee3fbdb58813"
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "package_sha256": "25d31b56048ef6792a5c7cfddbfe351bde806b4d0e75fd3078e0d5c3d471a9bc",
+      "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "package_inputs_sha256": "8dd9324e2c76b3e23fce951f979cd241f54817770300f98b20da4f829edcbc7a",
+      "host": "feb8b8ed96027c3b1150f8871550f5455ff439701ae5486d7f4b591541f27991",
+      "checks": {
+        "priority": {
+          "exit_code": 0,
+          "rows": 9875,
+          "stdout": "0d6710bdec461a25591d9a7ba7d7b43d8b59c503979c4f61583dfca6eddc67e7",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "valid": {
+          "exit_code": 0,
+          "rows": 45,
+          "stdout": "8f5db01afbf72fc172e1e1db832fb4dc56f951fb29afabf87d3ed093a31e3639",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "denied": {
+          "exit_code": 1,
+          "rows": 80,
+          "stdout": "ed4eed7595fed1732c0e4715f6e039adee35714ee7b09a96a8e6bd742f47cdbc",
+          "stderr": "f57971b6ba80bbcd0bba648fc4355acd4321c15c12b3c73917649d92cd457dac"
+        },
+        "recovery": {
+          "exit_code": 0,
+          "rows": 5,
+          "stdout": "e8ec6304bb2b8018c306e678757bd5c5f0e5c2d28a03e147df57831c27f58096",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "unpacked": {
+      "inputs_sha256": {
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "58649c3e1ce9ed5f7b6619b0b335921eef7276e2e692f7dd49c7bfbbab741253",
+        "host.c": "06aadaf81acd037de079a472cf4dee290b380b299155dc7b9b63ee3fbdb58813"
+      },
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "package_sha256": "25d31b56048ef6792a5c7cfddbfe351bde806b4d0e75fd3078e0d5c3d471a9bc",
+      "package_base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+      "package_inputs_sha256": "8dd9324e2c76b3e23fce951f979cd241f54817770300f98b20da4f829edcbc7a",
+      "host": "5a673e3dceee3fb0ea7f50e55a1aecba43954dbcde078487c36eb79b4086390d",
+      "checks": {
+        "priority": {
+          "exit_code": 0,
+          "rows": 9875,
+          "stdout": "0d6710bdec461a25591d9a7ba7d7b43d8b59c503979c4f61583dfca6eddc67e7",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "valid": {
+          "exit_code": 0,
+          "rows": 45,
+          "stdout": "8f5db01afbf72fc172e1e1db832fb4dc56f951fb29afabf87d3ed093a31e3639",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "denied": {
+          "exit_code": 1,
+          "rows": 80,
+          "stdout": "ed4eed7595fed1732c0e4715f6e039adee35714ee7b09a96a8e6bd742f47cdbc",
+          "stderr": "f57971b6ba80bbcd0bba648fc4355acd4321c15c12b3c73917649d92cd457dac"
+        },
+        "recovery": {
+          "exit_code": 0,
+          "rows": 5,
+          "stdout": "e8ec6304bb2b8018c306e678757bd5c5f0e5c2d28a03e147df57831c27f58096",
+          "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    }
+  },
+  "accepted": true
+}

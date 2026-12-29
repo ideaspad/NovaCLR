@@ -1,0 +1,119 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Evaluate<T>(T x, T offset, T step, T divisor) where T : INumber<T>
+    {
+        try
+        {
+            var sum = checked(x + offset);
+            var diff = checked(sum - step);
+            var product = checked(diff * step);
+            return checked(product / divisor);
+        }
+        catch (OverflowException) { return step; }
+        catch (DivideByZeroException) { return offset; }
+    }
+
+    private static T Quotient<T>(T a, T b) where T : IDivisionOperators<T,T,T> => checked(a / b);
+    private static U Right<T,U>(T unused, U a, U b) where U : IAdditionOperators<U,U,U> => checked(a + b);
+    private static int Fold(long x) => (int)x ^ (int)(x >> 32);
+    private static int Bits(ulong x) => (int)x ^ (int)(x >> 32);
+    public static int Signed8(int x) => Evaluate((sbyte)x, (sbyte)17, (sbyte)3, (sbyte)5);
+    public static int Unsigned8(int x) => Evaluate((byte)x, (byte)17, (byte)3, (byte)5);
+    public static int Signed16(int x) => Evaluate((short)x, (short)1234, (short)13, (short)7);
+    public static int Unsigned16(int x) => Evaluate((ushort)x, (ushort)1234, (ushort)13, (ushort)7);
+    public static int Signed32(int x) => Evaluate(x, 73, 11, -7);
+    public static int Unsigned32(int x) => (int)Evaluate((uint)x, 93U, 11U, 7U);
+    public static int Signed64(int x) => Fold(Evaluate((long)x << 29, 0x1_0000_0011L, 17L, -3L));
+    public static int Unsigned64(int x) => Bits(Evaluate((ulong)x << 29, 0x1_0000_0011UL, 17UL, 3UL));
+    public static int SignedPointer(int x) => Fold(Evaluate((nint)x << 29, (nint)1111, (nint)23, (nint)7));
+    public static int UnsignedPointer(int x) => Bits(Evaluate((nuint)x << 29, (nuint)1111, (nuint)23, (nuint)7));
+    public static int Combined(int x) => Signed8(x) ^ Unsigned8(x) ^ Signed16(x) ^ Unsigned16(x) ^
+        Signed32(x) ^ Unsigned32(x) ^ Signed64(x) ^ Unsigned64(x) ^ SignedPointer(x) ^ UnsignedPointer(x);
+    public static int Scope(int x) => Fold(Right(1U, (long)x, 0x5_1234_5678L)) ^
+        Bits(Right("", (ulong)(uint)x, 0x7_0000_0002UL));
+    public static int Owners(int x) => Fold(Bound<nint>.Divide((nint)x, 5)) ^
+        Bits(Bound<nuint>.Divide((nuint)x, 7));
+    public static int Callback(int x) => Relay(x, new Func<int,int>(Signed16));
+    private static int Relay(int x, Func<int,int> consume) => consume((int)Quotient((long)x, 3L));
+    public static int FloatControl(int x) => (int)Evaluate((float)x, 1f, 2f, 3f) +
+        (int)Evaluate((double)x, 4.0, 2.0, 3.0);
+    public static int Overflow(int x) => Quotient(int.MinValue, -1);
+    public static int Fault(int x) => (int)Quotient((nuint)x, (nuint)0);
+    public static int DivideFailure(int x)
+    {
+        try { return Fault(x); }
+        catch (DivideByZeroException) { return x ^ 17; }
+    }
+    public static int SignedFailure(int x)
+    {
+        try { return Overflow(x); }
+        catch (OverflowException) { return x ^ 23; }
+    }
+    public static int NarrowFailure(int x) => Evaluate((byte)x, (byte)2, (byte)17, (byte)5);
+    public static int NarrowQuotient(int x) => Quotient(sbyte.MinValue, (sbyte)-1);
+    public static int Zero(int x) => Evaluate((long)x, 19L, 5L, 0L) == 19L ? x : -1;
+
+    private static MethodInfo Implement(Type self, MethodInfo slot)
+    {
+        var map = self.GetInterfaceMap(slot.DeclaringType);
+        return map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+    }
+
+    private static void Inspect(Type type)
+    {
+        foreach (var (face, name) in new (Type, string)[] {
+            (typeof(IAdditionOperators<,,>), "Addition"), (typeof(ISubtractionOperators<,,>), "Subtraction"),
+            (typeof(IMultiplyOperators<,,>), "Multiply"), (typeof(IDivisionOperators<,,>), "Division")
+        })
+        {
+            var args = new[] { type, type, type };
+            var owner = face.MakeGenericType(args);
+            var slot = owner.GetMethod("op_Checked" + name);
+            var impl = Implement(type, slot);
+            var code = slot.GetMethodBody().GetILAsByteArray();
+            if (slot.IsAbstract || !slot.IsStatic || code.Length != 14 || code[2] != 0xfe ||
+                code[3] != 0x16 || code[8] != 0x28 ||
+                slot.Module.ResolveType(BitConverter.ToInt32(code, 4), args, null) != type)
+                throw new InvalidOperationException("wrong default");
+            var operand = BitConverter.ToInt32(code, 9);
+            var target = (MethodInfo)slot.Module.ResolveMethod(operand, args, null);
+            if (target != owner.GetMethod("op_" + name) || !target.IsAbstract ||
+                (slot == impl) != (name == "Division"))
+                throw new InvalidOperationException("unexpected mapping");
+            var physical = slot == impl ? Implement(type, target) : impl;
+            if (physical.DeclaringType != type || physical.Module != typeof(int).Module ||
+                physical.ReturnType != type || !physical.IsStatic || physical.IsAbstract ||
+                !physical.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[] { type, type }))
+                throw new InvalidOperationException("wrong implementation");
+            Console.Error.WriteLine($"{type.FullName}\t{name}\t{slot.MetadataToken:X8}\t{impl.MetadataToken:X8}\t" +
+                $"{operand:X8}\t{target.MetadataToken:X8}\t{physical.MetadataToken:X8}\t{physical.Name}\t" +
+                $"{Convert.ToHexString(physical.GetMethodBody().GetILAsByteArray())}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        foreach (var type in new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int),
+                 typeof(uint), typeof(long), typeof(ulong), typeof(nint), typeof(nuint) }) Inspect(type);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int,int> op in new Func<int,int>[] {
+            Signed8, Unsigned8, Signed16, Unsigned16, Signed32, Unsigned32, Signed64, Unsigned64,
+            SignedPointer, UnsignedPointer, Combined, Scope, Owners, Callback, FloatControl,
+            DivideFailure, SignedFailure, NarrowFailure, NarrowQuotient, Zero
+        }) Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+    }
+}
+
+public static class Bound<T> where T : IDivisionOperators<T,T,T>
+{
+    public static T Divide(T x, T y) => checked(x / y);
+}

@@ -1,0 +1,3 @@
+install 0 c2efbc1df6005af85a595b06d5a364630368925da802ed208a037cc76d805b3e 92c36897a1a31c5eb42832a0a6e72d931be80774d0251bf299d623acabb48c8d [b'NovaCLR priority methods=7114 rows=35570 exceptions=0']
+zip 0 a5af72a4650921ecfae8519af088d865b3394933fff3b4c65c79e6218d492728 92c36897a1a31c5eb42832a0a6e72d931be80774d0251bf299d623acabb48c8d [b'NovaCLR priority methods=7114 rows=35570 exceptions=0']
+PASS 7114/35570 for both installed clients, byte-identical to the audited caller group

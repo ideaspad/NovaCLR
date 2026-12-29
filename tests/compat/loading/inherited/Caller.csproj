@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Contract/Contract.csproj" />
+    <ProjectReference Include="../Neighbor/Neighbor.csproj" />
+  </ItemGroup>
+</Project>

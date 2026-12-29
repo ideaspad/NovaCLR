@@ -1,0 +1,19 @@
+PASS Entry::MathSign 5
+PASS Entry::TypedMathSign 5
+PASS Entry::MathMin 5
+PASS Entry::TypedMathMin 5
+PASS Entry::MathMax 5
+PASS Entry::TypedMathMax 5
+PASS Entry::IntSign 5
+PASS Entry::TypedIntSign 5
+PASS Entry::IntMin 5
+PASS Entry::TypedIntMin 5
+PASS Entry::IntMax 5
+PASS Entry::TypedIntMax 5
+PASS Entry::Chain 5
+PASS Entry::TypedChain 5
+PASS Entry::ArrayLength 5
+PASS Entry::TypedArrayLength 5
+PASS Entry::Identity 5
+PASS Entry::TypedIdentity 5
+NovaCLR priority methods=18 rows=90 exceptions=0

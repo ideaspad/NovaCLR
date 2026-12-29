@@ -1,0 +1,430 @@
+{
+  "format": "novaclr-semantics-service-diagnostic-1",
+  "utc": "2026-12-17T22:19:29.173936+00:00",
+  "cpu": "13th Gen Intel(R) Core(TM) i9-13900K",
+  "os": "Windows-10-10.0.19045-SP0",
+  "base": "3b234c8a32865b00aeed15e7933c849a217d358e",
+  "input_sha256": {
+    "tests/semantics/metrics/diagnostic.cpp": "18c6308bd00d9be1eacbfd884c19adb8c536dce878552dfd4aba01067bf646c8",
+    "src/gc/heap.cpp": "d458474d97796678085a0b96cb3621fc7b452cedd011ab5de498ccf2497f5c7e",
+    "src/vm/semantics/instances.cpp": "d4e27a403cbd39e8ca59529d1f8e14de097b1cd6300987c4cf49aba7d68f34db",
+    "src/vm/semantics/span.cpp": "36a049218e252b3543be16f0876bcc8b8065e0a46da037650309641bd392b504",
+    "src/vm/semantics/exceptions.cpp": "e5842dd33160e5d038501586f3203057d92d384fd712e16bccecfeda85bcae81",
+    "src/gc/heap.h": "c0feb37e612a94f64d3a5a09f1df75bdfc5c7c8323cb684521a097641cf52c4b",
+    "src/vm/semantics/instances.h": "32f8520f18aa0a25b5052fe398bfa6f0610b684e315e5ccf83e9104e7c843a6f",
+    "src/vm/semantics/span.h": "c27fdb26e1fec880bb4ad6c1bc13b5523da5bcc5ab25ef6dd88414ddb4707a3f",
+    "src/vm/semantics/exceptions.h": "5815df81e75df5ca933c65c2ae7fe95f9bebddaeb4fe5188d19060906d32f04f",
+    "tests/semantics/metrics/diagnostic.py": "34eb17c9db6ce07d563d6a48448a9c6608302173e5e3520b49be71df5947a9a0"
+  },
+  "exe_sha256": "8fd89ae6fb3ffdbb51777c6deb773d756911afb91c10d8d526096026c2edfff7",
+  "msvc_x64": "19.44.35229",
+  "options": [
+    "/EHsc",
+    "/W4",
+    "/WX",
+    "/std:c++17",
+    "/O2",
+    "/DNDEBUG",
+    "/utf-8"
+  ],
+  "clock": "steady_clock, elapsed ns",
+  "runs": [
+    [
+      {
+        "case": "dedicated",
+        "first_ns": 4700,
+        "steady_ns": 8624900,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 300,
+        "steady_ns": 10007400,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 5360400,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 8710000,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 8701300,
+        "throw_ns": 33800,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8583000,
+        "throw_ns": 1253300,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      }
+    ],
+    [
+      {
+        "case": "shared",
+        "first_ns": 2000,
+        "steady_ns": 9560100,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 5242200,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 8671400,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 8708800,
+        "throw_ns": 23300,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8318500,
+        "throw_ns": 1195300,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      },
+      {
+        "case": "dedicated",
+        "first_ns": 200,
+        "steady_ns": 8471800,
+        "hits": 262144,
+        "keys": 2
+      }
+    ],
+    [
+      {
+        "case": "span",
+        "read_ns": 5296900,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 9463700,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 9394400,
+        "throw_ns": 39500,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8350200,
+        "throw_ns": 1223200,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      },
+      {
+        "case": "dedicated",
+        "first_ns": 700,
+        "steady_ns": 13181200,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 2500,
+        "steady_ns": 13671800,
+        "hits": 262144,
+        "keys": 2
+      }
+    ],
+    [
+      {
+        "case": "unwind-0",
+        "normal_ns": 10346800,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 9351900,
+        "throw_ns": 35800,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8839900,
+        "throw_ns": 1274400,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      },
+      {
+        "case": "dedicated",
+        "first_ns": 700,
+        "steady_ns": 8215600,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 200,
+        "steady_ns": 10565700,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 5526800,
+        "sum": 8257536,
+        "live_arrays": 1
+      }
+    ],
+    [
+      {
+        "case": "unwind-1024",
+        "normal_ns": 8775000,
+        "throw_ns": 25600,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8402800,
+        "throw_ns": 1262500,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      },
+      {
+        "case": "dedicated",
+        "first_ns": 400,
+        "steady_ns": 10906200,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 700,
+        "steady_ns": 10044500,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 5564900,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 8904600,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      }
+    ],
+    [
+      {
+        "case": "unwind-16",
+        "normal_ns": 8744100,
+        "throw_ns": 1316600,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      },
+      {
+        "case": "dedicated",
+        "first_ns": 600,
+        "steady_ns": 8661900,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 500,
+        "steady_ns": 9965500,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 6993400,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 12908100,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 9211900,
+        "throw_ns": 37100,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      }
+    ],
+    [
+      {
+        "case": "dedicated",
+        "first_ns": 1900,
+        "steady_ns": 8117500,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "shared",
+        "first_ns": 200,
+        "steady_ns": 10201300,
+        "hits": 262144,
+        "keys": 2
+      },
+      {
+        "case": "span",
+        "read_ns": 5388000,
+        "sum": 8257536,
+        "live_arrays": 1
+      },
+      {
+        "case": "unwind-0",
+        "normal_ns": 8541700,
+        "throw_ns": 0,
+        "resumed": 65536,
+        "caught": 0,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 0,
+        "reclaimed": 0
+      },
+      {
+        "case": "unwind-1024",
+        "normal_ns": 8633000,
+        "throw_ns": 24000,
+        "resumed": 65472,
+        "caught": 64,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 64,
+        "reclaimed": 64
+      },
+      {
+        "case": "unwind-16",
+        "normal_ns": 8259500,
+        "throw_ns": 1201000,
+        "resumed": 61440,
+        "caught": 4096,
+        "finally_steps": 131072,
+        "writes": 65536,
+        "allocated": 4096,
+        "reclaimed": 4096
+      }
+    ]
+  ],
+  "scope": [
+    "Single-threaded native services, one batch per case per process, no warmup.",
+    "Concurrent builds possible. Power and temperature uncontrolled.",
+    "BM-302 subset: synthetic pre-resolved generic keys, first insert into empty table",
+    "and 262144 repeat hits with two keys. No generic body or managed collections.",
+    "Span: 262144 get_item + load_i32 reads of a preallocated GC i32[64].",
+    "BM-303 subset: 65536 calls per period, synthetic small EH section,",
+    "one timed write then Span access and checked leave or raise, including",
+    "two finally actions, resume or catch, cleanup and per-call clock overhead.",
+    "Each raise uses one fresh 8-byte GC payload. Explicit collections untimed.",
+    "No managed exception constructors or handler IL. Native allocations unmeasured."
+  ]
+}

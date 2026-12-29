@@ -1,0 +1,491 @@
+{
+  "plan": {
+    "suite": "sdk-size-v1",
+    "case": "BM-601",
+    "mode": "diagnostic",
+    "target": "windows-x64",
+    "backend": "NovaCLR-static",
+    "abi": 1,
+    "compile": [
+      "/nologo",
+      "/TC",
+      "/std:c11",
+      "/MD",
+      "/O2",
+      "/GL-",
+      "/Z7",
+      "/W4",
+      "/WX",
+      "/utf-8"
+    ],
+    "link": [
+      "/nologo",
+      "/MACHINE:X64",
+      "/INCREMENTAL:NO",
+      "/OPT:REF,ICF",
+      "/OUT:host.exe"
+    ],
+    "raw": [
+      "/DEBUG:FULL",
+      "/PDB:host.pdb",
+      "/PDBALTPATH:host.pdb"
+    ],
+    "stripped": [
+      "/DEBUG:NONE"
+    ],
+    "defines": {
+      "empty": [],
+      "vm": [
+        "/DWITH_VM"
+      ],
+      "bcl": [
+        "/DNOVACLR_BCL_ONLY=1"
+      ],
+      "app": [],
+      "aot": [
+        "/DNOVACLR_WITH_AOT=1"
+      ]
+    },
+    "linked_nonempty": [
+      "novaclr_abi_version",
+      "novaclr_create",
+      "novaclr_destroy",
+      "novaclr_diagnostic",
+      "novaclr_load",
+      "novaclr_resolve",
+      "novaclr_invoke_i32",
+      "novaclr_invoke_i32_batch"
+    ],
+    "managed_inputs": {
+      "empty": [],
+      "vm": [],
+      "bcl": [],
+      "app": [
+        "Probe.dll"
+      ],
+      "aot": [
+        "Probe.dll",
+        "Scalar.dll"
+      ]
+    },
+    "external": "System.Private.CoreLib.dll win-x64 10.0.10 (bcl/app/aot only)",
+    "transport": "ZIP DEFLATE 9, sorted paths, fixed timestamps, external dependencies excluded"
+  },
+  "series_id": "1d7e89d6-603c-44bb-b462-dff9904b73a1",
+  "created_utc": "2026-12-17T23:11:34.643402+00:00",
+  "environment": {
+    "host": "lab01",
+    "os": "Windows-10-10.0.19045-SP0",
+    "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "python": "3.14.6",
+    "zlib": "1.3.1.zlib-ng",
+    "toolchain": {
+      "VCToolsVersion": "14.44.35207",
+      "WindowsSDKVersion": "10.0.22621.0"
+    }
+  },
+  "tools": {
+    "measure.py": "288118424cf8320078f8384dc8f749fc52daf0610ee3609000c16a358bd143f7",
+    "host.c": "59039e3e08d108255a99c1869cf2a38124dd56decd4768db95459def5a1a13ae",
+    "run.py": "d23347ce1f4cb81f6e65f05b76eeab73a74788ff9bf28bd6b07b30c9c1f9f74f",
+    "local_sdk.py": "67074c9343b47354e3804b544e657847be876360acbe090ceb81ed0c6168b9e1",
+    "full_sdk.py": "9c50b3cd135a18427236b16d3b160813dcbece2ea1f2329ba7e6387076f7309c",
+    "archive.py": "a880a382a838e395654d9dcdcc908987592d066d22ee259b8e864dfa26b5d19d"
+  },
+  "external": [
+    16033576,
+    "76a49f17e83f613bc8a5b55fc98830b764e7838265aacbdbcc8f46707f80a3c9"
+  ],
+  "packages": {
+    "bcl": {
+      "pin": "692e3f81907e14fc958b52be1534601479d6586a272f6fa4405199d05db327b3",
+      "sdk": {
+        "files": {
+          "USAGE.txt": [
+            706,
+            "78c1f426c0dea0d1dac989942c056f28b93cea122f58e3c2b0c8c1a416379b5a"
+          ],
+          "base/LICENSE": [
+            1077,
+            "befbbcc99029f246f0b9aef2bb682ef1b5e6182d8ae7937f8184093ad6453351"
+          ],
+          "base/THIRD_PARTY_NOTICES.txt": [
+            1635,
+            "8193bd182d6702c3f14651c9ca6ff756638d89d54eb5176722744cc51ac3cf2a"
+          ],
+          "base/USAGE.txt": [
+            942,
+            "18c19937797fbad7e748a63d118cee27bfebddfa970b38fce8b2e35b66478c1f"
+          ],
+          "base/examples/Probe.dll": [
+            5632,
+            "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+          ],
+          "base/examples/batch_consumer.c": [
+            4385,
+            "b568227139fde48b1d51dbd68ed598d5c417de86ef35e2096c9ae2430a807429"
+          ],
+          "base/examples/scalar_consumer.c": [
+            5893,
+            "60347417ff44f2a661fb437a88a744f3707e5c84699e1931a298374b816141c4"
+          ],
+          "base/include/novaclr.h": [
+            1722,
+            "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68"
+          ],
+          "base/lib/novaclr.lib": [
+            17993214,
+            "66d2bfefeeffbd14a150bc9bb06dc7a45c7b528093fd6267e2e9ef2da857fda9"
+          ],
+          "base/manifest.json": [
+            2248,
+            "0e691fd9020cfd76b2af1970ca2ba64568521503dfee39cffd6fd34f9123facb"
+          ],
+          "base/symbols.txt": [
+            151,
+            "832081cc8c8c655f62f3346bd87330527d14791e0faf230013e861447eb8f4f0"
+          ],
+          "examples/consumer.c": [
+            4637,
+            "3d70b2de6a67a306b32dd01ba2ed56d023138466dbfd93fe6355d51b58388739"
+          ],
+          "install/include/novaclr_extensions.h": [
+            1560,
+            "146cb371f2bff8f3e5d0536bd24364e8880d97e75b8f881339fb92e399fc683a"
+          ],
+          "install/lib/novaclr_bcl.lib": [
+            751236,
+            "2477696b23037a50209800116b41aa05ae289530371ef5102a3059c4d6266206"
+          ],
+          "manifest.json": [
+            1752,
+            "692e3f81907e14fc958b52be1534601479d6586a272f6fa4405199d05db327b3"
+          ]
+        },
+        "zip_bytes": 3877703,
+        "zip_sha256": "b9822f20148fdbe800b340f6ae56725a2b7be1e0d5b5432b8058ec274d91d5e1"
+      },
+      "manifest": "{\n  \"abi\": 1,\n  \"base_commit\": \"3b234c8a32865b00aeed15e7933c849a217d358e\",\n  \"base_sha256\": \"0e691fd9020cfd76b2af1970ca2ba64568521503dfee39cffd6fd34f9123facb\",\n  \"configuration\": \"Release /MD /O2 /Z7\",\n  \"corelib\": {\n    \"bundled\": false,\n    \"file\": \"System.Private.CoreLib.dll\",\n    \"sha256\": \"76a49f17e83f613bc8a5b55fc98830b764e7838265aacbdbcc8f46707f80a3c9\",\n    \"size\": 16033576,\n    \"target\": \"win-x64\",\n    \"version\": \"10.0.10\"\n  },\n  \"dhe\": false,\n  \"format\": 1,\n  \"host_stdout\": \"NOVACLR CORELIB PASS\\nNOVACLR BCL PASS\",\n  \"imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"inputs_sha256\": \"16494770b59cd0bfdeaad00911a63fdaf7e3ca525ddea97e4266f43e784899db\",\n  \"product_enabled\": false,\n  \"profile\": \"bcl\",\n  \"sha256\": {\n    \"USAGE.txt\": \"78c1f426c0dea0d1dac989942c056f28b93cea122f58e3c2b0c8c1a416379b5a\",\n    \"examples/consumer.c\": \"3d70b2de6a67a306b32dd01ba2ed56d023138466dbfd93fe6355d51b58388739\",\n    \"install/include/novaclr_extensions.h\": \"146cb371f2bff8f3e5d0536bd24364e8880d97e75b8f881339fb92e399fc683a\",\n    \"install/lib/novaclr_bcl.lib\": \"2477696b23037a50209800116b41aa05ae289530371ef5102a3059c4d6266206\"\n  },\n  \"signature_sha256\": \"78df44acaa8442d21cb785d3d461e77dbd15e99d3f28db5bb1e812f66e156aa4\",\n  \"symbols\": [\n    \"novaclr_activate_corelib_v1\",\n    \"novaclr_invoke_object_i32_v1\"\n  ],\n  \"target\": \"windows-x64\",\n  \"toolchain\": {\n    \"VCToolsVersion\": \"14.44.35207\",\n    \"WindowsSDKVersion\": \"10.0.22621.0\"\n  },\n  \"version\": \"dev.1\"\n}\n",
+      "base_manifest": "{\n  \"abi\": 1,\n  \"aot\": null,\n  \"backend\": \"NovaCLR-static\",\n  \"base_commit\": \"3b234c8a32865b00aeed15e7933c849a217d358e\",\n  \"batch_imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"batch_stdout\": \"TASK-010 batch consumer OK\",\n  \"bcl\": null,\n  \"configuration\": \"Release /MD /O2 /Z7\",\n  \"dhe\": false,\n  \"fixture_sdk\": \"10.0.403\",\n  \"format\": 3,\n  \"host_stdout\": \"TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK\",\n  \"imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"inputs_sha256\": \"404e7507b5396bfd40f3a6e42cd9815ca465e71f196dfdb83c0adab4a574098a\",\n  \"license\": \"MIT\",\n  \"product_enabled\": false,\n  \"profile\": \"local-C01-C02\",\n  \"sha256\": {\n    \"LICENSE\": \"befbbcc99029f246f0b9aef2bb682ef1b5e6182d8ae7937f8184093ad6453351\",\n    \"THIRD_PARTY_NOTICES.txt\": \"8193bd182d6702c3f14651c9ca6ff756638d89d54eb5176722744cc51ac3cf2a\",\n    \"USAGE.txt\": \"18c19937797fbad7e748a63d118cee27bfebddfa970b38fce8b2e35b66478c1f\",\n    \"examples/Probe.dll\": \"e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2\",\n    \"examples/batch_consumer.c\": \"b568227139fde48b1d51dbd68ed598d5c417de86ef35e2096c9ae2430a807429\",\n    \"examples/scalar_consumer.c\": \"60347417ff44f2a661fb437a88a744f3707e5c84699e1931a298374b816141c4\",\n    \"include/novaclr.h\": \"c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68\",\n    \"lib/novaclr.lib\": \"66d2bfefeeffbd14a150bc9bb06dc7a45c7b528093fd6267e2e9ef2da857fda9\",\n    \"symbols.txt\": \"832081cc8c8c655f62f3346bd87330527d14791e0faf230013e861447eb8f4f0\"\n  },\n  \"target\": \"windows-x64\",\n  \"toolchain\": {\n    \"VCToolsVersion\": \"14.44.35207\",\n    \"WindowsSDKVersion\": \"10.0.22621.0\"\n  },\n  \"version\": \"dev.1\"\n}\n"
+    },
+    "bcl-aot": {
+      "pin": "fdefdab77e3f9d76f9715d73e0e1bfe59c605d47a6c66779643d8cfd071c188a",
+      "sdk": {
+        "files": {
+          "USAGE.txt": [
+            706,
+            "78c1f426c0dea0d1dac989942c056f28b93cea122f58e3c2b0c8c1a416379b5a"
+          ],
+          "base/LICENSE": [
+            1077,
+            "befbbcc99029f246f0b9aef2bb682ef1b5e6182d8ae7937f8184093ad6453351"
+          ],
+          "base/THIRD_PARTY_NOTICES.txt": [
+            1635,
+            "8193bd182d6702c3f14651c9ca6ff756638d89d54eb5176722744cc51ac3cf2a"
+          ],
+          "base/USAGE.txt": [
+            942,
+            "18c19937797fbad7e748a63d118cee27bfebddfa970b38fce8b2e35b66478c1f"
+          ],
+          "base/examples/Probe.dll": [
+            5632,
+            "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+          ],
+          "base/examples/batch_consumer.c": [
+            4385,
+            "b568227139fde48b1d51dbd68ed598d5c417de86ef35e2096c9ae2430a807429"
+          ],
+          "base/examples/scalar_consumer.c": [
+            5893,
+            "60347417ff44f2a661fb437a88a744f3707e5c84699e1931a298374b816141c4"
+          ],
+          "base/include/novaclr.h": [
+            1722,
+            "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68"
+          ],
+          "base/lib/novaclr.lib": [
+            17993214,
+            "66d2bfefeeffbd14a150bc9bb06dc7a45c7b528093fd6267e2e9ef2da857fda9"
+          ],
+          "base/manifest.json": [
+            2248,
+            "0e691fd9020cfd76b2af1970ca2ba64568521503dfee39cffd6fd34f9123facb"
+          ],
+          "base/symbols.txt": [
+            151,
+            "832081cc8c8c655f62f3346bd87330527d14791e0faf230013e861447eb8f4f0"
+          ],
+          "examples/Scalar.dll": [
+            4096,
+            "84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a"
+          ],
+          "examples/consumer.c": [
+            4637,
+            "3d70b2de6a67a306b32dd01ba2ed56d023138466dbfd93fe6355d51b58388739"
+          ],
+          "install/include/novaclr_extensions.h": [
+            1560,
+            "146cb371f2bff8f3e5d0536bd24364e8880d97e75b8f881339fb92e399fc683a"
+          ],
+          "install/lib/novaclr_bcl_aot.lib": [
+            1841046,
+            "baad24f75a0c27e4d9742f71ee3344d31f00924261d0b3dc37c8b2452011ef47"
+          ],
+          "manifest.json": [
+            1906,
+            "fdefdab77e3f9d76f9715d73e0e1bfe59c605d47a6c66779643d8cfd071c188a"
+          ]
+        },
+        "zip_bytes": 4123028,
+        "zip_sha256": "bef88d313f106bbff9acc0a71abad0d7e2bae1d04331c8f7d73c55c8a80fef84"
+      },
+      "manifest": "{\n  \"abi\": 1,\n  \"base_commit\": \"3b234c8a32865b00aeed15e7933c849a217d358e\",\n  \"base_sha256\": \"0e691fd9020cfd76b2af1970ca2ba64568521503dfee39cffd6fd34f9123facb\",\n  \"configuration\": \"Release /MD /O2 /Z7\",\n  \"corelib\": {\n    \"bundled\": false,\n    \"file\": \"System.Private.CoreLib.dll\",\n    \"sha256\": \"76a49f17e83f613bc8a5b55fc98830b764e7838265aacbdbcc8f46707f80a3c9\",\n    \"size\": 16033576,\n    \"target\": \"win-x64\",\n    \"version\": \"10.0.10\"\n  },\n  \"dhe\": false,\n  \"format\": 1,\n  \"host_stdout\": \"NOVACLR CORELIB PASS\\nNOVACLR BCL PASS\\nNOVACLR AOT PASS\",\n  \"imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"inputs_sha256\": \"16494770b59cd0bfdeaad00911a63fdaf7e3ca525ddea97e4266f43e784899db\",\n  \"product_enabled\": false,\n  \"profile\": \"bcl-aot\",\n  \"sha256\": {\n    \"USAGE.txt\": \"78c1f426c0dea0d1dac989942c056f28b93cea122f58e3c2b0c8c1a416379b5a\",\n    \"examples/Scalar.dll\": \"84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a\",\n    \"examples/consumer.c\": \"3d70b2de6a67a306b32dd01ba2ed56d023138466dbfd93fe6355d51b58388739\",\n    \"install/include/novaclr_extensions.h\": \"146cb371f2bff8f3e5d0536bd24364e8880d97e75b8f881339fb92e399fc683a\",\n    \"install/lib/novaclr_bcl_aot.lib\": \"baad24f75a0c27e4d9742f71ee3344d31f00924261d0b3dc37c8b2452011ef47\"\n  },\n  \"signature_sha256\": \"ec119eafd1f62e58e1dee5a38370d267cfbe62d2d68fc08749447cb3bdcde2a8\",\n  \"symbols\": [\n    \"novaclr_activate_corelib_v1\",\n    \"novaclr_invoke_object_i32_v1\",\n    \"novaclr_invoke_aot_i32_v1\"\n  ],\n  \"target\": \"windows-x64\",\n  \"toolchain\": {\n    \"VCToolsVersion\": \"14.44.35207\",\n    \"WindowsSDKVersion\": \"10.0.22621.0\"\n  },\n  \"version\": \"dev.1\"\n}\n",
+      "base_manifest": "{\n  \"abi\": 1,\n  \"aot\": null,\n  \"backend\": \"NovaCLR-static\",\n  \"base_commit\": \"3b234c8a32865b00aeed15e7933c849a217d358e\",\n  \"batch_imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"batch_stdout\": \"TASK-010 batch consumer OK\",\n  \"bcl\": null,\n  \"configuration\": \"Release /MD /O2 /Z7\",\n  \"dhe\": false,\n  \"fixture_sdk\": \"10.0.403\",\n  \"format\": 3,\n  \"host_stdout\": \"TASK-004 NovaCLR Clamp C01=0,4,10 C02=10 edges=49 seed=0x4e434c52 pairs=256 OK\",\n  \"imports\": [\n    \"api-ms-win-crt-heap-l1-1-0.dll\",\n    \"api-ms-win-crt-locale-l1-1-0.dll\",\n    \"api-ms-win-crt-math-l1-1-0.dll\",\n    \"api-ms-win-crt-runtime-l1-1-0.dll\",\n    \"api-ms-win-crt-stdio-l1-1-0.dll\",\n    \"api-ms-win-crt-string-l1-1-0.dll\",\n    \"kernel32.dll\",\n    \"msvcp140.dll\",\n    \"vcruntime140.dll\",\n    \"vcruntime140_1.dll\"\n  ],\n  \"inputs_sha256\": \"404e7507b5396bfd40f3a6e42cd9815ca465e71f196dfdb83c0adab4a574098a\",\n  \"license\": \"MIT\",\n  \"product_enabled\": false,\n  \"profile\": \"local-C01-C02\",\n  \"sha256\": {\n    \"LICENSE\": \"befbbcc99029f246f0b9aef2bb682ef1b5e6182d8ae7937f8184093ad6453351\",\n    \"THIRD_PARTY_NOTICES.txt\": \"8193bd182d6702c3f14651c9ca6ff756638d89d54eb5176722744cc51ac3cf2a\",\n    \"USAGE.txt\": \"18c19937797fbad7e748a63d118cee27bfebddfa970b38fce8b2e35b66478c1f\",\n    \"examples/Probe.dll\": \"e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2\",\n    \"examples/batch_consumer.c\": \"b568227139fde48b1d51dbd68ed598d5c417de86ef35e2096c9ae2430a807429\",\n    \"examples/scalar_consumer.c\": \"60347417ff44f2a661fb437a88a744f3707e5c84699e1931a298374b816141c4\",\n    \"include/novaclr.h\": \"c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68\",\n    \"lib/novaclr.lib\": \"66d2bfefeeffbd14a150bc9bb06dc7a45c7b528093fd6267e2e9ef2da857fda9\",\n    \"symbols.txt\": \"832081cc8c8c655f62f3346bd87330527d14791e0faf230013e861447eb8f4f0\"\n  },\n  \"target\": \"windows-x64\",\n  \"toolchain\": {\n    \"VCToolsVersion\": \"14.44.35207\",\n    \"WindowsSDKVersion\": \"10.0.22621.0\"\n  },\n  \"version\": \"dev.1\"\n}\n"
+    }
+  },
+  "stages": {
+    "empty": {
+      "object": [
+        2166,
+        "5af7870c28c6b8e3dd716e906a346b3f3b10843f4b78c3b4b2e4cb48dd049eb6"
+      ],
+      "pair": [
+        "14974397-fd4a-4cda-bc97-e63a5ba86111",
+        1
+      ],
+      "raw": {
+        "stdout": [],
+        "archive": {
+          "files": {
+            "host.exe": [
+              9728,
+              "daa4318e27f4e0ef8ea3fc266b11b3472efcb5b740b6100e2c563f60c6dd680b"
+            ],
+            "host.pdb": [
+              446464,
+              "27a583c8d59ecf5e6f22543ac0acfa78ed10e5566d2fe659ffdda67736757eb2"
+            ]
+          },
+          "zip_bytes": 66710,
+          "zip_sha256": "120d5af1c2fa813f6fab57725d28137479f56665d07a8f14399eea891d7aaf51"
+        }
+      },
+      "stripped": {
+        "stdout": [],
+        "archive": {
+          "files": {
+            "host.exe": [
+              9728,
+              "f9e1f903f554423472e13e670a076f171a3bfa534ef0fd7d1744d7ed6614c4ae"
+            ]
+          },
+          "zip_bytes": 4096,
+          "zip_sha256": "90706bc913e4b87a82e4b423a687c74a213815d3a5b25552b5b74b0aece2d722"
+        }
+      }
+    },
+    "vm": {
+      "object": [
+        3713,
+        "5a29fa39471df2f409951c96c00a7c4903365a412270ca340842f63cb81610a3"
+      ],
+      "pair": [
+        "44a37ac1-a75b-4210-959b-90a79e7cb133",
+        1
+      ],
+      "raw": {
+        "stdout": [],
+        "archive": {
+          "files": {
+            "host.exe": [
+              132608,
+              "984beb4b151b7c85281b6775804d99317fd4c61ff0534f512f8851f4cb449fb0"
+            ],
+            "host.pdb": [
+              2183168,
+              "cdddeee2507939d3413b74b556640955743eed954edf98f99b81d94865dbef7b"
+            ]
+          },
+          "zip_bytes": 603607,
+          "zip_sha256": "788ab8e6b2235e47e82a3fe2c90e750ca551fa68234707a5209ab1183d2a0112"
+        }
+      },
+      "stripped": {
+        "stdout": [],
+        "archive": {
+          "files": {
+            "host.exe": [
+              132608,
+              "d58d5604b88c46ac1890d1ceddc1519009014f91e74a37eae11fcfe283fdeba5"
+            ]
+          },
+          "zip_bytes": 56745,
+          "zip_sha256": "71554d0f1299c2fb8b3a3a89a56ce704a8f688cc8de25794c6e2b513fab38506"
+        }
+      }
+    },
+    "bcl": {
+      "object": [
+        16619,
+        "f295b555c992b29680acfb60671dc5a4fb06dc75f799a5a599f25d9a3a8936ef"
+      ],
+      "pair": [
+        "f742596a-fe5d-4383-9dfe-34bc4c3a8294",
+        1
+      ],
+      "raw": {
+        "stdout": [
+          "NOVACLR CORELIB PASS"
+        ],
+        "archive": {
+          "files": {
+            "host.exe": [
+              163840,
+              "1e3a41603efe8eafcd59a2200b3d011e05f5898b2105ede7f8895be4f0fd3b4a"
+            ],
+            "host.pdb": [
+              2879488,
+              "35f6f5aea5c9b228918f954e435c7117a065b869313b8735021cb412404a8ac3"
+            ]
+          },
+          "zip_bytes": 783822,
+          "zip_sha256": "5becdeeed5bfd45ef9b4fc05bd9b1a42260027fe75c4616d5f3d7d4ed52a23ce"
+        }
+      },
+      "stripped": {
+        "stdout": [
+          "NOVACLR CORELIB PASS"
+        ],
+        "archive": {
+          "files": {
+            "host.exe": [
+              163840,
+              "6051a0f294b73b6817085efc3870383dcfa87e78f22c7e0e7cc2a5dba03ef038"
+            ]
+          },
+          "zip_bytes": 71389,
+          "zip_sha256": "ff38c7847808d263f13ce2379564ee0c41ec02bc4e0cbcd73a9506bbf0831478"
+        }
+      }
+    },
+    "app": {
+      "object": [
+        24469,
+        "aa81f7aefb4c4f874a679e80b99a255010b4d22de7fb09de2a0abf4217f7fa03"
+      ],
+      "pair": [
+        "eef6391b-ff9f-437f-8d2d-4cfa0154c30e",
+        1
+      ],
+      "raw": {
+        "stdout": [
+          "NOVACLR CORELIB PASS",
+          "NOVACLR BCL PASS"
+        ],
+        "archive": {
+          "files": {
+            "Probe.dll": [
+              5632,
+              "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+            ],
+            "host.exe": [
+              199680,
+              "2face60cb28a2856b33074179e8c7a37a01d0599b03faf044a75e552cf5d4a97"
+            ],
+            "host.pdb": [
+              3051520,
+              "f9f7870cbd5f6cad35ef4a7470934a04d3f44069d1addb12d8374cad4295def2"
+            ]
+          },
+          "zip_bytes": 873776,
+          "zip_sha256": "703bf7cd0be340924aa55ed467ebefaffb2cb3f2c940deb06a0304fe40b623cc"
+        }
+      },
+      "stripped": {
+        "stdout": [
+          "NOVACLR CORELIB PASS",
+          "NOVACLR BCL PASS"
+        ],
+        "archive": {
+          "files": {
+            "Probe.dll": [
+              5632,
+              "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+            ],
+            "host.exe": [
+              199680,
+              "e20c5e3817b1afa2f2559fb401c3e1883d33e70edc257df9cbd897ba5988521b"
+            ]
+          },
+          "zip_bytes": 92196,
+          "zip_sha256": "d7d8c71509410d5f262267e76b6a7ba9150d1c270b59efc04880028defaf3963"
+        }
+      }
+    },
+    "aot": {
+      "object": [
+        28327,
+        "6a1c5bcd4542788051669e38b4cad262ba4787be6355e7125a707126264e7ed0"
+      ],
+      "pair": [
+        "8426a8ac-f466-4b87-b3aa-499bc5e952d6",
+        1
+      ],
+      "raw": {
+        "stdout": [
+          "NOVACLR CORELIB PASS",
+          "NOVACLR BCL PASS",
+          "NOVACLR AOT PASS"
+        ],
+        "archive": {
+          "files": {
+            "Probe.dll": [
+              5632,
+              "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+            ],
+            "Scalar.dll": [
+              4096,
+              "84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a"
+            ],
+            "host.exe": [
+              213504,
+              "508534bac16725711629afec50f5eaee66b4695b0ac86bf07e32a33c88c326e6"
+            ],
+            "host.pdb": [
+              3174400,
+              "cd69f35ebcca85a2c9ac5c551f3d33a034af4bdb173a8c17c128efef872b212f"
+            ]
+          },
+          "zip_bytes": 936169,
+          "zip_sha256": "599cb1be1ff5c0907bda907ff7d11d0b90ea0445ad65af9a44a7adc715259142"
+        }
+      },
+      "stripped": {
+        "stdout": [
+          "NOVACLR CORELIB PASS",
+          "NOVACLR BCL PASS",
+          "NOVACLR AOT PASS"
+        ],
+        "archive": {
+          "files": {
+            "Probe.dll": [
+              5632,
+              "e54e82e91e92b82bd44d361655c24d67360954b2e771307cb942cdb5e97f41d2"
+            ],
+            "Scalar.dll": [
+              4096,
+              "84486bc3df07c6670b286dbbc01a3d95c5550e8004a87d6b25d0651794de5e5a"
+            ],
+            "host.exe": [
+              213504,
+              "2fdfcb974f9fb5c96b49df24c228cb4ec2cee3d608a16273ee7029bd1025e168"
+            ]
+          },
+          "zip_bytes": 100267,
+          "zip_sha256": "7638585dbd415a9ba870f7ceb8602baa04680cbe54b257f8b19f2efd44806d60"
+        }
+      }
+    }
+  }
+}

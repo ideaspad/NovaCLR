@@ -1,0 +1,256 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+
+public static class Entry
+{
+    private static int Observe(Span<char> destination, bool ok, int n)
+    {
+        int hash = unchecked(n * 41 + (ok ? 17 : -1));
+        for (int i = 0; i < destination.Length; ++i)
+            hash = unchecked(31 * hash + destination[i]);
+        return hash;
+    }
+
+    public static int Plain(int x)
+    {
+        Span<char> buffer = new char[28];
+        bool ok = x.TryFormat(buffer, out int n);
+        return Observe(buffer, ok, n);
+    }
+
+    public static int Direct(int x)
+    {
+        Span<char> buffer = new char[36];
+        buffer[1] = '['; buffer[35] = ']';
+        var info = new NumberFormatInfo { NegativeSign = "neg", NumberGroupSeparator = "_" };
+        bool ok = x.TryFormat(buffer.Slice(2, 33), out int n, ":N2.".AsSpan(1, 2), info);
+        return Observe(buffer, ok, n);
+    }
+
+    public static int DirectWide(int x)
+    {
+        Span<char> buffer = new char[42];
+        long value = ((long)x << 32) | (uint)~x;
+        bool ok = value.TryFormat(buffer.Slice(1, 38), out int n, "D21", CultureInfo.InvariantCulture);
+        return Observe(buffer, ok, n);
+    }
+
+    private static int Concrete(long value, Span<char> buffer, ReadOnlySpan<char> format, IFormatProvider provider)
+    {
+        bool ok = value.TryFormat(buffer, out int n, format, provider);
+        return Observe(buffer, ok, n);
+    }
+
+    public static int Passed(int x)
+    {
+        Span<char> buffer = new char[40];
+        var info = new NumberFormatInfo { NegativeSign = "~", NumberDecimalSeparator = "," };
+        return Concrete((long)x << 32, buffer.Slice(3, 34), "0' kg'".AsSpan(), info);
+    }
+
+    private static int Render<T>(T value, Span<char> buffer, ReadOnlySpan<char> format,
+                                 IFormatProvider provider) where T : ISpanFormattable
+    {
+        bool ok = value.TryFormat(buffer, out int n, format, provider);
+        return Observe(buffer, ok, n);
+    }
+
+    private static int Relay<T>(T value, Span<char> buffer, ReadOnlySpan<char> format,
+                                IFormatProvider provider) where T : struct, ISpanFormattable =>
+        Render(value, buffer, format, provider);
+
+    public static int Signed(int x)
+    {
+        Span<char> buffer = new char[32];
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberGroupSeparator = "!" };
+        return Render(x, buffer, "N2".AsSpan(), info);
+    }
+
+    public static int Wide(int x)
+    {
+        Span<char> buffer = new char[44];
+        var culture = new CultureInfo("");
+        culture.NumberFormat.NegativeSign = "~";
+        return Relay(((long)x << 32) | (uint)x, buffer, "D25".AsSpan(), culture);
+    }
+
+    public static int Mixed(int x)
+    {
+        Span<char> buffer = new char[56];
+        var info = new NumberFormatInfo { NegativeSign = "neg", NumberGroupSeparator = "_" };
+        int a = Render(x, buffer.Slice(1, 33), "N1".AsSpan(), info);
+        int b = Render((uint)x, buffer.Slice(3, 28), "D13".AsSpan(), null);
+        int c = Render((long)x << 32, buffer.Slice(5, 37), "N2".AsSpan(), info);
+        int d = Render(((ulong)(uint)x << 32) | (uint)~x, buffer, "D22".AsSpan(), CultureInfo.InvariantCulture);
+        info.NegativeSign = "~";
+        int e = Render(~x, buffer, "N2".AsSpan(), info);
+        return unchecked((((a * 33 + b) * 33 + c) * 33 + d) * 33 + e);
+    }
+
+    public static int Short(int x)
+    {
+        Span<char> buffer = new char[19];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (char)('A' + i);
+        int a = Render(x, buffer.Slice(3, 5), "D5".AsSpan(), null);
+        int b = Render((long)x << 32, buffer.Slice(2, 4), "N4".AsSpan(), NumberFormatInfo.InvariantInfo);
+        return Observe(buffer, a > 0, unchecked(a * 33 + b));
+    }
+
+    public static int Empty(int x)
+    {
+        Span<char> empty = default;
+        ReadOnlySpan<char> fmt = default;
+        return Render(x, empty, fmt, null);
+    }
+
+    public static int Overlap(int x)
+    {
+        Span<char> buffer = new char[36];
+        buffer[3] = 'X'; buffer[4] = '1'; buffer[5] = '2';
+        ReadOnlySpan<char> format = buffer.Slice(3, 3);
+        int value = Render((long)x << 32, buffer.Slice(1, 32), format, CultureInfo.InvariantCulture);
+        return Observe(buffer, true, value);
+    }
+
+    private static class Holder<T> where T : ISpanFormattable
+    {
+        public static int Print(T value, Span<char> buffer, IFormatProvider provider)
+        {
+            bool ok = value.TryFormat(buffer, out int n, "N1", provider);
+            return Observe(buffer, ok, n);
+        }
+    }
+
+    public static int Nested(int x)
+    {
+        Span<char> buffer = new char[36];
+        return Holder<int>.Print(x, buffer, null) ^
+               Holder<long>.Print((long)x << 32, buffer, CultureInfo.InvariantCulture);
+    }
+
+    private static int Later<T,U>(T unused, U value, Span<char> buffer) where U : ISpanFormattable
+    {
+        bool ok = value.TryFormat(buffer, out int n, "X9", null);
+        return Observe(buffer, ok, n);
+    }
+
+    public static int SecondSlot(int x)
+    {
+        Span<char> buffer = new char[36];
+        return Later((long)x, x, buffer) ^ Later(x, (long)x << 32, buffer);
+    }
+
+    public static int Big(int x)
+    {
+        Span<char> buffer = new char[552];
+        return Render((long)x << 32, buffer.Slice(1, 548), "F520".AsSpan(), NumberFormatInfo.InvariantInfo);
+    }
+
+    public static int Combined(int x)
+    {
+        Span<char> buffer = new char[80];
+        var info = new NumberFormatInfo { NegativeSign = "~", NumberGroupSeparator = "_" };
+        int a = Render(x, buffer.Slice(2, 32), "N3".AsSpan(), info);
+        bool ok = buffer.Slice(4, 64).TryWrite(info, $"<{x:N3}:{(long)x << 32:D21}>", out int n);
+        return Observe(buffer, ok, n) ^ a;
+    }
+
+    public static int Unsigned(int x)
+    {
+        Span<char> buffer = new char[84];
+        uint value = (uint)x;
+        ulong wide = ((ulong)value << 32) | (uint)~x;
+        bool a = value.TryFormat(buffer.Slice(1, 32), out int first, "N2", NumberFormatInfo.InvariantInfo);
+        bool b = wide.TryFormat(buffer.Slice(38, 39), out int second, "X20", CultureInfo.InvariantCulture);
+        return Observe(buffer, a && b, (first << 8) + second);
+    }
+
+    private static bool Fill(long value, Span<char> buffer, out int written,
+                             ReadOnlySpan<char> format, IFormatProvider provider) =>
+        value.TryFormat(buffer, out written, format, provider);
+
+    private static bool Bridge(long value, Span<char> buffer, out int written,
+                               ReadOnlySpan<char> format, IFormatProvider provider) =>
+        Fill(value, buffer, out written, format, provider);
+
+    public static int Output(int x)
+    {
+        Span<char> buffer = new char[42];
+        var info = new NumberFormatInfo { NegativeSign = "neg", NumberGroupSeparator = "_" };
+        bool ok = Bridge((long)x << 32, buffer.Slice(1, 39), out int n, "N3".AsSpan(), info);
+        int a = Observe(buffer, ok, n);
+        ok = Bridge(x, buffer.Slice(4, 1), out n, "D5", null);
+        return Observe(buffer, ok, n) ^ a;
+    }
+
+    public static int SameWidth(int x)
+    {
+        Span<char> buffer = new char[28];
+        return unchecked(33 * Later(~x, x, buffer) + Later((uint)x, (uint)~x, buffer));
+    }
+
+    private static bool Write<T>(T value, Span<char> buffer, out int written,
+                                 ReadOnlySpan<char> format, IFormatProvider provider)
+                                 where T : struct, ISpanFormattable =>
+        value.TryFormat(buffer, out written, format, provider);
+
+    public static int GenericOutput(int x)
+    {
+        Span<char> buffer = new char[46];
+        bool ok = Write(x, buffer.Slice(3, 38), out int n, "N3", NumberFormatInfo.InvariantInfo);
+        int a = Observe(buffer, ok, n);
+        ok = Write((long)x << 32, buffer.Slice(1, 35), out n, "D27", null);
+        return Observe(buffer, ok, n) ^ a;
+    }
+
+    public static int UnsupportedProvider(int x)
+    {
+        Span<char> buffer = new char[32];
+        return Render(x, buffer, "D9".AsSpan(), DateTimeFormatInfo.InvariantInfo);
+    }
+
+    public static int UnsupportedFloat(int x)
+    {
+        Span<char> buffer = new char[32];
+        return Render((float)x, buffer, default, null);
+    }
+
+    public static int UnsupportedShort(int x)
+    {
+        Span<char> buffer = new char[32];
+        return Render((short)x, buffer, default, null);
+    }
+
+    private static void Sites(MethodInfo source)
+    {
+        byte[] body = source.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < body.Length; ++i)
+        {
+            if ((body[i] != 0x28 && body[i] != 0x6f) || body[i + 4] != 0x0a) continue;
+            int token = BitConverter.ToInt32(body, i + 1);
+            var target = source.Module.ResolveMethod(token, source.DeclaringType.GetGenericArguments(),
+                                                     source.GetGenericArguments());
+            if (target.Name != "TryFormat") continue;
+            string prefix = body[i] == 0x6f ? BitConverter.ToInt32(body, i - 4).ToString("X8") : "-";
+            Console.Error.WriteLine($"{source.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}\t" +
+                                    $"{target.MetadataToken:X8}\t{source.Name}\t{prefix}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        foreach (var owner in new[] { typeof(Entry), typeof(Holder<>) })
+            foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.Public |
+                                                    BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                if (method.ReturnType != typeof(void)) Sites(method);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

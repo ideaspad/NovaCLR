@@ -1,0 +1,26 @@
+start bcl-values
+PASS bcl-values
+PASS bcl-values 672f8b8e5e03d1e81faba032a0528d70ff5f94178a24966329ba118d4fc99712 all table and summary bytes
+start bcl-values-instances
+PASS bcl-values-instances
+start bcl-phase3
+PASS bcl-phase3
+PASS bcl-phase3 8a4ac1b47a6e34048f7621acf321b07be4f3fcb0c10fab52ce4cadc2378eea2f all table and summary bytes
+start bcl-phase3-instances
+PASS bcl-phase3-instances
+start bcl-phase2
+PASS bcl-phase2
+PASS bcl-phase2 4fd658ce389a37a745d182934ab3807e275f10555fc4856e494451431a2b7efc all table and summary bytes
+start bcl-phase2-instances
+PASS bcl-phase2-instances
+start bcl-phase1
+PASS bcl-phase1
+PASS bcl-phase1 e229ce0d110e6c0db6476577c8d22bd7aa12913a152a9997454f0565ccd39a7e all table and summary bytes
+start bcl-phase1-instances
+PASS bcl-phase1-instances
+start bcl-054
+PASS bcl-054
+PASS bcl-054 eb1e2693dc2be3d794479c0273d76f16f4362da48ce8e6694a2d4d4f321f3ecc all table and summary bytes
+start bcl-054-instances
+PASS bcl-054-instances
+PASS five reviewed audit batches and reverse reachability

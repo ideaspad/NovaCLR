@@ -1,0 +1,52 @@
+{
+  "library": "ead06e14397b3eeb834bb5ed9aa7f9e0350c427eb2a16841d4e76d67dfa59a38",
+  "header": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+  "consumer": "06aadaf81acd037de079a472cf4dee290b380b299155dc7b9b63ee3fbdb58813",
+  "results": {
+    "primary": {
+      "dll_sha256": "1afd16ad947e50ff7e5c8be684ae880179aff92af01660313632c035a7970d4f",
+      "inputs_sha256": "76e42e9780592e3bbcfd2d0a5a00b05ef5b4b8c3908d8cd529d6174bcbb43f96",
+      "rows": 9875,
+      "matched": true,
+      "expected_rejection": false,
+      "stdout": "0d6710bdec461a25591d9a7ba7d7b43d8b59c503979c4f61583dfca6eddc67e7",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "inline": {
+      "dll_sha256": "de2a3afd271b5f0464952941da6c220045047a44cb02a4fbd36b375e8c51b67d",
+      "inputs_sha256": "2a06f2e870b5a588663c8d57ca6a1551b5a3cfc77226c7e3a2aff718106f59f1",
+      "rows": 27885,
+      "matched": true,
+      "expected_rejection": false,
+      "stdout": "2f2a97a8956680296b747a6bf5dedcd9b2df2040da5bfe595bbb68a8c132dd19",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "valid": {
+      "dll_sha256": "f684d6da67f0b21f3db3402373a45fd3f99cefd31b91ab4fbe8964f818870d83",
+      "inputs_sha256": "358c7499795d634aa7bd7629156af8cee18165eb2bf736d14dad74f60f520741",
+      "rows": 45,
+      "matched": true,
+      "expected_rejection": false,
+      "stdout": "8f5db01afbf72fc172e1e1db832fb4dc56f951fb29afabf87d3ed093a31e3639",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "denied": {
+      "dll_sha256": "f684d6da67f0b21f3db3402373a45fd3f99cefd31b91ab4fbe8964f818870d83",
+      "inputs_sha256": "692c0bf3c2f41bffe863ed547c41e48d1e04c8108d9fcb60526d1f35d1d7fe65",
+      "rows": 80,
+      "matched": false,
+      "expected_rejection": true,
+      "stdout": "ed4eed7595fed1732c0e4715f6e039adee35714ee7b09a96a8e6bd742f47cdbc",
+      "stderr": "f57971b6ba80bbcd0bba648fc4355acd4321c15c12b3c73917649d92cd457dac"
+    },
+    "recovery": {
+      "dll_sha256": "f684d6da67f0b21f3db3402373a45fd3f99cefd31b91ab4fbe8964f818870d83",
+      "inputs_sha256": "168ebd130cf7067c428eb11fc2ae0e7feb13a0d1f8606658b6cda4969c42c5ea",
+      "rows": 5,
+      "matched": true,
+      "expected_rejection": false,
+      "stdout": "e8ec6304bb2b8018c306e678757bd5c5f0e5c2d28a03e147df57831c27f58096",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

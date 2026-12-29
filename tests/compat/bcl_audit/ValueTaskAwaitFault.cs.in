@@ -1,0 +1,106 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    public static int Closed(int x)
+    {
+        Stream stream = new MemoryStream();
+        stream.Close();
+        byte[] bytes = { (byte)x };
+        var w = stream.WriteAsync(bytes);
+        var r = stream.ReadAsync(bytes);
+        if (!w.IsFaulted || !r.IsFaulted) return -1;
+        int result = 0;
+        try { w.GetAwaiter().GetResult(); }
+        catch (ObjectDisposedException) { result++; }
+        try { result += r.GetAwaiter().GetResult(); }
+        catch (ObjectDisposedException) { result += 2; }
+        return 256 * result + bytes[0];
+    }
+
+    public static int Repeat(int x)
+    {
+        var stream = new MemoryStream();
+        stream.Dispose();
+        byte[] bytes = { (byte)x, 4 };
+        var r = stream.ReadAsync(new Memory<byte>(bytes, 1, 1));
+        try { return -1 - r.GetAwaiter().GetResult(); }
+        catch (ObjectDisposedException first)
+        {
+            GC.Collect();
+            try { return -2 - r.Result; }
+            catch (ObjectDisposedException second)
+            {
+                if (first != second) return -3;
+                return bytes[1] * 256 + bytes[0];
+            }
+        }
+    }
+
+    public static int Canceled(int x)
+    {
+        Stream stream = new MemoryStream(new byte[] { 18, 19 });
+        byte[] bytes = { (byte)x };
+        var value = stream.ReadAsync(bytes, new CancellationToken(true));
+        try { return -1 - value.GetAwaiter().GetResult(); }
+        catch (TaskCanceledException e)
+        {
+            if (!e.CancellationToken.IsCancellationRequested || !value.IsCanceled) return -2;
+            return stream.ReadByte() * 256 + bytes[0];
+        }
+    }
+
+    public static int Success(int x)
+    {
+        Stream stream = new MemoryStream(new byte[] { (byte)x, 19 });
+        byte[] bytes = { 13 };
+        var value = stream.ReadAsync(bytes);
+        return value.GetAwaiter().GetResult() * 256 + bytes[0];
+    }
+
+    // Exercise the same bound getter without any stream or memory dependency.
+    // The malformed-image test must reach this binder before a different one.
+    public static int Probe(int x)
+    {
+        ValueTask<int> empty = default;
+        return x + empty.Result;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(TaskAwaiter).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        foreach (var name in new[] { "ValidateEnd", "HandleNonSuccessAndDebuggerNotification", "ThrowForNonSuccess" })
+        {
+            var method = typeof(TaskAwaiter).GetMethod(name, flags)!;
+            Console.Error.WriteLine($"{name}\t{method.MetadataToken:X8}\t" +
+                Convert.ToHexString(method.GetMethodBody()!.GetILAsByteArray()!));
+        }
+        var dispatch = typeof(System.Runtime.ExceptionServices.ExceptionDispatchInfo).GetMethod("Throw", Type.EmptyTypes)!;
+        Console.Error.WriteLine($"Throw\t{dispatch.MetadataToken:X8}\t" +
+            Convert.ToHexString(dispatch.GetMethodBody()!.GetILAsByteArray()!));
+        var values = new[] { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] { Closed, Repeat, Canceled, Success, Probe })
+        {
+            var caller = run.Method;
+            var body = caller.GetMethodBody()!.GetILAsByteArray()!;
+            for (int i = 0; i + 4 < body.Length; i++)
+            {
+                if (body[i] != 0x28 || body[i + 4] != 0x0a) continue;
+                int operand = BitConverter.ToInt32(body, i + 1);
+                var callee = caller.Module.ResolveMethod(operand)!;
+                if ((callee.DeclaringType == typeof(ValueTaskAwaiter<int>) && callee.Name == "GetResult") ||
+                    (caller.Name == nameof(Probe) && callee.DeclaringType == typeof(ValueTask<int>) &&
+                     callee.Name == "get_Result"))
+                    Console.Error.WriteLine($"{caller.Name}\t{caller.MetadataToken:X8}\tIL_{i:X4}\t{operand:X8}");
+            }
+            Console.WriteLine("Entry\t" + caller.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

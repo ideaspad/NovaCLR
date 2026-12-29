@@ -1,0 +1,9 @@
+PASS 150 actual managed returns including same-RID calls across images
+REJECT missing parent wrong return count
+REJECT reordered returns wrong return, image or site at line 93 (Entry::Chain)
+REJECT wrong target wrong return, image or site at line 94 (Entry::Chain)
+REJECT same RID in other image wrong return, image or site at line 94 (Entry::Chain)
+REJECT wrong scalar IL wrong return, image or site at line 94 (Entry::Chain)
+REJECT wrong scalar MemberRef wrong return, image or site at line 94 (Entry::Chain)
+REJECT wrong typed IL wrong return, image or site at line 114 (Entry::TypedChain)
+PASS 150 ordered returns, 45 typed dispatch pairs, 7 controls and restored capture

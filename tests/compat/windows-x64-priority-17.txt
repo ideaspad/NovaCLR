@@ -1,0 +1,383 @@
+Test project F:/nclr-build/priority-1797572671806/verified17
+        Start  15: make_fixtures
+        Start  28: make_bindings
+        Start  55: assembly_oracle
+        Start  57: loading_alternative
+        Start  58: loading_resources
+        Start 122: hashing_oracle
+  1/189 Test  #57: loading_alternative ..................   Passed   24.96 sec
+        Start 167: typed_csharp14_fixture
+  2/189 Test  #58: loading_resources ....................   Passed   29.10 sec
+        Start 172: typed_interfaces_fixture
+  3/189 Test #122: hashing_oracle .......................   Passed   31.37 sec
+        Start 174: typed_shapes_fixture
+  4/189 Test  #55: assembly_oracle ......................   Passed   32.87 sec
+        Start   1: context_consumer
+  5/189 Test   #1: context_consumer .....................   Passed    3.12 sec
+        Start   2: diagnostic_test
+  6/189 Test   #2: diagnostic_test ......................   Passed    1.67 sec
+        Start   3: context_test
+  7/189 Test   #3: context_test .........................   Passed    3.20 sec
+        Start   4: concurrency_test
+  8/189 Test   #4: concurrency_test .....................   Passed    2.04 sec
+        Start   5: pe_test
+  9/189 Test   #5: pe_test ..............................   Passed    1.32 sec
+        Start   6: tables_test
+ 10/189 Test   #6: tables_test ..........................   Passed    1.91 sec
+        Start   7: signature_test
+ 11/189 Test   #7: signature_test .......................   Passed    1.37 sec
+        Start   8: program_test
+ 12/189 Test   #8: program_test .........................   Passed    1.34 sec
+        Start   9: execute_test
+ 13/189 Test   #9: execute_test .........................   Passed    1.62 sec
+        Start  10: coordinator_test
+ 14/189 Test  #10: coordinator_test .....................   Passed    1.38 sec
+        Start  11: heap_test
+ 15/189 Test  #11: heap_test ............................   Passed    1.39 sec
+        Start  12: slot_test
+ 16/189 Test  #12: slot_test ............................   Passed    2.17 sec
+        Start  13: thread_roots_test
+ 17/189 Test  #28: make_bindings ........................   Passed   57.07 sec
+        Start  14: semantics_tests
+ 18/189 Test  #13: thread_roots_test ....................   Passed    1.60 sec
+        Start  29: binding_test
+ 19/189 Test  #14: semantics_tests ......................   Passed    1.62 sec
+        Start  32: corelib_negative
+ 20/189 Test  #29: binding_test .........................   Passed    1.66 sec
+        Start  33: managed_semantics
+ 21/189 Test  #15: make_fixtures ........................   Passed   60.12 sec
+        Start  16: loader_consumer
+ 22/189 Test  #32: corelib_negative .....................   Passed    2.13 sec
+        Start  17: invalid_image_test
+ 23/189 Test  #16: loader_consumer ......................   Passed    2.31 sec
+        Start  18: identity_test
+ 24/189 Test  #17: invalid_image_test ...................   Passed    2.38 sec
+        Start  19: ownership_test
+ 25/189 Test  #18: identity_test ........................   Passed    2.03 sec
+        Start  20: invoke_test
+ 26/189 Test  #19: ownership_test .......................   Passed    2.41 sec
+        Start  21: scalar_rejection_test
+ 27/189 Test  #20: invoke_test ..........................   Passed    2.27 sec
+        Start  22: scalar_consumer
+ 28/189 Test  #21: scalar_rejection_test ................   Passed    2.10 sec
+        Start  23: batch_consumer
+ 29/189 Test #167: typed_csharp14_fixture ...............   Passed   42.74 sec
+        Start  24: batch_test
+ 30/189 Test  #22: scalar_consumer ......................   Passed    2.58 sec
+        Start  25: scalar_before
+ 31/189 Test  #23: batch_consumer .......................   Passed    1.97 sec
+        Start  26: scalar_after
+ 32/189 Test  #24: batch_test ...........................   Passed    2.10 sec
+        Start  27: scalar_renamed
+ 33/189 Test  #25: scalar_before ........................   Passed    1.50 sec
+        Start  30: corelib_test
+ 34/189 Test  #26: scalar_after .........................   Passed    1.38 sec
+        Start  31: object_test
+ 35/189 Test  #27: scalar_renamed .......................   Passed    1.78 sec
+        Start  34: managed_dispatch
+ 36/189 Test  #30: corelib_test .........................   Passed    2.06 sec
+        Start  35: managed_generics
+ 37/189 Test  #31: object_test ..........................   Passed    2.04 sec
+        Start  36: member_ref_test
+ 38/189 Test #172: typed_interfaces_fixture .............   Passed   44.11 sec
+        Start  37: compat_ir_test
+ 39/189 Test  #36: member_ref_test ......................   Passed    1.31 sec
+        Start  38: stack_types_test
+ 40/189 Test  #37: compat_ir_test .......................   Passed    1.88 sec
+        Start  39: compat_numeric_test
+ 41/189 Test  #38: stack_types_test .....................   Passed    1.30 sec
+        Start  40: compat_atomic
+ 42/189 Test  #39: compat_numeric_test ..................   Passed    1.60 sec
+        Start  41: compat_text
+ 43/189 Test #174: typed_shapes_fixture .................   Passed   47.77 sec
+        Start  42: compat_typed_delegates
+ 44/189 Test  #33: managed_semantics ....................   Passed   40.83 sec
+        Start  43: typed_storage_test
+ 45/189 Test  #43: typed_storage_test ...................   Passed    1.42 sec
+        Start  44: managed_collections
+ 46/189 Test  #34: managed_dispatch .....................   Passed   38.37 sec
+        Start  45: aot_refs_test
+ 47/189 Test  #45: aot_refs_test ........................   Passed    1.97 sec
+        Start  46: aot_refs_reject
+ 48/189 Test  #41: compat_text ..........................   Passed   38.41 sec
+        Start  47: aot_test
+ 49/189 Test  #46: aot_refs_reject ......................   Passed    3.21 sec
+        Start  48: aot_bad_token
+ 50/189 Test  #47: aot_test .............................   Passed    1.42 sec
+        Start  49: aot_selected
+ 51/189 Test  #49: aot_selected .........................   Passed    0.89 sec
+        Start  50: bm401_routes
+ 52/189 Test  #48: aot_bad_token ........................   Passed    2.57 sec
+        Start  51: aot_roots_test
+ 53/189 Test  #50: bm401_routes .........................   Passed    1.34 sec
+        Start  52: initialization_reference
+ 54/189 Test  #51: aot_roots_test .......................   Passed    1.56 sec
+        Start  53: aot_initialization_test
+ 55/189 Test  #53: aot_initialization_test ..............   Passed    1.35 sec
+        Start  54: compat_integer
+ 56/189 Test  #52: initialization_reference .............   Passed    2.60 sec
+        Start  56: assembly_refs_test
+ 57/189 Test  #42: compat_typed_delegates ...............   Passed   43.41 sec
+        Start  59: load_context_test
+ 58/189 Test  #56: assembly_refs_test ...................   Passed    2.11 sec
+        Start  60: compat_linked
+ 59/189 Test  #59: load_context_test ....................   Passed    2.03 sec
+        Start  61: managed_type_spec
+ 60/189 Test  #40: compat_atomic ........................   Passed   52.02 sec
+        Start  62: compat_intrinsics
+ 61/189 Test  #44: managed_collections ..................   Passed   32.08 sec
+        Start  63: managed_user_strings
+ 62/189 Test  #35: managed_generics .....................   Passed   61.09 sec
+        Start  64: csharp14_host
+ 63/189 Test  #54: compat_integer .......................   Passed   38.12 sec
+        Start  65: csharp14_matrix_checks
+ 64/189 Test  #65: csharp14_matrix_checks ...............   Passed    2.99 sec
+        Start  66: managed_field_data
+ 65/189 Test  #63: managed_user_strings .................   Passed   39.13 sec
+        Start  67: compat_instances
+ 66/189 Test  #62: compat_intrinsics ....................   Passed   60.45 sec
+        Start  68: compat_boxing
+ 67/189 Test  #61: managed_type_spec ....................   Passed   65.02 sec
+        Start  69: csharp14_variants
+ 68/189 Test  #66: managed_field_data ...................   Passed   35.35 sec
+        Start  70: csharp14_variant_checks
+ 69/189 Test  #70: csharp14_variant_checks ..............   Passed    2.06 sec
+        Start  71: compat_module_init
+ 70/189 Test  #67: compat_instances .....................   Passed   37.16 sec
+        Start  72: compat_generic_exec
+ 71/189 Test  #68: compat_boxing ........................   Passed   34.27 sec
+        Start  73: compat_generic_owner_exec
+ 72/189 Test  #72: compat_generic_exec ..................   Passed   36.98 sec
+        Start  74: compat_priority
+ 73/189 Test  #73: compat_generic_owner_exec ............   Passed   34.16 sec
+        Start  75: compat_priority_delegate_refs
+ 74/189 Test  #64: csharp14_host ........................   Passed  128.70 sec
+        Start  76: compat_priority_native_ops
+ 75/189 Test  #60: compat_linked ........................   Passed  139.71 sec
+        Start  77: compat_priority_index
+ 76/189 Test  #77: compat_priority_index ................   Passed    2.48 sec
+        Start  78: compat_priority_object_refs
+ 77/189 Test  #71: compat_module_init ...................   Passed   70.31 sec
+        Start  79: compat_priority_span_refs
+ 78/189 Test  #78: compat_priority_object_refs ..........   Passed   21.73 sec
+        Start  80: compat_priority_delegate_open
+ 79/189 Test  #75: compat_priority_delegate_refs ........   Passed   32.05 sec
+        Start  81: compat_priority_narrow_slots
+ 80/189 Test  #69: csharp14_variants ....................   Passed  104.77 sec
+        Start  82: compat_rune_roundtrip
+ 81/189 Test  #76: compat_priority_native_ops ...........   Passed   32.30 sec
+        Start  83: typed_storage_stale
+ 82/189 Test  #83: typed_storage_stale ..................   Passed    1.86 sec
+        Start  84: compat_priority_combinations
+ 83/189 Test  #74: compat_priority ......................   Passed   51.80 sec
+        Start  85: compat_priority_async_cases
+ 84/189 Test  #81: compat_priority_narrow_slots .........   Passed   17.97 sec
+        Start  86: compat_priority_native_null
+ 85/189 Test  #79: compat_priority_span_refs ............   Passed   38.97 sec
+        Start  87: compat_priority_assembly_bytes
+ 86/189 Test  #80: compat_priority_delegate_open ........   Passed   22.28 sec
+        Start  88: compat_priority_tuple_refs
+ 87/189 Test  #82: compat_rune_roundtrip ................   Passed   15.46 sec
+        Start  89: compat_priority_value_refs
+ 88/189 Test  #86: compat_priority_native_null ..........   Passed   20.69 sec
+        Start  90: compat_priority_text_refs
+ 89/189 Test  #85: compat_priority_async_cases ..........   Passed   29.75 sec
+        Start  91: compat_priority_memory_refs
+ 90/189 Test  #89: compat_priority_value_refs ...........   Passed   21.62 sec
+        Start  92: compat_priority_dynamic_refs
+ 91/189 Test  #88: compat_priority_tuple_refs ...........   Passed   23.83 sec
+        Start  93: compat_priority_exception_refs
+ 92/189 Test  #84: compat_priority_combinations .........   Passed   42.13 sec
+        Start  94: compat_priority_attribute_refs
+ 93/189 Test  #87: compat_priority_assembly_bytes .......   Passed   35.32 sec
+        Start  95: compat_priority_binder_refs
+ 94/189 Test  #90: compat_priority_text_refs ............   Passed   21.58 sec
+        Start  96: compat_priority_vararg_frames
+ 95/189 Test  #91: compat_priority_memory_refs ..........   Passed   21.51 sec
+        Start  97: compat_priority_search_refs
+ 96/189 Test  #92: compat_priority_dynamic_refs .........   Passed   19.40 sec
+        Start  98: compat_priority_base_refs
+ 97/189 Test  #93: compat_priority_exception_refs .......   Passed   18.57 sec
+        Start  99: compat_priority_domain_refs
+ 98/189 Test  #94: compat_priority_attribute_refs .......   Passed   17.74 sec
+        Start 100: compat_priority_delegate_protected
+ 99/189 Test  #95: compat_priority_binder_refs ..........   Passed   16.13 sec
+        Start 101: compat_priority_interop16
+100/189 Test  #97: compat_priority_search_refs ..........   Passed   18.68 sec
+        Start 102: compat_priority_literal_access
+101/189 Test  #96: compat_priority_vararg_frames ........   Passed   20.65 sec
+        Start 103: compat_priority_date_refs
+102/189 Test  #99: compat_priority_domain_refs ..........   Passed   20.02 sec
+        Start 104: compat_generic_static_exec
+103/189 Test  #98: compat_priority_base_refs ............   Passed   21.80 sec
+        Start 105: compat_struct_array_exec
+104/189 Test #100: compat_priority_delegate_protected ...   Passed   29.16 sec
+        Start 106: compat_fnptr_local
+105/189 Test #103: compat_priority_date_refs ............   Passed   18.89 sec
+        Start 107: compat_tail_exec
+106/189 Test #104: compat_generic_static_exec ...........   Passed   18.93 sec
+        Start 108: compat_ref_struct_exec
+107/189 Test #108: compat_ref_struct_exec ...............   Passed    1.27 sec
+        Start 109: compat_linq_exec
+108/189 Test #102: compat_priority_literal_access .......   Passed   25.01 sec
+        Start 110: compat_wide_struct
+109/189 Test #110: compat_wide_struct ...................   Passed    2.89 sec
+        Start 111: compat_block_exec
+110/189 Test #101: compat_priority_interop16 ............   Passed   38.72 sec
+        Start 112: compat_blocks
+111/189 Test #112: compat_blocks ........................   Passed    1.53 sec
+        Start 113: typed_calli_exec
+112/189 Test #105: compat_struct_array_exec .............   Passed   31.44 sec
+        Start 114: compat_typedref_exec
+113/189 Test #109: compat_linq_exec .....................   Passed   19.77 sec
+        Start 115: compat_boxed_dispatch
+114/189 Test #107: compat_tail_exec .....................   Passed   26.68 sec
+        Start 116: managed_interop
+115/189 Test #111: compat_block_exec ....................   Passed   19.34 sec
+        Start 117: compat_sizeof_exec
+116/189 Test #106: compat_fnptr_local ...................   Passed   32.05 sec
+        Start 118: compat_volatile_exec
+117/189 Test #114: compat_typedref_exec .................   Passed   19.10 sec
+        Start 119: compat_json
+118/189 Test #113: typed_calli_exec .....................   Passed   28.16 sec
+        Start 120: compat_calendar_exec
+119/189 Test #115: compat_boxed_dispatch ................   Passed   17.62 sec
+        Start 121: managed_utf8_encoding
+120/189 Test #116: managed_interop ......................   Passed   16.65 sec
+        Start 123: compat_hashing
+121/189 Test #123: compat_hashing .......................   Passed    1.13 sec
+        Start 124: compat_hashing_unavailable
+122/189 Test #124: compat_hashing_unavailable ...........   Passed    0.84 sec
+        Start 125: compat_linq
+123/189 Test #117: compat_sizeof_exec ...................   Passed   23.08 sec
+        Start 126: compat_process
+124/189 Test #118: compat_volatile_exec .................   Passed   32.58 sec
+        Start 127: streams_differential
+125/189 Test #119: compat_json ..........................   Passed   28.21 sec
+        Start 128: compat_uri
+126/189 Test #120: compat_calendar_exec .................   Passed   23.52 sec
+        Start 129: managed_reflection
+127/189 Test #121: managed_utf8_encoding ................   Passed   25.47 sec
+        Start 130: managed_reflection_attributes
+128/189 Test #125: compat_linq ..........................   Passed   24.92 sec
+        Start 131: managed_reflection_generic
+129/189 Test #126: compat_process .......................   Passed   33.23 sec
+        Start 132: managed_reflection_invoke
+130/189 Test #129: managed_reflection ...................   Passed   27.44 sec
+        Start 133: compat_array_ops
+131/189 Test #130: managed_reflection_attributes ........   Passed   26.01 sec
+        Start 134: compat_array_storage
+132/189 Test #134: compat_array_storage .................   Passed    0.99 sec
+        Start 135: compat_collections_runtime
+133/189 Test #128: compat_uri ...........................   Passed   31.52 sec
+        Start 136: compat_number_exec
+134/189 Test #136: compat_number_exec ...................   Passed    1.03 sec
+        Start 137: compat_number_exec_finite
+135/189 Test #131: managed_reflection_generic ...........   Passed   25.76 sec
+        Start 138: compat_number_exec_reject
+136/189 Test #137: compat_number_exec_finite ............   Passed    0.86 sec
+        Start 139: compat_number_exec_statics
+137/189 Test #138: compat_number_exec_reject ............   Passed    0.81 sec
+        Start 140: compat_number_adapter
+138/189 Test #139: compat_number_exec_statics ...........   Passed    0.76 sec
+        Start 141: compat_static_refs
+139/189 Test #140: compat_number_adapter ................   Passed    0.40 sec
+        Start 142: compat_struct_exec
+140/189 Test #127: streams_differential .................   Passed   38.35 sec
+        Start 143: tasks_differential
+141/189 Test #132: managed_reflection_invoke ............   Passed   26.26 sec
+        Start 144: monitor_differential
+142/189 Test #135: compat_collections_runtime ...........   Passed   19.51 sec
+        Start 145: managed_value_layout
+143/189 Test #142: compat_struct_exec ...................   Passed   17.42 sec
+        Start 146: managed_generic_constraints
+144/189 Test #133: compat_array_ops .....................   Passed   29.45 sec
+        Start 147: dynamic_string_pool_test
+145/189 Test #147: dynamic_string_pool_test .............   Passed    0.29 sec
+        Start 148: compat_dynamic_strings
+146/189 Test #143: tasks_differential ...................   Passed   21.50 sec
+        Start 149: compat_floating
+147/189 Test #145: managed_value_layout .................   Passed    8.31 sec
+        Start 150: managed_gc_lifetime
+148/189 Test #149: compat_floating ......................   Passed    0.41 sec
+        Start 151: managed_gc_interactions
+149/189 Test #144: monitor_differential .................   Passed   13.14 sec
+        Start 152: managed_gc_targets
+150/189 Test #146: managed_generic_constraints ..........   Passed    9.37 sec
+        Start 153: managed_gc_primitive_pins
+151/189 Test #151: managed_gc_interactions ..............   Passed    2.41 sec
+        Start 154: managed_gc_string_pins
+152/189 Test #150: managed_gc_lifetime ..................   Passed    3.05 sec
+        Start 155: managed_gc_field_copies
+153/189 Test #152: managed_gc_targets ...................   Passed    2.21 sec
+        Start 156: typed_interfaces
+154/189 Test #141: compat_static_refs ...................   Passed   28.34 sec
+        Start 157: typed_constrained
+155/189 Test #154: managed_gc_string_pins ...............   Passed    2.27 sec
+        Start 158: csharp_language_history
+156/189 Test #153: managed_gc_primitive_pins ............   Passed    2.81 sec
+        Start 159: csharp_history_checks
+157/189 Test #159: csharp_history_checks ................   Passed    0.11 sec
+        Start 160: csharp_early_history
+158/189 Test #155: managed_gc_field_copies ..............   Passed    2.49 sec
+        Start 161: compat_span_slice
+159/189 Test #148: compat_dynamic_strings ...............   Passed    8.84 sec
+        Start 162: compat_statics
+160/189 Test #157: typed_constrained ....................   Passed    5.04 sec
+        Start 163: virtual_delegates
+161/189 Test #156: typed_interfaces .....................   Passed    5.12 sec
+        Start 164: compat_typed_arithmetic
+162/189 Test #164: compat_typed_arithmetic ..............   Passed    1.11 sec
+        Start 165: compat_typed_dispatch
+163/189 Test #161: compat_span_slice ....................   Passed    8.48 sec
+        Start 166: compat_typed_handlers
+164/189 Test #162: compat_statics .......................   Passed   13.50 sec
+        Start 168: compat_typed_module
+165/189 Test #168: compat_typed_module ..................   Passed    0.96 sec
+        Start 169: compat_typed_verify
+166/189 Test #169: compat_typed_verify ..................   Passed    0.39 sec
+        Start 170: compat_typed_decode
+167/189 Test #165: compat_typed_dispatch ................   Passed   14.31 sec
+        Start 171: compat_typed_signatures
+168/189 Test #170: compat_typed_decode ..................   Passed    1.48 sec
+        Start 173: compat_typed_interfaces
+169/189 Test #171: compat_typed_signatures ..............   Passed    1.18 sec
+        Start 175: compat_typed_shapes
+170/189 Test #173: compat_typed_interfaces ..............   Passed    1.45 sec
+171/189 Test #163: virtual_delegates ....................   Passed   17.43 sec
+        Start 176: compat_typed_routes
+        Start 177: typed_negative
+172/189 Test #175: compat_typed_shapes ..................   Passed    0.79 sec
+        Start 178: compat_typed_strings
+173/189 Test #176: compat_typed_routes ..................   Passed    0.99 sec
+        Start 179: compat_vectors
+174/189 Test #177: typed_negative .......................   Passed    4.80 sec
+        Start 180: wide_integer_differential
+175/189 Test #179: compat_vectors .......................   Passed    7.10 sec
+        Start 181: compat_aot_test
+176/189 Test #158: csharp_language_history ..............   Passed   31.10 sec
+        Start 182: dhe_routing
+177/189 Test #178: compat_typed_strings .................   Passed   10.10 sec
+        Start 183: thread_dhe
+178/189 Test #181: compat_aot_test ......................   Passed    2.05 sec
+        Start 184: dhe_legacy_direct
+179/189 Test #182: dhe_routing ..........................   Passed    1.00 sec
+        Start 185: dhe_legacy_inline
+180/189 Test #183: thread_dhe ...........................   Passed    0.52 sec
+        Start 186: dhe_legacy_folded
+181/189 Test #184: dhe_legacy_direct ....................   Passed    0.82 sec
+        Start 187: sdk_corelib_consumer
+182/189 Test #185: dhe_legacy_inline ....................   Passed    1.31 sec
+183/189 Test #180: wide_integer_differential ............   Passed    7.15 sec
+        Start 188: sdk_bcl_consumer
+        Start 189: sdk_bcl_aot_consumer
+184/189 Test #186: dhe_legacy_folded ....................   Passed    2.24 sec
+185/189 Test #187: sdk_corelib_consumer .................   Passed    1.43 sec
+186/189 Test #188: sdk_bcl_consumer .....................   Passed    0.91 sec
+187/189 Test #189: sdk_bcl_aot_consumer .................   Passed    0.57 sec
+188/189 Test #166: compat_typed_handlers ................   Passed   34.40 sec
+189/189 Test #160: csharp_early_history .................   Passed   49.75 sec
+
+100% tests passed out of 189
+
+Total Test time (real) = 565.82 sec

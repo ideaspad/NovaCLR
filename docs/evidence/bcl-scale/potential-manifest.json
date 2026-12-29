@@ -1,0 +1,59 @@
+{
+  "actual_runtime_failures": null,
+  "budget": 50000,
+  "budget_exceeded": false,
+  "checked_reverse": 26,
+  "evidence": "STATIC_POTENTIAL_ONLY",
+  "excluded_open_candidates": 2331,
+  "first_marker_reverse": 25,
+  "format": 1,
+  "inputs": {
+    "candidate-instances.txt": "5034024cf268f8480724be75047e2fb512f40b9b74b632774de3fa431611ecdc",
+    "instances.jsonl": "8449ae2d8a099a8f3ed7d34b1a058b89b3ba3f5843b59314385498b6e9d632e5",
+    "ledger.csv": "d9fc262ca385c9a63f1969fcab1c176220a7e9d69e8df89208a996f8306dc3be",
+    "migration.csv": "ee5cbd6baac18a188c041f77ddd9fb9a80d8643f02544c4bfb59d0b3b0fe58ea",
+    "scan.jsonl": "a9e110f854334214af53bb7b0d96fb3a9ae4acadec763ee6f0f6297dfa3d193d",
+    "summary.json": "e2ee7a88cf677b25a322bd2c3785e37edc0e339974b1141946e978e8c61ca805"
+  },
+  "marker_union": 7752,
+  "patch": "10.0.14",
+  "phase": "bcl-scale",
+  "reachable_first_markers": 2548,
+  "seeds": 10883,
+  "tables": {
+    "candidates.csv": {
+      "rows": 13214,
+      "sha256": "b5e702faf42955b18aa3dd2c1fb4d46f4a587e3704d81d5c00286fae91a6f387"
+    },
+    "direct.csv": {
+      "rows": 122873,
+      "sha256": "29b876d563e6451e729b844eadb142803007c1b23c13befe7da947851e356a46"
+    },
+    "groups.csv": {
+      "rows": 13,
+      "sha256": "b02c464c913fb01e58c23b9f07fb4cbbdcce6eb2a500089503d5b170647787a3"
+    },
+    "instances.csv": {
+      "rows": 31513,
+      "sha256": "cac6145b15144b316cc688bf6be91af0d7d184bd1d3bfc587896a43eae36a354"
+    },
+    "markers.csv": {
+      "rows": 4130,
+      "sha256": "4e3ddc70b9951e32c3ef16a2988c5abbefc316722ba6071742c8cbdc9c2b4ad0"
+    },
+    "shortest.csv": {
+      "rows": 99,
+      "sha256": "3aaa08b97bfd3b0bf98b5a406384785c767cad37522e15097a99b7f859cb1a8d"
+    },
+    "tasks.csv": {
+      "rows": 28,
+      "sha256": "b952c37c5faed47f7108fb0abf7bd82692555e0da282ee728c9523eb5f49f796"
+    },
+    "unexpanded.csv": {
+      "rows": 30749,
+      "sha256": "3ab2002db4388b627c9fd4e3ba805e4761698ad295b015df5910b25cc183ba8c"
+    }
+  },
+  "target": "win-x64",
+  "unexpanded_union": 8263
+}

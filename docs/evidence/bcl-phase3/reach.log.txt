@@ -1,0 +1,3 @@
+4134 ['7519 System.Private.CoreLib:06000965 System.String::FastAllocateString InternalCall', '7511 System.Private.CoreLib:060080FC System.Runtime.CompilerServices.RuntimeHelpers::RunClassConstructor QCall QCall!ReflectionInvocation_RunClassConstructor']
+independent 06000965 7519 7560
+independent 060080FC 7511 7552

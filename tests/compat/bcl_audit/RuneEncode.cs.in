@@ -1,0 +1,158 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    private static int Scalar(int x) => x == 0 ? 0x7f : x == 1 ? 0x80 : x == -1 ? 0x800
+        : x < 0 ? 0x10000 : 0x10ffff;
+
+    public static int Lengths(int x)
+    {
+        Rune r = new Rune(x == 0 ? 0 : x == 1 ? 0x7ff : x == -1 ? 0xd7ff : x < 0 ? 0xffff : 0x10000);
+        return r.Utf16SequenceLength * 100 + r.Utf8SequenceLength;
+    }
+
+    public static int Exact16(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new char[5];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (char)(0x21 + i);
+        Span<char> all = buffer;
+        int size = r.Utf16SequenceLength;
+        int count = -1;
+        if (!r.TryEncodeToUtf16(all.Slice(2, size), out count) || count != size) return -1;
+        int h = count;
+        for (int i = 0; i < buffer.Length; ++i) h = unchecked(h * 31 + buffer[i]);
+        return h;
+    }
+
+    public static int Short16(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new char[5];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (char)(0x61 + i);
+        Span<char> all = buffer;
+        int size = r.Utf16SequenceLength;
+        int count = 99;
+        if (r.TryEncodeToUtf16(all.Slice(1, size - 1), out count) || count != 0) return -1;
+        for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x61 + i) return -2;
+        if (r.TryEncodeToUtf16(all.Slice(buffer.Length, 0), out count) || count != 0) return -3;
+        for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x61 + i) return -4;
+        if (!r.TryEncodeToUtf16(all.Slice(1), out count) || count != size) return -5;
+        int h = count;
+        for (int i = 0; i < buffer.Length; ++i) h = unchecked(h * 31 + buffer[i]);
+        return h;
+    }
+
+    public static int Throw16(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new char[5];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (char)(0x31 + i);
+        Span<char> all = buffer;
+        int size = r.Utf16SequenceLength;
+        try { return r.EncodeToUtf16(all.Slice(2, size - 1)); }
+        catch (ArgumentException e)
+        {
+            for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x31 + i) return -1;
+            return e.ParamName.Length * 10000 + e.Message.Length * 10 + r.EncodeToUtf16(all.Slice(2, size));
+        }
+    }
+
+    public static int Exact8(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new byte[7];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (byte)(0x21 + i);
+        Span<byte> all = buffer;
+        int size = r.Utf8SequenceLength;
+        int count = -1;
+        if (!r.TryEncodeToUtf8(all.Slice(2, size), out count) || count != size) return -1;
+        int h = count;
+        for (int i = 0; i < buffer.Length; ++i) h = unchecked(h * 31 + buffer[i]);
+        return h;
+    }
+
+    public static int Short8(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new byte[7];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (byte)(0x61 + i);
+        Span<byte> all = buffer;
+        int size = r.Utf8SequenceLength;
+        int count = 99;
+        if (r.TryEncodeToUtf8(all.Slice(1, size - 1), out count) || count != 0) return -1;
+        for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x61 + i) return -2;
+        if (r.TryEncodeToUtf8(all.Slice(buffer.Length, 0), out count) || count != 0) return -3;
+        for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x61 + i) return -4;
+        if (!r.TryEncodeToUtf8(all.Slice(1), out count) || count != size) return -5;
+        int h = count;
+        for (int i = 0; i < buffer.Length; ++i) h = unchecked(h * 31 + buffer[i]);
+        return h;
+    }
+
+    public static int Throw8(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        var buffer = new byte[7];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (byte)(0x31 + i);
+        Span<byte> all = buffer;
+        int size = r.Utf8SequenceLength;
+        try { return r.EncodeToUtf8(all.Slice(2, size - 1)); }
+        catch (ArgumentException e)
+        {
+            for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != 0x31 + i) return -1;
+            return e.ParamName.Length * 10000 + e.Message.Length * 10 + r.EncodeToUtf8(all.Slice(2, size));
+        }
+    }
+
+    public static int Boundaries(int x)
+    {
+        Rune r = new Rune(x == 0 ? 0 : x == 1 ? 0x7ff : x == -1 ? 0xd7ff : x < 0 ? 0xe000 : 0xffff);
+        var bytes = new byte[5];
+        var chars = new char[2];
+        Span<byte> b = bytes;
+        Span<char> c = chars;
+        int count = 91;
+        if (!r.TryEncodeToUtf8(b.Slice(1), out count)) return -1;
+        int n = count;
+        if (!r.TryEncodeToUtf16(c.Slice(1), out count) || count != 1) return -2;
+        return unchecked(chars[1] * 31 + (n << 24) + (bytes[1] << 16) + (bytes[2] << 8) + bytes[3]);
+    }
+
+    public static int Empty(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        Span<byte> b = default;
+        Span<char> c = default;
+        int count = 21;
+        if (r.TryEncodeToUtf8(b, out count) || count != 0) return -1;
+        count = 42;
+        if (r.TryEncodeToUtf16(c, out count) || count != 0) return -2;
+        return r.Value;
+    }
+
+    public static int StackBytes(int x)
+    {
+        Rune r = new Rune(Scalar(x));
+        Span<byte> buffer = stackalloc byte[6];
+        for (int i = 0; i < buffer.Length; ++i) buffer[i] = (byte)(i + 11);
+        int n = r.Utf8SequenceLength;
+        for (int size = 0; size < n; ++size)
+        {
+            if (r.TryEncodeToUtf8(buffer.Slice(1, size), out int count) || count != 0) return -1;
+            for (int i = 0; i < buffer.Length; ++i) if (buffer[i] != i + 11) return -2;
+        }
+        int h = r.EncodeToUtf8(buffer.Slice(1, n));
+        for (int i = 0; i < buffer.Length; ++i) h = unchecked(h * 31 + buffer[i]);
+        return h;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        foreach (var f in new Func<int, int>[] { Lengths, Exact16, Short16, Throw16, Exact8, Short8, Throw8, Boundaries, Empty, StackBytes })
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                              + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+}

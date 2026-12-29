@@ -1,0 +1,4 @@
+PASS Microsoft.VisualBasic.Conversion::Fix 5
+PASS Microsoft.VisualBasic.Conversion::Int 5
+PASS Microsoft.VisualBasic.Strings::Len 5
+NovaCLR priority methods=3 rows=15 exceptions=0

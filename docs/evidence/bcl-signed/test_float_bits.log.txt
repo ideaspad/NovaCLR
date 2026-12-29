@@ -1,0 +1,9 @@
+test_bit_order_and_payload (__main__.FloatBitsTests.test_bit_order_and_payload) ... ok
+test_disappearing_operand_order (__main__.FloatBitsTests.test_disappearing_operand_order) ... ok
+test_missing_classes_with_unchanged_inventory (__main__.FloatBitsTests.test_missing_classes_with_unchanged_inventory) ... ok
+test_opposite_operand_is_rejected (__main__.FloatBitsTests.test_opposite_operand_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK

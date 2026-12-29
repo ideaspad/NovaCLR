@@ -1,0 +1,194 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public sealed class MatrixCell
+{
+    public int Marker;
+    public MatrixCell(int marker) { Marker = marker; }
+}
+
+public static class MatrixShapeCases
+{
+    public static int Bounds(int x)
+    {
+        var lengths = new[] { 2, 3, 2 };
+        var lower = new[] { -3, 1, -1 };
+        Array a = Array.CreateInstance(typeof(object), lengths, lower);
+        lengths[0] = 0;
+        lower[2] = 100;
+        if (a.Rank != 3 || a.Length != 12 || a.GetLength(1) != 3 ||
+            a.GetLowerBound(0) != -3 || a.GetLowerBound(2) != -1 ||
+            a.GetUpperBound(0) != -2 || a.GetUpperBound(1) != 3 || a.GetUpperBound(2) != 0) return x;
+        a.SetValue(new MatrixCell(x), -2, 2, -1);
+        var index = new[] { -2, 2, -1 };
+        a.SetValue("matrix", -3, 3, 0);
+        a.SetValue(x + 1, -2, 3, 0);
+        GC.Collect();
+        if ((string)a.GetValue(-3, 3, 0) != "matrix" || (int)a.GetValue(-2, 3, 0) != x + 1 ||
+            a.GetValue(-2, 2, 0) != null) return x;
+        return ((MatrixCell)a.GetValue(index)).Marker ^ 23;
+    }
+
+    public static int Typed(int x)
+    {
+        var a = (object[,])Array.CreateInstance(typeof(object), new[] { 2, 3 }, new[] { -2, 8 });
+        a[-2, 8] = new MatrixCell(x);
+        a[-1, 9] = "hello";
+        var b = (object[,])a.Clone();
+        a[-2, 8] = null;
+        GC.Collect();
+        if (b.GetType() != typeof(object[,]) || typeof(object[,]).GetElementType() != typeof(object) ||
+            b.GetLowerBound(0) != -2 || b.GetUpperBound(1) != 10 || (string)b[-1, 9] != "hello") return x;
+        return ((MatrixCell)b[-2, 8]).Marker ^ 23;
+    }
+
+    public static int Address(int x)
+    {
+        var a = new object[2, 3];
+        ref object value = ref a[1, 1];
+        value = "abc";
+        if ((string)a[1, 1] != "abc") return x;
+        value = new MatrixCell(x);
+        GC.Collect();
+        return ((MatrixCell)a[1, 1]).Marker ^ 23;
+    }
+
+    public static int Covariance(int x)
+    {
+        object[,] a = new MatrixCell[2, 3];
+        a[1, 0] = new MatrixCell(x);
+        int errors = 0;
+        try { a[-1, 0] = "bad"; } catch (ArrayTypeMismatchException) { ++errors; }
+        try { a.SetValue("bad", -1, 0); } catch (IndexOutOfRangeException) { ++errors; }
+        try { a.SetValue("bad", 1, 0); } catch (InvalidCastException) { ++errors; }
+        try { ref object p = ref a[1, 0]; p = null; } catch (ArrayTypeMismatchException) { ++errors; }
+        return errors == 4 ? ((MatrixCell)a[1, 0]).Marker ^ 23 : x;
+    }
+
+    public static int IndexOrder(int x)
+    {
+        Array a = Array.CreateInstance(typeof(object), new[] { 1, 2, 1, 2 }, new[] { -2, 4, 0, -1 });
+        var k = new[] { -2, 5, 0, -1 };
+        a.SetValue(new MatrixCell(x), k);
+        int errors = 0;
+        try { a.GetValue((int[])null); } catch (ArgumentNullException) { ++errors; }
+        try { a.SetValue(null, new[] { -1, 5, 0 }); } catch (ArgumentException) { ++errors; }
+        try { a.SetValue(null, new[] { -1, 5, 0, 0 }); } catch (IndexOutOfRangeException) { ++errors; }
+        try { a.GetLowerBound(-1); } catch (IndexOutOfRangeException) { ++errors; }
+        try { a.GetUpperBound(4); } catch (IndexOutOfRangeException) { ++errors; }
+        return errors == 5 ? ((MatrixCell)a.GetValue(k)).Marker ^ 23 : x;
+    }
+
+    public static int Edges(int x)
+    {
+        var a = (object[,])Array.CreateInstance(typeof(object), new[] { 2, 1 }, new[] { int.MinValue, int.MaxValue });
+        a[int.MinValue + 1, int.MaxValue] = new MatrixCell(x);
+        int errors = 0;
+        try { a[int.MaxValue, int.MaxValue] = null; } catch (IndexOutOfRangeException) { ++errors; }
+        try { a[int.MinValue, int.MinValue] = "bad"; } catch (IndexOutOfRangeException) { ++errors; }
+        var empty = Array.CreateInstance(typeof(object), new[] { 0, 2 }, new[] { int.MinValue, 6 });
+        return errors == 2 && empty.GetUpperBound(0) == int.MaxValue && empty.Length == 0 &&
+               a.GetUpperBound(0) == int.MinValue + 1 && a.GetLowerBound(1) == int.MaxValue
+            ? ((MatrixCell)a[int.MinValue + 1, int.MaxValue]).Marker ^ 23 : x;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Fill(Array a, int x)
+    {
+        var item = new MatrixCell(x + 1);
+        a.SetValue(item, -7, 9);
+        a.SetValue(new MatrixCell(x), -6, 9);
+        return new WeakReference(item);
+    }
+
+    public static int Transfer(int x)
+    {
+        Array a = Array.CreateInstance(typeof(object), new[] { 2, 3 }, new[] { -7, 8 });
+        Array b = Array.CreateInstance(typeof(object), new[] { 3, 2 }, new[] { 4, -1 });
+        var weak = Fill(a, x);
+        a.SetValue("text", -7, 10);
+        Array.Copy(a, -6, b, 4, 4);
+        Array.Clear(a);
+        GC.Collect();
+        if (!weak.IsAlive || (string)b.GetValue(4, 0) != "text") return x;
+        Array.Clear(b, 4, 2);
+        GC.Collect();
+        if (weak.IsAlive || b.GetValue(4, 0) != null) return x;
+        return ((MatrixCell)b.GetValue(5, 0)).Marker ^ 23;
+    }
+
+    public static int CastCopy(int x)
+    {
+        var a = new MatrixCell[1, 3];
+        var b = new object[3, 1];
+        a[0, 0] = new MatrixCell(x);
+        Array.Copy(a, b, 3);
+        Array.Clear(a);
+        b[1, 0] = "bad";
+        a[0, 1] = new MatrixCell(x + 1);
+        try { Array.Copy(b, a, 3); }
+        catch (InvalidCastException)
+        {
+            Array.Clear(b);
+            GC.Collect();
+            return a[0, 1].Marker == x + 1 ? a[0, 0].Marker ^ 23 : x;
+        }
+        return x;
+    }
+
+    public static int RankOne(int x)
+    {
+        Array a = Array.CreateInstance(typeof(object), new[] { 3 }, new[] { -4 });
+        a.SetValue(new MatrixCell(x), -2);
+        var b = (Array)a.Clone();
+        a.SetValue(null, -2);
+        GC.Collect();
+        if (b.GetType() == typeof(object[]) || b.GetType().GetElementType() != typeof(object) ||
+            b.Rank != 1 || b.LongLength != 3 || b.GetLength(0) != 3 || b.GetLongLength(0) != 3 ||
+            b.GetLowerBound(0) != -4 || b.GetUpperBound(0) != -2) return x;
+        return ((MatrixCell)b.GetValue(-2)).Marker ^ 23;
+    }
+
+    public static int RankLimit(int x)
+    {
+        var lengths = new int[32];
+        var lower = new int[32];
+        lengths[31] = 3;
+        lower[31] = -9;
+        Array a = Array.CreateInstance(typeof(object), lengths, lower);
+        if (a.Rank != 32 || a.GetLowerBound(31) != -9 || a.GetUpperBound(31) != -7 ||
+            a.GetLongLength(31) != 3 || a.GetLength(0) != 0) return x;
+        int errors = 0;
+        try { a.GetLength(int.MinValue); } catch (IndexOutOfRangeException) { ++errors; }
+        try { a.GetLongLength(32); } catch (IndexOutOfRangeException) { ++errors; }
+        return errors == 2 && a.GetUpperBound(0) == -1 ? x ^ 23 : x;
+    }
+
+    public static int WideIndices(int x)
+    {
+        Array a = Array.CreateInstance(typeof(object), new[] { 2, 3 }, new[] { -2, 5 });
+        long[] index = new long[2];
+        index[0] = -1;
+        index[1] = 7;
+        a.SetValue(new MatrixCell(x), index);
+        int errors = 0;
+        try { a.GetValue((long[])null); } catch (ArgumentNullException) { ++errors; }
+        index[0] = 0x100000000L;
+        try { a.SetValue(null, index); } catch (ArgumentOutOfRangeException) { ++errors; }
+        try { a.GetValue(new[] { 0x100000000L }); }
+        catch (ArgumentOutOfRangeException) { return x; }
+        catch (ArgumentException) { ++errors; }
+        return errors == 3 ? ((MatrixCell)a.GetValue(-1L, 7L)).Marker ^ 23 : x;
+    }
+
+    public static int Interior(int x)
+    {
+        var a = (object[,])Array.CreateInstance(typeof(object), new[] { 2, 1 }, new[] { -2, 7 });
+        ref object value = ref a[-1, 7];
+        a = null;
+        GC.Collect();
+        value = new MatrixCell(x);
+        GC.Collect();
+        return ((MatrixCell)value).Marker ^ 23;
+    }
+}

@@ -1,0 +1,43 @@
+Test project F:/nclr-build/phase2-final
+      Start 15: make_fixtures
+      Start 39: assembly_oracle
+      Start 41: loading_alternative
+ 1/19 Test #41: loading_alternative ..............   Passed    5.34 sec
+      Start 42: loading_resources
+ 2/19 Test #39: assembly_oracle ..................   Passed    8.29 sec
+      Start  5: pe_test
+ 3/19 Test  #5: pe_test ..........................   Passed    0.48 sec
+      Start  6: tables_test
+ 4/19 Test  #6: tables_test ......................   Passed    0.58 sec
+      Start  7: signature_test
+ 5/19 Test  #7: signature_test ...................   Passed    0.44 sec
+      Start  8: program_test
+ 6/19 Test  #8: program_test .....................   Passed    0.63 sec
+      Start  9: execute_test
+ 7/19 Test  #9: execute_test .....................   Passed    0.42 sec
+      Start 31: compat_ir_test
+ 8/19 Test #31: compat_ir_test ...................   Passed    0.34 sec
+      Start 32: stack_types_test
+ 9/19 Test #32: stack_types_test .................   Passed    0.44 sec
+      Start 33: compat_numeric_test
+10/19 Test #33: compat_numeric_test ..............   Passed    0.35 sec
+      Start 38: compat_integer
+11/19 Test #15: make_fixtures ....................   Passed   14.28 sec
+      Start 20: invoke_test
+12/19 Test #20: invoke_test ......................   Passed    1.49 sec
+      Start 30: member_ref_test
+13/19 Test #30: member_ref_test ..................   Passed    0.30 sec
+      Start 40: assembly_refs_test
+14/19 Test #40: assembly_refs_test ...............   Passed    0.50 sec
+      Start 44: compat_linked
+15/19 Test #42: loading_resources ................   Passed   11.21 sec
+      Start 43: load_context_test
+16/19 Test #43: load_context_test ................   Passed    0.46 sec
+      Start 46: compat_intrinsics
+17/19 Test #38: compat_integer ...................   Passed    8.36 sec
+18/19 Test #46: compat_intrinsics ................   Passed   16.89 sec
+19/19 Test #44: compat_linked ....................   Passed   23.92 sec
+
+100% tests passed out of 19
+
+Total Test time (real) =  40.51 sec

@@ -1,0 +1,9 @@
+category,methoddefs,attr_marked,declaration_direct,declaration_direct_native,declaration_direct_original,declaration_direct_mixed,declaration_direct_unknown,static_v1_declarations,static_v1_unknown,potential_roots,potential_instances,potential_methoddefs,potential_service,potential_il,potential_no_linked_event,witness_native_instances,witness_native_generic,potential_witness_native,potential_without_linked_or_witness_native,potential_overlap_native_il,potential_overlap_native_service,potential_measured_union,priority_services,priority_service_instances,priority_service_defs,priority_il_instances,missing_binding_total
+InternalCall,207,46,67,61,0,0,6,22967,14610,7620,102,102,0,0,102,61,0,58,44,0,0,58,0,0,0,0,UNKNOWN
+QCall,390,0,0,0,0,0,0,22606,14598,7516,96,96,0,0,96,0,0,0,96,0,0,0,0,0,0,0,UNKNOWN
+IL_Intrinsic,2830,2830,2220,2120,24,1,77,26046,14977,7662,3698,728,9,24,3665,2120,694,537,3129,0,1,569,6939,9,4,24,UNKNOWN
+PInvoke,821,0,0,0,0,0,0,22470,14537,7514,140,140,0,0,140,0,0,0,140,0,0,0,0,0,0,0,UNKNOWN
+NoBody,923,0,608,206,0,0,402,1174,817,492,94,38,0,0,94,206,162,7,87,0,0,7,0,0,0,0,UNKNOWN
+Abstract,3737,1,2183,580,0,0,1603,2186,1606,0,0,0,0,0,0,443,80,0,0,0,0,0,0,0,0,0,UNKNOWN
+attr_any,2877,2877,2267,2167,24,1,77,26144,14978,7700,3744,774,9,24,3711,2167,695,583,3129,0,1,615,6939,9,4,24,UNKNOWN
+primary_four,4248,2876,2287,2181,24,1,83,26451,15158,7732,4036,1066,9,24,4003,2181,694,595,3409,0,1,627,6939,9,4,24,UNKNOWN

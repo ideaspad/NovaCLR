@@ -1,0 +1,87 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
+// The Python driver changes names and definition order without changing the target APIs.
+public static class Entry
+{
+    // WRAPPERS
+
+    public static int Scalar(int x) => unchecked(x + 42);
+    public static int Normal(int x) => Math.Sign(x);
+    public static int Native(int x) => Environment.Is64BitProcess ? int.PopCount(x) : x;
+    public static int Recovered(int x) => Environment.Is64BitProcess ? unchecked(x - 1) : x;
+}
+
+// Only the .NET reference process runs Main. NovaCLR receives individual i32(i32) methods.
+internal static class Program
+{
+    private static void Definition(Type type, string name)
+    {
+        MethodInfo method = type.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+        if (method == null || method.Module != typeof(object).Module ||
+            method.MethodImplementationFlags != MethodImplAttributes.InternalCall ||
+            method.GetMethodBody() != null || method.IsGenericMethod || type.IsGenericType)
+            throw new InvalidDataException(name);
+        string signature = Convert.ToHexString(method.Module.ResolveSignature(method.MetadataToken));
+        Console.Error.WriteLine($"definition\t{type.FullName}\t{name}\t{method.MetadataToken:X8}\t{signature}");
+    }
+
+    private static void Site(MetadataReader md, MethodInfo caller, int il)
+    {
+        byte[] body = caller.GetMethodBody().GetILAsByteArray();
+        if (body[il] != 0x28) throw new InvalidDataException(caller.Name);
+        int operand = BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(il + 1));
+        var member = md.GetMemberReference((MemberReferenceHandle)MetadataTokens.Handle(operand));
+        var owner = md.GetTypeReference((TypeReferenceHandle)member.Parent);
+        var scope = md.GetAssemblyReference((AssemblyReferenceHandle)owner.ResolutionScope);
+        MethodBase actual = caller.Module.ResolveMethod(operand);
+        string type = md.GetString(owner.Namespace) + "." + md.GetString(owner.Name);
+        string name = md.GetString(member.Name);
+        string sig = Convert.ToHexString(md.GetBlobBytes(member.Signature));
+        if (!actual.IsStatic || !actual.IsPublic || actual.Module != typeof(object).Module ||
+            actual.IsGenericMethod || actual.DeclaringType.FullName != type || actual.Name != name ||
+            sig != Convert.ToHexString(actual.Module.ResolveSignature(actual.MetadataToken)))
+            throw new InvalidDataException(name);
+        Console.Error.WriteLine($"site\t{caller.Name}\t{caller.MetadataToken:X8}\tIL_{il:X4}\t{operand:X8}\t" +
+            $"{scope.GetAssemblyName().FullName}\t{type}\t{name}\t{sig}\t{actual.MetadataToken:X8}");
+    }
+
+    public static void Main()
+    {
+        if (!Environment.Is64BitProcess) throw new PlatformNotSupportedException();
+        Module core = typeof(object).Module;
+        Console.Error.WriteLine($"core\t{core.ModuleVersionId}\t" +
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(core.Assembly.Location))));
+        Definition(typeof(Environment), "get_ExitCode");
+        Definition(typeof(Environment), "set_ExitCode");
+        Definition(typeof(JitInfo), "GetCompiledILBytes");
+        Definition(typeof(JitInfo), "GetCompiledMethodCount");
+        Definition(typeof(Marshal), "AreComObjectsAvailableForCleanup");
+        Definition(typeof(Marshal), "GetExceptionCode");
+        Definition(typeof(Marshal), "GetExceptionPointers");
+
+        using var file = File.OpenRead(typeof(Entry).Assembly.Location);
+        using var pe = new PEReader(file);
+        var md = pe.GetMetadataReader();
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        (Func<int, int> fn, int[] sites)[] probes = [
+            (Entry.Scalar, []),
+            // PROBES
+            (Entry.Normal, [1]), (Entry.Native, [0, 10]), (Entry.Recovered, [0])
+        ];
+        foreach (var probe in probes)
+        {
+            foreach (int il in probe.sites) Site(md, probe.fn.Method, il);
+            Console.WriteLine("Entry\t" + probe.fn.Method.Name + "\t" + string.Join("\t", inputs.Select(probe.fn)));
+        }
+    }
+}

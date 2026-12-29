@@ -1,0 +1,150 @@
+// Compile with C# 14 and the .NET 10 reference pack. The same PE is parsed
+// by the native probe, which receives no .NET execution services.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+public static class Mixed<T> where T : INumberBase<T>
+{
+    public static T Owner<S>(S value) where S : INumberBase<S> => T.CreateSaturating(value);
+    public static D Method<D>(T value) where D : INumberBase<D> => D.CreateTruncating(value);
+    public static T Literal(int value) => T.CreateChecked(value);
+    public static D Relay<D>(T value) where D : INumberBase<D> => Mixed<D>.Owner<T>(value);
+}
+
+public static class Conversions
+{
+    public static D Checked<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => D.CreateChecked(value);
+    public static D Reversed<D, S>(S value) where D : INumberBase<D> where S : INumberBase<S>
+        => D.CreateSaturating(value);
+    public static D Truncating<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => D.CreateTruncating(value);
+    public static D Ignore<S, D, U>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        where U : INumberBase<U> => D.CreateChecked(value);
+
+    // Every closed root below is a real nongeneric method in this PE.
+    /*ROOTS*/
+
+    // Tag each type by its exact CLI storage identity. The scalar ABI of
+    // the IL helper publishes I4 stack bits for small signed integer values.
+    static int Tag(Type type) => type == typeof(char) ? 3 : type == typeof(sbyte) ? 4 :
+        type == typeof(byte) ? 5 : type == typeof(short) ? 6 : type == typeof(ushort) ? 7 :
+        type == typeof(int) ? 8 : type == typeof(uint) ? 9 : type == typeof(long) ? 10 :
+        type == typeof(ulong) ? 11 : type == typeof(float) ? 12 : type == typeof(double) ? 13 :
+        type == typeof(nint) ? 24 : type == typeof(nuint) ? 25 : throw new InvalidOperationException();
+
+    static ulong Bits(object value) => value switch
+    {
+        char x => x, sbyte x => (uint)x, byte x => x, short x => (uint)x, ushort x => x,
+        int x => (uint)x, uint x => x, long x => (ulong)x, ulong x => x, nint x => (ulong)x, nuint x => x,
+        float x => BitConverter.SingleToUInt32Bits(x), double x => BitConverter.DoubleToUInt64Bits(x),
+        _ => throw new InvalidOperationException()
+    };
+
+    static string Slots(Type[] types) => types.Length == 0 ? "-" : string.Join(",", types.Select(Tag));
+
+    // The pinned CoreLib bodies use a direct helper or a constrained
+    // interface declaration. Resolve each edge in the original scope.
+    // This is a list of possible targets, not a list of observed calls.
+    static (MethodInfo Method, string Row) Helper(MethodInfo parent, int pc, Type owner, Type argument)
+    {
+        var il = parent.GetMethodBody().GetILAsByteArray();
+        int raw = BitConverter.ToInt32(il, pc + 1);
+        if (il[pc] != 0x28 || raw >> 24 != 43) throw new InvalidOperationException(parent.ToString());
+        var method = Resolve(parent, pc);
+        if (method.DeclaringType.IsInterface)
+        {
+            var map = owner.GetInterfaceMap(method.DeclaringType);
+            int index = Array.IndexOf(map.InterfaceMethods, method.GetGenericMethodDefinition());
+            method = map.TargetMethods[index].MakeGenericMethod(method.GetGenericArguments());
+        }
+        if (method.Module != typeof(object).Module || method.DeclaringType != owner ||
+            method.GetGenericArguments().Single() != argument || method.ReturnType != typeof(bool) ||
+            method.GetParameters() is not [_, { IsOut: true }])
+            throw new InvalidOperationException(method.ToString());
+        return (method, $"{raw} {method.MetadataToken} {Tag(method.GetGenericArguments().Single())}");
+    }
+
+    static void Run<S, D>(S[] values, Func<S, D> operation, string member)
+        where S : INumberBase<S> where D : INumberBase<D>
+    {
+        var root = operation.Method;
+        MethodInfo caller = root;
+        int depth = 0;
+        while (true)
+        {
+            var il = caller.GetMethodBody().GetILAsByteArray();
+            if (il.Length == 13 && il[0] == 2 && il[1] == 0xfe && il[2] == 0x16 && il[7] == 0x28 && il[^1] == 0x2a)
+                break;
+            if (il.Length != 7 || il[0] != 2 || il[1] != 0x28 || il[^1] != 0x2a || ++depth > 8)
+                throw new InvalidOperationException(caller.ToString());
+            caller = (MethodInfo)caller.Module.ResolveMethod(BitConverter.ToInt32(il, 2),
+                caller.DeclaringType.GetGenericArguments(), caller.GetGenericArguments());
+        }
+        var map = typeof(D).GetInterfaceMap(typeof(INumberBase<D>));
+        int index = Array.FindIndex(map.InterfaceMethods, method => method.Name == member);
+        var slot = map.InterfaceMethods[index];
+        var target = map.TargetMethods[index].MakeGenericMethod(typeof(S));
+        int first = target.DeclaringType.IsInterface ? 0x32 : 0x2c;
+        var from = Helper(target, first, typeof(D), typeof(S));
+        var to = Helper(target, first + 16, typeof(S), typeof(D));
+        var forwarding = to.Method.GetMethodBody().GetILAsByteArray();
+        string nested = forwarding is [2, 3, 0x28, _, _, _, 0x2b, 0x2a]
+            ? Helper(to.Method, 2, typeof(S), typeof(D)).Row : "0 0 0";
+        Console.WriteLine($"site {root.Name} {root.MetadataToken} {depth} {caller.MetadataToken} " +
+            $"{Slots(caller.DeclaringType.GetGenericArguments())} " +
+            $"{Slots(caller.GetGenericArguments())} {Tag(typeof(S))} {Tag(typeof(D))} " +
+            $"{slot.MetadataToken} {target.MetadataToken} {values.Length} {from.Row} {to.Row} {nested}");
+        foreach (S value in values)
+        {
+            try { Console.WriteLine($"{Bits(value)} 0 {Bits(operation(value))}"); }
+            catch (OverflowException) { Console.WriteLine($"{Bits(value)} 6 0"); }
+        }
+    }
+
+    static MethodInfo Resolve(MethodInfo caller, int at)
+    {
+        var il = caller.GetMethodBody().GetILAsByteArray();
+        if (il[at] == 0xfe && il[at + 1] == 0x16) at += 6;
+        if (il[at] != 0x28) throw new InvalidOperationException($"missing call {caller} IL_{at:X4}");
+        return (MethodInfo)caller.Module.ResolveMethod(BitConverter.ToInt32(il, at + 1),
+            caller.DeclaringType.GetGenericArguments(), caller.GetGenericArguments());
+    }
+
+    // Resolve the enumerator and span loop calls in the pinned System.Linq
+    // binary independently. Evaluate only the conversion, not the reduction.
+    static void SumCalls<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+    {
+        var entry = typeof(Enumerable).GetMethod("Sum", new[] { typeof(IEnumerable<S>) });
+        var outer = Resolve(entry, 1);
+        var inner = Resolve(outer, 0x15);
+        var slot = Resolve(outer, 0x39);
+        if (slot != Resolve(inner, 0xcb) || slot.Name != "CreateChecked" ||
+            slot.DeclaringType != typeof(INumberBase<D>) || slot.GetGenericArguments().Single() != typeof(S))
+            throw new InvalidOperationException("unexpected Sum closure");
+        var map = typeof(D).GetInterfaceMap(slot.DeclaringType);
+        int index = Array.FindIndex(map.InterfaceMethods, method => method == slot.GetGenericMethodDefinition());
+        Console.WriteLine($"linq {entry.MetadataToken} {outer.MetadataToken} {inner.MetadataToken} " +
+            $"{Slots(outer.GetGenericArguments())} {Slots(inner.GetGenericArguments())} " +
+            $"{Tag(typeof(S))} {Tag(typeof(D))} {slot.MetadataToken} {map.TargetMethods[index].MetadataToken} " +
+            $"{Bits(value)} {Bits(D.CreateChecked(value))}");
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            throw new InvalidOperationException("Expected .NET 10.0.14 on Windows x64");
+        /*RUN*/
+        SumCalls<int, int>(int.MinValue);
+        SumCalls<long, long>(long.MinValue);
+        SumCalls<float, double>(-123.75f);
+        SumCalls<double, double>(double.Epsilon);
+    }
+}

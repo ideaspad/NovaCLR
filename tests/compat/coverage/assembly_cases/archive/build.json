@@ -1,0 +1,21 @@
+{
+  "artifacts": {
+    "Oracle.dll": "e49ebe956453908f35bff96bcaffde718f4ae5ffe4cf99020ccb77432e8aa86b",
+    "Reader.dll": "ca5149391290163ddf55574c452c64c50a3f2c6f1a94eea2eab9778ff510fb24",
+    "high/Peer.dll": "72768dd4e28e4a4441de437f12052c42ce29d506c9b659265700d7136486c318",
+    "low/Peer.dll": "089c231a2bde54cc242e63e644602542f920a6fd9bb82847bd07d5ed224a1cb3",
+    "priority/AssemblyCases.dll": "7ceec60b7b43109bbe960d25f081bfecf26c8cb3b2f987c933d748ffb291b3bd",
+    "runtime.json": "d0fc8c40491e3234fd8b064a73aa4e720de2e1b761ffb5afbf9da96136785d62"
+  },
+  "inputs": {
+    "AssemblyCases.cs": "54374c8531113ef67c6592f477a9d9effe4369397a9b8857cda0edbe4df70f85",
+    "Calls.cs": "0402854c711d8dac9c0456f8649b602139c84a3d366c9d7cde4e29e87fcd2f47",
+    "FamilyCases.cs": "00420e0d17e696f99015650fd3ff66af2cb5a11bd96754208aa9fde3a92d56ed",
+    "Oracle.cs": "637c495b65faf54782a04ca9c7476ab503a5bd017b42a5de36a19a81fe08ea30",
+    "Payload.cs": "dc15485883fb0cec7e03e01424edf3e931657fe528698c87492c5d4b1a9df813",
+    "Signatures.cs": "b71c1b5c1b7a79dd2492ac09ada4936c8d83c278c1d12d5a876a9c3341ffd0e5",
+    "csc.dll": "f9ea6e4b51f4ac07b9005fddf3e5a0022d9d60cf95a1c404809de63ba6d0eb3b",
+    "fixture.py": "931ac0903720cd576d926af44e242c057fbe2138fa7d830c802c7f0d5ba42bba",
+    "pack": "184f28bcb165c069140837e5f8291e05fbd251c7dc19b964a3482084be92d328"
+  }
+}

@@ -1,0 +1,24 @@
+Static sites only {'direct': 279990, 'direct_closed': 60084, 'direct_open': 26442, 'dynamic_or_address': 137023, 'dynamic_or_address_closed': 11967, 'dynamic_or_address_open': 10033, 'indirect': 138, 'interface': 113, 'interface_closed': 16, 'interface_open': 2849, 'unknown_arguments': 850, 'unknown_member': 1153, 'unknown_owner': 166}
+Non-generic candidate declarations 10888 unique static instances 31518
+Stopped sites by instance {'dynamic_or_address': 21035, 'unknown_arguments': 333, 'indirect': 13, 'interface': 9318, 'unknown_member': 49, 'unknown_owner': 1}
+Potential reach by service or intrinsic, not a missing-binding count
+7539 System.Private.CoreLib:06000A81 System.Type::GetTypeFromHandle IL Intrinsic
+7528 System.Private.CoreLib:06000B35 System.Type::op_Equality IL Intrinsic
+7519 System.Private.CoreLib:060006FD System.RuntimeTypeHandle::ToIntPtr IL Intrinsic
+7519 System.Private.CoreLib:06000965 System.String::FastAllocateString InternalCall
+7517 System.Private.CoreLib:06000B36 System.Type::op_Inequality IL Intrinsic
+7514 System.Private.CoreLib:06000667 System.Math::Max IL Intrinsic
+7514 System.Private.CoreLib:06001E7A System.Span`1<Char>::get_Length IL Intrinsic
+7513 System.Private.CoreLib:06001CDA System.ReadOnlySpan`1<Char>::get_Length IL Intrinsic
+7512 System.Private.CoreLib:0600062B System.Math::Sqrt InternalCall Intrinsic
+7512 System.Private.CoreLib:0600066C System.Math::Max IL Intrinsic
+7512 System.Private.CoreLib:0600066D System.Math::Max IL Intrinsic
+7512 System.Private.CoreLib:0600067B System.Math::Min IL Intrinsic
+7511 System.Private.CoreLib:06000042 Interop+Globalization::<IsPredefinedLocale>g____PInvoke|32_0 PInvoke System.Globalization.Native!GlobalizationNative_IsPredefinedLocale
+7511 System.Private.CoreLib:060000F7 Interop+Kernel32::<GetLocaleInfoEx>g____PInvoke|34_0 PInvoke kernel32.dll!GetLocaleInfoEx
+7511 System.Private.CoreLib:0600035F System.Buffer::MemmoveInternal QCall QCall!Buffer_MemMove
+7511 System.Private.CoreLib:06000360 System.Buffer::BulkMoveWithWriteBarrierInternal InternalCall
+7511 System.Private.CoreLib:0600036B System.Buffer::Memmove<Char> IL Intrinsic
+7511 System.Private.CoreLib:06000590 System.Environment::<FailFast>g____PInvoke|11_0 QCall QCall!Environment_FailFast
+7511 System.Private.CoreLib:060005A5 System.Exception::GetMessageFromNativeResources QCall QCall!ExceptionNative_GetMessageFromNativeResources
+7511 System.Private.CoreLib:060005E0 System.GC::KeepAlive IL Intrinsic

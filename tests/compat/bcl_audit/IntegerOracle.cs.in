@@ -1,0 +1,58 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+using System.Numerics;
+
+public static class IntegerOracle
+{
+    private static Type Scalar(string name) => name switch
+    {
+        "char" => typeof(char), "sbyte" => typeof(sbyte), "byte" => typeof(byte),
+        "short" => typeof(short), "ushort" => typeof(ushort), "int" => typeof(int),
+        "uint" => typeof(uint), "long" => typeof(long), "ulong" => typeof(ulong),
+        "float" => typeof(float), "double" => typeof(double),
+        "nint" => typeof(nint), "nuint" => typeof(nuint),
+        _ => throw new ArgumentException(nameof(name))
+    };
+
+    private static int Implementation(string name)
+    {
+        if (!name.StartsWith("Case", StringComparison.Ordinal)) return 0;
+        string[] parts = name.Split('_');
+        Type source = Scalar(parts[1]), destination = Scalar(parts[2]);
+        string member = parts[0] switch
+        {
+            "Case0" => "CreateChecked",
+            "Case1" => "CreateSaturating",
+            "Case2" => "CreateTruncating",
+            _ => throw new ArgumentException(nameof(name))
+        };
+        var map = destination.GetInterfaceMap(typeof(INumberBase<>).MakeGenericType(destination));
+        var method = map.TargetMethods[Array.FindIndex(map.InterfaceMethods, m => m.Name == member)]
+                        .MakeGenericMethod(source);
+        if (method.ReturnType != destination || method.GetParameters()[0].ParameterType != source)
+            throw new InvalidOperationException("Unexpected conversion method");
+        return method.MetadataToken;
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8 || !BitConverter.IsLittleEndian)
+            throw new InvalidOperationException("Wrong reference image");
+        int[] inputs = [0, 1, -1, 127, 128, -129, 255, 256, -257, 32767, -32768, 32768, int.MinValue, int.MaxValue];
+        var methods = typeof(IntegerCalls).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        foreach (var method in methods)
+        {
+            var call = method.CreateDelegate<Func<int, int>>();
+            int token = Implementation(method.Name);
+            foreach (var value in inputs)
+            {
+                string expected;
+                try { expected = call(value).ToString(); }
+                catch (OverflowException ex) when (ex.HResult == unchecked((int)0x80131516)) { expected = "overflow"; }
+                Console.WriteLine($"{method.Name}\t{method.MetadataToken}\t{value}\t{expected}\t{token}");
+            }
+        }
+    }
+}

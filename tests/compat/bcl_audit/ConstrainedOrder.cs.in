@@ -1,0 +1,101 @@
+using System;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Greater<T>(T left, T right) where T : INumber<T> => T.Max(left, right);
+    private static T Smaller<T>(T left, T right) where T : INumber<T> => T.Min(left, right);
+    private static int Direction<T>(T value) where T : INumber<T> => T.Sign(value);
+    private static T Both<T>(T value, T lo, T hi) where T : INumber<T> => T.Max(T.Min(value, hi), lo);
+    private static T Twice<T>(T value, T a, T b) where T : INumber<T> => T.Max(T.Max(value, a), b);
+    private static U Second<T, U>(T unused, U a, U b) where U : INumber<U> => U.Min(a, b);
+    private static T Alias<T>(T value, T a) where T : INumber<T> => T.MaxNative(value, a);
+    private static int Relay<T>(T value, Func<int, int> map) where T : INumber<T> => map(T.Sign(value));
+    private static int Next(int value) => Greater(value, 0) * 17 + Smaller(value, 0) * 5 + 3;
+    private static int Checked(int value) => checked(value + int.MaxValue);
+
+    public static int Max(int x) => unchecked(Greater(x, -1) * 3 + 11);
+    public static int Min(int x) => unchecked(Smaller(1, x) * 5 - 7);
+    public static int Sign(int x) => Direction(x) * 31 + 23;
+    public static int Nested(int x) => Both(x, -13, 29) * 19 + Direction(x);
+    public static int Repeated(int x) => Twice(x, -123, 1);
+    public static int Scope(int x) => Second(5.5, x, -9);
+    public static int Mixed(int x) => Second("text", x, 8);
+    public static int Dual(int x) => 11 * Direction(x) + Direction(-(double)x);
+    public static int Fault(int x) => Relay(x, new Func<int, int>(Checked));
+    public static int Callback(int x) => Relay(x, new Func<int, int>(Next));
+    public static int Caught(int x)
+    {
+        try { return Relay(x, new Func<int, int>(Checked)); }
+        catch (OverflowException) { return Smaller(x, 47) + 5; }
+    }
+    public static int Before(int x)
+    {
+        try { return Greater(checked(x + 1), 5); }
+        catch (OverflowException) { return 83; }
+    }
+    public static int Legacy(int x) => Alias(x, -7);
+    public static int Floating(int x) => Direction((double)x);
+    public static int Direct(int x) => int.Sign(x);
+
+    private static void Sites(string name, params Type[] types)
+    {
+        var method = typeof(Entry).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
+            .MakeGenericMethod(types);
+        var il = method.GetMethodBody().GetILAsByteArray();
+        int count = 0;
+        for (int i = 0; i + 11 <= il.Length; ++i)
+        {
+            if (il[i] != 0xfe || il[i + 1] != 0x16 || il[i + 6] != 0x28) continue;
+            int constraint = BitConverter.ToInt32(il, i + 2);
+            int member = BitConverter.ToInt32(il, i + 7);
+            var receiver = method.Module.ResolveType(constraint, null, types);
+            var slot = (MethodInfo)method.Module.ResolveMethod(member, null, types);
+            if (receiver != typeof(int) || slot.DeclaringType != typeof(INumber<int>))
+                throw new InvalidOperationException("unexpected static interface");
+            var map = receiver.GetInterfaceMap(slot.DeclaringType);
+            int index = Array.IndexOf(map.InterfaceMethods, slot);
+            var target = map.TargetMethods[index];
+            var body = target.GetMethodBody().GetILAsByteArray();
+            int call = target.GetParameters().Length;
+            if (target.DeclaringType != receiver || target.ReturnType != typeof(int) ||
+                target.Name != slot.Name || body[call] != 0x28 || body[call + 5] != 0x2a)
+                throw new InvalidOperationException("unexpected physical method");
+            var helper = target.Module.ResolveMethod(BitConverter.ToInt32(body, call + 1));
+            if (helper.DeclaringType != typeof(Math) || helper.Name != target.Name)
+                throw new InvalidOperationException("unexpected helper");
+            Console.Error.WriteLine($"{name}\t{method.MetadataToken:X8}\t{constraint:X8}\tIL_{i + 6:X4}\t" +
+                $"{member:X8}\t{slot.MetadataToken:X8}\t{slot.Name}\t{target.MetadataToken:X8}\t" +
+                $"IL_{call:X4}\t{helper.MetadataToken:X8}");
+            count++;
+        }
+        if (count != ((name == nameof(Both) || name == nameof(Twice)) ? 2 : 1))
+            throw new InvalidOperationException("missing constrained call");
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        Console.Error.WriteLine(typeof(int).Assembly.Location);
+        foreach (var name in new[] { nameof(Greater), nameof(Smaller), nameof(Direction),
+                                     nameof(Both), nameof(Twice), nameof(Relay) })
+            Sites(name, typeof(int));
+        Sites(nameof(Second), typeof(double), typeof(int));
+        var direct = typeof(Entry).GetMethod(nameof(Direct));
+        var il = direct.GetMethodBody().GetILAsByteArray();
+        int operand = BitConverter.ToInt32(il, 2);
+        var real = direct.Module.ResolveMethod(operand);
+        if (il[1] != 0x28 || real.DeclaringType != typeof(int) || real.Name != "Sign")
+            throw new InvalidOperationException("wrong direct control");
+        Console.Error.WriteLine($"Direct\t{direct.MetadataToken:X8}\tIL_0001\t{operand:X8}\t{real.MetadataToken:X8}");
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int, int> op in new Func<int, int>[] {
+            Max, Min, Sign, Nested, Repeated, Scope, Mixed, Dual, Callback, Caught, Before, Legacy, Floating, Direct
+        })
+            Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join("\t", Array.ConvertAll(inputs, n => op(n)))}");
+    }
+}

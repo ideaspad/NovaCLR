@@ -1,0 +1,199 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Globalization;
+
+public static class Entry
+{
+    private static int Fingerprint(string s)
+    {
+        int hash = s.Length;
+        for (int i = 0; i < s.Length; ++i) hash = unchecked(31 * hash + s[i]);
+        return hash;
+    }
+
+    public static int Control(int x) => Fingerprint(string.Create(null, $" [{x,9:D4}|{x,-7:x6}]"));
+    public static int Invariant(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $" [{x,9:D4}|{x,-7:x6}]"));
+    public static int InvariantNumber(int x) => Fingerprint(string.Create(NumberFormatInfo.InvariantInfo, $"({x:D7})"));
+    public static int Provider(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "minus" };
+        return Fingerprint(string.Create(info, $"[{x,11:D04}|{x,-11:D6}|{x:X6}]"));
+    }
+    public static int Culture(int x)
+    {
+        var ci = new CultureInfo("");
+        ci.NumberFormat.NegativeSign = "(-)";
+        return Fingerprint(string.Create(ci, $"[{x:D4}|{x:G}]"));
+    }
+    public static int Handler(int x)
+    {
+        var info = new NumberFormatInfo();
+        var h = new DefaultInterpolatedStringHandler(0, 3, info);
+        h.AppendFormatted(x, 7, "D4");
+        info.NegativeSign = "neg";
+        h.AppendFormatted(x, -7, "D4");
+        return Fingerprint(h.ToStringAndClear());
+    }
+    public static int Builder(int x)
+    {
+        var sb = new StringBuilder();
+        sb.Append(CultureInfo.InvariantCulture, $"{x,8:D4}|{x,-10:x8}");
+        return Fingerprint(sb.ToString());
+    }
+    public static int SpanBuffer(int x)
+    {
+        Span<char> destination = new char[64];
+        bool ok = destination.TryWrite(CultureInfo.InvariantCulture, $"({x:D4})", out int count);
+        return ok ? count + destination[1] : -1;
+    }
+    public static int Buffered(int x)
+    {
+        Span<char> destination = new char[50];
+        return Fingerprint(string.Create(NumberFormatInfo.InvariantInfo, destination, $"({x,9:D3})"));
+    }
+    public static int Reuse(int x)
+    {
+        IFormatProvider provider = x < 0 ? NumberFormatInfo.InvariantInfo : CultureInfo.InvariantCulture;
+        var h = new DefaultInterpolatedStringHandler(2, 1, provider);
+        h.AppendFormatted(x, 7, "D4");
+        int first = Fingerprint(h.ToStringAndClear());
+        int empty = h.ToStringAndClear().Length;
+        h.AppendLiteral("[");
+        h.AppendFormatted(x, -6, "x");
+        h.AppendLiteral("]");
+        return unchecked(first * 31 + empty * 17 + Fingerprint(h.ToStringAndClear()));
+    }
+    public static int CultureDefault(int x)
+    {
+        var info = new CultureInfo("");
+        return Fingerprint(string.Create(info, $"[{x}|{x,-4}|{x,4:D3}]"));
+    }
+    public static int Mutable(int x)
+    {
+        var info = new NumberFormatInfo { NegativeSign = "a" };
+        var h = new DefaultInterpolatedStringHandler(2, 2, info);
+        h.AppendFormatted(x);
+        int first = Fingerprint(h.ToStringAndClear());
+        info.NegativeSign = "bb";
+        h.AppendFormatted(x, 10);
+        h.AppendFormatted(x, "D5");
+        return unchecked(first * 31 + Fingerprint(h.ToStringAndClear()));
+    }
+    public static int Fixed(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"[{x,9:F2}]"));
+    public static int Group(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:N0}"));
+    public static int BinaryHex(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture,
+        $"[{x,-18:B16}/{x,12:X8}/{x,24:D16}]"));
+
+    public static int Region(int x)
+    {
+        var groups = new int[2];
+        groups[0] = 2;
+        groups[1] = 3;
+        var info = new NumberFormatInfo
+        {
+            NegativeSign = "neg",
+            NumberDecimalSeparator = "::",
+            NumberGroupSeparator = "__",
+            NumberGroupSizes = groups,
+            NumberNegativePattern = 3,
+            NumberDecimalDigits = 3
+        };
+        groups[0] = 7;
+        return Fingerprint(string.Create(info, $"<{x,25:N}|{x,-21:F}|{x:N1}>"));
+    }
+
+    public static int RegionalBuffer(int x)
+    {
+        var ci = new CultureInfo("");
+        ci.NumberFormat.NumberGroupSeparator = "|";
+        ci.NumberFormat.NumberDecimalSeparator = ",";
+        ci.NumberFormat.NumberNegativePattern = 0;
+        Span<char> buf = new char[64];
+        string text = string.Create(ci, buf, $"[{x,24:n2}]");
+        return unchecked(Fingerprint(text) ^ (buf[1] << 16) ^ buf[24]);
+    }
+
+    public static int Changes(int x)
+    {
+        var info = new NumberFormatInfo();
+        var h = new DefaultInterpolatedStringHandler(1, 2, info);
+        h.AppendFormatted(x, "N2");
+        info.NumberGroupSeparator = "'";
+        info.NumberDecimalSeparator = ",";
+        h.AppendLiteral("|");
+        h.AppendFormatted(x, "N2");
+        return Fingerprint(h.ToStringAndClear());
+    }
+
+    public static int Exponent(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:E3}"));
+    public static int Custom(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:0000}"));
+
+    public static int General(int x) =>
+        Fingerprint(string.Create(CultureInfo.InvariantCulture, $"({x:G4}|{x:g11})"));
+
+    public static int Currency(int x)
+    {
+        var info = new NumberFormatInfo
+        {
+            CurrencySymbol = "NZ",
+            CurrencyDecimalSeparator = ":",
+            CurrencyGroupSeparator = "_",
+            CurrencyPositivePattern = 2,
+            CurrencyNegativePattern = 14
+        };
+        return Fingerprint(string.Create(info, $"[{x,26:C2}]"));
+    }
+
+    public static int Percentage(int x)
+    {
+        var info = new NumberFormatInfo
+        {
+            PercentSymbol = "pc",
+            PercentDecimalSeparator = ":",
+            PercentGroupSeparator = "_",
+            PercentPositivePattern = 2,
+            PercentNegativePattern = 3
+        };
+        return Fingerprint(string.Create(info, $"[{x,-25:p1}]"));
+    }
+
+    public static int Sections(int x) =>
+        Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:#,##0.00;(#,##0.00);'empty'}"));
+
+    public static int DenseGroups(int x)
+    {
+        var info = new NumberFormatInfo { NumberGroupSeparator = "_" };
+        var one = new int[1];
+        one[0] = 1;
+        info.NumberGroupSizes = one;
+        return Fingerprint(string.Create(info, $"{x:#,##0}"));
+    }
+
+    public static int SignedExponent(int x)
+    {
+        var info = new NumberFormatInfo { PositiveSign = "up", NegativeSign = "down", NumberDecimalSeparator = "," };
+        return Fingerprint(string.Create(info, $"{x:0.00E+00}"));
+    }
+
+    public static int Units(int x) =>
+        Fingerprint(string.Create(CultureInfo.InvariantCulture, $"[{x:0' kg'}|{x:0.0%}]"));
+
+    // Both holes in ReusedGrowth cross the 32- and 64-character boundaries.
+    public static int Growing(int x) => Fingerprint(string.Create(CultureInfo.InvariantCulture, $"{x:F40}"));
+
+    public static int ReusedGrowth(int x) =>
+        Fingerprint(string.Create(CultureInfo.InvariantCulture, $"[{x:F75}|{~x:F72}]"));
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

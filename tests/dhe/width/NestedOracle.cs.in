@@ -1,0 +1,65 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
+
+internal static class Oracle
+{
+    // Derive the signed high word using only the carry from the low word.
+    private static int Mix(int p, int child)
+    {
+        long sum = (long)p + child;
+        return unchecked((int)(sum + (sum >> 32)));
+    }
+
+    // Explicit 32-bit reference on .NET x64. The actual Wasm module runs separately.
+    private static int Word32(int p, string variant)
+    {
+        int arg = checked((p >> 1) + p * 2);
+        int divisor = (arg >> (variant == "EDIT" ? 3 : 2)) + (variant == "REBIND" ? 2 : 0);
+        int leaf = int.MinValue / divisor;
+        return Mix(p, Mix(p, leaf)) ^ (int)((uint)p >> 1);
+    }
+
+    private static string Outcome(Func<int, int> call, int value)
+    {
+        try
+        {
+            return call(value).ToString(CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException)
+        {
+            return nameof(OverflowException);
+        }
+        catch (DivideByZeroException)
+        {
+            return nameof(DivideByZeroException);
+        }
+    }
+
+    private static void Main(string[] paths)
+    {
+        if (IntPtr.Size != 8 || paths.Length != 5)
+        {
+            throw new InvalidOperationException("expected x64, inputs and four DLLs");
+        }
+        string[] variants = { "BASE", "MOVE", "EDIT", "REBIND" };
+        string[] inputs = File.ReadAllLines(paths[0]);
+        for (int i = 0; i < variants.Length; ++i)
+        {
+            var context = new AssemblyLoadContext(variants[i], isCollectible: true);
+            Assembly code = context.LoadFromAssemblyPath(Path.GetFullPath(paths[i + 1]));
+            MethodInfo entry = code.GetType("Rules", true).GetMethod("Tick");
+            Func<int, int> tick = entry.CreateDelegate<Func<int, int>>();
+            string variant = variants[i];
+            Func<int, int> word = p => Word32(p, variant);
+            foreach (string line in inputs)
+            {
+                int value = int.Parse(line, CultureInfo.InvariantCulture);
+                Console.WriteLine($"{variant} {value} {Outcome(tick, value)} {Outcome(word, value)}");
+            }
+            context.Unload();
+        }
+    }
+}

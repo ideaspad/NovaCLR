@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+
+public static class Entry
+{
+    public static int Single(int x)
+    {
+        float nan = BitConverter.Int32BitsToSingle(0x7fc01234);
+        float alt = BitConverter.Int32BitsToSingle(unchecked((int)0xffc00123));
+        var a = new List<float> { float.NegativeInfinity, -0f, nan, x, alt, 0f, float.PositiveInfinity };
+        int h = a.IndexOf(alt) * 17 + a.LastIndexOf(nan);
+        h = h * 17 + a.IndexOf(0f, 1);
+        h = h * 17 + a.LastIndexOf(-0f, 5);
+        h = h * 17 + a.IndexOf(nan, 3, 4);
+        h = h * 17 + a.LastIndexOf(alt, 3, 4);
+        return a.Contains(float.NaN) ? h + a.Count * a.Capacity : -101;
+    }
+
+    public static int Double(int x)
+    {
+        double nan = BitConverter.Int64BitsToDouble(0x7ff8000000000123L);
+        double alt = BitConverter.Int64BitsToDouble(unchecked((long)0xfff80000abcde123ul));
+        var a = new List<double>(2) { double.NegativeInfinity, -0d, nan, x, alt, 0d, double.PositiveInfinity };
+        int h = a.LastIndexOf(nan) * 17 + a.IndexOf(alt);
+        h = h * 17 + a.LastIndexOf(-0d, 5);
+        h = h * 17 + a.IndexOf(0d, 1);
+        h = h * 17 + a.LastIndexOf(alt, 3, 4);
+        h = h * 17 + a.IndexOf(nan, 3, 4);
+        return a.Contains(-0d) ? h + a.Count * a.Capacity : -102;
+    }
+
+    public static int Mixed(int x)
+    {
+        var s = new List<float>(4) { 1, -0f, float.NaN, x };
+        var d = new List<double> { 1, 0d, double.NaN, x };
+        var i = new List<int> { 1, 0, -1, x };
+        int h = s.IndexOf(x) * 17 + d.IndexOf(x);
+        GC.Collect();
+        h = h * 17 + i.LastIndexOf(x);
+        double[] b = [x, double.NaN];
+        h = h * 17 + d.LastIndexOf(double.NaN) + Array.LastIndexOf(b, double.NaN);
+        return h * 17 + s.LastIndexOf(float.NaN);
+    }
+
+    public static int Precision(int x)
+    {
+        double next = BitConverter.Int64BitsToDouble(0x3ff0000000000001L);
+        var a = new List<double> { 1d, double.PositiveInfinity, next, double.NaN, 1d };
+        int h = a.IndexOf(next) * 17 + a.LastIndexOf(next);
+        h = h * 17 + a.IndexOf(double.PositiveInfinity);
+        h = h * 17 + a.LastIndexOf(double.NegativeInfinity);
+        return h * 17 + a.IndexOf((double)x);
+    }
+
+    public static int Empty(int x)
+    {
+        var a = new List<float>(0);
+        var b = new List<double> { x };
+        if (a.Contains(0f) || b.Contains(double.NaN)) return -106;
+        int h = a.LastIndexOf(float.NaN, -1, 0) * 17 + a.IndexOf(-0f);
+        h = h * 17 + b.IndexOf((double)x, 1, 0);
+        return h * 17 + b.LastIndexOf((double)x, 0, 0);
+    }
+
+    public static int Null(int x)
+    {
+        List<double> a = null;
+        try { return a.LastIndexOf(double.NaN, -2, -1); }
+        catch (NullReferenceException) { return x + 13; }
+    }
+
+    public static int Count(int x)
+    {
+        var a = new List<float> { x, float.NaN, 0f };
+        try { return a.IndexOf(0f, 1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count") return -104;
+            return a.LastIndexOf(float.NaN) + e.Message.Length;
+        }
+    }
+
+    public static int Start(int x)
+    {
+        var a = new List<double> { double.NaN, x };
+        try { return a.LastIndexOf(0d, 2, -1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count") return -105;
+            return a.IndexOf(double.NaN) + e.Message.Length;
+        }
+    }
+
+    public static int Capacity(int x)
+    {
+        try { return new List<float>(-1).Count; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "capacity") return -107;
+            return new List<double>(2).LastIndexOf(x) + e.Message.Length;
+        }
+    }
+
+    public static int First(int x)
+    {
+        if (new List<float> { x }.Contains(float.NaN)) return -108;
+        return new List<double> { -0d, x }.IndexOf(0d);
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] { Single, Double, Mixed, Precision, Empty, Null, Count, Start, Capacity, First })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

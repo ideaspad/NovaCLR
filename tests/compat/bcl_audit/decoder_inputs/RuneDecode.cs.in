@@ -1,0 +1,111 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Single(int x)
+    {
+        try
+        {
+            char c = x == 0 ? '\0' : x == 1 ? '\ud7ff' : x == -1 ? '\ud800' : x < 0 ? '\udfff' : '\uffff';
+            return new Rune(c).Value;
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName.Length * -1000 - e.Message.Length;
+        }
+    }
+
+    public static int Pair(int x)
+    {
+        char high = x == 0 ? '\ud800' : x == 1 ? '\udbff' : x == -1 ? '\udc00' : '\ud83d';
+        char low = x == 0 ? '\udc00' : x == 1 ? '\udfff' : x < 0 ? '\ud800' : '\ude80';
+        try { return new Rune(high, low).Value; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return e.ParamName.Length * -1000 - e.Message.Length;
+        }
+    }
+
+    public static int Signed(int x)
+    {
+        Rune r = new Rune(42);
+        try { r = new Rune(x == 1 ? 0x10ffff : x == int.MaxValue ? 0x110000 : x); }
+        catch (ArgumentOutOfRangeException e) { return r.Value * -1000 - e.ParamName.Length; }
+        return r.Value;
+    }
+
+    public static int Unsigned(int x)
+    {
+        try { return new Rune(x == 0 ? 0xd800u : x == 1 ? 0xe000u : unchecked((uint)x)).Value; }
+        catch (ArgumentOutOfRangeException e) { return new Rune(0x10000u).Value + e.Message.Length; }
+    }
+
+    public static int Explicit(int x)
+    {
+        try
+        {
+            Rune a = (Rune)(x == 1 ? '\uffff' : 'C');
+            Rune b = (Rune)(x == 0 ? 0xd800 : 0x10000);
+            Rune c = (Rune)unchecked((uint)x);
+            return a.Value + b.Value + c.Value;
+        }
+        catch (ArgumentOutOfRangeException e) { return e.ParamName.Length * -1000 - e.Message.Length; }
+    }
+
+    public static int Decode(int x)
+    {
+        string s = x == 0 ? "" : x == 1 ? "\udbff" : x == -1 ? "\udc00" :
+                   x < 0 ? "\ud800\ud800" : "\U0010ffff!";
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf16(s, out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Slice(int x)
+    {
+        const string Source = "0\U0001f680\ud800A\udfff\uffff";
+        int offset = x == 0 ? 1 : x == 1 ? 2 : x == -1 ? 3 : x < 0 ? 4 : 6;
+        ReadOnlySpan<char> span = Source.AsSpan(offset);
+        int status = (int)Rune.DecodeFromUtf16(span, out Rune value, out int used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Array(int x)
+    {
+        char[] a = new char[4];
+        a[1] = x == 1 ? '\udc00' : '\ud800';
+        a[2] = x == -1 ? 'A' : '\udc00';
+        ReadOnlySpan<char> span = a.AsSpan(1, x == 0 ? 0 : x == int.MinValue ? 1 : 2);
+        int status = (int)Rune.DecodeFromUtf16(span, out Rune value, out int used);
+        int first = (status << 24) + (used << 21) + value.Value;
+        a[1] = '\udbff';
+        a[2] = '\udfff';
+        status = (int)Rune.DecodeFromUtf16(a.AsSpan(1, 2), out value, out used);
+        return first + (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Tail(int x)
+    {
+        string s = x == 0 ? "" : x == 1 ? "A\udbff" : x == -1 ? "\udc00" :
+                   x < 0 ? "\ud800A" : "X\U0010ffff";
+        int status = (int)Rune.DecodeLastFromUtf16(s, out Rune value, out int used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Properties(int x)
+    {
+        Rune r = new Rune(x == 0 ? 0 : x == 1 ? 127 : x == -1 ? 128 : x < 0 ? 0xffff : 0x10ffff);
+        return r.Value + (r.IsAscii ? 1 : 0) + (r.IsBmp ? 2 : 0) + r.Plane * 4
+            + r.Utf16SequenceLength * 1024 + r.Utf8SequenceLength * 4096;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        foreach (var f in new Func<int,int>[] { Single, Pair, Signed, Unsigned, Explicit, Decode, Slice, Array, Tail, Properties })
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                              + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+}

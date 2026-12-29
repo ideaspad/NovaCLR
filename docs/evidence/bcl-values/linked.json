@@ -1,0 +1,29 @@
+{
+  "by_instance": {
+    "System.Math::ThrowMinMaxException<Int64>": 2,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Double,UInt64>": 60,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<Single,UInt32>": 65,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<UInt32,Single>": 50,
+    "System.Runtime.CompilerServices.Unsafe::BitCast<UInt64,Double>": 45
+  },
+  "by_service": {
+    "System.ArgumentException::.ctor": 2,
+    "System.OverflowException::.ctor": 10,
+    "System.Runtime.CompilerServices.Unsafe::BitCast": 220,
+    "System.Runtime.Intrinsics.Vector128::get_IsHardwareAccelerated": 30,
+    "System.SR::Format": 2,
+    "System.SR::GetResourceString": 12
+  },
+  "by_throw": {
+    "System.Math::ThrowMinMaxException@IL_001B": 2,
+    "System.Math::ThrowNegateTwosCompOverflow@IL_000A": 10
+  },
+  "frames_returned": 823,
+  "frames_unwound": 26,
+  "legacy_returns": 55,
+  "method_specs": 222,
+  "roots_returned": 323,
+  "roots_unwound": 12,
+  "services": 276,
+  "throws": 12
+}

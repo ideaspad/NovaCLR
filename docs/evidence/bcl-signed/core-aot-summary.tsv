@@ -1,0 +1,8 @@
+group	mode	rows	frames	aot_hits	intrinsics
+IntPopCount	compiled	5	5	5	5
+IntPopCount	interpreted	5	5	0	5
+MathSign	linked	5	10	0	0
+core	child_interpreted	55	110	55	0
+core	compiled	116	171	171	0
+core	interpreted	116	171	0	0
+core	root_interpreted	55	110	55	0

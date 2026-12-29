@@ -1,0 +1,40 @@
+UpdateCTestConfiguration  from :F:/nclr-build/priority-1797572671806/b22/DartConfiguration.tcl
+Parse Config file:F:/nclr-build/priority-1797572671806/b22/DartConfiguration.tcl
+Test project F:/nclr-build/priority-1797572671806/b22
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 113
+    Start 113: compat_priority_missing_literal
+
+113: Test command: C:\Python314\python.exe "-B" "F:/nclr-build/priority-1797572671806/candidate22/tests/compat/priority/missing_literal/verify.py" "F:/nclr-build/priority-1797572671806/b22/tests/compat/priority" "--identity" "F:/nclr-build/priority-1797572671806/b22/tests/compat/priority/priority_literal_identity.exe"
+113: Working Directory: F:/nclr-build/priority-1797572671806/b22/tests/compat/priority
+113: Environment variables:
+113:  Platform=AnyCPU
+113:  LIB=
+113: Test timeout computed to be: 420
+113:   Determining projects to restore...
+113:   Restored C:\Users\admin\AppData\Local\Temp\missing-literal-fiuxvdox\Probe.csproj (in 294 ms).
+113:   Probe -> C:\Users\admin\AppData\Local\Temp\missing-literal-fiuxvdox\gen\Probe.dll
+113:
+113: Build succeeded.
+113:     0 Warning(s)
+113:     0 Error(s)
+113:
+113: Time Elapsed 00:00:11.88
+113: _DifferentEnum rejected id 0x1000003 at 0x6000005 IL_0
+113: _DifferentEnum rejected id 0x0 at 0x6000005 IL_0
+113: _Underlying rejected id 0x9 at 0x6000003 IL_0
+113: _Underlying rejected id 0x0 at 0x6000003 IL_0
+113: Both hosts: 45 caught, 80 rejected before execution, 5 recovery, 100 exact trace rows.
+1/1 Test #113: compat_priority_missing_literal ...   Passed   57.94 sec
+
+The following tests passed:
+	compat_priority_missing_literal
+
+100% tests passed out of 1
+
+Total Test time (real) =  58.71 sec

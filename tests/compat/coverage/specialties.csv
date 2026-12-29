@@ -1,0 +1,35 @@
+area,declarations,status,planned_check
+UNCLASSIFIED,0,NOT_RUN,逐项人工复核后给出任务和验证边界
+code-generation,58,NOT_RUN,核对生成代码特性、缩进层级和写入失败
+command-binding,3,NOT_RUN,核对可执行状态、参数类型、事件解绑与失败
+component-binding,205,NOT_RUN,核对绑定列表和属性变更通知的取消与重入
+component-licensing,42,NOT_RUN,在自建许可提供程序中核对成功、拒绝及释放
+component-lifecycle,43,NOT_RUN,核对容器命名、站点迁移和重复释放
+component-metadata,322,NOT_RUN,核对元数据默认值、继承、覆盖和属性筛选
+component-validation,3,NOT_RUN,核对名称验证与空字符串、非法字符拒绝
+designer-change-events,71,NOT_RUN,核对更名前后事件、取消与撤回事务
+designer-commands,107,NOT_RUN,核对命令标识、菜单选择、禁用与重复注册
+designer-serialization,93,NOT_RUN,核对组件引用、名称解析、回写和损坏存储
+designer-services,169,NOT_RUN,核对设计器宿主、服务查找和插件缺失
+drawing-colors,384,NOT_RUN,核对 ARGB、已知色、命名色与无效 HTML 颜色
+drawing-geometry,175,NOT_RUN,核对交并、空矩形、边界点与浮点转整数舍入
+masked-input,95,NOT_RUN,核对掩码、占位符、输入位置和失败提示
+metadata-updates,8,NOT_RUN,核对更新特性与目标不支持更新时的反馈
+model-display-metadata,92,NOT_RUN,核对资源名称解析、字段顺序及缺失元数据
+model-validation,115,NOT_RUN,核对多字段约束、空值与自定义验证错误集合
+object-cloning,1,NOT_RUN,核对复制后对象身份、共享成员与自定义复制行为
+pseudo-random,21,NOT_RUN,核对可重复种子、上下界与非法范围
+reliability-contracts,12,NOT_RUN,核对受限执行区域与不支持旧契约时的行为
+remoting,4,NOT_RUN,核对对象包装、解包与旧远程接口的拒绝
+service-resolution,1,NOT_RUN,核对服务类型匹配和缺失服务返回值
+transaction-enlistment,18,NOT_RUN,核对登记、准备、提交与强制回滚回调顺序
+transaction-lifecycle,109,NOT_RUN,对照嵌套作用域、隔离级别、超时与未完成释放
+transaction-promotion,21,NOT_RUN,检查提升标识和不支持分布式事务时的失败行为
+vb-coercion,206,NOT_RUN,核对 VB 变体转换、区域性、空值和溢出
+vb-finance,15,NOT_RUN,核对现金流、利率求解、边界参数与不收敛行为
+vb-interaction,56,NOT_RUN,按目标隔离验证交互枚举与无界面环境的行为
+vb-module-options,112,NOT_RUN,核对 VB 模块选项、内建常量与默认设置
+vb-operators,38,NOT_RUN,核对 VB 运算符、Like 匹配、比较与循环终止
+vb-project-state,25,NOT_RUN,核对项目错误对象、局部初始化和恢复后的状态
+vb-random,4,NOT_RUN,核对 VB 随机种子与重复取样顺序
+vb-strings,81,NOT_RUN,核对 VB 字符串索引、文本比较与控制字符

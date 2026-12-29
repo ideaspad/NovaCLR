@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>@assembly@</AssemblyName>
+    <AssemblyVersion>@version@</AssemblyVersion>
+    <PackageId>$(MSBuildProjectName)</PackageId>
+    <DefineConstants Condition="'@assembly@' == 'Leaf'">$(DefineConstants);ALTERNATIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../@source@.cs" />
+    <ProjectReference Include="../@dependency@/@dependency@.csproj" Condition="'@dependency@' != ''" />
+  </ItemGroup>
+</Project>

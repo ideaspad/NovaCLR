@@ -1,0 +1,338 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
+    static async ValueTask<int> Wait(Task<int> task) => await task;
+
+    [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
+    static async ValueTask Signal(Task<int> task) { await task; }
+
+    public static int Completed(int x)
+    {
+        ValueTask initial = default;
+        var value = ValueTask.CompletedTask;
+        var saved = value.Preserve();
+        if (!value.IsCompletedSuccessfully || saved.AsTask() != Task.CompletedTask) return -1;
+        saved.GetAwaiter().GetResult();
+        GC.Collect();
+        if (!initial.IsCompletedSuccessfully || value.AsTask() != saved.AsTask()) return -2;
+        return 256 + (x & 255);
+    }
+
+    public static int Inline(int x)
+    {
+        var value = new ValueTask<int>(x);
+        var saved = value.Preserve();
+        GC.Collect();
+        var first = saved.AsTask();
+        var other = saved.AsTask();
+        if (first.Result != x || other.Result != x || saved.Result != x) return -3;
+        if ((first == other) != (x >= -1 && x <= 8)) return -4;
+        return 512 + (x & 255);
+    }
+
+    public static int Wide(int x)
+    {
+        long word = ((long)(x ^ 71) << 32) | (uint)x;
+        var number = new ValueTask<long>(word).Preserve();
+        var zero = new ValueTask<double>(-0.0).Preserve();
+        var flag = new ValueTask<bool>(x > 0).Preserve();
+        GC.Collect();
+        if (number.Result != word || 1.0 / zero.Result != double.NegativeInfinity || flag.Result != (x > 0))
+            return -5;
+        return 768 + (x & 255);
+    }
+
+    public static int Backed(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var value = new ValueTask<int>(source.Task);
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        if (task != source.Task || task.IsCompleted) return -6;
+        source.SetResult(x);
+        var copy = saved.Preserve();
+        if (copy.AsTask() != task || task.Result != x) return -7;
+        return 1024 + (x & 255);
+    }
+
+    public static int BackedVoid(int x)
+    {
+        var expected = Task.CompletedTask;
+        var value = new ValueTask(expected);
+        var saved = value.Preserve();
+        GC.Collect();
+        if (saved.AsTask() != expected || value.AsTask() != expected) return -8;
+        return 1280 + (x & 255);
+    }
+
+    public static int Pool(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var value = Wait(source.Task);
+        source.SetResult(x);
+        GC.Collect();
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        if (task != saved.AsTask() || task.Result != x || task == source.Task) return -9;
+        if ((task == Task.FromResult(x)) != (x >= -1 && x <= 8)) return -10;
+        return 1536 + (x & 255);
+    }
+
+    public static int PoolVoid(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var value = Signal(source.Task);
+        source.SetResult(x);
+        var saved = value.Preserve();
+        GC.Collect();
+        var task = saved.AsTask();
+        if (task != saved.AsTask() || task != Task.CompletedTask || !task.IsCompletedSuccessfully) return -11;
+        return 1792 + (x & 255);
+    }
+
+    public static int Pending(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var saved = Wait(source.Task).Preserve();
+        var task = saved.AsTask();
+        if (task.IsCompleted || task == source.Task) return -12;
+        GC.Collect();
+        source.SetResult(x);
+        if (task != saved.AsTask() || task.Result != x || task == Task.FromResult(x)) return -13;
+        return 2048 + (x & 255);
+    }
+
+    public static int PendingVoid(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var saved = Signal(source.Task).Preserve();
+        var task = saved.AsTask();
+        if (task.IsCompleted) return -14;
+        GC.Collect();
+        source.SetResult(x);
+        if (task != saved.AsTask() || task == Task.CompletedTask || !task.IsCompletedSuccessfully) return -15;
+        return 2304 + (x & 255);
+    }
+
+    public static int Fault(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var error = new InvalidOperationException("identity");
+        var value = Wait(source.Task);
+        source.SetException(error);
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        if (!task.IsFaulted || task.IsCanceled) return -16;
+        try { return saved.GetAwaiter().GetResult(); }
+        catch (InvalidOperationException first)
+        {
+            if (first != error) return -17;
+        }
+        GC.Collect();
+        try { return saved.Result; }
+        catch (InvalidOperationException second)
+        {
+            if (second != error || saved.AsTask() != task) return -18;
+        }
+        var next = new TaskCompletionSource<int>();
+        var recovered = Wait(next.Task).Preserve();
+        next.SetResult(x);
+        if (recovered.Result != x || task == recovered.AsTask()) return -19;
+        return 2560 + (x & 255);
+    }
+
+    public static int FaultVoid(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var error = new InvalidOperationException("same");
+        var value = Signal(source.Task);
+        source.SetException(error);
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        if (!task.IsFaulted || task.IsCanceled) return -20;
+        GC.Collect();
+        try { saved.GetAwaiter().GetResult(); }
+        catch (InvalidOperationException caught)
+        {
+            if (caught != error || saved.AsTask() != task) return -21;
+            return 2816 + (x & 255);
+        }
+        return -22;
+    }
+
+    public static int Cancel(int x)
+    {
+        var cts = new CancellationTokenSource();
+        var source = new TaskCompletionSource<int>();
+        var value = Wait(source.Task);
+        cts.Cancel();
+        source.SetCanceled(cts.Token);
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        GC.Collect();
+        if (!task.IsCanceled || task.IsFaulted || saved.AsTask() != task) return -23;
+        try { return task.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException ex) { return ex.CancellationToken == cts.Token ? 3072 + (x & 255) : -24; }
+    }
+
+    public static int CancelVoid(int x)
+    {
+        var cts = new CancellationTokenSource();
+        var source = new TaskCompletionSource<int>();
+        var value = Signal(source.Task);
+        cts.Cancel();
+        source.SetCanceled(cts.Token);
+        var saved = value.Preserve();
+        var task = saved.AsTask();
+        GC.Collect();
+        if (!task.IsCanceled || task.IsFaulted || saved.AsTask() != task) return -25;
+        try { task.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException ex) { return ex.CancellationToken == cts.Token ? 3328 + (x & 255) : -26; }
+        return -27;
+    }
+
+    public static int PendingFault(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var error = new InvalidOperationException("later");
+        var saved = Signal(source.Task).Preserve();
+        var task = saved.AsTask();
+        GC.Collect();
+        source.SetException(error);
+        if (!task.IsFaulted || saved.AsTask() != task) return -28;
+        try { task.GetAwaiter().GetResult(); }
+        catch (InvalidOperationException ex) { return ex == error ? 3584 + (x & 255) : -29; }
+        return -30;
+    }
+
+    public static int PendingCancel(int x)
+    {
+        var source = new TaskCompletionSource<int>();
+        var saved = Signal(source.Task).Preserve();
+        var task = saved.AsTask();
+        GC.Collect();
+        source.SetCanceled(new CancellationToken(true));
+        if (!task.IsCanceled || saved.AsTask() != task) return -31;
+        try { task.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException ex)
+        {
+            return ex.CancellationToken.IsCancellationRequested ? 3840 + (x & 255) : -32;
+        }
+        return -33;
+    }
+
+    // Isolated roots for malformed dependency tests. No earlier call may reject.
+    public static int Probe(int x)
+    {
+        ValueTask<int> value = default;
+        return value.Preserve().Result + x;
+    }
+
+    public static int ProbeVoid(int x)
+    {
+        ValueTask value = default;
+        return value.Preserve().IsCompletedSuccessfully ? x : -34;
+    }
+
+    public static int ProbeTask(int x)
+    {
+        ValueTask initial = default;
+        var task = Task.CompletedTask;
+        return initial.IsCompletedSuccessfully && task.IsCompletedSuccessfully ? x : -35;
+    }
+
+    public static void Main()
+    {
+        var core = typeof(Task).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        foreach (int token in new[] {
+            0x0600479D, 0x06004783, 0x06004777, 0x06004534, 0x06004782, 0x0600479C, 0x06004794,
+            0x06004774, 0x06004784, 0x0600479E, 0x060045AB, 0x060045AC, 0x0600478D, 0x060047A7,
+            0x06004459, 0x060045AA, 0x0600445B
+        })
+            Inspect.Report(core.ResolveMethod(token)!, null);
+        var values = new[] { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] {
+            Completed, Inline, Wide, Backed, BackedVoid, Pool, PoolVoid, Pending, PendingVoid,
+            Fault, FaultVoid, Cancel, CancelVoid, PendingFault, PendingCancel, Probe, ProbeVoid, ProbeTask
+        })
+        {
+            Inspect.Report(run.Method, run.Method.Name);
+            Console.WriteLine("Entry\t" + run.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}
+
+static class Inspect
+{
+    static readonly Dictionary<short, OpCode> Codes = new();
+
+    static Inspect()
+    {
+        foreach (var f in typeof(OpCodes).GetFields(BindingFlags.Static | BindingFlags.Public))
+            if (f.GetValue(null) is OpCode op) Codes[op.Value] = op;
+    }
+
+    public static void Report(MethodBase method, string? entry)
+    {
+        var body = method.GetMethodBody()!.GetILAsByteArray()!;
+        if (entry == null)
+        {
+            // Multiple methods return default(ValueTask) with identical code.
+            // Locate this method's own bytes via its MethodDef, including when
+            // the runtime pack coalesces bodies at the same RVA.
+            using var stream = System.IO.File.OpenRead(method.Module.FullyQualifiedName);
+            using var pe = new PEReader(stream);
+            var handle = MetadataTokens.MethodDefinitionHandle(method.MetadataToken & 0x00ffffff);
+            int rva = pe.GetMetadataReader().GetMethodDefinition(handle).RelativeVirtualAddress;
+            if (!pe.PEHeaders.TryGetDirectoryOffset(new DirectoryEntry(rva, 1), out int offset))
+                throw new BadImageFormatException();
+            var header = pe.GetSectionData(rva).GetReader().ReadUInt16();
+            offset += (header & 3) == 2 ? 1 : (header >> 12) * 4;
+            Console.Error.WriteLine($"body\t{method.MetadataToken:X8}\t{offset}\t{Convert.ToHexString(body)}");
+        }
+        var scalar = new[] { typeof(int) };
+        for (int i = 0; i < body.Length;)
+        {
+            int pc = i;
+            short key = body[i++];
+            if (key == 0xfe) key = (short)(0xfe00 | body[i++]);
+            var op = Codes[key];
+            if (op == OpCodes.Call || op == OpCodes.Callvirt || op == OpCodes.Newobj)
+            {
+                var operand = BitConverter.ToInt32(body, i);
+                var target = method.Module.ResolveMethod(operand, scalar, scalar)!;
+                var owner = target.DeclaringType!;
+                if (owner.IsGenericType) owner = owner.GetGenericTypeDefinition();
+                if (entry == null ||
+                    (owner == typeof(Task) || owner == typeof(ValueTask) || owner == typeof(ValueTask<>)) &&
+                    (target.Name == "get_CompletedTask" || target.Name == "AsTask" || target.Name == "Preserve"))
+                {
+                    var label = entry ?? "edge";
+                    Console.Error.WriteLine($"{label}\t{method.MetadataToken:X8}\tIL_{pc:X4}\t{operand:X8}\t" +
+                        $"{target.MetadataToken:X8}\t{owner.FullName}::{target.Name}");
+                }
+            }
+            i += op.OperandType switch {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineVar or OperandType.ShortInlineI or OperandType.ShortInlineBrTarget => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(body, i),
+                _ => 4
+            };
+        }
+    }
+}

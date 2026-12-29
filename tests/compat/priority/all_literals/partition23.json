@@ -1,0 +1,162 @@
+{
+  "worklist_sha256": "6fa321da0b18e0d6542bbfe088abfa4d504621ebc8d0d26c58dbb001979d8d89",
+  "reflection_sha256": "a806b93303774c26fd64dc6853f6e649283df72ea5f2fa56b1c5a8c2b5895319",
+  "inline_sha256": "5e6704dabfc23b6b8161c58445a424ce977319e2694b3311c055593bf8d78aeb",
+  "direct_credits_added": 0,
+  "without_managed_index": 48679,
+  "verified_public_literals": 5577,
+  "other_declarations": 43102,
+  "other_by_kind": {
+    "constructor": 3165,
+    "event": 124,
+    "field": 911,
+    "method": 31272,
+    "property": 7630
+  },
+  "by_task": {
+    "TASK-024": {
+      "without_index": 18,
+      "verified_literals": 18,
+      "other": 0
+    },
+    "TASK-025": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-026": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-027": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-028": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-029": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-030": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-031": {
+      "without_index": 0,
+      "verified_literals": 0,
+      "other": 0
+    },
+    "TASK-032": {
+      "without_index": 11,
+      "verified_literals": 11,
+      "other": 0
+    },
+    "TASK-033": {
+      "without_index": 17,
+      "verified_literals": 17,
+      "other": 0
+    },
+    "TASK-034": {
+      "without_index": 12690,
+      "verified_literals": 112,
+      "other": 12578
+    },
+    "TASK-035": {
+      "without_index": 223,
+      "verified_literals": 24,
+      "other": 199
+    },
+    "TASK-036": {
+      "without_index": 3522,
+      "verified_literals": 891,
+      "other": 2631
+    },
+    "TASK-037": {
+      "without_index": 567,
+      "verified_literals": 27,
+      "other": 540
+    },
+    "TASK-038": {
+      "without_index": 851,
+      "verified_literals": 51,
+      "other": 800
+    },
+    "TASK-039": {
+      "without_index": 2002,
+      "verified_literals": 13,
+      "other": 1989
+    },
+    "TASK-040": {
+      "without_index": 2307,
+      "verified_literals": 172,
+      "other": 2135
+    },
+    "TASK-041": {
+      "without_index": 1168,
+      "verified_literals": 122,
+      "other": 1046
+    },
+    "TASK-042": {
+      "without_index": 701,
+      "verified_literals": 92,
+      "other": 609
+    },
+    "TASK-043": {
+      "without_index": 1778,
+      "verified_literals": 340,
+      "other": 1438
+    },
+    "TASK-044": {
+      "without_index": 2196,
+      "verified_literals": 377,
+      "other": 1819
+    },
+    "TASK-045": {
+      "without_index": 4250,
+      "verified_literals": 1213,
+      "other": 3037
+    },
+    "TASK-046": {
+      "without_index": 4185,
+      "verified_literals": 705,
+      "other": 3480
+    },
+    "TASK-047": {
+      "without_index": 7667,
+      "verified_literals": 568,
+      "other": 7099
+    },
+    "TASK-048": {
+      "without_index": 1709,
+      "verified_literals": 309,
+      "other": 1400
+    },
+    "TASK-049": {
+      "without_index": 2778,
+      "verified_literals": 490,
+      "other": 2288
+    },
+    "TASK-050": {
+      "without_index": 2,
+      "verified_literals": 2,
+      "other": 0
+    },
+    "TASK-051": {
+      "without_index": 37,
+      "verified_literals": 23,
+      "other": 14
+    }
+  },
+  "files": {
+    "constants.csv": "f9aa94370714f4387101cf2badb2be06c9633b0256413f7282493e458b9432de",
+    "other.csv": "5a548d9ca85ffcafa9516a4e6b8ec1246c576f813fc9b35635a04830540d4d21"
+  }
+}

@@ -1,6 +1,6 @@
 # DESIGN-007 泛型、内部引用与异常
 
-[REQ-007](../product/PRD.md) · [ADR-0002](../adr/0002-net10.md) · [BR-007](../domain/business-rules.md) · P3 · 实施设计，未实现
+[REQ-007](../product/PRD.md) · [ADR-0002](../adr/0002-net10.md) · [BR-007](../domain/business-rules.md) · P3
 
 ## 1. 需求背景
 
@@ -16,7 +16,7 @@ C# 语言功能经常依赖多种运行时语义。
 
 ## 4. 当前基础
 
-已有微软 C04 正例，边界与异常结果需扩充。
+[TASK-007 实施单](../tasks/007-semantics.md)区分微软参考输出、原生服务和真实 DLL 的 NovaCLR 执行。C04 通过[内部执行器](../../src/vm/semantics/execute.cpp)处理 i32 数组、闭合的 `ReadOnlySpan<int>` 和内部引用，另有受限的 catch 与 finally 测试。公开标量入口不传数组地址。通用泛型共享、完整异常对象身份与跨版本复用仍需验证。
 
 ## 5. 总体设计
 

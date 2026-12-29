@@ -1,0 +1,11 @@
+caller,site,opcode,operand,entry,caller_method,dispatch_site,handler,old_id,new_id,calls
+TaskExecObserver32Cases::PendingFailure,IL_0041,28,0A0047C5,TaskExecObserver32Cases::PendingFailure,06001981,IL_0041,100DC,00000019,0000001A,5
+TaskExecObserver32Cases::TaskConfiguredUnsafeRegister,IL_003A,28,0A0047C6,TaskExecObserver32Cases::TaskConfiguredUnsafeRegister,06001983,IL_003A,100DC,00000019,0000001A,5
+TaskExecObserver32Cases::TaskUnsafeRegister,IL_0031,28,0A0047C8,TaskExecObserver32Cases::TaskUnsafeRegister,06001985,IL_0031,100BA,00000044,00000052,5
+TaskExecObserver32Cases::TypedConfiguredUnsafeRegister,IL_003B,28,0A0047CB,TaskExecObserver32Cases::TypedConfiguredUnsafeRegister,06001987,IL_003B,100DC,00000019,0000001A,5
+TaskExecObserver32Cases::TypedUnsafeRegister,IL_0032,28,0A0047CD,TaskExecObserver32Cases::TypedUnsafeRegister,06001989,IL_0032,100BA,00000044,00000052,5
+TaskExecObserver32Cases::TypedValueConfiguredUnsafeRegister,IL_003E,28,0A0047D1,TaskExecObserver32Cases::TypedValueConfiguredUnsafeRegister,0600198F,IL_003E,100DC,00000019,0000001A,5
+TaskExecObserver32Cases::TypedValueUnsafeRegister,IL_0035,28,0A0047D3,TaskExecObserver32Cases::TypedValueUnsafeRegister,06001991,IL_0035,100BA,00000044,00000052,5
+TaskExecObserver32Cases::ValueConfiguredUnsafeRegister,IL_003D,28,0A0047C5,TaskExecObserver32Cases::ValueConfiguredUnsafeRegister,0600198B,IL_003D,100DC,00000019,0000001A,5
+TaskExecObserver32Cases::ValueUnsafeRegister,IL_0034,28,0A0047CF,TaskExecObserver32Cases::ValueUnsafeRegister,0600198D,IL_0034,100BA,00000044,00000052,5
+TaskExecObserver32Cases::YieldUnsafeRegister,IL_0034,28,0A0047D5,TaskExecObserver32Cases::YieldUnsafeRegister,06001993,IL_0034,100DC,00000019,0000001A,5

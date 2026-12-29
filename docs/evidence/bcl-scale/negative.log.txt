@@ -1,0 +1,63 @@
+REJECT main missing 0600044E invalid Decimal.Clamp path 06000473 (7, 47, 53)
+REJECT main IL as service 0600044E missing Decimal.Clamp original IL
+REJECT main missing 0600044B invalid Decimal.Clamp path 06000473 (1, 47, 53)
+REJECT main IL as service 0600044B missing Decimal.Clamp original IL
+REJECT main missing 0600045C invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 96, 116, 128)
+REJECT main IL as service 0600045C missing Decimal.Clamp original IL
+REJECT main missing 06001CD9 invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 116, 128)
+REJECT main IL as service 06001CD9 missing Decimal.Clamp original IL
+REJECT main missing 0600063A invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 96, 116)
+REJECT main IL as service 0600063A missing Decimal.Clamp original IL
+REJECT main missing 0600063C invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 96, 128)
+REJECT main IL as service 0600063C missing Decimal.Clamp original IL
+REJECT main missing 0600063E invalid Decimal.Clamp path 0600063C ()
+REJECT main IL as service 0600063E missing Decimal.Clamp original IL
+REJECT main missing 06000699 invalid Decimal.Clamp path 0600063E (0,)
+REJECT main IL as service 06000699 missing Decimal.Clamp original IL
+REJECT main missing service 0600812F invalid Decimal.Clamp path 0600045C ()
+REJECT main service as IL 0600812F missing or reclassified Decimal.Clamp service
+REJECT main missing service 06008364 invalid Decimal.Clamp path 06001CD9 ()
+REJECT main service as IL 06008364 missing or reclassified Decimal.Clamp service
+REJECT main missing service 060077FE invalid Decimal.Clamp path 0600063E (27,)
+REJECT main service as IL 060077FE missing or reclassified Decimal.Clamp service
+REJECT main wrong MethodSpec 0600812F wrong Decimal.Clamp edge or target
+REJECT main wrong MethodSpec 06008364 wrong Decimal.Clamp edge or target
+REJECT main wrong span MemberRef wrong Decimal.Clamp edge or target
+REJECT main wrong original comparison site invalid Decimal.Clamp path 060003F3 (5,)
+REJECT main hardware branch invalid Decimal.Clamp path 0600063E (0, 12)
+REJECT reverse missing 0600044E invalid Decimal.Clamp path 06000473 (7, 47, 53, 102)
+REJECT reverse IL as service 0600044E missing Decimal.Clamp original IL
+REJECT reverse missing 0600044B invalid Decimal.Clamp path 06000473 (1, 47, 53, 102)
+REJECT reverse IL as service 0600044B missing Decimal.Clamp original IL
+REJECT reverse missing 0600045C invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 96, 116, 128)
+REJECT reverse IL as service 0600045C missing Decimal.Clamp original IL
+REJECT reverse missing 06001CD9 invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 116, 128)
+REJECT reverse IL as service 06001CD9 missing Decimal.Clamp original IL
+REJECT reverse missing 0600063A invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 96, 116)
+REJECT reverse IL as service 0600063A missing Decimal.Clamp original IL
+REJECT reverse missing 0600063C invalid Decimal.Clamp path 06000474 (22, 29, 36, 44, 86, 96, 128)
+REJECT reverse IL as service 0600063C missing Decimal.Clamp original IL
+REJECT reverse missing 0600063E invalid Decimal.Clamp path 0600063C ()
+REJECT reverse IL as service 0600063E missing Decimal.Clamp original IL
+REJECT reverse missing 06000699 invalid Decimal.Clamp path 0600063E (0,)
+REJECT reverse IL as service 06000699 missing Decimal.Clamp original IL
+REJECT reverse missing service 0600812F invalid Decimal.Clamp path 0600045C ()
+REJECT reverse service as IL 0600812F missing or reclassified Decimal.Clamp service
+REJECT reverse missing service 06008364 invalid Decimal.Clamp path 06001CD9 ()
+REJECT reverse service as IL 06008364 missing or reclassified Decimal.Clamp service
+REJECT reverse missing service 060077FE invalid Decimal.Clamp path 0600063E (27,)
+REJECT reverse service as IL 060077FE missing or reclassified Decimal.Clamp service
+REJECT reverse wrong MethodSpec 0600812F wrong Decimal.Clamp edge or target
+REJECT reverse wrong MethodSpec 06008364 wrong Decimal.Clamp edge or target
+REJECT reverse wrong span MemberRef wrong Decimal.Clamp edge or target
+REJECT reverse wrong original comparison site invalid Decimal.Clamp path 060003F3 (5,)
+REJECT reverse hardware branch invalid Decimal.Clamp path 0600063E (0, 12)
+REJECT reverse missing service 06001F56 invalid Decimal.Clamp path 060020DB ()
+REJECT reverse missing service 06001F58 invalid Decimal.Clamp path 06000693 (0, 22, 27)
+REJECT reverse missing service 06000C87 invalid Decimal.Clamp path 06000693 (0, 17, 27)
+REJECT reverse wrong Decimal MethodSpec wrong Decimal.Clamp edge or target
+REJECT reverse wrong throw offset invalid Decimal.Clamp path 06000693 (0, 17, 22, 26)
+REJECT reverse missing throw managed.tsv row 45: unwind without a propagating throw
+REJECT reverse missing unwind truncated typed frame
+REJECT reverse continued after throw invalid Decimal.Clamp path 06000693 (0, 17, 22, 27, 22)
+PASS 62 actual trace mutations all rejected; pristine replays recovered

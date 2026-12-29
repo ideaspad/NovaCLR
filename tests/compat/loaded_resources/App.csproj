@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(DynamicOnly)' == 'true'">
+    <DefineConstants>$(DefineConstants);DYNAMIC_ONLY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Catalog.csproj" Condition="'$(DynamicOnly)' != 'true'" />
+    <EmbeddedResource Include="entry.resx" LogicalName="Labels.resources" />
+    <EmbeddedResource Include="entry.txt" LogicalName="Neutral.bin" />
+  </ItemGroup>
+</Project>

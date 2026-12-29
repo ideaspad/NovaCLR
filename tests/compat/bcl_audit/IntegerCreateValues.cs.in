@@ -1,0 +1,71 @@
+using System;
+using System.Numerics;
+
+public static class Entry
+{
+    private static D Checked<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D> =>
+        D.CreateChecked(value);
+    private static D Saturating<D, S>(S value) where S : INumberBase<S> where D : INumberBase<D> =>
+        D.CreateSaturating(value);
+    private static D Truncating<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D> =>
+        D.CreateTruncating(value);
+
+    /*ROOTS*/
+
+    public static int OwnerInt(int x) => (int)Destination<Int128>.Create(x);
+    public static int OwnerDecimal(int x) => decimal.GetBits(Destination<decimal>.Create((uint)x))[0];
+    public static int OwnerUInt(int x) => (int)Source<int>.Create<UInt128>(x);
+    public static int Literal(int x) => decimal.GetBits(Destination<decimal>.Literal(x))[3];
+    public static int SignExtension(int x) => (int)(Checked<long, Int128>((long)x << 32) >> 96);
+    public static int DecimalFlags(int x) => decimal.GetBits(Checked<long, decimal>((long)x << 32))[3];
+    public static int HighWord(int x) => (int)(Checked<ulong, UInt128>((ulong)(uint)x << 32) >> 32);
+    public static int Truncated(int x) => (int)(Truncating<int, UInt128>(x) >> 96);
+    public static int Saturated(int x) => (int)Saturating<UInt128, int>(x);
+    public static int Recover(int x)
+    {
+        try { return (int)Checked<int, UInt128>(x); }
+        catch (OverflowException) { return decimal.GetBits(Checked<int, decimal>(x))[3]; }
+    }
+    public static int Primitive(int x) => Checked<int, long>(x) < 0 ? -1 : 1;
+    public static int Direct(int x) => (int)Int128.CreateTruncating(x);
+    public static int HalfControl(int x) => (int)Saturating<Half, int>(x);
+
+    private static void Row(string name, Func<int, int> f)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine($"Entry\t{name}\t{string.Join('\t', Array.ConvertAll(values, f.Invoke))}");
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        /*ROWS*/
+        Row(nameof(OwnerInt), OwnerInt);
+        Row(nameof(OwnerDecimal), OwnerDecimal);
+        Row(nameof(OwnerUInt), OwnerUInt);
+        Row(nameof(Literal), Literal);
+        Row(nameof(SignExtension), SignExtension);
+        Row(nameof(DecimalFlags), DecimalFlags);
+        Row(nameof(HighWord), HighWord);
+        Row(nameof(Truncated), Truncated);
+        Row(nameof(Saturated), Saturated);
+        Row(nameof(Recover), Recover);
+        Row(nameof(Primitive), Primitive);
+        Row(nameof(Direct), Direct);
+        Row(nameof(HalfControl), HalfControl);
+    }
+}
+
+public static class Destination<T> where T : INumberBase<T>
+{
+    public static T Create<S>(S x) where S : INumberBase<S> => T.CreateChecked(x);
+    public static T Literal(int x) => T.CreateTruncating(x);
+}
+
+public static class Source<T> where T : INumberBase<T>
+{
+    public static D Create<D>(T x) where D : INumberBase<D> => D.CreateSaturating(x);
+}

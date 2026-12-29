@@ -1,0 +1,143 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Snapshot(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("A").Append("B\0").Append("C\ud800D").Append("\udfffEFG");
+        var alias = b;
+        alias[4] = (char)x;
+        string result = b.ToString(x & 1, 9);
+        alias[4] = '!';
+        int value = result.Length;
+        foreach (var c in b.GetChunks()) value = unchecked(value * 31 + c.Length);
+        for (int i = 0; i < result.Length; ++i) value = unchecked(value * 31 + result[i]);
+        return unchecked(value + b[4]);
+    }
+
+    public static int Array(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("0").Append("12").Append("345").Append("6789");
+        var a = "_____________".ToCharArray();
+        b[2] = (char)x;
+        b.CopyTo(1, a, 2, 8);
+        b[2] = '-';
+        int result = 0;
+        for (int i = 0; i < a.Length; ++i) result = unchecked(result * 31 + a[i]);
+        return result;
+    }
+
+    public static int Window(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("0").Append("12").Append("345").Append("6789");
+        var a = "_____________".ToCharArray();
+        var alias = a.AsSpan(1, 11);
+        b[3] = (char)x;
+        b.CopyTo(x & 1, alias.Slice(2, 9), 9);
+        int result = alias[3];
+        for (int i = 0; i < a.Length; ++i) result = unchecked(result * 31 + a[i]);
+        return result;
+    }
+
+    public static int Empty(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("a").Append("bcde");
+        var a = "z".ToCharArray();
+        b.CopyTo(5, a, 1, 0);
+        b.CopyTo(5, default(Span<char>), 0);
+        var empty = b.ToString(5, 0);
+        return empty.Length + a[0] + b.ToString(x & 1, 2)[1];
+    }
+
+    public static int Invalid(int x)
+    {
+        var b = new StringBuilder(2);
+        b.Append("ab").Append("cd");
+        try
+        {
+            if (x < 0) b.ToString(x, -2);
+            else if (x == 0) b.ToString(0, -3);
+            else if (x == 1) b.ToString(4, 1);
+            else b.ToString(x, 0);
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != (x == 0 || x == 1 ? "length" : "startIndex")) return -1;
+            int value = e.ActualValue == null ? 15 : (int)e.ActualValue;
+            return unchecked(value * 31 + e.Message.Length + b.ToString(1, 2)[1]);
+        }
+        return -2;
+    }
+
+    public static int Recover(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("a").Append("bc").Append("defg");
+        var a = "___".ToCharArray();
+        try
+        {
+            if (x < 0) b.CopyTo(0, null, -1, -1);
+            else if (x == 0) b.CopyTo(0, a, -1, 2);
+            else if (x == 1) b.CopyTo(-1, a.AsSpan(), 2);
+            else b.CopyTo(1, a.AsSpan(1, 2), 3);
+        }
+        catch (ArgumentException e)
+        {
+            if (x < 0 && e.ParamName != "destination") return -1;
+            if (x == 0 && e.ParamName != "destinationIndex") return -2;
+            if (x == 1 && e.ParamName != "sourceIndex") return -3;
+            if (a[0] != '_' || a[1] != '_' || a[2] != '_') return -4;
+            b.CopyTo(2, a, 0, 3);
+            return e.Message.Length + a[0] + a[1] + a[2];
+        }
+        return -5;
+    }
+
+    public static int Bounds(int x)
+    {
+        var b = new StringBuilder(1);
+        for (int i = 0; i < 10; ++i) b.Append((char)('A' + i), b.Capacity);
+        char[] a = new char[514];
+        a[0] = '[';
+        a[513] = ']';
+        try
+        {
+            if (x < 0) b.CopyTo(0, a.AsSpan(), x);
+            else if (x == 0) b.CopyTo(0, a, 513, 2);
+            else b.CopyTo(511, a.AsSpan(), 2);
+        }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName != (x < 0 ? "count" : null)) return -1;
+            b.CopyTo(0, a.AsSpan(1, 512), 512);
+            int result = e.Message.Length + a[0] + a[513];
+            foreach (var chunk in b.GetChunks()) result = unchecked(result * 31 + chunk.Length);
+            for (int i = 1; i <= 512; i *= 2) result = unchecked(result * 31 + a[i]);
+            return result;
+        }
+        return -2;
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", System.Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Snapshot), Snapshot);
+        Row(nameof(Array), Array);
+        Row(nameof(Window), Window);
+        Row(nameof(Empty), Empty);
+        Row(nameof(Invalid), Invalid);
+        Row(nameof(Recover), Recover);
+        Row(nameof(Bounds), Bounds);
+    }
+}

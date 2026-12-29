@@ -1,0 +1,17 @@
+caller,site,code,slot,slot_name,target,name,signature,dispatch,visits
+0600088A,IL_0001,6f9b0a0006,06000A9B,System.Type::get_IsGenericType,06000888,System.RuntimeType::get_IsGenericType,200002,override,10
+0600088F,IL_0006,6f0d0b0006,06000B0D,System.Type::get_TypeHandle,060008C0,System.RuntimeType::get_TypeHandle,200011829c,override,10
+0600091E,IL_0008,6f9c0a0006,06000A9C,System.Type::get_IsGenericTypeDefinition,06000889,System.RuntimeType::get_IsGenericTypeDefinition,200002,override,5
+06000AA2,IL_0001,6fa30a0006,06000AA3,System.Type::HasElementTypeImpl,060008D5,System.RuntimeType::HasElementTypeImpl,200002,override,10
+06000ACC,IL_0001,6fcd0a0006,06000ACD,System.Type::IsValueTypeImpl,06000880,System.RuntimeType::IsValueTypeImpl,200002,override,24
+06001ADD,IL_000C,6f9b0a0006,06000A9B,System.Type::get_IsGenericType,06000888,System.RuntimeType::get_IsGenericType,200002,override,20
+06001ADD,IL_0014,6f9c0a0006,06000A9C,System.Type::get_IsGenericTypeDefinition,06000889,System.RuntimeType::get_IsGenericTypeDefinition,200002,override,10
+06001ADD,IL_001C,6fa60a0006,06000AA6,System.Type::GetGenericTypeDefinition,0600088A,System.RuntimeType::GetGenericTypeDefinition,200012832c,override,10
+06001ADD,IL_002E,6fa80a0006,06000AA8,System.Type::GetGenericArguments,0600088F,System.RuntimeType::GetGenericArguments,20001d12832c,override,10
+060080FA,IL_001C,6fc3070006,060007C3,System.IRuntimeFieldInfo::get_Value,060007C5,System.RuntimeFieldInfoStub::System.IRuntimeFieldInfo.get_Value,20001182b4,MethodImpl,30
+0600812F,IL_000B,6f0d0b0006,06000B0D,System.Type::get_TypeHandle,060008C0,System.RuntimeType::get_TypeHandle,200011829c,override,30
+06008170,IL_000A,6f0d0b0006,06000B0D,System.Type::get_TypeHandle,060008C0,System.RuntimeType::get_TypeHandle,200011829c,override,50
+060082BC,IL_0034,6fc70a0006,06000AC7,System.Type::get_IsEnum,06000882,System.RuntimeType::get_IsEnum,200002,override,15
+060082BC,IL_00B8,6fd5180006,060018D5,System.ISpanFormattable::TryFormat,06001662,System.Int32::TryFormat,2004021511871c01031008151187000103128590,InterfaceImpl,15
+060082BD,IL_0034,6fc70a0006,06000AC7,System.Type::get_IsEnum,06000882,System.RuntimeType::get_IsEnum,200002,override,35
+060082BD,IL_00B2,6fd5180006,060018D5,System.ISpanFormattable::TryFormat,06001662,System.Int32::TryFormat,2004021511871c01031008151187000103128590,InterfaceImpl,35

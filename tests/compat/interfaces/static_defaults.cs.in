@@ -1,0 +1,299 @@
+using System;
+using System.Reflection;
+using System.Runtime;
+using System.Runtime.CompilerServices;
+
+public interface IRoot
+{
+    static virtual int Offset(int n) => n + 3;
+    static virtual int Offset(uint n) => (int)n + 7;
+    static virtual int Transform<U>(int n) where U : struct => n + 11;
+    static virtual U Take<U>(U first, U second) where U : struct => first;
+}
+public interface ILeft : IRoot
+{
+    static int IRoot.Offset(int n) => n + 17;
+    static int IRoot.Transform<U>(int n) => n + 19;
+}
+public interface IRight : IRoot
+{
+    static int IRoot.Offset(int n) => n + 23;
+    static int IRoot.Transform<U>(int n) => n + 29;
+}
+public interface IJoin : IRight, ILeft
+{
+    static int IRoot.Offset(int n) => n + 31;
+    static int IRoot.Transform<U>(int n) => n + 37;
+}
+public interface IMarker { }
+public struct Default : IRoot { }
+public struct Choice : ILeft, IMarker { }
+public struct Joined : IJoin { }
+public struct Winner : IRight, ILeft
+{
+    static int IRoot.Offset(int n) => n + 41;
+    static int IRoot.Transform<U>(int n) => n + 43;
+    public static int Offset(int n) => n - 101;
+    public static int Transform<U>(int n) where U : struct => n - 103;
+}
+public struct Public : IJoin
+{
+    public static int Offset(int n) => n + 47;
+    public static int Transform<U>(int n) where U : struct => n + 53;
+}
+public static class Count<A>
+{
+    static int count;
+    public static int Next(int n) => n + ++count;
+}
+public interface IGeneric<A> : ILeft
+{
+    static int IRoot.Offset(int n) => Count<A>.Next(n + 59);
+    static int IRoot.Transform<U>(int n) => Count<U>.Next(Count<A>.Next(n + 61));
+    static U IRoot.Take<U>(U first, U second) => second;
+}
+public interface IForward<A, B> : IGeneric<B> { }
+public interface IDeep<T> : IForward<int, T>
+{
+    static int IRoot.Offset(int n) => n + 71;
+}
+public struct Forward : IForward<uint, int> { }
+public struct Deep : IDeep<uint> { }
+public struct Strong : IDeep<int>, IRight
+{
+    static int IRoot.Offset(int n) => n + 73;
+    static int IRoot.Transform<U>(int n) => n + 79;
+}
+
+public interface IAdd<T>
+{
+    static abstract int Add(int n);
+}
+public interface IMul<T>
+{
+    static abstract int Multiply(int n);
+}
+public interface ICompute<T> : IAdd<T>, IMul<T> where T : struct, IAdd<T>, IMul<T>
+{
+    static virtual int Mix<U>(int n) where U : struct, IAdd<U>, IMul<U> =>
+        T.Add(n) + U.Multiply(n);
+}
+public interface IReverse<T> : ICompute<T> where T : struct, IAdd<T>, IMul<T>
+{
+    static int ICompute<T>.Mix<U>(int n) => U.Add(n) - T.Multiply(n);
+}
+public struct A1 : ICompute<A1>
+{
+    public static int Add(int n) => n + 83;
+    public static int Multiply(int n) => n * 3;
+}
+public struct A2 : IReverse<A2>
+{
+    static int IAdd<A2>.Add(int n) => n + 89;
+    static int IMul<A2>.Multiply(int n) => n * 5;
+}
+public struct A3 : IReverse<A3>
+{
+    public static int Add(int n) => n + 97;
+    public static int Multiply(int n) => n * 7;
+    static int ICompute<A3>.Mix<U>(int n) => U.Add(n) + U.Multiply(n) - n;
+}
+public interface INested : IRoot
+{
+    static virtual int Project<U>(int n) where U : struct, IAdd<U>, IMul<U> =>
+        U.Add(n) + U.Multiply(n);
+}
+public interface IProject<A> : INested where A : struct, IAdd<A>, IMul<A>
+{
+    static int INested.Project<U>(int n) => U.Add(A.Multiply(n)) - A.Add(U.Multiply(n));
+}
+public struct LocalProjection : INested { }
+public struct DerivedProjection : IProject<A2> { }
+public struct FinalProjection : IProject<A1>
+{
+    static int INested.Project<U>(int n) => U.Multiply(n) + 107;
+}
+
+public interface IAbstract
+{
+    static abstract int Prepare(int value);
+    static abstract int Prepare<U>(int value) where U : struct;
+}
+public interface IPrepared : IAbstract
+{
+    static int IAbstract.Prepare(int value) => value + 113;
+    static int IAbstract.Prepare<U>(int value) => value - 127;
+}
+public interface IPreparedBy<T> : IPrepared where T : struct, IAdd<T>, IMul<T>
+{
+    static int IAbstract.Prepare(int value) => T.Add(value);
+    static int IAbstract.Prepare<U>(int value) => T.Multiply(value);
+}
+public struct Prepared : IPrepared { }
+public struct PreparedBy : IPreparedBy<A2> { }
+
+// A protected conversion hook can be reached by default IL inside the
+// declaring interface. The source and destination have distinct closures.
+public interface IConvert<T> where T : struct, IConvert<T>
+{
+    protected static abstract int Read<U>(int n) where U : struct, IConvert<U>;
+    protected static virtual int Write<U>(int n) where U : struct, IConvert<U> => n + 137;
+    static virtual int From<U>(int n) where U : struct, IConvert<U> =>
+        T.Read<U>(n) + 3 * U.Write<T>(n);
+}
+public interface IDefaultWriter<T> : IConvert<T> where T : struct, IConvert<T>
+{
+    static int IConvert<T>.Write<U>(int n) => n + 139;
+}
+public struct Input : IDefaultWriter<Input>
+{
+    static int IConvert<Input>.Read<U>(int n) => 7 * n + 149;
+}
+public struct Output : IConvert<Output>
+{
+    static int IConvert<Output>.Read<U>(int n) => 5 * n + 151;
+}
+public struct Pinned : IDefaultWriter<Pinned>
+{
+    static int IConvert<Pinned>.Read<U>(int n) => n + 157;
+    static int IConvert<Pinned>.Write<U>(int n) => n + 163;
+}
+
+// Exercise the complete by-value, out-parameter and fallback shape. The
+// destination gets the first chance, then the source can write the result.
+public interface ICreate<T> where T : struct, ICreate<T>
+{
+    static abstract int Inspect(T value);
+    static abstract T Make(int n);
+    protected static abstract bool TryRead<U>(U source, out T result) where U : struct, ICreate<U>;
+    protected static virtual bool TryWrite<U>(T source, out U result) where U : struct, ICreate<U>
+    {
+        result = U.Make(T.Inspect(source) + 101);
+        return true;
+    }
+    static virtual T From<U>(U source) where U : struct, ICreate<U>
+    {
+        if (T.TryRead<U>(source, out T result) || U.TryWrite<T>(source, out result)) return result;
+        return T.Make(-211);
+    }
+}
+public struct SampleA : ICreate<SampleA>
+{
+    public int Value;
+    public static int Inspect(SampleA value) => value.Value;
+    public static SampleA Make(int n) => new SampleA { Value = n };
+    static bool ICreate<SampleA>.TryRead<U>(U source, out SampleA result)
+    {
+        int n = U.Inspect(source);
+        result = Make(3 * n + 107);
+        return n >= 0;
+    }
+}
+public struct SampleB : ICreate<SampleB>
+{
+    public int Value;
+    public static int Inspect(SampleB value) => value.Value;
+    public static SampleB Make(int n) => new SampleB { Value = n };
+    static bool ICreate<SampleB>.TryRead<U>(U source, out SampleB result)
+    {
+        int n = U.Inspect(source);
+        result = Make(5 * n + 109);
+        return n > 0;
+    }
+    static bool ICreate<SampleB>.TryWrite<U>(SampleB source, out U result)
+    {
+        result = U.Make(source.Value + 113);
+        return source.Value >= -1;
+    }
+}
+
+public static class Matrix<A> where A : struct, ICompute<A>, IAdd<A>, IMul<A>
+{
+    public static class Column<B> where B : struct, ICompute<B>, IAdd<B>, IMul<B>
+    {
+        public static int Run<C>(int n) where C : struct, ICompute<C>, IAdd<C>, IMul<C>
+            => A.Mix<B>(n) + 3 * B.Mix<C>(n) + 5 * C.Mix<A>(n);
+        public static int Eval<P>(int n) where P : struct, INested
+            => P.Project<A>(n) + 3 * P.Project<B>(n);
+    }
+}
+
+public static class Timing
+{
+    static int Offset<P>(int n) where P : struct, IRoot => P.Offset(n);
+    static int Unsigned<P>(uint n) where P : struct, IRoot => P.Offset(n);
+    static int Transform<P,U>(int n) where P : struct, IRoot where U : struct => P.Transform<U>(n);
+    static U Take<P,U>(U first, U second) where P : struct, IRoot where U : struct => P.Take(first, second);
+    static int Compose<P,U>(int n) where P : struct, ICompute<P>, IAdd<P>, IMul<P>
+        where U : struct, IAdd<U>, IMul<U> => P.Mix<U>(n);
+    public static int Base(int n) => Offset<Default>(n) + Transform<Default,int>(n);
+    public static int Branch(int n) => Offset<Choice>(n);
+    public static int GenericBranch(int n) => Transform<Choice,uint>(n);
+    public static int Overload(int n) => Unsigned<Choice>((uint)n);
+    public static int Diamond(int n) => Offset<Joined>(n) + Transform<Joined,uint>(n);
+    public static int Explicit(int n) => Offset<Winner>(n) + Transform<Winner,int>(n);
+    public static int Implicit(int n) => Offset<Public>(n) + Transform<Public,uint>(n);
+    public static int Ordinary(int n) => Offset<Forward>(n) - Offset<Deep>(n);
+    public static int Rebound(int n) => Transform<Forward,uint>(n) - 3 * Transform<Deep,uint>(n);
+    public static int Value(int n) => Take<Forward,int>(n, n + 109) + Take<Default,int>(n + 1, n + 113);
+    public static int Superior(int n) => Offset<Strong>(n) + Transform<Strong,int>(n);
+    public static int Self(int n) => Compose<A1,A2>(n) + Compose<A2,A3>(n) + Compose<A3,A1>(n);
+    public static int Cycle(int n) => Matrix<A1>.Column<A2>.Run<A3>(n);
+    public static int Reverse(int n) => Matrix<A3>.Column<A2>.Run<A1>(n);
+    public static int Project(int n) => Matrix<A1>.Column<A2>.Eval<LocalProjection>(n);
+    public static int Bound(int n) => Matrix<A1>.Column<A3>.Eval<DerivedProjection>(n);
+    public static int Override(int n) => Matrix<A3>.Column<A1>.Eval<FinalProjection>(n);
+    static int Prepare<P,U>(int n) where P : struct, IAbstract where U : struct =>
+        P.Prepare(n) + 3 * P.Prepare<U>(n);
+    public static int Abstract(int n) => Prepare<Prepared,int>(n);
+    public static int AbstractOwner(int n) => Prepare<PreparedBy,uint>(n);
+    static int Convert<P,U>(int n) where P : struct, IConvert<P> where U : struct, IConvert<U> =>
+        P.From<U>(n);
+    public static int ProtectedRoot(int n) => Convert<Input,Output>(n);
+    public static int ProtectedDefault(int n) => Convert<Output,Input>(n);
+    public static int ProtectedFinal(int n) => Convert<Input,Pinned>(n);
+    static int Create<T,U>(int x) where T : struct, ICreate<T> where U : struct, ICreate<U> =>
+        T.Inspect(T.From<U>(U.Make(x)));
+    public static int ReadThenWrite(int x) => Create<SampleA,SampleB>(x);
+    public static int DefaultWrite(int x) => Create<SampleB,SampleA>(x);
+    public static int ExplicitWrite(int x) => Create<SampleB,SampleB>(x);
+    public static int SameType(int x) => Create<SampleA,SampleA>(x);
+    public static int Guard(int n)
+    {
+        if (n == 0) return 127;
+        try { return Offset<Choice>(n); }
+        catch (AmbiguousImplementationException) { return 131; }
+    }
+    static int trace;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Touch(int n)
+    {
+        trace++;
+        return 12 / n;
+    }
+    static int Catch<P>(int n) where P : struct, IRoot
+    {
+        try { return P.Offset(Touch(n)); }
+        catch (AmbiguousImplementationException) { return -1000 - trace; }
+        catch (DivideByZeroException) { return -2000 - trace; }
+    }
+    public static int Argument(int n)
+    {
+        trace = 0;
+        return Catch<Choice>(n);
+    }
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(IRight).IsAssignableFrom(typeof(Choice)) ? "conflict" : "legal");
+        foreach (var method in typeof(Timing).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (method.ReturnType != typeof(int)) continue;
+            var invoke = method.CreateDelegate<Func<int,int>>();
+            foreach (var n in new[] { -2, 0, 2 })
+            {
+                try { Console.WriteLine($"{method.Name}\t{n}\t{invoke(n)}"); }
+                catch (AmbiguousImplementationException) { Console.WriteLine($"{method.Name}\t{n}\tE6"); }
+            }
+        }
+    }
+}

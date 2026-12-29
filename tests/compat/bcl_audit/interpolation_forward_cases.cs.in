@@ -1,0 +1,138 @@
+using System;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+public static class Entry
+{
+    private static int Fingerprint(string s)
+    {
+        int hash = s.Length;
+        for (int i = 0; i < s.Length; ++i) hash = unchecked(31 * hash + s[i]);
+        return hash;
+    }
+
+    public static int Direct(int x)
+    {
+        long wide = ((long)x << 32) | (uint)~x;
+        var info = new NumberFormatInfo { NegativeSign = "minus", NumberGroupSeparator = "_" };
+        return Fingerprint(string.Create(info, $"[{x,16:D10}|{(uint)x,-14:X8}|{wide,30:N2}|{(x < 0 ? "neg" : "ok"),-7}]"));
+    }
+
+    public static int Seeded(int x)
+    {
+        Span<char> buffer = new char[17];
+        var info = CultureInfo.InvariantCulture;
+        var h = new DefaultInterpolatedStringHandler(0, 4, info, buffer.Slice(1, 12));
+        h.AppendFormatted<string>(x < 0 ? null : "a", 4, "ignored");
+        h.AppendFormatted(x, -7);
+        h.AppendFormatted((uint)x, "X9");
+        h.AppendFormatted((long)x << 32, 24, "D22");
+        string s = string.Create(info, buffer.Slice(1, 12), ref h);
+        return unchecked(Fingerprint(s) * 31 + Fingerprint(new string(buffer)));
+    }
+
+    private static string Forward<T>(T value) =>
+        string.Create(CultureInfo.InvariantCulture, $"[{value}|{value:X}|{value,23}|{value,-26:D22}]");
+
+    private static string Relay<T>(T value) => Forward(value);
+
+    public static int Text(int x) => Fingerprint(Forward<string>(x < 0 ? "left" : x > 0 ? "right" : null));
+    public static int Signed(int x) => Fingerprint(Forward(x));
+    public static int Unsigned(int x) => Fingerprint(Forward((uint)x));
+    public static int Wide(int x) => Fingerprint(Forward(((long)x << 32) | (uint)x));
+    public static int WideUnsigned(int x) => Fingerprint(Forward(((ulong)(uint)x << 32) | (uint)~x));
+
+    public static int Mixed(int x)
+    {
+        int hash = Fingerprint(Forward((uint)x));
+        hash = unchecked(hash * 31 + Fingerprint(Forward(x)));
+        hash = unchecked(hash * 31 + Fingerprint(Forward<string>(x == 0 ? null : "ok")));
+        hash = unchecked(hash * 31 + Fingerprint(Relay(((long)x << 32) | (uint)~x)));
+        return unchecked(hash * 31 + Fingerprint(Relay((uint)~x)));
+    }
+
+    private static string Manual<T>(T value)
+    {
+        var h = new DefaultInterpolatedStringHandler(2, 2);
+        h.AppendLiteral("<");
+        h.AppendFormatted(value, 26, "N1");
+        h.AppendFormatted(value, -8);
+        h.AppendLiteral(">");
+        return h.ToStringAndClear();
+    }
+
+    public static int Explicit(int x) => Fingerprint(Manual(x)) ^ Fingerprint(Manual((uint)x));
+
+    private static int Try<T>(T value, int capacity)
+    {
+        Span<char> buffer = new char[capacity];
+        bool ok = buffer.TryWrite(CultureInfo.InvariantCulture, $"[{value,19:D10}|{value,-12:X}]", out int n);
+        int hash = 31 * n + (ok ? 1 : -1);
+        for (int i = 0; i < buffer.Length; ++i) hash = unchecked(hash * 31 + buffer[i]);
+        return hash;
+    }
+
+    public static int Write(int x) => Try(x, x == 0 ? 5 : 48) ^ Try((uint)x, x < 0 ? 15 : 42);
+
+    private static class Pair<T>
+    {
+        public static string Emit<U>(T left, U right) =>
+            string.Create(CultureInfo.InvariantCulture, $"{left,12:D}|{right,-9:X}");
+    }
+
+    public static int Nested(int x) => Fingerprint(Pair<string>.Emit(x < 0 ? null : "a", x)) ^
+                                       Fingerprint(Pair<uint>.Emit((uint)x, (long)x << 32));
+
+
+    private static string Second<T, U>(T first, U second) =>
+        string.Create(CultureInfo.InvariantCulture, $"{first,-11}|{second,15:X8}");
+
+    public static int LaterSlot(int x) =>
+        Fingerprint(Second(x, (uint)x)) ^ Fingerprint(Second((uint)x, x)) ^
+        Fingerprint(Second("a", (long)x << 32));
+
+    public static int Narrow(int x) =>
+        Fingerprint(Forward((sbyte)x)) ^ Fingerprint(Forward((ushort)x));
+
+    public static int Symbol(int x) =>
+        Fingerprint(Forward(x < 0)) ^ Fingerprint(Forward(x == 0 ? '\0' : '\u4e2d'));
+
+    public static int UnsupportedObject(int x) => Fingerprint(Forward<object>(x < 0 ? "left" : "right"));
+    public static int UnsupportedFloat(int x) => Fingerprint(Manual((float)x));
+
+    // Record the actual Roslyn call instruction and the open argument slot,
+    // including the distinction between a declaring type and a method.
+    private static void Sites(MethodInfo source)
+    {
+        byte[] body = source.GetMethodBody().GetILAsByteArray();
+        for (int i = 0; i + 4 < body.Length; ++i)
+        {
+            if (body[i] != 0x28 || body[i + 4] != 0x2b) continue;
+            int token = BitConverter.ToInt32(body, i + 1);
+            var target = source.Module.ResolveMethod(token, source.DeclaringType.GetGenericArguments(),
+                                                      source.GetGenericArguments()) as MethodInfo;
+            if (target == null || target.Name != "AppendFormatted" || !target.IsGenericMethod) continue;
+            Type arg = target.GetGenericArguments()[0];
+            string slot = !arg.IsGenericParameter ? arg.FullName :
+                (arg.DeclaringMethod == null ? "!" : "!!") + arg.GenericParameterPosition;
+            Console.Error.WriteLine($"{source.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}\t{target.MetadataToken:X8}\t{source.Name}\t{slot}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        foreach (var owner in new[] { typeof(Entry), typeof(Pair<>) })
+            foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic |
+                                                    BindingFlags.DeclaredOnly))
+                if (method.ReturnType != typeof(void)) Sites(method);
+        int[] inputs = {0, 1, -1, int.MinValue, int.MaxValue};
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Static | BindingFlags.Public)) {
+            if (method.ReturnType != typeof(int)) continue;
+            var f = method.CreateDelegate<Func<int, int>>();
+            Console.WriteLine("Entry\t" + method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, x => f(x))));
+        }
+    }
+}

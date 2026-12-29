@@ -1,0 +1,12 @@
+phase	case	entry	route	rows_per_host	managed_events
+removed	direct	Direct	managed	5	30
+removed	foreign	Foreign	managed	5	40
+removed	mixed	Mixed	managed	5	10
+removed	byref	ByRef	reject	5	0
+removed	caller-return	Mixed	reject	5	0
+removed	caller-parameter	Mixed	reject	5	0
+removed	target-return	Mixed	reject	5	0
+removed	target-parameter	Mixed	reject	5	0
+removed	shadow-scope	Mixed	reject	5	0
+removed	wrong-version	Mixed	reject	5	0
+removed	restored	Mixed	managed	5	10

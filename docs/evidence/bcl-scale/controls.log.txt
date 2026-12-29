@@ -1,0 +1,90 @@
+PASS baseline direct legacy 120 rows
+PASS baseline foreign reject 180 rows
+PASS baseline control managed 30 rows
+PASS baseline absent legacy 120 rows
+PASS baseline no-core reject 30 rows
+PASS baseline no-facade reject 30 rows
+PASS baseline bridge-only reject 30 rows
+PASS baseline no-bridge reject 30 rows
+REJECT empty Read rejected graph ran or wrong Read dispatch
+REJECT missing Read rejected graph ran or wrong Read dispatch
+REJECT extra Read rejected graph ran or wrong Read dispatch
+REJECT invented Read rejected graph ran or wrong Read dispatch
+REJECT reordered Read rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 1 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 3 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 5 rejected graph ran or wrong Read dispatch
+REJECT wrong control rethrow CrossControlRethrow wrong rethrow
+PASS prefer direct managed 120 rows
+PASS prefer foreign managed 180 rows
+PASS prefer control managed 30 rows
+PASS prefer absent legacy 120 rows
+PASS prefer no-core reject 30 rows
+PASS prefer no-facade reject 30 rows
+PASS prefer bridge-only reject 30 rows
+PASS prefer no-bridge reject 30 rows
+REJECT empty Read rejected graph ran or wrong Read dispatch
+REJECT missing Read rejected graph ran or wrong Read dispatch
+REJECT extra Read rejected graph ran or wrong Read dispatch
+REJECT invented Read rejected graph ran or wrong Read dispatch
+REJECT reordered Read rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 1 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 3 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 5 rejected graph ran or wrong Read dispatch
+REJECT wrong control rethrow CrossControlRethrow wrong rethrow
+REJECT wrong foreign rethrow CrossMathClampRethrow wrong rethrow
+REJECT direct service 06000473 missing Decimal.Clamp original IL
+REJECT direct service 0600044E missing Decimal.Clamp original IL
+REJECT foreign service 06000473 missing Decimal.Clamp original IL
+REJECT foreign service 0600044E missing Decimal.Clamp original IL
+REJECT wrong comparison input CrossMathClampHResult/0: wrong Decimal.Clamp input path
+PASS removed direct managed 120 rows
+PASS removed foreign managed 180 rows
+PASS removed control managed 30 rows
+PASS removed absent reject 120 rows
+PASS removed no-core reject 30 rows
+PASS removed no-facade reject 30 rows
+PASS removed bridge-only reject 30 rows
+PASS removed no-bridge reject 30 rows
+REJECT empty Read rejected graph ran or wrong Read dispatch
+REJECT missing Read rejected graph ran or wrong Read dispatch
+REJECT extra Read rejected graph ran or wrong Read dispatch
+REJECT invented Read rejected graph ran or wrong Read dispatch
+REJECT reordered Read rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 1 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 3 rejected graph ran or wrong Read dispatch
+REJECT wrong Read field 5 rejected graph ran or wrong Read dispatch
+REJECT wrong control rethrow CrossControlRethrow wrong rethrow
+REJECT wrong foreign rethrow CrossMathClampRethrow wrong rethrow
+REJECT direct service 06000473 missing Decimal.Clamp original IL
+REJECT direct service 0600044E missing Decimal.Clamp original IL
+REJECT foreign service 06000473 missing Decimal.Clamp original IL
+REJECT foreign service 0600044E missing Decimal.Clamp original IL
+REJECT wrong comparison input CrossMathClampHResult/0: wrong Decimal.Clamp input path
+REJECT empty scalar reverse1 wrong scalar dispatch sequence
+REJECT other BigMul overload reverse1 wrong scalar dispatch sequence
+REJECT extra linked or legacy pair Direct wrong dispatch sequence
+REJECT missing GetBits Direct wrong dispatch sequence
+REJECT unexpected CopySign Direct wrong dispatch sequence
+REJECT wrong constructor input wrong sign dispatch sequence
+REJECT swapped methods wrong sign dispatch sequence
+REJECT missing CopySign argument wrong sign dispatch sequence
+PASS baseline scalar orders, identity wrappers and sign call sequences
+REJECT empty scalar reverse1 wrong scalar dispatch sequence
+REJECT other BigMul overload reverse1 wrong scalar dispatch sequence
+REJECT extra linked or legacy pair Direct wrong dispatch sequence
+REJECT missing GetBits Direct wrong dispatch sequence
+REJECT unexpected CopySign Direct wrong dispatch sequence
+REJECT wrong constructor input wrong sign dispatch sequence
+REJECT swapped methods wrong sign dispatch sequence
+REJECT missing CopySign argument wrong sign dispatch sequence
+PASS prefer scalar orders, identity wrappers and sign call sequences
+REJECT empty scalar reverse1 wrong scalar dispatch sequence
+REJECT other BigMul overload reverse1 wrong scalar dispatch sequence
+REJECT extra linked or legacy pair Direct wrong dispatch sequence
+REJECT missing GetBits Direct wrong dispatch sequence
+REJECT unexpected CopySign Direct wrong dispatch sequence
+REJECT wrong constructor input wrong sign dispatch sequence
+REJECT swapped methods wrong sign dispatch sequence
+REJECT missing CopySign argument wrong sign dispatch sequence
+PASS removed scalar orders, identity wrappers and sign call sequences

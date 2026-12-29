@@ -1,0 +1,6 @@
+PASS signature  $work\mixed\signature.log
+PASS bigmul  $work\mixed\bigmul.log
+PASS float  $work\mixed\float.log
+PASS minmax  $work\mixed\minmax.log
+PASS copy_to  $work\mixed\copy_to.log
+PASS 17 original roots, signed aliases, missing dependencies and CopyTo diagnostics

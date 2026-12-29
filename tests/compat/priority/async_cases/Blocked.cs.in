@@ -1,0 +1,16 @@
+using System.Threading.Tasks;
+
+// These operations would block forever on the reference runtime. Build the DLL
+// without invoking it there and require bounded refusal through both C hosts.
+public static class BlockedCases
+{
+    public static int Result(int x) => new TaskCompletionSource<int>().Task.Result;
+    public static int Await(int x) => new TaskCompletionSource<int>().Task.GetAwaiter().GetResult();
+    public static int Configured(int x) =>
+        new TaskCompletionSource<int>().Task.ConfigureAwait(false).GetAwaiter().GetResult();
+    public static int Wait(int x)
+    {
+        new TaskCompletionSource<int>().Task.Wait();
+        return x;
+    }
+}

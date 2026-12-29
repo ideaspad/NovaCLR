@@ -1,0 +1,3 @@
+task,scope,assembly_identity,type,kind,name,signature,indexed,module,tokens,static,before,after,handler_ids,direct,prior_handler
+TASK-034,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Decimal,method,CompareTo,cc=20 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->Int32,1,System.Private.CoreLib,0600039F,IL,NATIVE,ORIGINAL,,5,Decimal/0000000A
+TASK-034,public,"System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",System.Decimal,method,Equals,cc=20 arity=0 required=1 (valuetype [System.Runtime]System.Decimal)->Boolean,1,System.Private.CoreLib,060003A2,IL,NATIVE,ORIGINAL,,5,Decimal/0000000B

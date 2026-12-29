@@ -1,0 +1,128 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Identity(int x)
+    {
+        string a = new string('Q', 5);
+        string b = new string('Q', 5);
+        var left = a.AsSpan(1, 3);
+        var right = a.AsMemory().Slice(1, 3).Span;
+        if (left != right || left == b.AsMemory(1, 3).Span) return -1;
+        if (left == a.AsMemory(2, 3).Span) return -2;
+        ref readonly char r = ref right[1];
+        GC.Collect();
+        return r + left[x & 1];
+    }
+
+    public static int Endpoints(int x)
+    {
+        string text = new string('Z', 4);
+        ReadOnlyMemory<char> none = default;
+        var suffix = text.AsMemory().Slice(4, 0).Span;
+        if (suffix != text.AsSpan(^0)) return -1;
+        if (suffix == none.Span || suffix == text.AsSpan(0, 0)) return -2;
+        if (none.Span != ((string)null).AsSpan()) return -3;
+        GC.Collect();
+        return text.AsSpan(1).Slice(1, 1)[0] + (x & 7);
+    }
+
+    public static int RefText(int x)
+    {
+        ref readonly char held = ref string.Concat("X", (x & 1) == 0 ? "A\0b" : "A\ud800b")
+            .AsSpan(1..^1)[1];
+        GC.Collect();
+        return unchecked(held + x);
+    }
+
+    public static int RefMemory(int x)
+    {
+        ref readonly char held = ref new string((char)x, 5).AsMemory(1, 3).Slice(1).Span[1];
+        GC.Collect();
+        return unchecked(held + x);
+    }
+
+    public static int RefChunk(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("A").Append("bcd".AsSpan());
+        var it = b.GetChunks();
+        if (!it.MoveNext() || !it.MoveNext()) return -1;
+        ref readonly char held = ref it.Current.Slice(1, 2).Span[0];
+        GC.Collect();
+        b[2] = (char)x;
+        GC.Collect();
+        return unchecked(held + x);
+    }
+
+    public static int CopyAndAlias(int x)
+    {
+        string text = string.Concat("aB", (x & 1) == 0 ? "Z\ud800d" : "Z\0d");
+        var s = text.AsSpan(1..^1);
+        var m = text.AsMemory().Slice(1, 3);
+        var b = new StringBuilder(4);
+        b.Append(m.Span);
+        var cursor = b.GetChunks();
+        if (!cursor.MoveNext()) return -1;
+        var live = cursor.Current;
+        if (live.Span == s || s != m.Span) return -2;
+        ref readonly char old = ref s[1];
+        ref readonly char changed = ref live.Span.Slice(1)[0];
+        b.Replace('Z', (char)x);
+        GC.Collect();
+        return old * 101 + changed * 31 + m.Span[2] + live.Span[1];
+    }
+
+    public static int Snapshot(int x)
+    {
+        var builder = new StringBuilder(1);
+        builder.Append("A").Append("BCDE".AsSpan(0, 4));
+        string before = builder.ToString();
+        var view = before.AsSpan(^4);
+        var cursor = builder.GetChunks();
+        if (!cursor.MoveNext() || !cursor.MoveNext()) return -1;
+        var memory = cursor.Current.Slice(1);
+        ref readonly char first = ref view[1];
+        builder[2] = (char)x;
+        GC.Collect();
+        return first * 31 + memory.Span[0] + before.AsMemory(1, 2).Span[1];
+    }
+
+    public static int Nested(int x)
+    {
+        string source = string.Concat("ABC", (x & 1) == 0 ? "D" : "E");
+        var range = source.AsSpan(1..^1);
+        var memory = Window(source.AsMemory());
+        GC.Collect();
+        if (memory.Span != range) return -1;
+        return memory.Span[x & 1] + range[1];
+    }
+
+    private static ReadOnlyMemory<char> Window(ReadOnlyMemory<char> source)
+    {
+        var part = source.Slice(1, 2);
+        var span = part.Span;
+        GC.Collect();
+        return span[0] == 'B' ? part : source;
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Identity), Identity);
+        Row(nameof(Endpoints), Endpoints);
+        Row(nameof(RefText), RefText);
+        Row(nameof(RefMemory), RefMemory);
+        Row(nameof(RefChunk), RefChunk);
+        Row(nameof(CopyAndAlias), CopyAndAlias);
+        Row(nameof(Snapshot), Snapshot);
+        Row(nameof(Nested), Nested);
+    }
+}

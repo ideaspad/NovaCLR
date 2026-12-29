@@ -1,0 +1,17 @@
+wave,task,module,type,name,signature,token,handler,direct_all,witness,nested,physical_sites,roots
+A,TASK-034,System.Private.CoreLib,System.Double,IsNaN,cc=00 arity=0 required=1 (Double)->Boolean,0600120D,MathScalar/0000390D,1215,5,10,8,38
+A,TASK-034,System.Private.CoreLib,System.Single,IsNaN,cc=00 arity=0 required=1 (Single)->Boolean,06001D95,MathScalar/0000390C,120,5,10,15,9
+B,TASK-047,System.Private.CoreLib,System.BitConverter,DoubleToUInt64Bits,cc=00 arity=0 required=1 (Double)->UInt64,06000D4F,BitConverter/0000003B,5,5,60,1,1
+B,TASK-047,System.Private.CoreLib,System.BitConverter,SingleToUInt32Bits,cc=00 arity=0 required=1 (Single)->UInt32,06000D51,BitConverter/00000039,5,5,65,1,1
+B,TASK-047,System.Private.CoreLib,System.BitConverter,UInt32BitsToSingle,cc=00 arity=0 required=1 (UInt32)->Single,06000D52,BitConverter/0000003C,5,5,50,1,1
+B,TASK-047,System.Private.CoreLib,System.BitConverter,UInt64BitsToDouble,cc=00 arity=0 required=1 (UInt64)->Double,06000D50,BitConverter/0000003D,5,5,45,1,1
+C,TASK-034,System.Private.CoreLib,System.Double,Max,"cc=00 arity=0 required=2 (Double,Double)->Double",0600128A,MathScalar/0000030D,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.Double,Min,"cc=00 arity=0 required=2 (Double,Double)->Double",0600128D,MathScalar/0000020D,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.Math,Max,"cc=00 arity=0 required=2 (Double,Double)->Double",06000665,MathScalar/0000030D,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.Math,Max,"cc=00 arity=0 required=2 (Single,Single)->Single",0600066B,MathScalar/0000030C,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.Math,Min,"cc=00 arity=0 required=2 (Double,Double)->Double",06000673,MathScalar/0000020D,10,5,5,2,2
+C,TASK-034,System.Private.CoreLib,System.Math,Min,"cc=00 arity=0 required=2 (Single,Single)->Single",06000679,MathScalar/0000020C,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.MathF,Max,"cc=00 arity=0 required=2 (Single,Single)->Single",060006BD,MathScalar/0000030C,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.MathF,Min,"cc=00 arity=0 required=2 (Single,Single)->Single",060006BF,MathScalar/0000020C,10,5,5,2,2
+C,TASK-034,System.Private.CoreLib,System.Single,Max,"cc=00 arity=0 required=2 (Single,Single)->Single",06001E12,MathScalar/0000030C,5,5,5,1,1
+C,TASK-034,System.Private.CoreLib,System.Single,Min,"cc=00 arity=0 required=2 (Single,Single)->Single",06001E15,MathScalar/0000020C,5,5,5,1,1

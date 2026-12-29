@@ -1,0 +1,106 @@
+TASK-052  静态引用、结构体、数组及数值的外部安装树回放
+
+设计
+
+prepare 在独立目录复用 static_refs、struct_exec、array_ops 的 verify.py。
+number_exec 没有独立 Python 入口，按该目录 CMakeLists.txt 的文件布局
+和构建参数运行同一份 Oracle.csproj。参照阶段只用 Microsoft .NET 10。
+数值的 Invalid.dll 是额外生成的非法 IL，绝不交给微软运行时执行。
+保留实际 DLL 和逐行输入，按组记录摘要和期望的标准输出。
+
+replay 只用可信输入和现有安装树。复用 run.py 的包检查及 C11 编译流程，
+四个消费者独立链接。复制到每个编译目录的头和库均须与最初选定
+安装树的 SHA-256 一致。每个用例单独启动进程，运行目录不含原生构建树
+或原始源码。保留每次运行的 stdout、stderr 和退出状态。任一必测用例缺失、
+输入变化、编译失败、退出异常或标准输出不一致都不能通过。
+
+复验
+
+从仓库根的 Windows x64 MSVC 开发者 PowerShell 运行。需要 Python 3.11+
+和仓库外临时目录。prepare 需要 .NET SDK 10 及 Microsoft.NETCore.App
+10.0.14。replay 无需 dotnet。仅接受可信本地生成的目录。每次新建输出，
+任一命令失败都要停下核实原因。若已有安装前缀，可跳过生成安装树的步骤。
+
+    $d = Join-Path $env:TEMP ("n52-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+    New-Item -ItemType Directory -Path $d
+    python -B -c "from tools.sdk import local_sdk as s; from pathlib import Path; import sys; print(s.snapshot(Path(sys.argv[1])))" "$d/src"
+    cmake -S "$d/src" -B "$d/native" -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+    cmake --build "$d/native" --target novaclr --parallel 2
+    cmake --install "$d/native" --prefix "$d/sdk"
+    $lib = (Get-FileHash "$d/sdk/lib/novaclr.lib").Hash.ToLowerInvariant()
+    python -B tests/compat/typed_sdk/values.py prepare "$d/fixtures"
+    $ref = (Get-FileHash "$d/fixtures/fixtures.json").Hash.ToLowerInvariant()
+    python -B tests/compat/typed_sdk/values.py replay --install "$d/sdk" --fixtures "$d/fixtures" --library-sha256 $lib --fixtures-sha256 $ref --output "$d/check"
+
+更换安装树或复核旧证据时应使用先前独立保存的库和参照摘要。若不传
+--library-sha256 与 --fixtures-sha256，仍然检查四次链接的配套关系、
+实际输入和消费源码摘要，无法证明与早先某次运行相同。自建格式 3 基础包
+使用 --package DIR --sha256 PIN 替换 --install PREFIX，PIN 必须来自
+可信的独立构建记录。不得从未知来源的包中读取摘要后直接执行。
+
+报告
+
+fixtures.json 为参照记录，按组锁定需执行的 DLL、逐行文本和 C11 源码。
+summary.json 记录工具链、实际安装头库、各自的 host.exe、参照文件、
+调用结果与诊断文件所在的组名。stdout.txt 和 stderr.txt 按用例保存。
+静态引用组每条轨迹在两种加载顺序各执行一次。结构体组总用 full。
+数组与数值组从实际参照行统计数目和异常，并对照宿主报告。非法数值
+IL 用例以宿主断言状态 3、首错偏移与结果哨兵、退出 0 且标准输出为空为准。
+Ledger 用例先在同一上下文独立加载两次，再销毁重建上下文后加载第三次。
+三次分别对照相同初始状态的微软轨迹，并检查对不支持的静态取址操作的拒绝。
+遇到不一致时用全新目录重新准备输入并检查源码、安装版本和工具链变化。
+禁止用待测执行结果回填期望。通过条件为四组均成功且进程退出 0。
+
+本次验证仅限同模块 DLL 通过 Windows x64 的标量及批量 C ABI 执行。
+引用、结构体、数组、宽整数与浮点值均在托管方法内部使用。公开 ABI
+尚未传递这些类型的实参或返回值。未验收 AOT、Wasm32、任意回调、
+真实 GC 回收和卸载。原 Language14 和 extra.py 需另行复跑。
+
+2026-12-18 工具作者复验
+
+Windows x64，基线 3b234c8 加当次工作区快照，MSVC 19.44、Windows SDK
+10.0.22621.0、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14。使用
+BUILD_TESTING=OFF、Release、Ninja 并行度 2，在仓库外全新目录构建安装。
+下列 SHA-256 仅对应这次工作区输入和生成路径，不能由提交号单独还原。
+
+    local_sdk.snapshot   a4ba0266c1ef1cbc0d59fdc95adbeb8af1fc2871f1d7953ad19bc7a9c75f44b4
+    include/novaclr.h    c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68
+    lib/novaclr.lib      efda3ac6d7874b66cd53e4a93d970c1559291dd8175a8edb9f246f3b098c9e55
+    fixtures.json        f3336893cccb551b8cdd12799cc183899108e23005c8bf6771cddc94780ddc57
+
+数值组更新后首次准备缺少 Ledger.cs 导致编译失败。补入源码和 ledger.txt
+后，初版脚本只预期两次加载，漏了上下文重建导致严格比对失败。按公开宿主
+源码修正为三次后重新生成完整输入。传入错误的库或参照清单摘要均被拒绝。
+另外分别模拟首选安装与复制库摘要不同、截短数组参照文件，均在执行前拒绝。
+
+在移除 dotnet、CMake、Ninja 所在 PATH 目录并确认找不到 dotnet.exe 后，
+4 个公开 C11 消费端共 14 次独立进程运行全部通过，stderr 均为空。
+该轮独立验证生成的历史 summary.json 的 SHA-256 为
+32fb5a984daf00905ac6bf40576892475fe1fe22128dbcd2315c2eb4cbb693c4。
+
+    static_refs    8 组，400 次调用，共提交 448 行，含预期的中断批次
+    struct_exec    21 个入口，252 行，含 5 次无效转换和 2 次空引用异常
+    array_ops      23 个入口，3146 行，含 2888 次预期异常
+    number_exec    31 个常规入口，11191 行，含 1201 次预期异常
+                   ckfinite 361 行，含 19 次预期异常，非法 IL 按预期拒绝
+                   Ledger 三轮各 18 次调用，含 12 个批次和 2 次预期异常
+
+2026-12-18 集成复跑
+
+沿用上述 14 组进程输入，并与 installed-summary.json 和 extra-summary.json
+共用同一个 BUILD_TESTING=OFF 的 Windows x64 Release 安装。三者头库摘要
+均一致。本次重放没有移除 PATH 中的 dotnet。历史报告当时的
+SHA-256 为 eae2cc6deec2659d2ec36aaa562fd9f3075e4b9dd659f877b5d7cc3ff01b1c43。
+安装库 SHA-256 为 60d86ea7f2828f3e5f5ab718f23a77640f23144bd9649dbb9b01eb6b5eb974f2。
+新增的块操作和 LINQ 方法有单独夹具，不计入这 14 次回放。
+
+本目录当前 values-summary.json 是重新准备全部输入并重建安装库后的报告。
+相同的 14 组也用于 zip-values-summary.json。清单、头库及包摘要见 README.txt，
+上节摘要只用于识别旧的历史报告。
+
+2026-12-18 泛型静态字段与跨平台验证轮
+
+更新 array_ops 以后重新生成所有输入，45 个入口、7020 行、5994 个预期异常。
+CMake 安装树与 dev.20261218.7 解压副本分别回放全部四个客户端，均返回成功。
+本次未移除 PATH 中的 dotnet。新输入摘要、各库及 ZIP 摘要见 README.txt。
+实时组中的 struct_array_exec 使用独立的生成和核对流程，不计入上述行数。

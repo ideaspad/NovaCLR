@@ -6,6 +6,8 @@
 
 **适配范围**　唯一目标为 .NET 10 BCL 与 C# 14。不同 .NET 10 补丁、位宽和平台在同一条路线内验证。Mono 及其他 BCL 不在支持范围内。遇到只能由其他 BCL 满足的依赖时，报告具体的程序集或成员，不静默回退。
 
+**执行来源**　依照 [ADR-0008](../adr/0008-bcl-il.md) 复用官方实现程序集的托管方法体。按[路径审计设计](../design/014-bcl-execution.md)分别报告声明索引、行为结果和实际执行路径。原始 IL 经 NovaCLR AOT 编译仍属托管来源，手写原生替代另列，未取证的历史记录保留未知。
+
 [微软语言版本说明](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-versioning)和 [C# 14 特性清单](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14)用来确定输入。编译期使用[引用程序集](https://learn.microsoft.com/en-us/dotnet/standard/assembly/reference-assemblies)，执行期需要对应实现及运行时内部支持。两者分开记录来源、版本和哈希。
 
 ## 1. 分层验收

@@ -1,0 +1,16 @@
+PASS core_field_data  $work\verified\core_field_data.log
+PASS core_signature  $work\verified\core_signature.log
+PASS linked_span  $work\verified\linked_span.log
+PASS sign  $work\verified\sign.log
+PASS identity  $work\verified\identity.log
+PASS ordinary  $work\verified\ordinary.log
+PASS clamp  $work\verified\clamp.log
+PASS exceptions  $work\verified\exceptions.log
+PASS scale  $work\verified\scale.log
+PASS dispatch-mutations  $work\verified\dispatch-mutations.log
+PASS exception-mutations  $work\verified\exception-mutations.log
+PASS decimal_mutations  $work\verified\decimal_mutations.log
+PASS scale_mutations  $work\verified\scale_mutations.log
+PASS proof  $work\verified\proof.log
+PASS proof-mutations  $work\verified\proof-mutations.log
+PASS original Decimal IL, field data, identity, exceptions and rejection controls

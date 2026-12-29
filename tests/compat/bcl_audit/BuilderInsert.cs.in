@@ -1,0 +1,167 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int CharInsert(int x)
+    {
+        // Path A (in-place shift in tail), Path B (split when full -> 16-char new chunk),
+        // then second Path A shift inside that newly allocated interior chunk.
+        var b = new StringBuilder(x == 0 ? 6 : 2);
+        b.Append("ab");
+        string saved = b.ToString();
+        var alias = b.Insert(x < 0 ? 0 : x == 0 ? 1 : 2, (char)('A' + (x & 7)));
+        if (!ReferenceEquals(alias, b)) return -1;
+        b.Insert(0, 'Z');
+        b.Insert(b.Length, '\0');
+        int code = b.Length * 31 + b.Capacity + saved[0] + saved[1];
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int TextAndSpan(int x)
+    {
+        var b = new StringBuilder(4);
+        b.Append("0123").Append("4567");
+        string s = x == 0 ? null : x == 1 ? "" : "XY";
+        b.Insert(x < 0 ? 0 : x == 0 ? 2 : 5, s);
+        char[] arr = x == 0 ? null : ['P', 'Q', 'R', 'S'];
+        if (x == 0) b.Insert(0, arr, 0, 0);
+        else b.Insert(2, arr, 1, 2);
+        b.Insert(1, arr);
+        ReadOnlySpan<char> sp = x < 0 ? ReadOnlySpan<char>.Empty : "mnop".AsSpan(1, 2);
+        b.Insert(b.Length - 1, sp);
+        int code = b.Length * 31 + b.Capacity;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int SplitOverlap(int x)
+    {
+        // Force MakeRoom split with both copyLen < indexInChunk (overlapping self CopyTo)
+        // and copyLen < count (ReplaceInPlaceAtChunk crossing Next(newChunk)).
+        var b = new StringBuilder(40);
+        b.Append('a', 35); // m_ChunkLength == 35 > 32 -> forces split even with spare room!
+        int pos = x < 0 ? 1 : x == 0 ? 10 : 35;
+        string payload = x < 0 ? "12345" : "XY";
+        b.Insert(pos, payload);
+        int code = b.Length * 31 + b.Capacity;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int RepeatInsert(int x)
+    {
+        var b = new StringBuilder(3);
+        b.Append("abc");
+        int count = x == 0 ? 0 : x == 1 ? 1 : 3;
+        string val = x == -1 ? null : x == int.MinValue ? "" : "hi";
+        var alias = b.Insert(x < 0 ? 0 : 2, val, count);
+        if (!ReferenceEquals(alias, b)) return -1;
+        int code = b.Length * 31 + b.Capacity;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int BoundsError(int x)
+    {
+        var b = new StringBuilder("ab");
+        if (x == 0 || x == 1)
+        {
+            try { b.Insert(x == 0 ? -1 : 3, 'x'); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "index" || e.Message.Length == 0 || e.ActualValue != null) return -1;
+                if (b.Length != 2) return -2;
+                b.Insert(1, 'Q');
+                return b[1] * 31 + b.Length + e.Message.Length;
+            }
+            return -3;
+        }
+        if (x == -1)
+        {
+            try { b.Insert(0, (char[])null, 1, 0); }
+            catch (ArgumentNullException e)
+            {
+                if (e.ParamName != "value" || e.Message.Length == 0) return -4;
+                b.Insert(0, 'K');
+                return b[0] * 31 + b.Length + e.Message.Length;
+            }
+            return -5;
+        }
+        if (x == int.MinValue)
+        {
+            try { b.Insert(0, new char[] { 'a', 'b' }, -2, 1); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "startIndex" || e.Message.Length == 0 || (int)e.ActualValue != -2) return -6;
+                b.Insert(2, 'M');
+                return b[2] * 31 + b.Length + e.Message.Length;
+            }
+            return -7;
+        }
+        try { b.Insert(0, "xy", -3); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "count" || e.Message.Length == 0 || (int)e.ActualValue != -3) return -8;
+            b.Insert(0, "ok", 1);
+            return b[0] * 31 + b.Length + e.Message.Length;
+        }
+        return -9;
+    }
+
+    public static int CapacityError(int x)
+    {
+        var b = new StringBuilder(2, 3);
+        b.Append("ab");
+        if (x < 0)
+        {
+            try { b.Insert(1, "xy", 2); }
+            catch (OutOfMemoryException e)
+            {
+                if (e.Message.Length == 0 || b.Length != 2) return -1;
+                b.Insert(1, '!');
+                return b[1] * 31 + b.Length + e.Message.Length;
+            }
+            return -2;
+        }
+        try { b.Insert(1, "xy"); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "requiredLength" || e.Message.Length == 0 || b.Length != 2) return -3;
+            b.Insert(1, '!');
+            return b[1] * 31 + b.Length + e.Message.Length;
+        }
+        return -4;
+    }
+
+    public static int Null(int x)
+    {
+        StringBuilder b = x == 0 ? null : new StringBuilder("a");
+        try { b.Insert(0, 'z'); }
+        catch (NullReferenceException) { return -1; }
+        return b[0] * 31 + b[1];
+    }
+
+    static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(CharInsert), CharInsert);
+        Row(nameof(TextAndSpan), TextAndSpan);
+        Row(nameof(SplitOverlap), SplitOverlap);
+        Row(nameof(RepeatInsert), RepeatInsert);
+        Row(nameof(BoundsError), BoundsError);
+        Row(nameof(CapacityError), CapacityError);
+        Row(nameof(Null), Null);
+    }
+}

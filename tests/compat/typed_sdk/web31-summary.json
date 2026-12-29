@@ -1,0 +1,111 @@
+{
+  "complete_match": false,
+  "diagnostics": {
+    "chrome.exe": {
+      "mutations": 133,
+      "process_clock": 5,
+      "sha256": "01b4937121ea69f45a0b2f606c525339a5e8526323bb76a32bd9a00217cb5093",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "windows_options": 5
+    },
+    "msedge.exe": {
+      "mutations": 133,
+      "process_clock": 5,
+      "sha256": "b5b355f64b293cf42fef72e3111e9efcf4f0d6d58f7b2604747d733498137f0e",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "windows_options": 5
+    },
+    "node": {
+      "mutations": 75,
+      "process_clock": 0,
+      "windows_options": 5
+    }
+  },
+  "historical_projection": {
+    "browser_mutations_per_host": 133,
+    "lf": 120,
+    "node_mutations": 79,
+    "version": ".29",
+    "width": 59
+  },
+  "methods": 3921,
+  "native_formula_mutations": 15,
+  "newline_differences": 120,
+  "reference": "Microsoft.NETCore.App 10.0.14 Windows x64 and x86, original and explicit LF",
+  "release_approval": null,
+  "results": {
+    "chrome.exe": {
+      "cases.tsv": {
+        "different": 180,
+        "matching": 19415,
+        "unsupported": 10
+      },
+      "x86-lf.tsv": {
+        "different": 0,
+        "matching": 19595,
+        "unsupported": 10
+      },
+      "x86.tsv": {
+        "different": 120,
+        "matching": 19475,
+        "unsupported": 10
+      }
+    },
+    "msedge.exe": {
+      "cases.tsv": {
+        "different": 180,
+        "matching": 19415,
+        "unsupported": 10
+      },
+      "x86-lf.tsv": {
+        "different": 0,
+        "matching": 19595,
+        "unsupported": 10
+      },
+      "x86.tsv": {
+        "different": 120,
+        "matching": 19475,
+        "unsupported": 10
+      }
+    },
+    "node": {
+      "cases.tsv": {
+        "different": 180,
+        "matching": 19420,
+        "unsupported": 5
+      },
+      "x86-lf.tsv": {
+        "different": 0,
+        "matching": 19600,
+        "unsupported": 5
+      },
+      "x86.tsv": {
+        "different": 120,
+        "matching": 19480,
+        "unsupported": 5
+      }
+    }
+  },
+  "rows_per_run": 19605,
+  "sha256": {
+    "complete/Priority.dll": "5a725cccb1ff04cf51ef2b7c53544af0d69029b81987865257b1517847b88f93",
+    "complete/cases.tsv": "6fac46536c1384609370ae0235df03333dd84e7968cdbc7f3342d7b3cbb93fe9",
+    "complete/client.wasm": "a3d1723bf041c8353ac7f2c06fb11a51c12931929a3cb2430420c0b09fab410d",
+    "complete/lf.tsv": "1a1a82e5ee7cae1152b0bc117ddb77adc3b67797660e3c8c28e00d78f447d53e",
+    "complete/wasm-lf.err": "9a6f9619e57b3ad5b195f81c9f1ef29759691f8ca6fd5d765c418b7bd475aeae",
+    "complete/wasm-lf.txt": "015799128679aacd2592e1e5ebd698b66fb31a1fbd3cc47477f2cfe8622f2490",
+    "complete/wasm-x86.err": "585fa6ab2bf0648515075940c68a4c8016e9bbc07402564c36019bb5501a2f84",
+    "complete/wasm-x86.txt": "02605249364584129804b204a1fe3568d94c9eb105019c0ea6d851e70abb84ea",
+    "complete/wasm.err": "27867d0a1904a1018d8801a7bd725e3df5b44e44c1a9ac40f0cccd78718e0ab8",
+    "complete/wasm.txt": "f63c6590a3af5c370137b2bd295a258d2eb4f4bafc848999e11b0f347820e331",
+    "complete/x86-lf.tsv": "32a6c863fbcc6b0d6906ae23ac86db2000ff4cd06403262070853e65599360c0",
+    "complete/x86.tsv": "8bc299dc97a3d6dd2232b4d6c90fc0887b64d609ac05c2f2c1eaf643ba79ee89",
+    "early-web/bundle/bundle.wasm": "01b2b680c75363cd3d61244ec375bf2878964ad509e7eda37b91919873252825",
+    "source/tests/compat/coverage/priority-sites.csv": "e917ac6f9644e55565ce78abc67679fe0372c899e5eb87915d7c942389b86915",
+    "wasm32/lib/libnovaclr.a": "f0cdb5c11950a373e5d002d329a091c2ca410b54de38b2be6ff1019b7a0aa3d1",
+    "wasm32/summary.json": "a161b4a3ac63086b34b4650de6a53c00be631aa22b2bed35a7433cacd112ae77"
+  },
+  "source_sha256": "1d8aa7895eec822ceaeb533e37f661313299d84747b79e74646213dd3ac92b39",
+  "version": ".31",
+  "width_differences": 60
+}

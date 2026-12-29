@@ -1,0 +1,87 @@
+REJECT dispatch 2 and sidecar 3 wrong managed evidence
+REJECT dispatch 2 and sidecar 4 wrong managed evidence
+REJECT dispatch 2 and sidecar 5 wrong managed evidence
+REJECT dispatch 2 and sidecar 6 wrong managed evidence
+REJECT dispatch 2 and sidecar 7 wrong managed evidence
+REJECT dispatch 3 and sidecar 2 wrong managed evidence
+REJECT dispatch 3 and sidecar 4 wrong managed evidence
+REJECT dispatch 3 and sidecar 5 wrong managed evidence
+REJECT dispatch 3 and sidecar 6 wrong managed evidence
+REJECT dispatch 3 and sidecar 7 wrong managed evidence
+REJECT dispatch 4 and sidecar 2 wrong managed evidence
+REJECT dispatch 4 and sidecar 3 wrong managed evidence
+REJECT dispatch 4 and sidecar 5 wrong managed evidence
+REJECT dispatch 4 and sidecar 6 wrong managed evidence
+REJECT dispatch 4 and sidecar 7 wrong managed evidence
+REJECT dispatch 5 and sidecar 2 wrong managed evidence
+REJECT dispatch 5 and sidecar 3 wrong managed evidence
+REJECT dispatch 5 and sidecar 4 wrong managed evidence
+REJECT dispatch 5 and sidecar 6 wrong managed evidence
+REJECT dispatch 5 and sidecar 7 wrong managed evidence
+REJECT dispatch 6 and sidecar 2 wrong managed evidence
+REJECT dispatch 6 and sidecar 3 wrong managed evidence
+REJECT dispatch 6 and sidecar 4 wrong managed evidence
+REJECT dispatch 6 and sidecar 5 wrong managed evidence
+REJECT dispatch 6 and sidecar 7 wrong managed evidence
+REJECT dispatch 7 and sidecar 2 wrong managed evidence
+REJECT dispatch 7 and sidecar 3 wrong managed evidence
+REJECT dispatch 7 and sidecar 4 wrong managed evidence
+REJECT dispatch 7 and sidecar 5 wrong managed evidence
+REJECT dispatch 7 and sidecar 6 wrong managed evidence
+REJECT dispatch 0 and sidecar 7 unexpected or missing managed evidence
+REJECT dispatch 7 and sidecar 0 unexpected or missing managed evidence
+REJECT full trace instead of published extract bcl-values archive identity
+REJECT extract instead of full trace value capture digest drift
+PASS 8 exact capture identities restored, bcl-values 70-row extraction restored
+REJECT shared methods.csv without summary ambiguous audit table without reviewed summary: methods.csv
+MATCH same methods.csv with summary 0 bcl-054
+MATCH same methods.csv with summary 1 bcl-phase1
+MATCH same methods.csv with summary 2 bcl-phase2
+MATCH same methods.csv with summary 3 bcl-phase3
+MATCH same methods.csv with summary 4 bcl-values
+MATCH same methods.csv with summary 5 bcl-scale
+MATCH same methods.csv with summary 6 bcl-mixed
+MATCH same methods.csv with summary 7 bcl-signed
+REJECT semantically equal summary for methods.csv unreviewed audit table: methods.csv
+REJECT shared boundaries.csv without summary ambiguous audit table without reviewed summary: boundaries.csv
+MATCH same boundaries.csv with summary 0 bcl-054
+MATCH same boundaries.csv with summary 1 bcl-phase1
+MATCH same boundaries.csv with summary 2 bcl-phase2
+MATCH same boundaries.csv with summary 3 bcl-phase3
+MATCH same boundaries.csv with summary 4 bcl-values
+MATCH same boundaries.csv with summary 5 bcl-scale
+MATCH same boundaries.csv with summary 6 bcl-mixed
+MATCH same boundaries.csv with summary 7 bcl-signed
+REJECT semantically equal summary for boundaries.csv unreviewed audit table: boundaries.csv
+REJECT shared edges.csv without summary ambiguous audit table without reviewed summary: edges.csv
+MATCH same edges.csv with summary 0 bcl-054
+MATCH same edges.csv with summary 1 bcl-phase1
+MATCH same edges.csv with summary 2 bcl-phase2
+MATCH same edges.csv with summary 3 bcl-phase3
+MATCH same edges.csv with summary 4 bcl-values
+MATCH same edges.csv with summary 5 bcl-scale
+MATCH same edges.csv with summary 6 bcl-mixed
+MATCH same edges.csv with summary 7 bcl-signed
+REJECT semantically equal summary for edges.csv unreviewed audit table: edges.csv
+MATCH standalone ledger.csv bcl-signed
+REJECT signed ledger.csv with summary 5 unreviewed audit table: ledger.csv
+REJECT signed ledger.csv with summary 6 unreviewed audit table: ledger.csv
+MATCH restored ledger.csv bcl-signed
+REJECT modified ledger.csv with exact summary unreviewed audit table: ledger.csv
+MATCH standalone migration.csv bcl-signed
+REJECT signed migration.csv with summary 5 unreviewed audit table: migration.csv
+REJECT signed migration.csv with summary 6 unreviewed audit table: migration.csv
+MATCH restored migration.csv bcl-signed
+REJECT modified migration.csv with exact summary unreviewed audit table: migration.csv
+MATCH standalone linked.json bcl-signed
+REJECT signed linked.json with summary 5 unreviewed audit table: linked.json
+REJECT signed linked.json with summary 6 unreviewed audit table: linked.json
+MATCH restored linked.json bcl-signed
+REJECT modified linked.json with exact summary unreviewed audit table: linked.json
+REJECT unsupported historical potential batch unsupported potential batch
+REJECT mixed ledger instead of signed ledger unreviewed audit table: ledger.csv
+REJECT mixed migration table with signed summary wrong input migration.csv
+PASS potential input bcl-scale 13214
+PASS potential input bcl-mixed 13211
+PASS potential input bcl-signed 13209
+PASS 52 negative controls, 30 positive table controls, signed recovery and three static potential source identities

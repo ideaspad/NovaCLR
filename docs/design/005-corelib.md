@@ -1,6 +1,6 @@
 # DESIGN-005 CoreLib 引导与对象布局
 
-[REQ-005](../product/PRD.md) · [ADR-0002](../adr/0002-net10.md) · [BR-005](../domain/business-rules.md) · P2 · 实施设计，未实现
+[REQ-005](../product/PRD.md) · [ADR-0002](../adr/0002-net10.md) · [BR-005](../domain/business-rules.md) · P2
 
 ## 1. 需求背景
 
@@ -16,9 +16,11 @@
 
 ## 4. 当前基础
 
-M1 只读标量签名，尚无真实 CoreLib 引导。
+[TASK-005 实施单](../tasks/005-corelib.md)记录了 .NET 10.0.10 win-x64 实现包的身份、签名和布局校验，以及 C03 与 GC 的作者联验。[适配层](../../src/bcl/net10/corelib.cpp)只激活受检目录，[对象执行层](../../src/vm/objects/execute.cpp)通过内部入口处理受支持的构造链与字段访问。其他补丁、跨目标布局和完整 BCL 兼容性均无此保证。
 
 ## 5. 总体设计
+
+[ADR-0008](../adr/0008-bcl-il.md) 规定引导后的执行原则。CoreLib 私有布局和运行时专用调用在适配层校验，普通方法体继续走受检 IL 路径。绑定分类、存量替代和迁移见 [DESIGN-014](014-bcl-execution.md)。
 
 先建立核心类型身份，再闭合类型依赖，核对字段和调用目录。
 

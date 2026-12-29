@@ -1,0 +1,18 @@
+{
+  "by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17
+  },
+  "fields": 46,
+  "direct_credit": 0,
+  "caught_per_host": {
+    "load": 230,
+    "address": 230,
+    "store": 230
+  },
+  "table_sha256": "b396662b67bcef6a172a2d1468f1cfc0e9cc6d2488c6fd31c4deaf61d0729fc8",
+  "storage_sha256": "690d0551ebc3b7eff88351dcb1d264c96eb4d1c7e0ce0df61e9751518c545477",
+  "raw_sha256": "d79d88a6193e26ec9a657ad20154678ba5737f817ed43c5c95d5a68dbea07bed",
+  "csv_sha256": "5a31c1e1332e5a185393c54d1f8588558ffc97582bf01fd21f7f5e78efcb1fe6"
+}

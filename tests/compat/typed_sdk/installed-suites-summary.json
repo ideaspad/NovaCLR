@@ -1,0 +1,732 @@
+{
+  "accepted": true,
+  "backend": "interpreter",
+  "installation_sha256": {
+    "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+    "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+  },
+  "reference": "live Microsoft .NET 10",
+  "subject": "NovaCLR installed C ABI v1",
+  "suites": {
+    "block_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "664718368f151cbe2b41904b20e251280435db9dfb631b0592ba971cb10acf10",
+      "host_sha256": "7d403f9b52d77db6151a3befcb50dcc1fdb9856f138baa7adb64a9d1a69f2176",
+      "inputs_sha256": {
+        "host.c": "30e79322260aa4fac81703230fc0c625baa4ded03193574b44c5c3eff3bf9d0d",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "15f69adfbfc707ac0d3fa1ce4f3202e40d29f98a7050b9847fbe21e1a553bc0f",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "boxed_dispatch": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "0670f0fa98b656a9d0be2df820e46d839cc775eb269e07221615491873a5dece",
+      "host_sha256": "7ba22c646cb154109ddc9684bf7c7381b7494c8158f1bb55416f886fe21b9e3f",
+      "inputs_sha256": {
+        "host.c": "e457a18f03c823e7f9ec7c45182f95cc986d0775611b06322a2d99918ee0469b",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "7c50be450de05e185a6a3944f4116e11b78284cbc36869f726f0e0f53f9dbe32",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "boxing": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "a738f35bff97a7588c79a010e519bf3d7faf3c95b599a86b5d1f5796d472e77d",
+      "host_sha256": "99d2b517821248cd9def31ae6afec498e4c3bd538cbd667f99b3812f9521c261",
+      "inputs_sha256": {
+        "host.c": "3211f626ac0738006134cebbcd0cf69549ba5c1a3a1f57eb6b1d9e4de8b82b4e",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "a4fc4f88b05591925922f1748ca157076bbd111064d0857b8e2433bd59ddf5af",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "calendar_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "ca729de7b00a51e86e853ebefb9b53c30929988dd61f613ea582bcc81b66597a",
+      "host_sha256": "2db2e9aec62c6ab3ec15895201fd9d4db5677085cc3b6775921855f07699db58",
+      "inputs_sha256": {
+        "host.c": "4cd8955485a637dbf8a478b247a751f9e24179a3f44c22e0cbe6e0ab250cccae",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "5f3d09bde8698510e84591ee666f8c92422e01de77c27793814c9a23452c43e0",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "calli_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "a09e53da4c060a25b28501d64698f189a36d293f22b83a01bdbf730b75d20dd4",
+      "host_sha256": "a3c780940c449b16cc93806dabf597b3f2508a9281f2f27098154fbf9e9b8b92",
+      "inputs_sha256": {
+        "host.c": "8dcbb0af459a6ff344207d2d86aae928474629975024f9d63ad828a99a84b62a",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "9c80ffb25943b88647d6a81219c0912ef4d0d3afa8c6ab1ffc6824d6ee888897",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "fnptr_local": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "464158340e53f5018fcaa1bf9cdf40278a54d78635b7efb9603fd797ac13147d",
+      "host_sha256": "6a2e9ae385bd3c4ad26b6ed905afc494d2ffcde535c2b750d035c12bb83b032c",
+      "inputs_sha256": {
+        "host.c": "db3a5a99b5299ac4bd5200a18fc97b718c6e6cbb38ffaf6531f75440b8afd57a",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "ab5ec201711b46ee951a279ef6b60e27536769fa4a589e4f31ac9cf1da08a724",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "generic_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "f993b73404a4b9093e115d2998d4c341c4aa0465ddf58e1b3ff29dd6c0645e6a",
+      "host_sha256": "a183ef9b261d9cd57406a2e8be669247ce900a7c1167fe2e3e784e016bb47f72",
+      "inputs_sha256": {
+        "host.c": "4976d8a9f222300c2ca63591646912b5478780777774f12f46b8413429fe9833",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "5caa38261c111929ef50ffab1dc8e4857cb34681b76320a1830a1f64e97b4ced",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "generic_owner_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "71988326683dcf4d87314c35472c139f6c2d948b70743955c8fac101e14e2ca5",
+      "host_sha256": "3232ef2847f9d951c5498be2f484f7a5820e01271728cad4813b6db9429eb2fe",
+      "inputs_sha256": {
+        "host.c": "a5f2ec645cb54af27215a5371aa0f1df0451f76b970003677902dab5fe40eb4a",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "b6ab28ddce807c50d94e22c0acd2bfbf8ab216a1d4c71f499b4ee4e90be66101",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "generic_static_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "a76649db64e73b208a6d7f1c42459e90295c6a2f64fdeca0ae224239a8355e89",
+      "host_sha256": "3c3e2967a05cd94171c1211c132af8120c966e082ac2167d83f298659ab0c5cb",
+      "inputs_sha256": {
+        "host.c": "9c57033f0bde89e6a4619659499fd24d31c768deead06a83d56d6919d47cfa5e",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "02072627d3fa650a662c88f20312036d9ecedc94db5438d3125fcb69b02daacb",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "instances": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "2d93e4ed79e9293499733f0e491d2d56f3a763ad9909028edd6d7946dc5f0e1c",
+      "host_sha256": "b026acbf3f550b0cff8e23d331f6059afb0fe6f4c160d4d965780f16951d8f98",
+      "inputs_sha256": {
+        "host.c": "da48975d68657332240f92e20f461ef7e258d7ec302d7bcd966298ac392a6d12",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "14ee6932bdb9d81647191f33f280d0e4527bc23640b710a95d76f8405e7801fb",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "integer": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "c5c57b76d2fbece183db8458f3094bba77f4762a56fa97ace777fc8e1ace6df7",
+      "host_sha256": "366a73ab7f5222343c3834f4ed3a26c2a5a21260b46142c1818ec737431c78a4",
+      "inputs_sha256": {
+        "host.c": "3ae6dccb71ca54f09c1d0c4d094b09e393f88e9161f9d23d31053e154f448f7c",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "a410b4934904a45d578a4d104c248f8dbfb384e48913d42cf38776a3e6e6595e",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "interfaces": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "e56d6bd400e702c3550a152e842e7a29ae2dfba37c57fbf6e9849e6c42db0523",
+      "host_sha256": "f05bd19d0b5ccfdb7311a8160db0cb91661ad5d96ee312d688d1a2bb83fea2f6",
+      "inputs_sha256": {
+        "host.c": "3f9c044a6d41e421781449bf12f17860eb2871e1ff1d3d6b6ea394d5ad9b1d5e",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "45544aff13696bdcb27ab7ecaa690ecf0a5ab8b37df65060d6ac5574810bff66",
+      "options": [
+        "--constrained"
+      ],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "intrinsics": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "6148d207bf898e8369465d5a01684adb7f0dd41295b0763602645822a193660a",
+      "host_sha256": "0e6bf1e4a9b857d4bcfada185c5dd6b2dfbb7b853f4f964e4157f47bdf837d81",
+      "inputs_sha256": {
+        "host.c": "1feebadf62829a1cf7b41866f6c0e85c693e0521233ac8ede58cb8878cc88715",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "34efcf644e00362924d9eeccb1486c5f20a6a5559cf04a97563914805c1c24d5",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "linq_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "f24cc07a37d71cefcb50e0c2ff421a7e6c1c9070c2693532827e8f0c98d6e8bf",
+      "host_sha256": "9789da6113fd1f90381f748de408f074988dc44c11d0d92ff641775fd71d1cea",
+      "inputs_sha256": {
+        "host.c": "06a4702847ac92075990ba7f4a81a480073c2840e8c4420ff1a3abe420631f69",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "010876a3a1a25e70d8bb9f3821c3d8eb8188e5f3935999a43e9400146c0856db",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "module_init": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "cc5dd0b09ad832112bdccb65a6390c41f274e3190ea700d5c177816a445ca851",
+      "host_sha256": "83c3c014214a37cd9a1401d60fc27d585fdf4333e409e5137007d6812ee1f14a",
+      "inputs_sha256": {
+        "host.c": "dcd855f0687c57d9b0848448591f6f97c7fdf7d91c8b7c50d034168da4874c5a",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "5e29a1cced9202ff50b090d4171f13c14c1c065827eba7b8b9fcfa531279c222",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "sizeof_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "4151cb917e1e0c00345de6dc655ce81576fe1570835cab7ee40fcea981de9fbe",
+      "host_sha256": "34d17368a8746fbbcae6a25d7f21f34105bf9a7a0af3c075f926208c224dd12c",
+      "inputs_sha256": {
+        "host.c": "e39ee62a06ac86da64faf16eb7fe4924e29a64007078b0cf857bbe2533202909",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "252d1dd6e26db903585050a01696d4ff867a92a489b61ce69be286abd191faaf",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "span_slice": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "a84efb3c993258fe2874c1191e5276fe6f3316db90885218993c89b0c40a137f",
+      "host_sha256": "865c317831dbeb648570313cfcd5cd7231d942dc915dd7e9fc4813c264ecb8c4",
+      "inputs_sha256": {
+        "host.c": "f421d0c071e2f4717afa43602cabe69e921e4c41bb15d5c3241670c276b7994c",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "e285a9820a33bbe18098a24c76cf4bf500efc7a0d7038a837bd3e4b19248df65",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "struct_array_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "d553cd0a512df171b08fd6cc2d27e486eb88e5b46b73708f545070e81b195320",
+      "host_sha256": "5a620fe8f7ff6481161d26e0c7cd0b3991f75844fd29146e0656794e9554765c",
+      "inputs_sha256": {
+        "host.c": "21a922367beb4c0a2eb3a7b4687cf1c57223b1830d758046257a364afbd13f7e",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "d9a3eebd4b459b9125680f702b190678724511cc54f99b138c8cd157e4044bfe",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "tail_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "96ca1165de7f5b7ec610b2c4a111f3ce7dbd4b7572d5bcdf793c20978e156e06",
+      "host_sha256": "609d291eeeddc126b57e86aa4d33ac66e86086eab592119dbf20ba966d770942",
+      "inputs_sha256": {
+        "host.c": "be6c25ca6cfd52a0d4263c86525ee542cb06b9c60a41855fa896c363d0f6a7d6",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "388fc8f5959b6afdf2851c0931b6b371b8e77ec021954a7fa3f832c3bf40ed3d",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "typed_strings": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "0da3ea48025a2bb619c9b9b2a954500eecd725f44d15dbecc32253ed3325f76a",
+      "host_sha256": "8476efd3edca2b7833870d67792dff6dc9eb134195116f8cd6426df7cbdda190",
+      "inputs_sha256": {
+        "host.c": "8a00ab7b483390bc78678890f395dde27bdd6b10444268bbca6b7355233113f9",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "5ea96d26da4e29379c1884ad6a84c81c613be132c18875a705f2439abaab4aca",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "typedref_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "8aede00d2d02933596d58c71ec61e5d4f98d1a938c7b35b5bdb428dcc5c46a8d",
+      "host_sha256": "83f17a491d35b00f17ca0bcfc3b79fd118f2bf3522116a7d2f77aa5c3334cdd1",
+      "inputs_sha256": {
+        "host.c": "5316270c7ad54b31be4fe489f7588eb281eadd1938fa1edad93777a44581c423",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "5bb80f85b565e4a495c492a826ba98f8d783063d01bf990eb87ec585ca0fbd19",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "vectors": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "979fd886bd73e095981627eaadc9ac9a316e88105d62662a61baee3580e874c9",
+      "host_sha256": "d947fb26c49d16aa3bb5ea9b2858709c3a34de7cbdd4a05ac392875cc0585bf7",
+      "inputs_sha256": {
+        "host.c": "61288fbb27bc422f34beb1ad6a31750f9c4987386a9c062435c46459c9702912",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "2ef167244ec55cacc4c8719e92c78410466a6131a3315235c920bf04202d1ace",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    },
+    "volatile_exec": {
+      "accepted": true,
+      "compiler_flags": [
+        "/nologo",
+        "/TC",
+        "/std:c11",
+        "/MD",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/Iinclude",
+        "host.c",
+        "/Fehost.exe",
+        "/link",
+        "/machine:x64",
+        "lib/novaclr.lib"
+      ],
+      "driver_sha256": "0423e6b16e11d9dfa87c0b121ad2e49407adde7c1af41c64955777ecacc95648",
+      "host_sha256": "6b95328331bcab9d35cd6eff08dfcc8c70c2f152ab7b5f56b12e6bd062f7e860",
+      "inputs_sha256": {
+        "host.c": "5039cd940e465e18b31ed2a42a457009cc47c0890f75be141970afde40b6c9d1",
+        "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+        "lib/novaclr.lib": "8268652425b1a0ee5aec398f887a940e4edf0d76afa099bba8a58534a4dd81dd"
+      },
+      "log_sha256": "fa0e27816c0a77bee9cdfeaca362392877f8181a93b9830745b8b34fbf393f97",
+      "options": [],
+      "package_base_commit": null,
+      "package_inputs_sha256": null,
+      "package_sha256": null,
+      "returncode": 0
+    }
+  },
+  "toolchain": {
+    "VCToolsVersion": "14.44.35207",
+    "WindowsSDKVersion": "10.0.22621.0"
+  },
+  "verifier_git_head": "3b234c8a32865b00aeed15e7933c849a217d358e"
+}

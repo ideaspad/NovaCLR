@@ -1,0 +1,216 @@
+using System;
+using System.Reflection;
+using System.Security;
+
+internal class ConstraintParent { }
+internal sealed class ConstraintChild : ConstraintParent { }
+internal sealed class HiddenFactory
+{
+    private HiddenFactory() { }
+}
+
+internal class ConstraintScope
+{
+    public static void Pick<T, U>() where T : class where U : T, new() { }
+    public static TResult Shift<TSource, TResult>(TSource source, TResult result)
+        where TResult : TSource => result;
+    public static T Value<T>(T value) where T : struct => value;
+    public static int Build<TItem>(string name, int seed) where TItem : new() => seed;
+    public static ConstraintParent Related<TConstraint>(ConstraintChild source, int[] steps)
+        where TConstraint : class => source;
+    public static int[] 筛选<T参数>(string[] names, int[] values) where T参数 : struct => values;
+    public static void Reference<TItem>(ref TItem value, out int seed) where TItem : struct => seed = 1;
+    public void Instance<TArg>(int value) where TArg : class { }
+}
+
+public static class GenericMethodConstraintCases
+{
+    public static int DependentFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Pick");
+        MethodInfo good = open.MakeGenericMethod(typeof(ConstraintParent), typeof(ConstraintChild));
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(ConstraintChild), typeof(ConstraintParent)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.HResult == unchecked((int)0x80070057)) flags |= 1;
+            if (ex.Message == "GenericArguments[1], 'ConstraintParent', on 'Void Pick[T,U]()' " +
+                "violates the constraint of type 'U'.") flags |= 2;
+            if (ex.InnerException is VerificationException && ex.InnerException.HResult == -2146233075 &&
+                ex.InnerException.InnerException == null) flags |= 4;
+            if (ex.InnerException.Message == "Method ConstraintScope.Pick: type argument 'ConstraintParent' " +
+                "violates the constraint of type parameter 'U'.") flags |= 8;
+        }
+        if (open.IsGenericMethodDefinition && open.GetGenericArguments()[1].DeclaringMethod == open) flags |= 16;
+        if (good == open.MakeGenericMethod(typeof(ConstraintParent), typeof(ConstraintChild))) flags |= 32;
+        if (good.GetGenericMethodDefinition() == open && good.GetGenericArguments()[1] == typeof(ConstraintChild))
+            flags |= 64;
+        return flags ^ input;
+    }
+
+    public static int FirstFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Pick");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(int), typeof(string)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.Int32', on 'Void Pick[T,U]()' " +
+                "violates the constraint of type 'T'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Pick: type argument 'System.Int32' " +
+                "violates the constraint of type parameter 'T'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(ConstraintParent), typeof(ConstraintChild))
+            .GetGenericMethodDefinition() == open) flags |= 4;
+        return input ^ flags;
+    }
+
+    public static int SignatureFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Shift");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(ConstraintChild), typeof(ConstraintParent)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message == "GenericArguments[1], 'ConstraintParent', on " +
+                "'TResult Shift[TSource,TResult](TSource, TResult)' violates the constraint of type 'TResult'.")
+                flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Shift: type argument 'ConstraintParent' " +
+                "violates the constraint of type parameter 'TResult'.") flags |= 2;
+        }
+        if (open.GetGenericArguments()[1].GetGenericParameterConstraints()[0] == open.GetGenericArguments()[0])
+            flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int StructFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Value");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(string)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.String', on 'T Value[T](T)' " +
+                "violates the constraint of type 'T'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Value: type argument 'System.String' " +
+                "violates the constraint of type parameter 'T'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(int)).GetGenericArguments()[0] == typeof(int)) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int ConstructorFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Build");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(HiddenFactory)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'HiddenFactory', on " +
+                "'Int32 Build[TItem](System.String, Int32)' violates the constraint of type 'TItem'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Build: type argument 'HiddenFactory' " +
+                "violates the constraint of type parameter 'TItem'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(ConstraintChild)).GetGenericMethodDefinition() == open) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int InstanceFailure(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Instance");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(int)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.Int32', on 'Void Instance[TArg](Int32)' " +
+                "violates the constraint of type 'TArg'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Instance: type argument 'System.Int32' " +
+                "violates the constraint of type parameter 'TArg'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(string)).GetGenericArguments()[0] == typeof(string)) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int LocalAndArraySignature(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Related");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(int)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.Int32', on " +
+                "'ConstraintParent Related[TConstraint](ConstraintChild, Int32[])' " +
+                "violates the constraint of type 'TConstraint'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Related: type argument 'System.Int32' " +
+                "violates the constraint of type parameter 'TConstraint'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(string)).GetGenericMethodDefinition() == open) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int UnicodeSignature(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("筛选");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(string)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.String', on " +
+                "'Int32[] 筛选[T参数](System.String[], Int32[])' violates the constraint of type 'T参数'.") flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.筛选: type argument 'System.String' " +
+                "violates the constraint of type parameter 'T参数'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(int)).GetGenericMethodDefinition() == open) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int RepeatedFailures(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Pick");
+        MethodInfo closed = open.MakeGenericMethod(typeof(ConstraintParent), typeof(ConstraintChild));
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(int), typeof(ConstraintChild)); }
+        catch (ArgumentException first)
+        {
+            GC.Collect();
+            try { open.MakeGenericMethod(typeof(ConstraintChild), typeof(ConstraintParent)); }
+            catch (ArgumentException second)
+            {
+                if (first != second && first.InnerException != second.InnerException) flags |= 1;
+                if (first.Message == "GenericArguments[0], 'System.Int32', on 'Void Pick[T,U]()' " +
+                    "violates the constraint of type 'T'." && second.Message ==
+                    "GenericArguments[1], 'ConstraintParent', on 'Void Pick[T,U]()' " +
+                    "violates the constraint of type 'U'.") flags |= 2;
+                if (first.InnerException is VerificationException && second.InnerException is VerificationException)
+                    flags |= 4;
+            }
+        }
+        if (closed == open.MakeGenericMethod(typeof(ConstraintParent), typeof(ConstraintChild))) flags |= 8;
+        return flags ^ input;
+    }
+
+    public static int ReferenceSignature(int input)
+    {
+        MethodInfo open = typeof(ConstraintScope).GetMethod("Reference");
+        int flags = 0;
+        try { open.MakeGenericMethod(typeof(string)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.Message == "GenericArguments[0], 'System.String', on " +
+                "'Void Reference[TItem](TItem ByRef, Int32 ByRef)' violates the constraint of type 'TItem'.")
+                flags |= 1;
+            if (ex.InnerException is VerificationException && ex.InnerException.Message ==
+                "Method ConstraintScope.Reference: type argument 'System.String' " +
+                "violates the constraint of type parameter 'TItem'.") flags |= 2;
+        }
+        if (open.MakeGenericMethod(typeof(int)).GetGenericArguments()[0] == typeof(int)) flags |= 4;
+        return flags ^ input;
+    }
+}

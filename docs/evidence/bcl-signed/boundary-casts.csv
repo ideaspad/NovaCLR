@@ -1,0 +1,7 @@
+direct_instantiation,dispatches
+"method<Double,Int64>",5
+"method<Int32,Int64>",5
+"method<Int32,Single>",10
+"method<Int64,Double>",10
+"method<Single,Int32>",10
+"method<UInt16,Int16>",5

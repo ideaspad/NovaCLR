@@ -1,0 +1,66 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using Derived;
+
+// Two private static implementations have the same open signature. Swapping
+// their bodies preserves validity. Only the four malformed copies stay local
+// to the negative tests, and no runtime assembly is rewritten.
+internal static class Variants
+{
+    public static void Write()
+    {
+        var bytes = File.ReadAllBytes(typeof(ILeft<,,>).Assembly.Location);
+        using var pe = new PEReader(new MemoryStream(bytes));
+        var md = pe.GetMetadataReader();
+        int metadata = pe.PEHeaders.MetadataStartOffset;
+        if (md.GetTableRowSize(TableIndex.MethodImpl) != 6) throw new InvalidDataException();
+
+        MethodImplementationHandle Row(Type owner, string name)
+        {
+            var type = (TypeDefinitionHandle)MetadataTokens.Handle(owner.MetadataToken);
+            return md.GetTypeDefinition(type).GetMethodImplementations().Single(handle =>
+            {
+                var declaration = (MemberReferenceHandle)md.GetMethodImplementation(handle).MethodDeclaration;
+                return md.GetString(md.GetMemberReference(declaration).Name) == name;
+            });
+        }
+
+        int Offset(MethodImplementationHandle handle) => metadata + md.GetTableMetadataOffset(TableIndex.MethodImpl) +
+            (MetadataTokens.GetRowNumber(handle) - 1) * 6;
+
+        void Store(string name, int offset, ReadOnlySpan<byte> value, int swap = -1)
+        {
+            var copy = (byte[])bytes.Clone();
+            value.CopyTo(copy.AsSpan(offset));
+            if (swap >= 0) bytes.AsSpan(offset, value.Length).CopyTo(copy.AsSpan(swap));
+            if (bytes.AsSpan().SequenceEqual(copy)) throw new InvalidDataException();
+            Directory.CreateDirectory(name);
+            File.WriteAllBytes(Path.Combine(name, "Root.dll"), copy);
+            Console.WriteLine($"copy\t{name}\t{offset:X8}");
+        }
+
+        var multiply = Row(typeof(ILeft<,,>), "op_CheckedMultiply");
+        int direct = Offset(multiply);
+        int alternate = Offset(Row(typeof(ILeft<,,>), "Alternate"));
+        int sibling = Offset(Row(typeof(ISibling<,,>), "Alternate"));
+        int reordered = Offset(Row(typeof(IReordered<,,>), "Alternate"));
+        Store("rebound", direct + 2, bytes.AsSpan(alternate + 2, 2), alternate + 2);
+        Store("duplicate", alternate + 4, bytes.AsSpan(direct + 4, 2));
+        Store("owner", direct + 2, bytes.AsSpan(sibling + 2, 2));
+        Store("parent", alternate + 4, bytes.AsSpan(reordered + 4, 2));
+
+        var body = (MethodDefinitionHandle)md.GetMethodImplementation(multiply).MethodBody;
+        var signature = md.GetMethodDefinition(body).Signature;
+        var blob = md.GetBlobBytes(signature);
+        int position = metadata + md.GetHeapMetadataOffset(HeapIndex.Blob) + MetadataTokens.GetHeapOffset(signature);
+        if (blob.Length >= 128 || bytes[position] != blob.Length ||
+            !bytes.AsSpan(position + 1, blob.Length).SequenceEqual(blob) ||
+            !blob.AsSpan().EndsWith(new byte[] { 0x13, 1, 0x13, 0, 0x13, 2 }))
+            throw new InvalidDataException();
+        Store("signature", position + blob.Length, new byte[] { 1 });
+    }
+}

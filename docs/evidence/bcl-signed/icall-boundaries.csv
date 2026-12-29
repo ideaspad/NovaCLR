@@ -1,0 +1,8 @@
+direct_static_reach,module,mvid,type,name,signature,token,body,import,intrinsic_attribute,size,static
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Environment,get_ExitCode,cc=00 arity=0 required=0 ()->Int32,0600054B,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Environment,set_ExitCode,cc=00 arity=0 required=1 (Int32)->Void,0600054C,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Runtime.JitInfo,GetCompiledILBytes,cc=00 arity=0 required=1 (Boolean)->Int64,06004D49,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Runtime.JitInfo,GetCompiledMethodCount,cc=00 arity=0 required=1 (Boolean)->Int64,06004D4A,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Runtime.InteropServices.Marshal,GetExceptionPointers,cc=00 arity=0 required=0 ()->IntPtr,06007AD5,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Runtime.InteropServices.Marshal,GetExceptionCode,cc=00 arity=0 required=0 ()->Int32,06007AD6,InternalCall,,False,0,True
+1,System.Private.CoreLib,47f87616-cc44-40db-91db-a39140060003,System.Runtime.InteropServices.Marshal,AreComObjectsAvailableForCleanup,cc=00 arity=0 required=0 ()->Boolean,06007AFA,InternalCall,,False,0,True

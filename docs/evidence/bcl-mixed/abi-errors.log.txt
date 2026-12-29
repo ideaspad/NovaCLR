@@ -1,0 +1,7 @@
+effects=11 needed=177 invoke: 0x0600000B IL_000D: System.OverflowException [Caller.dll!Entry.EscapeAbs] origin=0x06000639 IL_000A [System.Private.CoreLib.dll!System.Math.ThrowNegateTwosCompOverflow]
+effects=22 needed=172 invoke: 0x0600000C IL_000D: System.ArgumentException [Caller.dll!Entry.EscapeClamp] origin=0x06000693 IL_001B [System.Private.CoreLib.dll!System.Math.ThrowMinMaxException]
+effects=44 needed=183 invoke: row=1 0x0600000B IL_000D: System.OverflowException [Caller.dll!Entry.EscapeAbs] origin=0x06000639 IL_000A [System.Private.CoreLib.dll!System.Math.ThrowNegateTwosCompOverflow]
+effects=77 needed=178 invoke: row=2 0x0600000C IL_000D: System.ArgumentException [Caller.dll!Entry.EscapeClamp] origin=0x06000693 IL_001B [System.Private.CoreLib.dll!System.Math.ThrowMinMaxException]
+effects=88 needed=183 invoke: row=0 0x0600000B IL_000D: System.OverflowException [Caller.dll!Entry.EscapeAbs] origin=0x06000639 IL_000A [System.Private.CoreLib.dll!System.Math.ThrowNegateTwosCompOverflow]
+effects=121 needed=183 invoke: row=0 0x0600000B IL_000D: System.OverflowException [Caller.dll!Entry.EscapeAbs] origin=0x06000639 IL_000A [System.Private.CoreLib.dll!System.Math.ThrowNegateTwosCompOverflow]
+PASS checks=179

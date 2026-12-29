@@ -1,0 +1,4 @@
+PASS audit schema and wrong target
+PASS modified rejected before publication
+PASS missing rejected before publication
+PASS original five tables unmodified

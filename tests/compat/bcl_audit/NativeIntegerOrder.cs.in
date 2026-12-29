@@ -1,0 +1,90 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+
+public static class Entry
+{
+    private static T Range<T>(T x, T a, T b) where T : INumber<T> => T.MinNative(T.MaxNative(x, a), b);
+    private static U Right<T,U>(T unused, U x, U y) where U : INumber<U> => U.MaxNative(x, y);
+    private static int Fold(long x) => (int)x ^ (int)(x >> 32);
+    private static int Bits(ulong x) => (int)x ^ (int)(x >> 32);
+
+    public static int Signed8(int x) => Range((sbyte)x, (sbyte)-17, (sbyte)39);
+    public static int Unsigned8(int x) => Range((byte)x, (byte)71, (byte)209);
+    public static int Signed16(int x) => Range((short)x, (short)-841, (short)2047);
+    public static int Unsigned16(int x) => Range((ushort)x, (ushort)903, (ushort)49991);
+    public static int Signed32(int x) => Range(x, -39001, 24013);
+    public static int Unsigned32(int x) => (int)Range((uint)x, 0x12112U, 0xE1217731U);
+    public static int Signed64(int x) => Fold(Range((long)x << 27, -0x11_00000143L, 0x3_12000001L));
+    public static int Unsigned64(int x) => Bits(Range((ulong)x, 0xF_17711122UL, 0xFE000000_10000211UL));
+    public static int SignedPointer(int x) => Fold(Range((nint)x << 25, (nint)(-719), (nint)1578));
+    public static int UnsignedPointer(int x) => Bits(Range((nuint)x, (nuint)1111, (nuint)9873));
+    public static int Scope(int x) => (int)Right(1L, (ulong)x, 37UL) * 7 + (int)Right("", (uint)x, 255U);
+    public static int Owners(int x) => Fold(Bound<long>.Low((long)x << 36, 771L)) +
+        (int)Bound<nuint>.Low((nuint)x, (nuint)384);
+    public static int Combined(int x) => Signed8(x) ^ Unsigned8(x) ^ Signed16(x) ^ Unsigned16(x) ^
+        Signed32(x) ^ Unsigned32(x) ^ Signed64(x) ^ Unsigned64(x) ^ SignedPointer(x) ^ UnsignedPointer(x);
+    public static int FloatControl(int x) => (int)Range((float)x, -17f, 39f) + (int)Range((double)x, 11.0, 53.0);
+    public static int Callback(int x) => Relay(x, new Func<int,int>(UnsignedPointer));
+    private static int Relay(int x, Func<int,int> consume) => consume((int)Range((long)x, -5L, 79L));
+    public static int Caught(int x)
+    {
+        try { return checked((int)Range((uint)x, 0U, uint.MaxValue)); }
+        catch (OverflowException) { return SignedPointer(x); }
+    }
+
+    private static MethodInfo Implement(Type self, MethodInfo slot)
+    {
+        var map = self.GetInterfaceMap(slot.DeclaringType);
+        return map.TargetMethods[Array.IndexOf(map.InterfaceMethods, slot)];
+    }
+
+    private static void Inspect(Type type)
+    {
+        foreach (string name in new[] { "MaxNative", "MinNative" })
+        {
+            var slot = typeof(INumber<>).MakeGenericType(type).GetMethod(name);
+            var entry = Implement(type, slot);
+            if (entry != slot || entry.IsAbstract || entry.Module != typeof(int).Module)
+                throw new InvalidOperationException(type.FullName + " " + entry);
+            var code = entry.GetMethodBody().GetILAsByteArray();
+            if (code.Length != 19 || code[2] != 0xfe || code[3] != 0x16 || code[8] != 0x28)
+                throw new InvalidOperationException("unexpected default");
+            var arg = new[] { type };
+            if (entry.Module.ResolveType(BitConverter.ToInt32(code, 4), arg, null) != type)
+                throw new InvalidOperationException("wrong constraint");
+            var operand = BitConverter.ToInt32(code, 9);
+            var op = (MethodInfo)entry.Module.ResolveMethod(operand, arg, null);
+            var child = Implement(type, op);
+            if (op.DeclaringType != typeof(IComparisonOperators<,,>).MakeGenericType(type, type, typeof(bool)) ||
+                !op.IsAbstract || child.DeclaringType != type || child.Module != entry.Module || child == op ||
+                child.ReturnType != typeof(bool) || !child.IsStatic || child.IsAbstract ||
+                !child.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[] { type, type }))
+                throw new InvalidOperationException("wrong comparison");
+            Console.Error.WriteLine($"{type.FullName}\t{name}\t{entry.MetadataToken:X8}\t{operand:X8}\t" +
+                $"{op.MetadataToken:X8}\t{op.Name}\t{child.MetadataToken:X8}\t{child.Name}\t" +
+                $"{Convert.ToHexString(child.GetMethodBody().GetILAsByteArray())}");
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || !OperatingSystem.IsWindows() ||
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("requires .NET 10.0.14 on Windows x64");
+        foreach (var type in new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int),
+                 typeof(uint), typeof(long), typeof(ulong), typeof(nint), typeof(nuint) }) Inspect(type);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (Func<int,int> op in new Func<int,int>[] {
+            Signed8, Unsigned8, Signed16, Unsigned16, Signed32, Unsigned32, Signed64, Unsigned64,
+            SignedPointer, UnsignedPointer, Scope, Owners, Combined, FloatControl, Callback, Caught
+        }) Console.WriteLine($"Entry\t{op.Method.Name}\t{string.Join('\t', Array.ConvertAll(inputs, op.Invoke))}");
+    }
+}
+
+public static class Bound<T> where T : INumber<T>
+{
+    public static T Low(T x, T y) => T.MinNative(x, y);
+}

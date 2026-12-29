@@ -1,0 +1,129 @@
+TASK-015 标量 IR 扩展设计
+
+目标与前置
+
+    按 ADR-0005、BR-004、TEST-004 复用 src/ir/program.cpp 中的标量校验器。
+    起始实现遇到 0x45、受检算术、窄化转换和非空 MemberRef 时均拒绝。
+    先运行 python scripts/check_docs.py 核对工作区。测试使用经加载器持有的
+    映像与可重建 CIL，禁止从名称或样本结果推导分支和方法身份。
+
+编码与验证顺序
+
+    保持 Op 既有编号，在 Ret 之后追加 Switch、Checked、Convert、Intrinsic。
+    每条指令保留原始 IL 偏移及一个预算点。生成端和消费端必须同步重建。
+
+    0x45 先读取无符号项数，以剩余字节除 4 核对后再分配，沿用整图 1 MiB
+    IL 限制。每项是相对整个表末尾的有符号 32 位偏移，宽位加法后检查范围。
+    分块前验证全部目标都是指令首字节，包括不可达表，并转成 code 索引。
+    Function::switches[ins.target] 按原顺序保存目标，可为空或含重复值。
+    ins.a 是栈顶选择器，按无符号数比较；越界和负值落到下一条指令。每条
+    表边和默认边必须从弹出选择器后的同一栈形状传播。实际取用的后向边
+    由后端轮询安全点。AOT 校验必须比较完整表，单查索引不能识别同表号改绑。
+
+    受检加、乘、减及其无符号形式 D6–DB 读 a、b，写 dst。转换读 a，写 dst。
+    67、68、D1、D2 做非受检窄化；82–84、86–88、B3–B8 做受检转换。
+    两类运算均以 immediate 保存原始单字节操作码。69、6D 在标量 i32 栈
+    上保留既有 Nop 语义。i64、浮点及本机宽度转换不在范围内。仅后端做
+    数值计算，按原指令报告溢出，优化不重排或消除可能失败的运算。
+
+    call 的 0A 表引用首次可达时，Compiler 根据同一不可变映像惰性构造
+    一份 PeView 和 Tables。Tables 会遍历元数据行校验索引，不能逐调用点重建。
+    read_member_identity(pe, tables, token, member) 解析成员身份，交给
+    resolve_intrinsic(member, id, arity) 验证。同次编译内按 Token 缓存成功
+    绑定的编号与参数数目。缓存随 Compiler 释放，不跨映像和调用图复用。
+    成功后生成 Intrinsic，a 为首参数寄存器，b 为连续参数数，结果写 dst，
+    immediate 为内部函数编号，target 保留原 MemberRef Token。其他 MethodDef
+    沿用静态调用图。无效引用报 3，合法但不支持报 5，失败落在调用方偏移。
+
+    复制传播仅在同块向直接消费栈顶的指令转发，不能拆开连续调用参数。
+    常量消除在所有写 dst 的新指令处失效，不能跨任一分支合流。
+
+验收与交接
+
+    对照关闭优化、复制传播、冗余常量消除三种模式。覆盖零项、重复项、
+    首末项、负索引、默认边、循环，截断表、极大项数、跳进表字节或指令
+    操作数、栈下溢和合流冲突均报 3。比较 i32 极值、负值、窄化边界、
+    首个溢出和预算偏移。BCL 测试分别验证有效绑定、错误签名、错表或
+    越界行号及参数不足。继续由调用方联验解释、AOT 及错误后恢复路径。
+    若出现差异，停用本轮指令，丢弃缓存并按受检 IL 重新生成所有后端。
+
+2026-12-18 作者自检
+
+    Windows x64、MSVC 19.44、3b234c8 加本轮工作区。以下等价命令在仓库根的
+    x64 Developer PowerShell 使用独立输出目录，任一命令失败即停止。
+
+    $repo = (Get-Location).Path
+    $dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("ir015-" + [guid]::NewGuid()))
+    $flags = '/std:c++17','/EHsc','/O2','/MT','/DNDEBUG','/W4','/WX','/utf-8',"/I$repo/src"
+    Push-Location $dir
+    cl @flags "$repo/src/metadata/pe.cpp" "$repo/src/metadata/tables.cpp" "$repo/src/ir/program.cpp" "$repo/tests/ir/program_test.cpp" /Feprogram_test.exe
+    .\program_test.exe
+    cl @flags "$repo/src/interp/execute.cpp" "$repo/tests/compat/ir/compat_ir_test.cpp" pe.obj tables.obj program.obj /Fecompat_ir_test.exe
+    .\compat_ir_test.exe
+    Pop-Location
+
+    program_test 与 compat_ir_test 均退出 0。覆盖合成 IL 校验与解释的三种
+    优化模式，未从这两项推断真实 MemberRef 成功绑定、AOT 或性能结果。
+
+TASK-024 · 仅解释使用的跨模块调用图
+
+    编译前，加载上下文固定一个不可变的映像集合，负责程序集版本、类型
+    转发、可见性、初始化约束和生命周期。compile_linked 只借用这些映像，
+    不保留回调。卸载前必须停止使用并丢弃所有借用的 Program 和诊断指针。
+    普通 compile 仍只支持当前映像的 MethodDef 和内建方法。linked 计划由
+    执行器禁用外部 Entry，AOT 不可直接复用单模块签名或绑定清单。
+
+    可达 MemberRef 先交给 Linker。仅在解析成功且未给出映像与方法时才允许
+    检查内建。已选择的依赖若未通过完整验证，在执行前拒绝。按实际映像分别
+    缓存表和已绑定引用；按该映像内已验证的 MethodDef 唯一定位函数，防止
+    同值 Token 混淆。复核回调目标的归属、静态标量能力、类型名、方法名和
+    签名字节。调用指令 immediate 保留调用方原始 Token，target 指向完整图的
+    函数索引。所有函数采用同一校验额度、执行预算和深度限制。失败不发布
+    部分图，链接错误报告调用方映像、方法和 call 偏移；被调方法中非法 IL
+    指向其自身映像、方法和偏移。正反例应覆盖同号多层调用、模块内递归、
+    缺失与错版本、坏签名和失效目标，调用后继续检查预算、首错和恢复。
+
+    作者联测（历史源码与对象清单，仅用于追溯）
+
+    Push-Location $dir
+    cl @flags "$repo/src/base/sha256.cpp" "$repo/src/metadata/image.cpp" "$repo/src/metadata/signature.cpp" "$repo/src/metadata/assembly_refs.cpp" "$repo/src/vm/loading/load_context.cpp" /c
+    lib /nologo /OUT:linked.lib sha256.obj image.obj signature.obj assembly_refs.obj load_context.obj pe.obj tables.obj execute.obj program.obj
+    cl @flags "$repo/tests/compat/linked/linked_test.cpp" linked.lib /Felinked_test.exe
+    Pop-Location
+    python -B tests/compat/linked/verify.py --native "$dir/linked_test.exe"
+
+    .NET 10.0.14、SDK 10.0.403 提供预期值。NovaCLR 解释原始三层 DLL
+    的 221 行和替换 Leaf 后的 2 行均与预期一致，MVID、预算、调用深度与
+    失败恢复断言通过。此次自检不覆盖跨模块 AOT，也未验证任意程序集加载。
+
+TASK-024 至 TASK-026 · 当前跨模块调用图复跑
+
+    从仓库根的 x64 Developer PowerShell 运行，使用 .NET 10 SDK、Python 3.11
+    或更新版本与 MSVC。加载器的闭合泛型、完整重载选择和类型投影使用相同
+    版本的元数据实现。上方旧对象清单会缺少五个解析符号。FrameLayout 也已
+    成为 IR 布局的一部分，应从源文件重新编译整组对象。
+
+    优先按 tests/compat/linked/README.txt 对照独立 CMake 目标。只有该组件时，
+    也可以在新的临时目录直接联编并运行同一个测试驱动。
+
+    $repo = (Get-Location).Path
+    $dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("ir024-" + [guid]::NewGuid()))
+    $flags = '/nologo','/std:c++17','/EHsc','/O2','/MT','/DNDEBUG','/W4','/WX','/utf-8',"/I$repo/src"
+    $units = 'base/sha256','metadata/pe','metadata/tables','metadata/image','metadata/signature',
+        'metadata/assembly_refs','metadata/type_spec','metadata/generic_constraints',
+        'metadata/linked_generic','metadata/method_identity','ir/program','interp/execute',
+        'vm/loading/load_context'
+    $sources = $units | ForEach-Object { Join-Path $repo "src/$_.cpp" }
+    Push-Location $dir
+    try {
+        cl.exe @flags @sources "$repo/tests/compat/linked/linked_test.cpp" /Felinked_test.exe
+        if ($LASTEXITCODE) { throw 'Linked test build failed' }
+        python -B "$repo/tests/compat/linked/verify.py" --native "$dir/linked_test.exe"
+        if ($LASTEXITCODE) { throw 'Linked test failed' }
+    } finally { Pop-Location }
+
+    2026-12-26 Windows x64 作者自检使用 MSVC 19.44、SDK 10.0.403 和
+    Microsoft.NETCore.App 10.0.14。直接联编后驱动退出 0，原始与替换依赖
+    共 221 + 2 行，通过 MethodSpec 的两批各 65 行与多实参的两批各 117 行。
+    另验模块初始化、静态字段、失败缓存、预算、跨代隔离与错误恢复。
+    此命令只验证内部联编器，公开 ABI 与跨程序集 AOT 须分别取证。

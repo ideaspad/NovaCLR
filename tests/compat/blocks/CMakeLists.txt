@@ -1,0 +1,5 @@
+add_executable(compat_blocks blocks_test.cpp "${PROJECT_SOURCE_DIR}/src/vm/typed/blocks.cpp")
+novaclr_configure_target(compat_blocks)
+target_include_directories(compat_blocks PRIVATE "${PROJECT_SOURCE_DIR}/src")
+add_test(NAME compat_blocks COMMAND compat_blocks)
+set_tests_properties(compat_blocks PROPERTIES TIMEOUT 90)

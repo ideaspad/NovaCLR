@@ -1,0 +1,36 @@
+{
+  "calls": 6651,
+  "defs": {
+    "06000D49": {
+      "entries": 37,
+      "name": "System.BitConverter::DoubleToInt64Bits",
+      "rows": 349,
+      "sites": 24
+    },
+    "06000D4B": {
+      "entries": 138,
+      "name": "System.BitConverter::SingleToInt32Bits",
+      "rows": 5921,
+      "sites": 102
+    },
+    "0600120F": {
+      "entries": 22,
+      "name": "System.Double::IsNegative",
+      "rows": 326,
+      "sites": 6
+    },
+    "06001D97": {
+      "entries": 2,
+      "name": "System.Single::IsNegative",
+      "rows": 55,
+      "sites": 2
+    }
+  },
+  "dispatch": 2912342,
+  "entries": 178,
+  "events": 26338,
+  "inner_conversion": 381,
+  "new_bitcast": 6651,
+  "old_preserved": 5623,
+  "sites": 134
+}

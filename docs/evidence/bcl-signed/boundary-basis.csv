@@ -1,0 +1,7 @@
+basis,declarations,direct,witness,service,intrinsic
+candidate,6301,292713,69937,0,1986
+internal_call,61,592,320,0,46
+mechanism_only,112,553817,1043,6905,105
+platform_throw,23,200,115,4,23
+runtime_delegate,206,6290,1060,0,0
+self_call_ret,81,405,405,34,7

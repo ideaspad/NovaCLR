@@ -1,0 +1,120 @@
+// Build independent images by changing one validated metadata cell per file.
+// Only the twin diamond runs on Microsoft .NET. Invalid mappings are confined
+// to the NovaCLR verifier and must never execute a selected method.
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+byte[] input = File.ReadAllBytes(args[0]);
+using var pe = new PEReader(new MemoryStream(input));
+var reader = pe.GetMetadataReader();
+int metadata = pe.PEHeaders.MetadataStartOffset;
+
+TypeDefinitionHandle Find(string name) => reader.TypeDefinitions.Single(handle =>
+    reader.GetString(reader.GetTypeDefinition(handle).Name) == name);
+
+int Cell(TableIndex table, int row, int width, int column)
+{
+    if (reader.GetTableRowSize(table) != width || row < 1 || row > reader.GetTableRowCount(table))
+        throw new InvalidDataException($"Unexpected {table} layout");
+    return metadata + reader.GetTableMetadataOffset(table) + (row - 1) * width + column;
+}
+
+void Write(string name, int offset, int expected, int replacement)
+{
+    if (expected == replacement || BinaryPrimitives.ReadUInt16LittleEndian(input.AsSpan(offset)) != expected)
+        throw new InvalidDataException($"Unexpected {name} cell");
+    byte[] image = (byte[])input.Clone();
+    BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(offset), checked((ushort)replacement));
+    using var file = File.Open(name + "/Slots.dll", FileMode.CreateNew);
+    file.Write(image);
+    Console.WriteLine($"{name}\t{offset:X}\t{expected:X}\t{replacement:X}");
+}
+
+InterfaceImplementationHandle Parent(string child, string parent, params byte[] suffix)
+{
+    var target = Find(parent);
+    return reader.GetTypeDefinition(Find(child)).GetInterfaceImplementations().Single(edge =>
+    {
+        var type = reader.GetInterfaceImplementation(edge).Interface;
+        if (suffix.Length == 0) return type == target;
+        if (type.Kind != HandleKind.TypeSpecification) return false;
+        var spec = reader.GetTypeSpecification((TypeSpecificationHandle)type);
+        var blob = reader.GetBlobReader(spec.Signature);
+        return blob.ReadByte() == 0x15 && blob.ReadByte() == 0x12 && blob.ReadTypeHandle() == target &&
+            blob.ReadBytes(blob.RemainingBytes).AsSpan().SequenceEqual(suffix);
+    });
+}
+
+int Spec(InterfaceImplementationHandle edge) =>
+    (MetadataTokens.GetRowNumber(reader.GetInterfaceImplementation(edge).Interface) << 2) | 2;
+
+int EdgePosition(InterfaceImplementationHandle edge) =>
+    Cell(TableIndex.InterfaceImpl, MetadataTokens.GetRowNumber(edge), 4, 2);
+
+// The two closed IForce instances have exactly the same MethodDef. Their
+// independently inherited implementations of IRule<int>.Select conflict.
+Write("twin", EdgePosition(Parent("Twin", "IMarker")), MetadataTokens.GetRowNumber(Find("IMarker")) << 2,
+      Spec(Parent("Fixed", "IForce`1", 1, 9)));
+
+var edge = Parent("IStep`2", "IRule`1", 1, 0x13, 1);
+var alternative = Parent("ISub`2", "IRule`1", 1, 0x13, 0);
+Write("owner", EdgePosition(edge), Spec(edge), Spec(alternative));
+
+MethodImplementationHandle Mapping(int arity, int argument)
+{
+    var type = reader.GetTypeDefinition(Find("Local"));
+    return type.GetMethodImplementations().Single(handle =>
+    {
+        var item = reader.GetMethodImplementation(handle);
+        var slot = reader.GetMemberReference((MemberReferenceHandle)item.MethodDeclaration);
+        var owner = reader.GetTypeSpecification((TypeSpecificationHandle)slot.Parent);
+        var body = reader.GetMethodDefinition((MethodDefinitionHandle)item.MethodBody);
+        byte[] expected = { 0x10, checked((byte)arity), 1, 8, checked((byte)argument) };
+        return reader.GetString(slot.Name) == "Apply" && reader.GetBlobBytes(owner.Signature)[^1] == 8 &&
+            reader.GetBlobBytes(body.Signature).AsSpan().SequenceEqual(expected);
+    });
+}
+
+int Declaration(MethodImplementationHandle row) =>
+    (MetadataTokens.GetRowNumber(reader.GetMethodImplementation(row).MethodDeclaration) << 1) | 1;
+
+var original = Mapping(1, 8);
+int position = Cell(TableIndex.MethodImpl, MetadataTokens.GetRowNumber(original), 6, 4);
+Write("arity", position, Declaration(original), Declaration(Mapping(2, 8)));
+Write("signedness", position, Declaration(original), Declaration(Mapping(1, 9)));
+
+var implementation = (MethodDefinitionHandle)reader.GetMethodImplementation(original).MethodBody;
+var parameter = reader.GetMethodDefinition(implementation).GetGenericParameters().Single();
+int flags = Cell(TableIndex.GenericParam, MetadataTokens.GetRowNumber(parameter), 8, 2);
+Write("constraint", flags, 0x18, 0x14);
+
+// A bare generic MethodDef cannot stand in for a MethodSpec. Locate the
+// original operand in the helper instead of assuming an IL offset or RID.
+var move = reader.GetTypeDefinition(Find("Timing")).GetMethods()
+    .Select(reader.GetMethodDefinition).Single(method => reader.GetString(method.Name) == "Move");
+var code = pe.GetMethodBody(move.RelativeVirtualAddress).GetILBytes();
+int prefix = Enumerable.Range(0, code.Length - 10).Single(i =>
+    code[i] == 0xfe && code[i + 1] == 0x16 && code[i + 6] == 0x28);
+int originalToken = BinaryPrimitives.ReadInt32LittleEndian(code.AsSpan(prefix + 7));
+var specHandle = (MethodSpecificationHandle)MetadataTokens.Handle(originalToken);
+var declaration = reader.GetMethodSpecification(specHandle).Method;
+if (declaration.Kind != HandleKind.MethodDefinition ||
+    reader.GetMethodDefinition((MethodDefinitionHandle)declaration).GetDeclaringType() != Find("ISingle"))
+    throw new InvalidDataException("Expected the open ISingle.Move declaration");
+var section = pe.PEHeaders.SectionHeaders.Single(item =>
+    move.RelativeVirtualAddress >= item.VirtualAddress &&
+    move.RelativeVirtualAddress - item.VirtualAddress < item.SizeOfRawData);
+int bodyOffset = section.PointerToRawData + move.RelativeVirtualAddress - section.VirtualAddress;
+int headerSize = (input[bodyOffset] & 3) == 2 ? 1 : (input[bodyOffset + 1] >> 4) * 4;
+int operand = bodyOffset + headerSize + prefix + 7;
+if (BinaryPrimitives.ReadInt32LittleEndian(input.AsSpan(operand)) != originalToken)
+    throw new InvalidDataException("Unexpected open MethodSpec operand");
+byte[] open = (byte[])input.Clone();
+BinaryPrimitives.WriteInt32LittleEndian(open.AsSpan(operand), MetadataTokens.GetToken(declaration));
+using (var file = File.Open("open/Slots.dll", FileMode.CreateNew)) file.Write(open);
+Console.WriteLine($"open\t{operand:X}\t{originalToken:X}\t{MetadataTokens.GetToken(declaration):X}");

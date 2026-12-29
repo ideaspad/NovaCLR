@@ -1,0 +1,150 @@
+{
+  "complete_match": false,
+  "diagnostics": {
+    "chrome.exe": {
+      "compact_json_bytes": 129014,
+      "mutations": 133,
+      "process_clock": 5,
+      "sha256": "9d302be7ea3628cc8ad61ca58c4745ed3ed7208a9ba8a189ada74af0cd699b28",
+      "timer_omissions": 135,
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "windows_options": 5
+    },
+    "msedge.exe": {
+      "compact_json_bytes": 129028,
+      "mutations": 133,
+      "process_clock": 5,
+      "sha256": "8a6a50ed178e73b024675aaffeac385b1ae062e74928c5b71ce935b8bfe837c4",
+      "timer_omissions": 135,
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "windows_options": 5
+    },
+    "node": {
+      "mutations": 885,
+      "process_clock": 0,
+      "windows_options": 5
+    }
+  },
+  "formula_mutations": 165,
+  "historical_29": {
+    "browser_mutations_per_host": 133,
+    "lf": 120,
+    "node_mutations": 79,
+    "version": ".29",
+    "width": 59
+  },
+  "historical_31": {
+    "browser_mutations_per_host": 133,
+    "formula_mutations": 15,
+    "lf": 120,
+    "node_mutations": 75,
+    "version": ".31",
+    "width": 60
+  },
+  "methods": 7114,
+  "newline_differences": 140,
+  "paired_sdk_validated": true,
+  "reference": "Microsoft.NETCore.App 10.0.14 Windows x64 and x86, original and explicit LF",
+  "release_approval": null,
+  "report_limit_bytes": 262144,
+  "results": {
+    "chrome.exe": {
+      "cases.tsv": {
+        "different": 269,
+        "matching": 35246,
+        "timed_waits": 45,
+        "unsupported": 55
+      },
+      "x86-lf.tsv": {
+        "different": 45,
+        "matching": 35470,
+        "timed_waits": 45,
+        "unsupported": 55
+      },
+      "x86.tsv": {
+        "different": 185,
+        "matching": 35330,
+        "timed_waits": 45,
+        "unsupported": 55
+      }
+    },
+    "msedge.exe": {
+      "cases.tsv": {
+        "different": 269,
+        "matching": 35246,
+        "timed_waits": 45,
+        "unsupported": 55
+      },
+      "x86-lf.tsv": {
+        "different": 45,
+        "matching": 35470,
+        "timed_waits": 45,
+        "unsupported": 55
+      },
+      "x86.tsv": {
+        "different": 185,
+        "matching": 35330,
+        "timed_waits": 45,
+        "unsupported": 55
+      }
+    },
+    "node": {
+      "cases.tsv": {
+        "different": 269,
+        "matching": 35251,
+        "timed_waits": 45,
+        "unsupported": 50
+      },
+      "x86-lf.tsv": {
+        "different": 45,
+        "matching": 35475,
+        "timed_waits": 45,
+        "unsupported": 50
+      },
+      "x86.tsv": {
+        "different": 185,
+        "matching": 35335,
+        "timed_waits": 45,
+        "unsupported": 50
+      }
+    }
+  },
+  "rows_per_run": 35570,
+  "sdk": "dev.20261220.32.1",
+  "sdk_proof_sha256": "da8681560b5ebc1f90b2b787ff8debe03ca732d0f90ba00e3d4b06df2b16588a",
+  "sha256": {
+    "complete/Priority.dll": "c024e216bd3dc56da2ff72e0b3be0b71fa6f367485f1f0c565cc342ab7153fc0",
+    "complete/cases.tsv": "62dcd7023bce5af677fa2656d897c8df0d4ac5e100d90758207b2d043eafe69d",
+    "complete/client.wasm": "7833feba1acf7b52111038133084947643c09802103564f7e048fde60d481246",
+    "complete/lf.tsv": "5d2f77aa98836b548c14694f3fb4564df12f380a6d54e8ef08262aabea0bcea8",
+    "complete/wasm-lf.err": "b41afa95872c394a8fdc205757cf23e429020bf3637019cf49c166398f5e7ac1",
+    "complete/wasm-lf.txt": "9fdd0c92b7484aea46495bcb3abd390708b234703d17d3e8394dc610147ccdca",
+    "complete/wasm-x86.err": "bdb83a38cdbe395c3fafb73a92c56e86502eecbfdb9597a3249472b2550323a2",
+    "complete/wasm-x86.txt": "73ead45619cfae6c8db3e89f2a56fb9716354fbf7915f05b5370f1ab3169708d",
+    "complete/wasm.err": "f9e0be0f3000912875657b1f65a483c0cdd7f3f3ad047829c09c5def5526c2bf",
+    "complete/wasm.txt": "bbe51792ff2231c7429f8d8e1db52dc55543bcf5bfdbe815c121c346235ae697",
+    "complete/x86-lf.tsv": "0f2a61f298c6dd7a6ad285f298c1ccdf1f0b544a3a5f19509e335d2e2afa1613",
+    "complete/x86.tsv": "ef487d6bebaec7cea45c465b15f413bb07b89ae065eaf3b01ce99d15f4841afc",
+    "early-web/bundle/bundle.wasm": "f027b289f68e39eecf4e0156336687b52bab9ed69e611f380c4525a4322a814d",
+    "source/tests/compat/coverage/priority-sites.csv": "ac7bd97c28f51a9a451bcc0b860579723fc031409c405fca745a5c630acfc068",
+    "wasm32/lib/libnovaclr.a": "e0a288a24c457a02e90039ccc1793160fb24409207d9d84ec7c000be72b25819",
+    "wasm32/summary.json": "0d71858b9680862cdefe0bb75c5fa2244e50dfe629e4fb5b43b717e96b13177e"
+  },
+  "source_sha256": "3f7ff9062178e0e24111a767cf1607e1ebce086adef73078015defc3b840d07c",
+  "stack": {
+    "attempted_sp": 3549760,
+    "case": "Task32Cases::Reentrant",
+    "checked_stack_bytes": 1048576,
+    "overflow_check": 2,
+    "passed_rows": 5,
+    "sha256": "701f1e19306a99326bd59afa760f6fed2cbb8a1dadc065c4f2ee97bcfe8ebff5",
+    "small_stack_limits": [
+      3555472,
+      3621008
+    ]
+  },
+  "timer_mutations": 154,
+  "version": ".32.1",
+  "width_differences": 84,
+  "windows_library_sha256": "38028b226a1c9cc1f7e7c19b99aaa838afc80205c7534c236fb08b6367e3b1eb"
+}

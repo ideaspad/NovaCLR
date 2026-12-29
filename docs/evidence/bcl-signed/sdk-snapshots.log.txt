@@ -1,0 +1,2 @@
+source trees 660 660 ['tools/sdk/local_sdk.py']
+PASS all package UTF-8 source and header files identical to current checkout

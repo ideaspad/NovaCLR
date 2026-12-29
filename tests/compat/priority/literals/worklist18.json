@@ -1,0 +1,30 @@
+{
+  "members_sha256": "243f1e8b97dcc7f1caffc03b89c04fca47753af65b828e75271a5ee650a7ab2e",
+  "inline_summary_sha256": "ceef290a73e64d13bb6482b4b3a7e816466c2282c0e84653fa154f47b6011151",
+  "open_fields_with_inline_probe": 5577,
+  "priority_open_fields_with_inline_probe": 46,
+  "open_by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17,
+    "TASK-034": 112,
+    "TASK-035": 24,
+    "TASK-036": 891,
+    "TASK-037": 27,
+    "TASK-038": 51,
+    "TASK-039": 13,
+    "TASK-040": 172,
+    "TASK-041": 122,
+    "TASK-042": 92,
+    "TASK-043": 340,
+    "TASK-044": 377,
+    "TASK-045": 1213,
+    "TASK-046": 705,
+    "TASK-047": 568,
+    "TASK-048": 309,
+    "TASK-049": 490,
+    "TASK-050": 2,
+    "TASK-051": 23
+  },
+  "direct_credits_added": 0
+}

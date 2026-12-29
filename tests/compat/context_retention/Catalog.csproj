@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../loaded_resources/Catalog.cs" />
+    <EmbeddedResource Include="../loaded_resources/$(Flavor).resx" LogicalName="Labels.resources" />
+    <EmbeddedResource Include="../loaded_resources/$(Flavor).txt" LogicalName="Neutral.bin" />
+    <EmbeddedResource Include="$(Payload)/Raw.bin" LogicalName="Raw.bin" />
+    <EmbeddedResource Include="$(Payload)/GZip.bin" LogicalName="GZip.bin" />
+    <EmbeddedResource Include="$(Payload)/ZLib.bin" LogicalName="ZLib.bin" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+BCL audit summaries OK: 7 batches
+REJECT omit bcl-mixed: missing or mismatched event summary
+REJECT drift bcl-mixed: missing or mismatched event summary
+REJECT attach bcl-054: unexpected event summary
+BCL audit summaries OK: 7 batches

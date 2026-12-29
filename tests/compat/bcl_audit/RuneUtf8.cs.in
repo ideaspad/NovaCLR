@@ -1,0 +1,349 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Widths(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x7F; }
+        else if (x == 1) { n = 2; a[1] = 0xC2; a[2] = 0x80; }
+        else if (x == -1) { n = 2; a[1] = 0xDF; a[2] = 0xBF; }
+        else if (x < 0) { n = 3; a[1] = 0xE0; a[2] = 0xA0; a[3] = 0x80; }
+        else { n = 4; a[1] = 0xF4; a[2] = 0x8F; a[3] = 0xBF; a[4] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int WidthsLast(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x7F; }
+        else if (x == 1) { n = 2; a[1] = 0xC2; a[2] = 0x80; }
+        else if (x == -1) { n = 2; a[1] = 0xDF; a[2] = 0xBF; }
+        else if (x < 0) { n = 3; a[1] = 0xE0; a[2] = 0xA0; a[3] = 0x80; }
+        else { n = 4; a[1] = 0xF4; a[2] = 0x8F; a[3] = 0xBF; a[4] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Boundaries(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x00; }
+        else if (x == 1) { n = 3; a[1] = 0xED; a[2] = 0x9F; a[3] = 0xBF; }
+        else if (x == -1) { n = 3; a[1] = 0xEE; a[2] = 0x80; a[3] = 0x80; }
+        else if (x < 0) { n = 3; a[1] = 0xEF; a[2] = 0xBF; a[3] = 0xBF; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int BoundariesLast(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x00; }
+        else if (x == 1) { n = 3; a[1] = 0xED; a[2] = 0x9F; a[3] = 0xBF; }
+        else if (x == -1) { n = 3; a[1] = 0xEE; a[2] = 0x80; a[3] = 0x80; }
+        else if (x < 0) { n = 3; a[1] = 0xEF; a[2] = 0xBF; a[3] = 0xBF; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Truncated(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 0; }
+        else if (x == 1) { n = 1; a[1] = 0xF0; }
+        else if (x == -1) { n = 2; a[1] = 0xF0; a[2] = 0x9F; }
+        else if (x < 0) { n = 3; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int TruncatedLast(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 0; }
+        else if (x == 1) { n = 1; a[1] = 0xF0; }
+        else if (x == -1) { n = 2; a[1] = 0xF0; a[2] = 0x9F; }
+        else if (x < 0) { n = 3; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Incomplete(int x)
+    {
+        var a = new byte[5];
+        a[0] = 0xf0;
+        a[4] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0xC2; }
+        else if (x == 1) { n = 1; a[1] = 0xDF; }
+        else if (x == -1) { n = 2; a[1] = 0xE0; a[2] = 0xA0; }
+        else if (x < 0) { n = 2; a[1] = 0xE2; a[2] = 0x82; }
+        else { n = 3; a[1] = 0xF4; a[2] = 0x8F; a[3] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int IncompleteLast(int x)
+    {
+        var a = new byte[5];
+        a[0] = 0xf0;
+        a[4] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0xC2; }
+        else if (x == 1) { n = 1; a[1] = 0xDF; }
+        else if (x == -1) { n = 2; a[1] = 0xE0; a[2] = 0xA0; }
+        else if (x < 0) { n = 2; a[1] = 0xE2; a[2] = 0x82; }
+        else { n = 3; a[1] = 0xF4; a[2] = 0x8F; a[3] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int NonScalar(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0xC0; a[2] = 0xAF; }
+        else if (x == 1) { n = 3; a[1] = 0xE0; a[2] = 0x9F; a[3] = 0x80; }
+        else if (x == -1) { n = 3; a[1] = 0xED; a[2] = 0xA0; a[3] = 0x80; }
+        else if (x < 0) { n = 4; a[1] = 0xF4; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; }
+        else { n = 4; a[1] = 0xF5; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int NonScalarLast(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0xC0; a[2] = 0xAF; }
+        else if (x == 1) { n = 3; a[1] = 0xE0; a[2] = 0x9F; a[3] = 0x80; }
+        else if (x == -1) { n = 3; a[1] = 0xED; a[2] = 0xA0; a[3] = 0x80; }
+        else if (x < 0) { n = 4; a[1] = 0xF4; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; }
+        else { n = 4; a[1] = 0xF5; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Broken(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x80; }
+        else if (x == 1) { n = 1; a[1] = 0xFF; }
+        else if (x == -1) { n = 3; a[1] = 0xE2; a[2] = 0x41; a[3] = 0x80; }
+        else if (x < 0) { n = 3; a[1] = 0xE2; a[2] = 0x82; a[3] = 0x41; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x41; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int BrokenLast(int x)
+    {
+        var a = new byte[6];
+        a[0] = 0xf0;
+        a[5] = 0x80;
+        int n;
+        if (x == 0) { n = 1; a[1] = 0x80; }
+        else if (x == 1) { n = 1; a[1] = 0xFF; }
+        else if (x == -1) { n = 3; a[1] = 0xE2; a[2] = 0x41; a[3] = 0x80; }
+        else if (x < 0) { n = 3; a[1] = 0xE2; a[2] = 0x82; a[3] = 0x41; }
+        else { n = 4; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x41; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Surplus(int x)
+    {
+        var a = new byte[7];
+        a[0] = 0xf0;
+        a[6] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0x41; a[2] = 0x80; }
+        else if (x == 1) { n = 3; a[1] = 0xC3; a[2] = 0xA9; a[3] = 0x80; }
+        else if (x == -1) { n = 5; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x80; a[5] = 0x80; }
+        else if (x < 0) { n = 4; a[1] = 0x80; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; }
+        else { n = 5; a[1] = 0xC2; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; a[5] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int SurplusLast(int x)
+    {
+        var a = new byte[7];
+        a[0] = 0xf0;
+        a[6] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0x41; a[2] = 0x80; }
+        else if (x == 1) { n = 3; a[1] = 0xC3; a[2] = 0xA9; a[3] = 0x80; }
+        else if (x == -1) { n = 5; a[1] = 0xF0; a[2] = 0x9F; a[3] = 0x9A; a[4] = 0x80; a[5] = 0x80; }
+        else if (x < 0) { n = 4; a[1] = 0x80; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; }
+        else { n = 5; a[1] = 0xC2; a[2] = 0x80; a[3] = 0x80; a[4] = 0x80; a[5] = 0x80; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Tail(int x)
+    {
+        var a = new byte[8];
+        a[0] = 0xf0;
+        a[7] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0xFF; a[2] = 0x41; }
+        else if (x == 1) { n = 4; a[1] = 0x41; a[2] = 0xE2; a[3] = 0x82; a[4] = 0xAC; }
+        else if (x == -1) { n = 5; a[1] = 0xF0; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; a[5] = 0xE1; }
+        else if (x < 0) { n = 5; a[1] = 0xE1; a[2] = 0x80; a[3] = 0x80; a[4] = 0xDF; a[5] = 0xBF; }
+        else { n = 6; a[1] = 0xC2; a[2] = 0x80; a[3] = 0xF4; a[4] = 0x8F; a[5] = 0xBF; a[6] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int TailLast(int x)
+    {
+        var a = new byte[8];
+        a[0] = 0xf0;
+        a[7] = 0x80;
+        int n;
+        if (x == 0) { n = 2; a[1] = 0xFF; a[2] = 0x41; }
+        else if (x == 1) { n = 4; a[1] = 0x41; a[2] = 0xE2; a[3] = 0x82; a[4] = 0xAC; }
+        else if (x == -1) { n = 5; a[1] = 0xF0; a[2] = 0x90; a[3] = 0x80; a[4] = 0x80; a[5] = 0xE1; }
+        else if (x < 0) { n = 5; a[1] = 0xE1; a[2] = 0x80; a[3] = 0x80; a[4] = 0xDF; a[5] = 0xBF; }
+        else { n = 6; a[1] = 0xC2; a[2] = 0x80; a[3] = 0xF4; a[4] = 0x8F; a[5] = 0xBF; a[6] = 0xBF; }
+        ReadOnlySpan<byte> bytes = a;
+        Rune value = new Rune('Q');
+        int used = 99;
+        int status = (int)Rune.DecodeLastFromUtf8(bytes.Slice(1, n), out value, out used);
+        return (status << 24) + (used << 21) + value.Value;
+    }
+
+    public static int StackBytes(int x)
+    {
+        int n = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 2 : x < 0 ? 3 : 4;
+        Span<byte> data = stackalloc byte[6];
+        data[0] = 42;
+        data[1] = 0xf0;
+        data[2] = 0x9f;
+        data[3] = 0x9a;
+        data[4] = 0x80;
+        data[5] = 87;
+        ReadOnlySpan<byte> all = data;
+        int a = (int)Rune.DecodeLastFromUtf8(all.Slice(1, n), out Rune value, out int used);
+        int first = (a << 24) + (used << 21) + value.Value;
+        data[1] = 0x41;
+        int b = (int)Rune.DecodeFromUtf8(all.Slice(1, n), out value, out used);
+        return first + (b << 24) + (used << 21) + value.Value;
+    }
+
+    public static int Empty(int x)
+    {
+        ReadOnlySpan<byte> empty = default;
+        Rune value = new Rune(x < 0 ? 0x10ffff : 0);
+        int used = 42;
+        int a = (int)Rune.DecodeFromUtf8(empty, out value, out used);
+        int first = (a << 24) + (used << 21) + value.Value;
+        int b = (int)Rune.DecodeLastFromUtf8(empty, out value, out used);
+        return first + (b << 24) + (used << 21) + value.Value;
+    }
+
+    // Each method has only one external call. Without the required images
+    // the call must fail at the decoder itself, before the out write.
+    public static int OnlyFront(int x)
+    {
+        int used = x;
+        int status = (int)Rune.DecodeFromUtf8(default, out _, out used);
+        return (status << 8) + used;
+    }
+
+    public static int OnlyLast(int x)
+    {
+        int used = x;
+        int status = (int)Rune.DecodeLastFromUtf8(default, out _, out used);
+        return (status << 8) + used;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        foreach (var f in new Func<int, int>[] {
+            Widths, WidthsLast, Boundaries, BoundariesLast, Truncated, TruncatedLast, Incomplete, IncompleteLast,
+            NonScalar, NonScalarLast, Broken, BrokenLast, Surplus, SurplusLast, Tail, TailLast, StackBytes, Empty,
+            OnlyFront, OnlyLast })
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + f(0) + "\t" + f(1) + "\t" + f(-1)
+                              + "\t" + f(int.MinValue) + "\t" + f(int.MaxValue));
+    }
+}

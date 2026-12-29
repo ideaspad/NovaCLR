@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+
+public static class HalfDestination
+{
+    public static int SingleChecked(int x) =>
+        BitConverter.HalfToUInt16Bits(Half.CreateChecked(BitConverter.Int32BitsToSingle(x)));
+    public static int SingleSaturating(int x) =>
+        BitConverter.HalfToUInt16Bits(Half.CreateSaturating(BitConverter.Int32BitsToSingle(x)));
+    public static int SingleTruncating(int x) =>
+        BitConverter.HalfToUInt16Bits(Half.CreateTruncating(BitConverter.Int32BitsToSingle(x)));
+    public static int IntChecked(int x) => BitConverter.HalfToUInt16Bits(Half.CreateChecked(x));
+    public static int IntSaturating(int x) => BitConverter.HalfToUInt16Bits(Half.CreateSaturating(x));
+    public static int IntTruncating(int x) => BitConverter.HalfToUInt16Bits(Half.CreateTruncating(x));
+    public static int Control(int x) => BitConverter.HalfToUInt16Bits((Half)BitConverter.Int32BitsToSingle(x));
+}
+
+internal static class Reference
+{
+    private static IEnumerable<int> Singles()
+    {
+        var values = new SortedSet<int>();
+        void Pair(uint bits)
+        {
+            values.Add((int)bits);
+            values.Add(unchecked((int)(bits | 0x8000_0000)));
+        }
+        void Around(float number)
+        {
+            Pair(BitConverter.SingleToUInt32Bits(number));
+            Pair(BitConverter.SingleToUInt32Bits(float.BitIncrement(number)));
+            Pair(BitConverter.SingleToUInt32Bits(float.BitDecrement(number)));
+        }
+
+        Pair(0);
+        Pair(1);
+        Pair(0x007f_ffff);
+        Pair(0x0080_0000);
+        Pair(0x7f7f_ffff);
+        Pair(0x7f80_0000);
+        // Vary the retained and discarded NaN payload bits separately.
+        for (uint payload = 0; payload < 1024; ++payload)
+        {
+            Pair(0x7f80_0000 | (payload << 13) | 1);
+            Pair(0x7f80_0000 | (payload << 13) | 8191);
+        }
+        // Exactly representable endpoints and both neighbours of every
+        // finite rounding midpoint, mirrored across the sign bit.
+        for (int i = 0; i < 0x7bff; ++i)
+        {
+            float left = (float)BitConverter.UInt16BitsToHalf((ushort)i);
+            float right = (float)BitConverter.UInt16BitsToHalf((ushort)(i + 1));
+            Pair(BitConverter.SingleToUInt32Bits(left));
+            Around((left + right) * 0.5f);
+        }
+        Around(65504f);
+        Around(65520f);
+        uint seed = 0x1549219b;
+        for (int i = 0; i < 8192; ++i)
+        {
+            seed = unchecked(1664525 * seed + 1013904223);
+            Pair(seed & 0x7fff_ffff);
+        }
+        return values;
+    }
+
+    private static IEnumerable<int> Integers()
+    {
+        yield return int.MinValue;
+        yield return -16777217;
+        for (int x = -65536; x <= 65536; ++x) yield return x;
+        yield return 16777217;
+        yield return int.MaxValue;
+    }
+
+    private static void Write(string path, IEnumerable<int> inputs, params Func<int, int>[] methods)
+    {
+        using var writer = File.CreateText(path);
+        foreach (var input in inputs)
+        {
+            writer.Write(input);
+            foreach (var f in methods)
+            {
+                writer.Write('\t');
+                writer.Write(f(input));
+            }
+            writer.WriteLine();
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (Environment.Version != new Version(10, 0, 14)) throw new InvalidOperationException();
+        Write(Path.Combine(args[0], "single.tsv"), Singles(), HalfDestination.SingleChecked,
+              HalfDestination.SingleSaturating, HalfDestination.SingleTruncating);
+        Write(Path.Combine(args[0], "int.tsv"), Integers(), HalfDestination.IntChecked,
+              HalfDestination.IntSaturating, HalfDestination.IntTruncating);
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        foreach (var name in new[] { "CreateChecked", "CreateSaturating", "CreateTruncating", "TryConvertFrom" })
+            Console.WriteLine($"{name} {typeof(Half).GetMethod(name, flags)!.MetadataToken:X8}");
+        Console.WriteLine($"CoreLib {typeof(Half).Module.ModuleVersionId}");
+    }
+}

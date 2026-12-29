@@ -1,0 +1,20 @@
+core	47f87616-cc44-40db-91db-a39140060003	69D56E12535D3A8F2F8F89AC8F97577E6DC788D26F2E7B69BE8FB5F6FF17FF28
+definition	System.Environment	get_ExitCode	0600054B	000008
+definition	System.Environment	set_ExitCode	0600054C	00010108
+definition	System.Runtime.JitInfo	GetCompiledILBytes	06004D49	00010A02
+definition	System.Runtime.JitInfo	GetCompiledMethodCount	06004D4A	00010A02
+definition	System.Runtime.InteropServices.Marshal	AreComObjectsAvailableForCleanup	06007AFA	000002
+definition	System.Runtime.InteropServices.Marshal	GetExceptionCode	06007AD6	000008
+definition	System.Runtime.InteropServices.Marshal	GetExceptionPointers	06007AD5	000018
+site	ExitRead	06000001	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567
+site	ExitRead	06000001	IL_0009	0A00000E	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_ExitCode	000008	0600054B
+site	Bytes	06000002	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567
+site	Bytes	06000002	IL_000D	0A00000F	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Runtime.JitInfo	GetCompiledILBytes	00010A02	06004D49
+site	Methods	06000003	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567
+site	Methods	06000003	IL_000D	0A000010	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Runtime.JitInfo	GetCompiledMethodCount	00010A02	06004D4A
+site	ComAvailable	06000004	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567
+site	ComAvailable	06000004	IL_0007	0A000011	System.Runtime.InteropServices, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Runtime.InteropServices.Marshal	AreComObjectsAvailableForCleanup	000002	06007AFA
+site	Normal	06000006	IL_0001	0A000012	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Math	Sign	00010808	0600068C
+site	Native	06000007	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567
+site	Native	06000007	IL_000A	0A000013	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Int32	PopCount	00010808	06001683
+site	Recovered	06000008	IL_0000	0A00000D	System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a	System.Environment	get_Is64BitProcess	000002	06000567

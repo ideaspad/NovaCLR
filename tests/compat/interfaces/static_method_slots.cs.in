@@ -1,0 +1,207 @@
+using System;
+using System.Reflection;
+using System.Runtime;
+using System.Runtime.CompilerServices;
+
+public interface IRule<T>
+{
+    static virtual int Apply<U>(int n) where U : struct => n + 3;
+    static virtual int Apply<U>(uint n) where U : struct => (int)n + 13;
+    static virtual int Apply<U, V>(int n) where U : struct where V : struct => n + 23;
+    static virtual U Select<U>(T tag, U left, U right) where U : struct => left;
+    static virtual int Sum<U>(int left, int right) where U : struct => left + right + 11;
+    static virtual int Count(int n) => n - 11;
+}
+
+public interface IFirst<T> : IRule<T>
+{
+    static int IRule<T>.Apply<U>(int n) => n + 31;
+}
+public interface ISecond<T> : IFirst<T>
+{
+    static int IRule<T>.Apply<U>(int n) => n + 41;
+    static U IRule<T>.Select<U>(T tag, U left, U right) => right;
+    static int IRule<T>.Sum<U>(int left, int right) => left - right + 43;
+}
+public interface IMore<T> : ISecond<T> { }
+public interface ISeparate<T> : IRule<T>
+{
+    static int IRule<T>.Apply<U>(int n) => n + 59;
+}
+public interface IMarker { }
+public interface IRight : IRule<int>
+{
+    static int IRule<int>.Apply<U>(int n) => n + 47;
+    static int IRule<int>.Sum<U>(int left, int right) => left - right + 53;
+}
+public struct Choice : IMore<int>, IRule<uint>, IMarker { }
+public struct Direct : IRight { }
+public struct Root : IRule<int> { }
+public struct Selected : IMore<int>, IRule<uint>, IMarker { }
+public struct Both : IMore<int>, ISeparate<int>
+{
+    static int IRule<int>.Apply<U>(int n) => n + 71;
+}
+public struct Local : IRule<int>, IRule<uint>
+{
+    static int IRule<int>.Apply<U>(int n) => Counter<U>.Next(n);
+    static int IRule<uint>.Apply<U>(int n) => n + 83;
+    static int IRule<int>.Apply<U>(uint n) => (int)n + 89;
+    static int IRule<int>.Apply<U, V>(int n) => n + 97;
+    static U IRule<int>.Select<U>(int tag, U left, U right) => right;
+}
+
+public static class Counter<T>
+{
+    private static int value;
+    public static int Next(int n) => ++value + n;
+}
+
+public interface IStep<A, B> : IRule<B>
+{
+    static int IRule<B>.Count(int n) => Counter<A>.Next(n);
+    static int IRule<B>.Apply<U>(int n) => Counter<A>.Next(n) + Counter<U>.Next(100);
+    static U IRule<B>.Select<U>(B tag, U left, U right)
+    {
+        U copy = right;
+        return copy;
+    }
+}
+public interface IFlip<X, Y> : IStep<Y, X> { }
+public interface ISub<X, Y> : IFlip<X, Y>
+{
+    static int IRule<X>.Sum<U>(int left, int right) => left - right + 103;
+}
+public interface IForce<X> : IRule<int>
+{
+    static U IRule<int>.Select<U>(int tag, U left, U right) => right;
+}
+public struct Multi : ISub<int, uint>, ISub<uint, int> { }
+public struct Fixed : IForce<uint> { }
+public struct Twin : IForce<int>, IMarker { }
+
+public interface ISingle
+{
+    static abstract U Move<U>(U x) where U : struct;
+}
+public struct Plain : ISingle
+{
+    public static U Move<U>(U x) where U : struct => x;
+}
+
+public static class Timing
+{
+    static int Go<P,T,U>(int n) where P : struct, IRule<T> where U : struct => P.Apply<U>(n);
+    static int Other<P,T,U>(uint n) where P : struct, IRule<T> where U : struct => P.Apply<U>(n);
+    static int Arity<P,T,U>(int n) where P : struct, IRule<T> where U : struct => P.Apply<U, int>(n);
+    static U Pick<P,T,U>(T tag, U left, U right) where P : struct, IRule<T> where U : struct =>
+        P.Select<U>(tag, left, right);
+    static int Relay<P,T,U>(int n) where P : struct, IRule<T> where U : struct => Go<P,T,U>(n);
+    public static int Default(int x) => Relay<Root, int, uint>(x);
+    public static int Inherited(int x) => Relay<Selected, int, uint>(x);
+    public static int Winner(int x) => Relay<Both, int, int>(x);
+    public static int Owners(int x) => Relay<Local, uint, int>(x) - Other<Local, int, int>((uint)x);
+    public static int Overloads(int x) => Other<Selected, int, uint>((uint)x) + Arity<Selected, int, uint>(x);
+    public static int Explicit(int x) => Arity<Local, int, uint>(x);
+    public static int Identity(int x) => Relay<Local,int,int>(x) - 3 * Relay<Local,int,uint>(x)
+        + 2 * Relay<Local,int,int>(x);
+    public static int Projected(int x) => Pick<Selected,int,int>(x, x + 1, x + 2)
+        + (int)Pick<Selected,uint,uint>((uint)x, (uint)x + 3, (uint)x + 5);
+    public static int Concrete(int x) => (int)Pick<Local,int,uint>(x, (uint)x + 7, (uint)x + 9);
+    static U Move<P, U>(U x) where P : struct, ISingle where U : struct => P.Move(x);
+    public static int Single(int x) => Move<Plain, int>(x) + (int)Move<Plain, uint>((uint)x + 11);
+    public static int NonGeneric(int x) => Relay<Direct, int, int>(x);
+    public static int Narrow(int x) => Pick<Local,int,short>(x, (short)1, (short)(x + 32767));
+    public static int Remap(int x) => Relay<Multi,int,int>(x) - 3 * Relay<Multi,uint,int>(x)
+        + 2 * Relay<Multi,int,int>(x);
+    public static int Flipped(int x) => Pick<Multi,int,int>(x, x + 7, x + 13)
+        + (int)Pick<Multi,uint,uint>((uint)x, (uint)x + 11, (uint)x + 17);
+    public static int Constant(int x) => Pick<Fixed,int,int>(x, x + 19, x + 23);
+    static int Difference<P,T,U>(int n) where P : struct, IRule<T> where U : struct => P.Sum<U>(n, n + 3);
+    public static int Intermediate(int x) => Difference<Multi,int,int>(x) + Difference<Multi,uint,uint>(x);
+    static int Count<P,T>(int x) where P : struct, IRule<T> => P.Count(x);
+    public static int Ordinary(int x) => Count<Multi,int>(x) - Count<Multi,uint>(x);
+    public static int Duplicate(int x)
+    {
+        if (x == 0) return 127;
+        try { return Pick<Twin,int,int>(x, x + 13, x + 17); }
+        catch (AmbiguousImplementationException) { return 131; }
+    }
+    public static int Guard(int x)
+    {
+        if (x == 0) return 17;
+        try { return Go<Choice,int,int>(x); }
+        catch (AmbiguousImplementationException) { return 103; }
+    }
+
+    static int trace;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Touch(int x)
+    {
+        trace = 10 * trace + 1;
+        return 12 / x;
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Trace<P,U>(int x, int mode) where P : struct, IRule<int> where U : struct
+    {
+        if (mode == 0) return P.Apply<U>(Touch(x));
+        if (mode == 1) return P.Sum<U>(Touch(x), Touch(x + 2));
+        if (mode == 2) return P.Sum<U>(12 / x, Touch(x + 2));
+        if (mode == 3) return P.Sum<U>(Touch(x + 2), 12 / x);
+        if (mode == 4)
+        {
+            int saved = Touch(x);
+            trace += 20;
+            return P.Apply<U>(saved);
+        }
+        if (mode == 5)
+        {
+            try { return P.Apply<U>(Touch(x)); }
+            finally { trace += 70; }
+        }
+        if (mode == 6)
+        {
+            try { return P.Apply<U>(Touch(x)); }
+            catch (AmbiguousImplementationException) when (trace == 1) { return 8; }
+        }
+        if (mode == 7) return Relay<P,int,U>(Touch(x));
+        return P.Apply<U>(P.Apply<U>(Touch(x)));
+    }
+    static int Run(int x, int mode)
+    {
+        trace = 0;
+        try
+        {
+            int result = Trace<Choice,uint>(x, mode);
+            return 1000 * result + trace;
+        }
+        catch (AmbiguousImplementationException) { return -1000 - trace; }
+        catch (DivideByZeroException) { return -2000 - trace; }
+    }
+    public static int Argument(int x) => Run(x, 0);
+    public static int Pair(int x) => Run(x, 1);
+    public static int Right(int x) => Run(x, 2);
+    public static int Left(int x) => Run(x, 3);
+    public static int Statement(int x) => Run(x, 4);
+    public static int Cleanup(int x) => Run(x, 5);
+    public static int Filter(int x) => Run(x, 6);
+    public static int Indirect(int x) => Run(x, 7);
+    public static int Nested(int x) => Run(x, 8);
+    public static int Propagate(int x) => Relay<Choice,int,uint>(x);
+    public static int Alternate(int x) => Relay<Choice,uint,int>(x);
+    public static int OverloadGuard(int x) => Other<Choice,int,int>((uint)x) + Arity<Choice,int,int>(x);
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(IRight).IsAssignableFrom(typeof(Choice)) ? "conflict" :
+            typeof(IForce<uint>).IsAssignableFrom(typeof(Twin)) ? "twin" : "legal");
+        foreach (var method in typeof(Timing).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (method.ReturnType != typeof(int)) continue;
+            var invoke = method.CreateDelegate<Func<int,int>>();
+            foreach (var x in new[]{ -2, 0, 2 })
+                try { Console.WriteLine($"{method.Name}\t{x}\t{invoke(x)}"); }
+                catch (AmbiguousImplementationException) { Console.WriteLine($"{method.Name}\t{x}\tE6"); }
+        }
+    }
+}

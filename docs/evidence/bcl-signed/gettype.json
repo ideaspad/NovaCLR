@@ -1,0 +1,18 @@
+{
+  "isolated": {
+    "dispatches": 75,
+    "limited": 30,
+    "match": 75,
+    "null_caught": 5,
+    "object_inputs": 105,
+    "other_Type_GetType_control": 5
+  },
+  "loaded": {
+    "dispatches": 75,
+    "limited": 30,
+    "match": 75,
+    "null_caught": 5,
+    "object_inputs": 105,
+    "other_Type_GetType_control": 5
+  }
+}

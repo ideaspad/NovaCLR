@@ -1,0 +1,14 @@
+PASS services  $work\suite\services.log
+PASS math  $work\suite\math.log
+PASS width  $work\suite\width.log
+PASS exception  $work\suite\exception.log
+PASS exception_stack  $work\suite\exception_stack.log
+PASS mixed  $work\suite\mixed.log
+PASS depth  $work\suite\depth.log
+PASS identity  $work\suite\identity.log
+PASS callback  $work\suite\callback.log
+PASS graph_limits  $work\suite\graph_limits.log
+PASS proof  $work\suite\proof.log
+PASS mutations  $work\suite\mutations.log
+PASS proof-rejections  $work\suite\proof-rejections.log
+PASS service-rejection  $work\suite\service-rejection.log

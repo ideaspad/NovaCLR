@@ -1,0 +1,196 @@
++ benchmarks/native/run.py verify docs/evidence/scalar-20261218.json
+NovaCLR diagnostics, process medians, no ranking
+BM-101 empty 0.348 ns/op
+BM-101 c 1.457 ns/op
+BM-101 interp 26.164 ns/op
+BM-102 create 0.000200 ms
+BM-102 load 0.053150 ms
+BM-102 resolve 0.000900 ms
+BM-102 first 0.007400 ms
+BM-102 second 0.000100 ms
+BM-102 peak working set max 3969024 bytes
+BM-103 short resolve 1.142 us/method
+BM-103 short repeat_resolve 1.234 us/method
+BM-103 short compile 0.577 us/method
+BM-103 short invoke 0.741 us/method
+BM-103 short repeat_invoke 0.029 us/method
+BM-103 short 15872 IR bytes, 128/128 cached
+BM-103 dense resolve 1.160 us/method
+BM-103 dense repeat_resolve 1.154 us/method
+BM-103 dense compile 2.391 us/method
+BM-103 dense invoke 2.541 us/method
+BM-103 dense repeat_invoke 0.055 us/method
+BM-103 dense 176640 IR bytes, 128/128 cached
++ tests/benchmark_native/rejections.py docs/evidence/scalar-20261218.json
+BM-101/102/103 replay and rejection controls OK
++ tests/gc/diagnostic.py tests/gc/diagnostic-20261218.jsonl
+Current bytes differ from recorded input src/gc/heap.h
+Current bytes differ from recorded input src/gc/heap.cpp
+2026-12-17T22:14:14.367733+00:00 Windows-10-10.0.19045-SP0 13th Gen Intel(R) Core(TM) i9-13900K
+roots=8192 us=1000 cpu_ms=62.500 peak_MiB=6.41 publish_Mobj_s=11.596 request_p50_ms=0.170 max_ms=1.032 slice_max_ms=1.032 excess=1/100 pending_max=0
+roots=1024 us=250 cpu_ms=0.000 peak_MiB=3.59 publish_Mobj_s=7.593 request_p50_ms=0.050 max_ms=0.061 slice_max_ms=0.061 excess=0/100 pending_max=0
+array=4096 permuted=1 median=4.282 ns/item
+roots=8192 us=500 cpu_ms=62.500 peak_MiB=6.41 publish_Mobj_s=13.231 request_p50_ms=0.164 max_ms=0.297 slice_max_ms=0.297 excess=0/100 pending_max=0
+array=64 permuted=1 median=4.389 ns/item
+roots=8192 us=0 cpu_ms=62.500 peak_MiB=6.41 publish_Mobj_s=10.028 request_p50_ms=0.181 max_ms=0.751 slice_max_ms=0.000 excess=0/0 pending_max=0
+roots=1024 us=1000 cpu_ms=15.625 peak_MiB=3.59 publish_Mobj_s=9.761 request_p50_ms=0.019 max_ms=0.062 slice_max_ms=0.062 excess=0/100 pending_max=0
+roots=8192 us=250 cpu_ms=125.000 peak_MiB=6.41 publish_Mobj_s=3.845 request_p50_ms=0.259 max_ms=16.638 slice_max_ms=12.181 excess=68/137 pending_max=8064
+roots=1024 us=0 cpu_ms=0.000 peak_MiB=3.59 publish_Mobj_s=8.885 request_p50_ms=0.025 max_ms=0.039 slice_max_ms=0.000 excess=0/0 pending_max=0
+roots=65536 us=0 cpu_ms=1515.625 peak_MiB=31.84 publish_Mobj_s=6.087 request_p50_ms=5.486 max_ms=23.760 slice_max_ms=0.000 excess=0/0 pending_max=0
+array=64 permuted=0 median=4.485 ns/item
+roots=65536 us=1000 cpu_ms=1656.250 peak_MiB=31.84 publish_Mobj_s=5.374 request_p50_ms=6.402 max_ms=20.524 slice_max_ms=11.740 excess=243/245 pending_max=65408
+roots=65536 us=500 cpu_ms=1218.750 peak_MiB=31.84 publish_Mobj_s=7.134 request_p50_ms=5.095 max_ms=10.832 slice_max_ms=7.692 excess=311/318 pending_max=65408
+roots=65536 us=250 cpu_ms=1171.875 peak_MiB=31.84 publish_Mobj_s=7.178 request_p50_ms=4.939 max_ms=13.229 slice_max_ms=8.026 excess=446/462 pending_max=65408
+array=4096 permuted=0 median=4.423 ns/item
+roots=1024 us=500 cpu_ms=0.000 peak_MiB=3.59 publish_Mobj_s=14.639 request_p50_ms=0.017 max_ms=0.025 slice_max_ms=0.025 excess=0/100 pending_max=0
++ tests/dispatch/diagnose.py verify tests/dispatch/bm301.json
+case        ns/op    rMAD    managed payload B/op    C++ new B/op
+direct       29.29   0.64%                      0            0.00
+virtual      17.74   0.36%                      0            0.00
+interface    17.68   1.70%                      0            0.00
+delegate     17.52   0.93%                      0            0.00
+box         198.17   2.02%                      4          108.00
++ tests/collections/replay.py
+BM-302 offline record OK, six corruption checks passed
+ListAt median bind ns 6800 first ns 700 steady ns/op 481.01 payload B/op 32
+Lookup median bind ns 12100 first ns 1100 steady ns/op 792.24 payload B/op 88
+Scan median bind ns 17900 first ns 1600 steady ns/op 443.12 payload B/op 0
++ tests/generics/diagnostic.py tests/generics/diagnostic-20261218.json
+Current input differs from this archive
+i32 first: 12200.00 ns/op (range 1800.00..15000.00)
+i32 repeat: 54.59 ns/op (range 51.32..89.51)
+object first: 7800.00 ns/op (range 1900.00..13500.00)
+object repeat: 59.45 ns/op (range 55.53..69.78)
++ tests/semantics/metrics/diagnostic.py tests/semantics/metrics/diagnostic-20261218.json
+Current input differs from archive: src/gc/heap.cpp
+Current input differs from archive: src/vm/semantics/exceptions.cpp
+Current input differs from archive: src/gc/heap.h
+Current input differs from archive: src/vm/semantics/exceptions.h
+NovaCLR service diagnostics only: 2026-12-17T22:19:29.173936+00:00 13th Gen Intel(R) Core(TM) i9-13900K
+dedicated first insert: median 700.00 ns/op (range 200.00..4700.00)
+dedicated hit: median 32.90 ns/op (range 30.97..50.28)
+shared first insert: median 500.00 ns/op (range 200.00..2500.00)
+shared hit: median 38.32 ns/op (range 36.47..52.15)
+span read: median 20.55 ns/op (range 20.00..26.68)
+unwind-0 normal: median 135.87 ns/op (range 130.34..196.96)
+unwind-1024 normal: median 134.03 ns/op (range 131.86..143.49)
+unwind-1024 raise: median 528.12 ns/op (range 364.06..617.19)
+unwind-16 normal: median 136.76 ns/op (range 134.43..143.88)
+unwind-16 raise: median 305.98 ns/op (range 291.82..321.44)
++ tests/semantics/metrics/nested.py tests/semantics/metrics/nested-20261218.json
+Nested period=0 catches=0 median ns/call normal=13042.09 caught=n/a
+Nested period=1024 catches=64 median ns/call normal=12784.10 caught=32273.44
+Nested period=16 catches=4096 median ns/call normal=12916.50 caught=22552.66
++ tests/aot/metrics/measure.py tests/aot/metrics/samples.txt --replay
+route ns/Top rMAD% min_ms paired_delta_ns paired_ratio AOT/entries fallback/requests noise
+III 41.548 2.20 2.513 +0.000 1.0000 0/3 n/a screened
+  paired ratios 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000
+AAA 50.142 1.07 3.094 +9.506 1.2339 3/3 0/3 screened
+  paired ratios 1.2895 1.2573 1.1650 1.2339 1.1330 1.1811 1.2375
+AIA 47.916 0.96 2.970 +5.681 1.1398 2/3 0/2 screened
+  paired ratios 1.2344 1.1620 1.1253 1.1398 1.1082 1.1762 1.1149
+IAI 44.392 1.26 2.775 +2.800 1.0681 1/3 0/1 screened
+  paired ratios 1.1274 1.0681 1.0425 1.1153 1.0354 1.0712 1.0517
+missing 47.342 2.36 2.967 +6.438 1.1584 2/3 1/3 screened
+  paired ratios 1.2079 1.1805 1.0739 1.1584 1.1017 1.6614 1.1126
++ tests/aot/metrics/measure.py tests/aot/metrics/repeat.txt --replay
+route ns/Top rMAD% min_ms paired_delta_ns paired_ratio AOT/entries fallback/requests noise
+III 41.747 1.81 2.511 +0.000 1.0000 0/3 n/a screened
+  paired ratios 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000 1.0000
+AAA 50.252 1.36 3.059 +7.820 1.1873 3/3 0/3 screened
+  paired ratios 1.2045 1.2698 1.2325 1.1873 1.0961 1.1613 1.1051
+AIA 48.180 1.30 2.980 +6.046 1.1423 2/3 0/2 screened
+  paired ratios 1.1284 1.2059 1.2546 1.1691 1.0468 1.1423 1.0049
+IAI 44.945 1.72 2.776 +3.200 1.0766 1/3 0/1 screened
+  paired ratios 1.0527 1.1057 1.0924 1.0766 1.0365 1.0580 1.3238
+missing 48.570 0.32 2.991 +6.767 1.1621 2/3 1/3 screened
+  paired ratios 1.1680 1.2064 1.1849 1.1621 1.1076 1.0859 1.0139
++ tests/aot/metrics/test_measure.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
++ tests/dhe/metrics/verify.py
+BM-402 replay OK: 9 diagnostics, 63 timed processes, 14 entry controls
++ tests/threading/report.py tests/threading/bm502.csv
+case workers wall_ms acquire_ms stopped_ms cpu_ms speedup relative_MAD
+private 1 65.43640 12.86790 0.00520 62.50000 1.000 0.0%
+private 2 84.03480 46.42420 0.00590 171.87500 0.761 4.1%
+private 4 117.42340 161.25090 0.00510 437.50000 0.560 2.5%
+read 1 71.10350 13.41820 0.00560 62.50000 1.000 0.0%
+read 2 89.66570 52.81450 0.00570 156.25000 0.837 10.6%
+read 4 129.35450 174.53330 0.00610 453.12500 0.536 9.5%
+write 1 69.35770 12.80080 0.00500 78.12500 1.000 0.0%
+write 2 120.87890 138.98180 0.00550 218.75000 0.622 8.9%
+write 4 262.08600 807.84060 0.00490 984.37500 0.287 5.8%
+allocate 1 208.25590 0.25660 44.19600 218.75000 1.000 0.0%
+allocate 2 206.84560 145.08150 41.00090 343.75000 0.899 2.8%
+allocate 4 227.20540 451.09090 42.46740 656.25000 0.839 8.9%
+sub-ms batches 0
+zero CPU samples 0
++ tests/threading/report.py tests/threading/bm502-short.csv --short
+case workers wall_ms acquire_ms stopped_ms cpu_ms speedup relative_MAD
+private 1 0.17220 0.03300 0.00170 0.00000 1.000 0.0%
+private 2 0.22180 0.09250 0.00100 0.00000 0.722 32.0%
+private 4 0.32010 0.32980 0.00210 0.00000 0.520 7.9%
+read 1 0.16510 0.02470 0.00120 0.00000 1.000 0.0%
+read 2 0.22160 0.09250 0.00100 0.00000 0.812 10.6%
+read 4 0.39210 0.21330 0.00200 0.00000 0.421 14.0%
+write 1 0.16660 0.02750 0.00100 0.00000 1.000 0.0%
+write 2 0.34420 0.30780 0.00180 0.00000 0.523 15.8%
+write 4 0.45340 1.09960 0.00170 0.00000 0.365 9.6%
+allocate 1 8.69950 0.02650 1.67840 0.00000 1.000 0.0%
+allocate 2 12.32020 9.87890 1.49650 31.25000 0.716 9.5%
+allocate 4 15.48940 34.43010 2.17820 46.87500 0.597 6.3%
+sub-ms batches 63
+zero CPU samples 68
++ tests/sdk/metrics/run.py verify tests/sdk/metrics/local-scalar.json
+BM-601 SDK bytes=2690682 zip=462704
+BM-601 empty raw=456192 stripped=9728 zip=4096 delta=0
+BM-601 vm raw=1217024 stripped=131584 zip=56142 delta=52046
+BM-601 probe raw=1237504 stripped=143360 zip=61531 delta=5389
+BM-602 width=1 calls=65536 ns/item encode=9.467 copy=9.981 execute=40.147 decode=9.518 total=78.856 ns/group=78.856 loop_ms=5.168 MAD=0.87%
+BM-602 width=64 calls=65536 ns/item encode=0.395 copy=0.177 execute=28.020 decode=0.479 total=29.233 ns/group=1870.898 loop_ms=1.916 MAD=0.69%
+BM-602 width=1024 calls=65536 ns/item encode=0.275 copy=0.044 execute=27.568 decode=0.279 total=28.162 ns/group=28837.500 loop_ms=1.846 MAD=1.25%
+BCL and AOT packages absent
+VM batch entry absent in ABI v1
+no runtime PDB or stripped static archive pair
++ tests/sdk/metrics/rejections.py tests/sdk/metrics/local-scalar.json
+TASK-010 SDK metrics 11 rejections OK
++ tests/sdk/metrics/run.py verify tests/sdk/metrics/mit-scalar.json
+BM-601 SDK bytes=5647553 zip=947871
+BM-601 empty raw=456192 stripped=9728 zip=4097 delta=0
+BM-601 vm raw=1217536 stripped=132096 zip=56362 delta=52265
+BM-601 probe raw=1238016 stripped=144384 zip=61733 delta=5371
+BM-602 width=1 calls=65536 ns/item encode=9.550 copy=9.908 execute=40.921 decode=9.525 total=79.468 ns/group=79.468 loop_ms=5.208 MAD=1.23%
+BM-602 width=64 calls=65536 ns/item encode=0.375 copy=0.172 execute=29.468 decode=0.465 total=30.656 ns/group=1962.012 loop_ms=2.009 MAD=1.07%
+BM-602 width=1024 calls=65536 ns/item encode=0.258 copy=0.046 execute=29.642 decode=0.282 total=30.243 ns/group=30968.750 loop_ms=1.982 MAD=0.66%
+BCL and AOT packages absent
+VM batch entry absent in ABI v1
+no runtime PDB or stripped static archive pair
++ tests/sdk/metrics/rejections.py tests/sdk/metrics/mit-scalar.json
+TASK-010 SDK metrics 11 rejections OK
++ tests/sdk/metrics/run.py verify tests/sdk/metrics/batch.json
+BM-601 SDK bytes=5710497 zip=960491
+BM-601 empty raw=456192 stripped=9728 zip=4096 delta=0
+BM-601 vm raw=1218048 stripped=132608 zip=56746 delta=52650
+BM-601 probe raw=1238528 stripped=144896 zip=61991 delta=5245
+BM-602 width=1 calls=65536 ns/item encode=0.308 copy=0.121 execute=29.935 decode=0.240 total=30.659 ns/group=30.659 loop_ms=2.009 MAD=0.90% ABI_loop_ms=1.962 ABI_ns/call=29.935
+BM-602 width=64 calls=1024 ns/item encode=0.333 copy=0.122 execute=17.780 decode=0.255 total=18.465 ns/group=1181.738 loop_ms=1.210 MAD=0.79% ABI_loop_ms=1.165 ABI_ns/call=1137.891
+BM-602 width=1024 calls=64 ns/item encode=0.296 copy=0.119 execute=17.159 decode=0.253 total=17.848 ns/group=18276.562 loop_ms=1.170 MAD=1.67% ABI_loop_ms=1.125 ABI_ns/call=17570.312
+Full BCL and AOT package sizes outside this suite
++ tests/sdk/metrics/rejections.py tests/sdk/metrics/batch.json
+TASK-010 SDK metrics 17 rejections OK
++ tests/sdk/size/measure.py verify tests/sdk/size/windows-x64.json
+BM-601 external CoreLib=16033576 bytes (not bundled)
+SDK bcl bytes=18776790 zip=3877703
+SDK bcl-aot bytes=19870850 zip=4123028
+empty raw=456192 stripped=9728 zip=4096 delta(raw,stripped,zip)=[0, 0, 0]
+vm raw=2315776 stripped=132608 zip=56745 delta(raw,stripped,zip)=[1859584, 122880, 52649]
+bcl raw=3043328 stripped=163840 zip=71389 delta(raw,stripped,zip)=[727552, 31232, 14644]
+app raw=3256832 stripped=205312 zip=92196 delta(raw,stripped,zip)=[213504, 41472, 20807]
+aot raw=3397632 stripped=223232 zip=100267 delta(raw,stripped,zip)=[140800, 17920, 8071]
++ tests/sdk/size/rejections.py tests/sdk/size/windows-x64.json
+BM-601 16 rejection controls OK
+Native diagnostic replay OK: 22 checks (no timing)

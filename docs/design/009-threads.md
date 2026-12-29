@@ -1,6 +1,6 @@
 # DESIGN-009 线程协作和执行权
 
-[REQ-009](../product/PRD.md) · [ADR-0006](../adr/0006-gc.md) · [BR-009](../domain/business-rules.md) · P5 · 实施设计，未实现
+[REQ-009](../product/PRD.md) · [ADR-0006](../adr/0006-gc.md) · [BR-009](../domain/business-rules.md) · P5
 
 ## 1. 需求背景
 
@@ -16,7 +16,7 @@
 
 ## 4. 当前基础
 
-首期仅允许所有者线程，多线程为后续增量。
+[内部协调器](../../src/threading/coordinator.cpp)支持登记、让出执行权、暂停时发布根和关闭排空。[TASK-009 实施单](../tasks/009-threads.md)记录 C++ 工作线程与 GC 联验及 BM-502 的条件。公开宿主仍由所有者线程独占，真实托管帧安全点与并行执行未开放。
 
 ## 5. 总体设计
 

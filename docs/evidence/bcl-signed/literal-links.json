@@ -1,0 +1,140 @@
+{
+  "accepted_suites_per_sdk": 23,
+  "audit": {
+    "inline": {
+      "missing_identity_calls": 0,
+      "missing_identity_events": 0,
+      "r7_managed_events": 195,
+      "r8_bitcast": 130,
+      "r8_managed_events": 390,
+      "r8_wrappers": {
+        "DoubleToUInt64Bits": 65,
+        "SingleToInt32Bits": 65
+      },
+      "status5_rows_per_variant": 130
+    },
+    "reflection": {
+      "missing_identity_calls": 0,
+      "missing_identity_events": 0,
+      "r7_managed_events": 0,
+      "r8_bitcast": 260,
+      "r8_managed_events": 780,
+      "r8_wrappers": {
+        "DoubleToInt64Bits": 130,
+        "SingleToInt32Bits": 130
+      },
+      "status5_rows_per_variant": 130
+    },
+    "vector": {
+      "missing_identity_calls": 0,
+      "missing_identity_events": 0,
+      "r7_managed_events": 0,
+      "r8_bitcast": 25,
+      "r8_managed_events": 75,
+      "r8_wrappers": {
+        "DoubleToInt64Bits": 10,
+        "SingleToInt32Bits": 15
+      },
+      "status5_rows_per_variant": 25
+    }
+  },
+  "audit_host_sha256": "8fd230a4bdbf747af98077fd80e0cb71d0964014a33e30e4a8a41cb276f8ccb4",
+  "dependencies": {
+    "System.Private.CoreLib.dll": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+    "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445"
+  },
+  "direct_credits_added": 0,
+  "exit_codes": {
+    "inline": 0,
+    "preflight": 3,
+    "raw": 0,
+    "reflection": 0,
+    "semantic": 0
+  },
+  "historical_csv_identical": {
+    "literals/literal-fields.csv": true,
+    "literals/remaining.csv": true,
+    "semantics/semantic-fields.csv": true
+  },
+  "inline_rows_per_host": 27885,
+  "matched_preflight_files": 26,
+  "missing_dependency_variants": [
+    "none",
+    "only System.Runtime",
+    "only System.Private.CoreLib"
+  ],
+  "other_declarations": 18591,
+  "other_priority_gaps": 0,
+  "preflight_sha256": "a03f5588c845db3e1216407f9616eae39e122273e4edfb7d3a68cea13f1118c1",
+  "priority": {
+    "calls": 90922,
+    "entries": 7114,
+    "native_sha256": "bbbbfa5f6c272d748ed8bd28e2bea200a79c9bb24b3e3cf13a2f3dab48698ae1",
+    "plain_sha256": "c11672917cf92a41b90497a95780977cb31107d32c0208d69d9b254c5998a51d",
+    "rows": 35570,
+    "sites_sha256": "ac7bd97c28f51a9a451bcc0b860579723fc031409c405fca745a5c630acfc068",
+    "summary_sha256": "2a49cff32c72e6f42a571a9b1208ae3419b479232165d565320250e4b53b5ead"
+  },
+  "proof_sha256": "22b2ec70a00a68f9f7b6a80a0f9f78774e4885651e67263d96a9b9a38398324a",
+  "reference_runtime": "10.0.14",
+  "reflection_batches": 59,
+  "reflection_calls": 838720,
+  "reflection_r7_batches_replayed": 59,
+  "reflection_rows_per_host": 27885,
+  "release_approval": null,
+  "round": "R8",
+  "sdk": {
+    "base_commit": "3b234c8a32865b00aeed15e7933c849a217d358e",
+    "installed_sha256": {
+      "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+      "lib/novaclr.lib": "c371b44d438ace1b8cab1a284b1306216332d081cefb63e9eb582706e38aff39"
+    },
+    "manifest_sha256": "ba46b46e7e54e4660a2ffb444610b90c714423c59583b79d41d83c87fa769ba7",
+    "package_members": 10,
+    "package_zip_bytes": 16900364,
+    "package_zip_sha256": "67b819f9e5aef5ab68fb90c35db4d0043f8cbeb598343d94e28c3996e98084f1",
+    "source_files": 660,
+    "source_sha256": "4d3980b5d5eee1e132439c26537520a59120b366ff30a9e4d764d1f64a8f6033",
+    "unpacked_sha256": {
+      "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+      "lib/novaclr.lib": "8be95f666e1b8c1cbe28b1c552a0adb783449e8f376500ad48fb44afbc59e588"
+    },
+    "version": "dev.20261226.bcl3r8"
+  },
+  "sdk_sources_sha256": {
+    "extra-summary.json": "9df781da0f69f72d5094c1d7475a7d425da22603f06643c4c12969ea773eefc2",
+    "installed-suites-summary.json": "3b2e33230375144fa466fd1cf024cd49b5020b4711138087782b6c7efb219332",
+    "installed-summary.json": "74ec1ee2ad4b19385f5296ee83271eafe4c9284148b9f1ab37a148ee81ae1a3c",
+    "values-summary.json": "60349d5a64dcbf2628b26936e330049adb47a26f3f434bc8f7f742a6cb1b20bf",
+    "zip-check-summary.json": "0fcf347e4e78695ecc5609985729e03f539a7023646572d61f8085b105a83120",
+    "zip-extra-summary.json": "adb84a57c5949571ec0aa633a105f8f5d477f6a07810f93fe106053c9ad644da",
+    "zip-suites-summary.json": "a096374af38e3bd56c578a898fb05bb44e990a0102f00970a1bf56e6b2be31e3",
+    "zip-values-summary.json": "d8d85bfddddc6b2dfc85b5cdba37686d5d94fcd80f02f7057dd8e66fc942655d"
+  },
+  "surface_sha256": "e8a786b9add916963a72f2b0f0d3c169633fec4fb810aa5e4d65f17d64c88071",
+  "target": "windows-x64",
+  "vector": {
+    "calls": 510,
+    "entries": 24,
+    "rows": 120
+  },
+  "verified_priority_literals": 46,
+  "verified_priority_literals_by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17
+  },
+  "verified_public_literals": 5577,
+  "verified_summary_sha256": {
+    "inline-summary.json": "6715762128ec15932fbfc0c28d29a764d998ec092f831472b451c48ad46b7e9c",
+    "literal-summary.json": "baab130d83a9e2c90210c53af3b3e50dd2aa6087da0c1c857cde0649c6fc201f",
+    "partition-summary.json": "a5c97259010eeb419bbf9858f92406e21e386b87fd2b9542a4c9aed34b0374a5",
+    "raw-capture.json": "2b7397344682e8e9e8b7375c4fab61311a5a30cae20f5faa81fe7a427f41e27a",
+    "reflection-summary.json": "cad433bfac59da1894dfc78526631c499747a34a8c79be8fd5b1b6cb670c7db7",
+    "semantic-capture.json": "565caaf5da2303f5c6f6d362017c2dc0a2a22e25f570d6ec1f809060f99d6ef0",
+    "semantic-summary.json": "fb60dbd157f76150f32ebbc4f50911ac1931e2142cd7b09afb8902cde3c6de93",
+    "vector-summary.json": "a6a9ef0e8beaa167d26ef46b9bea2644f9e89f9c262e483c106bcd2eaf70ed01"
+  },
+  "without_managed_index": 24168,
+  "worklist_sha256": "37c6a0ce96d1a57c4a5f51e05a91ffa0fd7d3a473129d411ea758aff69dbd89a"
+}

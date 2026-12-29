@@ -1,0 +1,103 @@
+{
+  "gate": "portable",
+  "vectors": {
+    "default": {
+      "Accelerated": 1,
+      "Width": 8
+    },
+    "portable": {
+      "Accelerated": 0,
+      "Width": 4
+    },
+    "novaclr": {
+      "Accelerated": 0,
+      "Width": 4
+    }
+  },
+  "routes": {
+    "native": 60,
+    "managed": 0
+  },
+  "sum_rows": 60,
+  "differences": {
+    "default": [
+      [
+        "Cancel32",
+        2147483647,
+        2147483647,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow32",
+        -2147483648,
+        -2147483648,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow32",
+        2147483647,
+        -2146233066,
+        2147483647,
+        2147483647
+      ],
+      [
+        "Cancel63",
+        2147483647,
+        2147483647,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow63",
+        -2147483648,
+        -2147483648,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow63",
+        2147483647,
+        -2146233066,
+        2147483647,
+        2147483647
+      ],
+      [
+        "Cancel64",
+        2147483647,
+        2147483647,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow64",
+        -2147483648,
+        -2147483648,
+        -2146233066,
+        -2146233066
+      ],
+      [
+        "Overflow64",
+        2147483647,
+        -2146233066,
+        2147483647,
+        2147483647
+      ]
+    ],
+    "portable": []
+  },
+  "sha256": {
+    "priority_plain.exe": "3d8341c99d9e7f815c26fd68832bb0cc528eb3f579c43906bf419e15d16089ea",
+    "bcl_audit_host.exe": "d17d04021150c6e22fb39065b0eb0beea9540c542554cb039172a522880e69b8",
+    "SumProbe.dll": "e0a65bcdfbee0db328c2febd755116921712ee257c5433107392135413b9ba4c",
+    "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
+    "System.Private.CoreLib.dll": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28",
+    "System.Linq.dll": "1c6886fb239a6af59da0dc1561d9f010e2e983a1e826d6e8f8a61f7ea42a3af1",
+    "System.Collections.dll": "78d429a901a73a09cda6037befaa56b79bfa557000b2a69ba1c1210253c0b21d",
+    "System.Memory.dll": "5bbec55d9b01c664055180840b651b1b1f01c15f7f45ee84192b95a09f2c355b",
+    "System.Numerics.Vectors.dll": "2025fbc96c75d61d82cee26ccacb100d773a4e393630e2697a5c7bc6c4ee5a8e",
+    "System.Runtime.Intrinsics.dll": "61cedf60e24e672bbde2869ceaee84342d22823315aae7fb7b768e9a6e6893a2",
+    "System.Runtime.InteropServices.dll": "bde2bb33524a73e2964cd47ddf753150d685b31ebb1c4779e66ca426b2b419bf"
+  }
+}

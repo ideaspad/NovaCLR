@@ -1,0 +1,244 @@
+using System;
+
+public static class Entry
+{
+    const string Sample = "A\0\ud800\u4e2d\udfff\ud83d\ude03Z";
+
+    static int Hash(string value)
+    {
+        int hash = value.Length;
+        for (int i = 0; i < value.Length; ++i)
+            hash = unchecked(hash * 313 + value[i]);
+        return hash;
+    }
+
+    static int Width(int x) => x == 0 ? 0 : x == 1 ? 5 : x == -1 ? 8 : x < 0 ? 15 : 25;
+    static char PadUnit(int x) => x == 0 ? '0' : x == 1 ? '\0' : x == -1 ? '\u3000' : x < 0 ? '\ud800' : '\uffff';
+
+    public static int PadLeftDefault(int x)
+    {
+        string r = Sample.PadLeft(Width(x));
+        return unchecked(Hash(r) ^ (ReferenceEquals(r, Sample) ? 1 : 0));
+    }
+
+    public static int PadLeftChar(int x)
+    {
+        int w = x == 0 ? 0 : x == 1 ? 8 : x == -1 ? 9 : x < 0 ? 16 : 33;
+        string r = Sample.PadLeft(w, PadUnit(x));
+        return unchecked(Hash(r) ^ (ReferenceEquals(r, Sample) ? 1 : 0));
+    }
+
+    public static int PadRightDefault(int x)
+    {
+        string r = Sample.PadRight(Width(x));
+        return unchecked(Hash(r) ^ (ReferenceEquals(r, Sample) ? 1 : 0));
+    }
+
+    public static int PadRightChar(int x)
+    {
+        int w = x == 0 ? 0 : x == 1 ? 8 : x == -1 ? 10 : x < 0 ? 23 : 33;
+        string r = Sample.PadRight(w, PadUnit(x));
+        return unchecked(Hash(r) ^ (ReferenceEquals(r, Sample) ? 1 : 0));
+    }
+
+    public static int PadEmpty(int x)
+    {
+        int w = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 4 : x < 0 ? 15 : 24;
+        string empty = "";
+        string left = empty.PadLeft(w, PadUnit(x));
+        string right = empty.PadRight(w);
+        int same = (ReferenceEquals(left, empty) ? 1 : 0) | (ReferenceEquals(right, empty) ? 2 : 0);
+        return unchecked(Hash(left) * 17 + Hash(right) + same);
+    }
+
+    public static int PadIdentity(int x)
+    {
+        string s = x == 0 ? Sample : string.Concat("K", "\0\u3000");
+        if (!ReferenceEquals(s.PadLeft(0), s)) return -1;
+        if (!ReferenceEquals(s.PadLeft(s.Length), s)) return -2;
+        if (!ReferenceEquals(s.PadLeft(s.Length - 1, '*'), s)) return -3;
+        if (!ReferenceEquals(s.PadRight(0), s)) return -4;
+        if (!ReferenceEquals(s.PadRight(s.Length, '*'), s)) return -5;
+        if (!ReferenceEquals("".PadLeft(0), "")) return -6;
+        if (!ReferenceEquals("".PadRight(0, 'x'), "")) return -7;
+        string a = s.PadLeft(s.Length + 1);
+        string b = s.PadLeft(s.Length + 1);
+        if (ReferenceEquals(a, b)) return -8;
+        return Hash(a) ^ Hash(s.PadRight(s.Length + 2, '\0'));
+    }
+
+    public static int PadDetails(int x)
+    {
+        int bad = x == 0 ? -1 : x == 1 ? -2 : x == -1 ? -100 : x < 0 ? int.MinValue : -7;
+        int acc = 0;
+        for (int mode = 0; mode < 4; ++mode)
+        {
+            try
+            {
+                string r = mode == 0 ? Sample.PadLeft(bad)
+                         : mode == 1 ? Sample.PadLeft(bad, '*')
+                         : mode == 2 ? Sample.PadRight(bad)
+                         : Sample.PadRight(bad, '\0');
+                return -10 - mode - r.Length;
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                if (ex.ParamName != "totalWidth") return -20 - mode;
+                if (ex.ActualValue == null || (int)ex.ActualValue != bad) return -30 - mode;
+                acc = unchecked(acc * 31 + (Hash(ex.Message) ^ ex.HResult));
+            }
+        }
+        return acc;
+    }
+
+    public static int PadDynamic(int x)
+    {
+        int n = x == 0 ? 1 : x == 1 ? 7 : x == -1 ? 16 : x < 0 ? 33 : 65;
+        string src = new string('z', n) + "\0\ud83d\ude03";
+        string left = src.PadLeft(src.Length + n, PadUnit(x));
+        GC.Collect();
+        string right = left.PadRight(left.Length + 19, '*');
+        GC.Collect();
+        return unchecked(Hash(right) + src.Length * 7 + left[0]);
+    }
+
+    public static int PadNullRecover(int x)
+    {
+        string missing = x == 3 ? Sample : null;
+        int caught = 0;
+        try { return missing.PadLeft(4).Length; } catch (NullReferenceException) { caught |= 1; }
+        try { return missing.PadLeft(4, '*').Length; } catch (NullReferenceException) { caught |= 2; }
+        try { return missing.PadRight(4).Length; } catch (NullReferenceException) { caught |= 4; }
+        try { return missing.PadRight(4, '*').Length; } catch (NullReferenceException) { caught |= 8; }
+        try { return Sample.PadLeft(-5, 'a').Length; } catch (ArgumentOutOfRangeException e) { if (e.ParamName == "totalWidth") caught |= 16; }
+        string dyn = string.Concat("ab", "\0");
+        string ok = dyn.PadLeft(12, '9').PadRight(21);
+        if (!ReferenceEquals(ok.PadLeft(5), ok)) return -99;
+        return unchecked(caught * 1009 + Hash(ok));
+    }
+
+    static string PickTrimSource(int x) =>
+        x == 0 ? "\u00a0\t A\0\ud83d\ude03 \u3000\r\n"
+      : x == 1 ? "\u2003\u1680X\u202f"
+      : x == -1 ? "--\0*A\0B*\0-"
+      : x < 0 ? "\ud800\u3000\ud83d\ude03a\ud800"
+      : "xyxyx";
+
+    static char[] PickTrimChars(int x) =>
+        x == 0 ? null
+      : x == 1 ? new char[0]
+      : x == -1 ? new char[] { '-', '*', '\0' }
+      : x < 0 ? new char[] { '\u3000', '\ud800', 'a' }
+      : new char[] { 'x', 'y' };
+
+    public static int TrimArrayBoth(int x)
+    {
+        string s = PickTrimSource(x);
+        char[] chars = PickTrimChars(x);
+        string r = s.Trim(chars);
+        int flags = (ReferenceEquals(r, s) ? 1 : 0) | (ReferenceEquals(r, "") ? 2 : 0);
+        return unchecked(Hash(r) * 13 + flags);
+    }
+
+    public static int TrimArrayStart(int x)
+    {
+        string s = PickTrimSource(x);
+        char[] chars = PickTrimChars(x);
+        string r = s.TrimStart(chars);
+        int flags = (ReferenceEquals(r, s) ? 1 : 0) | (ReferenceEquals(r, "") ? 2 : 0);
+        return unchecked(Hash(r) * 13 + flags);
+    }
+
+    public static int TrimArrayEnd(int x)
+    {
+        string s = PickTrimSource(x);
+        char[] chars = PickTrimChars(x);
+        string r = s.TrimEnd(chars);
+        int flags = (ReferenceEquals(r, s) ? 1 : 0) | (ReferenceEquals(r, "") ? 2 : 0);
+        return unchecked(Hash(r) * 13 + flags);
+    }
+
+    public static int TrimArrayIdentity(int x)
+    {
+        string clean = string.Concat("A\0", "\ud83d\ude03Z");
+        char[] miss = new char[] { '!', '?', '\u3000' };
+        if (!ReferenceEquals(clean.Trim(miss), clean)) return -1;
+        if (!ReferenceEquals(clean.TrimStart(miss), clean)) return -2;
+        if (!ReferenceEquals(clean.TrimEnd(miss), clean)) return -3;
+        if (!ReferenceEquals(clean.Trim((char[])null), clean)) return -4;
+        if (!ReferenceEquals(clean.Trim(new char[0]), clean)) return -5;
+        string empty = "";
+        if (!ReferenceEquals(empty.Trim(miss), empty)) return -6;
+        if (!ReferenceEquals(empty.TrimStart((char[])null), empty)) return -7;
+        if (!ReferenceEquals(empty.TrimEnd(new char[0]), empty)) return -8;
+        string all = new string('*', (x & 3) + 2) + new string('\0', 2);
+        char[] set = new char[] { '*', '\0' };
+        GC.Collect();
+        string trimmed = all.Trim(set);
+        if (!ReferenceEquals(trimmed, "")) return -9;
+        string dyn = new string('-', 3) + clean + new string('\0', 2);
+        char[] dynSet = new char[] { '-', '\0' };
+        GC.Collect();
+        string part = dyn.Trim(dynSet);
+        return unchecked(Hash(part) ^ dynSet.Length);
+    }
+
+    public static int TrimBasic(int x)
+    {
+        string s = x == 0 ? "\u00a0 A\0B \u3000"
+                 : x == 1 ? "\t\r\n\u2003"
+                 : x == -1 ? "plain"
+                 : x < 0 ? "\0\0A\0\0"
+                 : "";
+        char u = x < 0 ? '\0' : '\u3000';
+        string a = s.Trim();
+        string b = s.TrimStart();
+        string c = s.TrimEnd();
+        string d = s.Trim(u);
+        string e = s.TrimStart(u);
+        string f = s.TrimEnd(u);
+        int flags = (ReferenceEquals(a, s) ? 1 : 0) | (ReferenceEquals(a, "") ? 2 : 0)
+                  | (ReferenceEquals(d, s) ? 4 : 0) | (ReferenceEquals(d, "") ? 8 : 0);
+        return unchecked(Hash(a) + 3 * Hash(b) + 5 * Hash(c) + 7 * Hash(d) + 11 * Hash(e) + 13 * Hash(f) + flags);
+    }
+
+    public static int TrimNullRecover(int x)
+    {
+        string missing = x == 3 ? Sample : null;
+        char[] set = new char[] { '-', ' ' };
+        int caught = 0;
+        try { return missing.Trim(set).Length; } catch (NullReferenceException) { caught |= 1; }
+        try { return missing.TrimStart(set).Length; } catch (NullReferenceException) { caught |= 2; }
+        try { return missing.TrimEnd(set).Length; } catch (NullReferenceException) { caught |= 4; }
+        try { return missing.Trim().Length; } catch (NullReferenceException) { caught |= 8; }
+        try { return missing.Trim('-').Length; } catch (NullReferenceException) { caught |= 16; }
+        string src = " --\0ok-- ";
+        string ok = src.Trim(set).TrimStart('\0');
+        return unchecked(caught * 997 + Hash(ok));
+    }
+
+    static void Write(string name, Func<int, int> method)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, i => method(i))));
+    }
+
+    public static void Main()
+    {
+        Write(nameof(PadLeftDefault), PadLeftDefault);
+        Write(nameof(PadLeftChar), PadLeftChar);
+        Write(nameof(PadRightDefault), PadRightDefault);
+        Write(nameof(PadRightChar), PadRightChar);
+        Write(nameof(PadEmpty), PadEmpty);
+        Write(nameof(PadIdentity), PadIdentity);
+        Write(nameof(PadDetails), PadDetails);
+        Write(nameof(PadDynamic), PadDynamic);
+        Write(nameof(PadNullRecover), PadNullRecover);
+        Write(nameof(TrimArrayBoth), TrimArrayBoth);
+        Write(nameof(TrimArrayStart), TrimArrayStart);
+        Write(nameof(TrimArrayEnd), TrimArrayEnd);
+        Write(nameof(TrimArrayIdentity), TrimArrayIdentity);
+        Write(nameof(TrimBasic), TrimBasic);
+        Write(nameof(TrimNullRecover), TrimNullRecover);
+    }
+}

@@ -1,0 +1,118 @@
+extern alias Twin;
+using System;
+using Remote;
+
+public struct A : IOp<A>, IAlt<A>, IPlain
+{
+    public int N;
+    public static A operator +(A x, A y) => new A { N = x.N * 3 + y.N };
+    static A IAlt<A>.operator +(A x, A y) => new A { N = x.N + y.N * 7 };
+    public static int Weight(int n) => n + 13;
+    static int IOp<A>.Weight(uint n) => (int)n + 127;
+    static int IAlt<A>.Weight(int n) => n + 23;
+    static int IPlain.Weight(int n) => n + 29;
+}
+
+public struct B : IOp<B>
+{
+    public int N;
+    static B IOp<B>.operator +(B x, B y) => new B { N = x.N - y.N };
+    static B IOp<B>.operator checked +(B x, B y) => new B { N = x.N * 5 - y.N };
+    static int IOp<B>.Weight(int n) => n - 19;
+    static int IOp<B>.Bias(int n) => n - 37;
+    public static int Weight(int n) => n - 101;
+    public static int Unrelated(uint n) => (int)n + 211;
+}
+
+public struct C : IOp<C>
+{
+    public int N;
+    public static C operator +(C x, C y) => new C { N = x.N * 31 + y.N * 17 };
+    public static int Weight(int n) => n * 5 + 2;
+}
+
+public struct D : Twin::Remote.IOp<D>
+{
+    public int N;
+    public static D operator +(D x, D y) => new D { N = x.N * 13 - y.N * 19 };
+    public static int Weight(int n) => n * 11 + 5;
+}
+
+public struct Factor : IProduct<Factor, int, A>, IProduct<Factor, uint, C>,
+                       IProduct<Factor, C, A>, IProduct<Factor, Factor, Factor>
+{
+    public int N;
+    public static A operator *(Factor x, int y) => new A { N = x.N * 3 + y };
+    static C IProduct<Factor, uint, C>.operator *(Factor x, uint y) => new C { N = x.N * 7 - (int)y };
+    static A IProduct<Factor, C, A>.operator *(Factor x, C y) => new A { N = x.N * 11 + y.N * 13 };
+    public static Factor operator *(Factor x, Factor y) => new Factor { N = x.N - y.N * 17 };
+}
+
+public static class Client
+{
+    static T Add<T>(T x, T y) where T : struct, IOp<T> => x + y;
+    static T Checked<T>(T x, T y) where T : struct, IOp<T> => checked(x + y);
+    static T Alternate<T>(T x, T y) where T : struct, IAlt<T> => x + y;
+    static int Weight<T>(int n) where T : struct, IOp<T> => T.Weight(n);
+    static int AlternateWeight<T>(int n) where T : struct, IAlt<T> => T.Weight(n);
+    static int Bias<T>(int n) where T : struct, IOp<T> => T.Bias(n);
+    static int Plain<T>(int n) where T : struct, IPlain => T.Weight(n);
+    static int Unsigned<T>(int n) where T : struct, IOp<T> => T.Weight((uint)n);
+    static int Score<T>(int n) where T : struct, IOp<T> => T.Score(n);
+    static T Mix<T>(T x, T y, int n) where T : struct, IOp<T> => T.Blend(x, y, n);
+    static int ScoreTwin<T>(int n) where T : struct, Twin::Remote.IOp<T> => T.Score(n);
+    static T MixTwin<T>(T x, T y, int n) where T : struct, Twin::Remote.IOp<T> => T.Blend(x, y, n);
+    static V Multiply<T, U, V>(T x, U y) where T : struct, IProduct<T, U, V>
+        where U : struct where V : struct => x * y;
+    static V Calculate<T, U, V>(T x, U y) where T : struct, IProduct<T, U, V>
+        where U : struct where V : struct => T.Calculate(x, y);
+
+    public static int Ordinary(int n) => Add(new A { N = n }, new A { N = 11 }).N;
+    public static int Other(int n) => Alternate(new A { N = n }, new A { N = 11 }).N;
+    public static int Explicit(int n) => Add(new B { N = n }, new B { N = 11 }).N;
+    public static int Override(int n) => Checked(new B { N = n }, new B { N = 11 }).N;
+    public static int Default(int n) => Checked(new A { N = n }, new A { N = 11 }).N;
+    public static int First(int n) => Weight<A>(n);
+    public static int Second(int n) => Weight<B>(n);
+    public static int Third(int n) => AlternateWeight<A>(n);
+    public static int Fourth(int n) => Plain<A>(n);
+    public static int Base(int n) => Bias<A>(n);
+    public static int Replace(int n) => Bias<B>(n);
+    public static int Simple(int n) => B.Weight(n);
+    public static int UnsignedOverride(int n) => Unsigned<A>(n);
+    public static int UnsignedBase(int n) => Unsigned<B>(n);
+    public static int Nested(int n) => Score<A>(n) + Score<B>(n) + Score<C>(n);
+    public static int Transfers(int n) => Mix(new A { N = n }, new A { N = 3 }, n).N
+                                         + Mix(new B { N = n }, new B { N = 5 }, n).N
+                                         + Mix(new C { N = n }, new C { N = 7 }, n).N;
+    public static int TwinOnly(int n) => ScoreTwin<D>(n) +
+                                         MixTwin(new D { N = n }, new D { N = 17 }, n).N;
+    public static int Combined(int n) => TwinOnly(n) - Transfers(n) + Nested(n);
+    public static int RegularProduct(int n) => Multiply<Factor, C, A>(new Factor { N = n }, new C { N = 3 }).N;
+    public static int SignedProduct(int n) => Calculate<Factor, int, A>(new Factor { N = n }, -7).N;
+    public static int UnsignedProduct(int n) => Calculate<Factor, uint, C>(new Factor { N = n }, 7u).N;
+    public static int MixedProduct(int n) => Calculate<Factor, C, A>(new Factor { N = n }, new C { N = 3 }).N;
+    public static int SameProduct(int n) => Calculate<Factor, Factor, Factor>(
+        new Factor { N = n }, new Factor { N = 9 }).N;
+    public static int Products(int n) => SignedProduct(n) - UnsignedProduct(n) + MixedProduct(n) - SameProduct(n);
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length != 0)
+        {
+            RemoteCopies.Write();
+            return;
+        }
+        foreach (var fn in new Func<int, int>[] { Ordinary, Other, Explicit, Override, Default, First,
+                                                   Second, Third, Fourth, Base, Replace, Simple,
+                                                   UnsignedOverride, UnsignedBase, Nested, Transfers,
+                                                   TwinOnly, Combined, RegularProduct, SignedProduct, UnsignedProduct,
+                                                   MixedProduct, SameProduct, Products })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}

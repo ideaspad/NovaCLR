@@ -1,0 +1,7 @@
+0600063A 1 missing or unsupported AOT entry
+06000665 1 missing or unsupported AOT entry
+0600120D 1 missing or unsupported AOT entry
+0600A450 1 missing or unsupported AOT entry
+Abs 5 method 100664882 IL offset 12: unsupported call signature
+MathSign 5 method 100663320 IL offset 1: unsupported MemberRef call
+PopCount 5 method 100669059 IL offset 1: unsupported call signature

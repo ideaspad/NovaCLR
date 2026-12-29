@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SlotClient.cs" />
+    <Compile Include="Mutations.cs" />
+    <ProjectReference Include="SlotBase.csproj" />
+    <ProjectReference Include="SlotTwin.csproj" Aliases="Twin" />
+  </ItemGroup>
+</Project>

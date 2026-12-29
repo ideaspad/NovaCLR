@@ -1,0 +1,41 @@
+NovaCLR priority methods=4 rows=20 exceptions=0
+Entry::ExitRead input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0009: unbound external method [ReadOnlyCalls.dll!Entry.ExitRead]
+Entry::ExitRead input=1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0009: unbound external method [ReadOnlyCalls.dll!Entry.ExitRead]
+Entry::ExitRead input=-1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0009: unbound external method [ReadOnlyCalls.dll!Entry.ExitRead]
+Entry::ExitRead input=-2147483648 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0009: unbound external method [ReadOnlyCalls.dll!Entry.ExitRead]
+Entry::ExitRead input=2147483647 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000001 IL_0009: unbound external method [ReadOnlyCalls.dll!Entry.ExitRead]
+Entry::Bytes input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Bytes]
+Entry::Bytes input=1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Bytes]
+Entry::Bytes input=-1 expected=-1 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Bytes]
+Entry::Bytes input=-2147483648 expected=-2147483648 actual=2147483647 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Bytes]
+Entry::Bytes input=2147483647 expected=2147483647 actual=-2147483648 status=5
+  invoke: 0x06000002 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Bytes]
+Entry::Methods input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Methods]
+Entry::Methods input=1 expected=1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Methods]
+Entry::Methods input=-1 expected=-1 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Methods]
+Entry::Methods input=-2147483648 expected=-2147483648 actual=2147483647 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Methods]
+Entry::Methods input=2147483647 expected=2147483647 actual=-2147483648 status=5
+  invoke: 0x06000003 IL_000D: unbound external method [ReadOnlyCalls.dll!Entry.Methods]
+Entry::ComAvailable input=0 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0007: unbound external method [ReadOnlyCalls.dll!Entry.ComAvailable]
+Entry::ComAvailable input=1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0007: unbound external method [ReadOnlyCalls.dll!Entry.ComAvailable]
+Entry::ComAvailable input=-1 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0007: unbound external method [ReadOnlyCalls.dll!Entry.ComAvailable]
+Entry::ComAvailable input=-2147483648 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0007: unbound external method [ReadOnlyCalls.dll!Entry.ComAvailable]
+Entry::ComAvailable input=2147483647 expected=0 actual=-2147483648 status=5
+  invoke: 0x06000004 IL_0007: unbound external method [ReadOnlyCalls.dll!Entry.ComAvailable]

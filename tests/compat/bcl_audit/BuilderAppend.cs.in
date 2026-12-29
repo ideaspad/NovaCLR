@@ -1,0 +1,107 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Tail(int x)
+    {
+        var b = new StringBuilder(8);
+        var alias = b.Append((char)x);
+        alias.Append('\0').Append('\ud800');
+        return unchecked(b[0] * 31 + b[1] + b[2] + alias.Length + b.Capacity);
+    }
+
+    public static int Chain(int x)
+    {
+        var b = new StringBuilder(1);
+        var alias = b.Append('q').Append('\ud83d').Append('\ude42');
+        string saved = b.ToString();
+        for (int n = 0; n < 33; n++) alias.Append((char)(x + n));
+        alias[0] = '!';
+        int code = saved[0];
+        for (int n = 0; n < b.Length; n++) code = unchecked(code * 31 + b[n]);
+        return unchecked(code * 31 + b.Capacity);
+    }
+
+    public static int Large(int x)
+    {
+        var b = new StringBuilder(1024);
+        b.Append('q', 1024);
+        var alias = b.Append((char)x);
+        alias[1023] = '\0';
+        return b[1023] + b[1024] + b.Capacity + alias.Length;
+    }
+
+    public static int Full(int x)
+    {
+        var b = new StringBuilder(1, 2);
+        var alias = b.Append('q').Append((char)x);
+        try { alias.Append('x'); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "requiredLength") return -1;
+            if (e.Message.Length == 0) return -2;
+            if (b.Length != 2 || b[0] != 'q' || b[1] != (char)x) return -3;
+            alias.Clear().Append('z');
+            return b[0] + b.Length + b.Capacity;
+        }
+        return -4;
+    }
+
+    public static int Maybe(int x)
+    {
+        StringBuilder b = x < 1 ? null : new StringBuilder(4);
+        try { return b.Append((char)x).Length; }
+        catch (NullReferenceException) { return -1; }
+    }
+
+    public static int Threshold(int x)
+    {
+        int n = x < 0 ? 1023 : x == 0 ? 1024 : 8192;
+        var b = new StringBuilder(n);
+        b.Append('a', n);
+        var alias = b.Append((char)x);
+        b[n - 1] = '\udfff';
+        return unchecked((alias[n - 1] + alias[n]) * 31 + b.Length * 3 + alias.Capacity);
+    }
+
+    public static int InPlace(int x)
+    {
+        var b = new StringBuilder(5);
+        b.Append("xyz");
+        b.Append((char)x).Append('\0').Append('\uffff');
+        int code = 0;
+        foreach (var chunk in b.GetChunks())
+        {
+            code = unchecked(code * 31 + chunk.Length);
+        }
+        return unchecked(code * 31 + b[3]);
+    }
+
+    public static int Other(int x)
+    {
+        var b = new StringBuilder(8);
+        var alias = b.Append((ushort)x);
+        alias.Append((ushort)0).Append((ushort)0xd800);
+        return unchecked(b[0] * 31 + b[1] + b[2] + alias.Length + b.Capacity);
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Tail), Tail);
+        Row(nameof(Chain), Chain);
+        Row(nameof(Large), Large);
+        Row(nameof(Full), Full);
+        Row(nameof(Maybe), Maybe);
+        Row(nameof(Threshold), Threshold);
+        Row(nameof(InPlace), InPlace);
+        Row(nameof(Other), Other);
+    }
+}

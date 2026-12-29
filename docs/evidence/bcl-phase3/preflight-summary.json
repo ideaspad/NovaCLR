@@ -1,0 +1,20 @@
+{
+  "component_keys": 88,
+  "evidence_sha256": "dd99299090f4d7a658135bd446eb33dc49bd7d79c13ba01ee48f497e7f17054a",
+  "installation_sha256": {
+    "include/novaclr.h": "c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68",
+    "lib/novaclr.lib": "b72cb289a8d02f81d403f1c5374a3cdd59337d60f067a7d461114f6aa59e2833"
+  },
+  "managed_keys": 30219,
+  "missing_members_sha256": "37c6a0ce96d1a57c4a5f51e05a91ffa0fd7d3a473129d411ea758aff69dbd89a",
+  "priority_without_managed_index": 46,
+  "protected_managed_keys": 215,
+  "protected_without_managed_index": 1945,
+  "public_without_managed_index": 22223,
+  "reference_only_keys": 28,
+  "reference_pack": "10.0.14",
+  "release_approval": null,
+  "scope": "case index, IL decode and installed interpreter replay only",
+  "shared_keys": 87,
+  "unrecognized_encodings": {}
+}

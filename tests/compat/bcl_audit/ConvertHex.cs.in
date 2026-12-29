@@ -1,0 +1,352 @@
+#nullable disable
+using System;
+using System.Buffers;
+
+public static class Entry
+{
+    static int Hash(string s)
+    {
+        if (s == null) return -1;
+        int h = s.Length;
+        for (int i = 0; i < s.Length; ++i) h = unchecked(h * 313 + s[i]);
+        return h;
+    }
+
+    static int HashBytes(byte[] a)
+    {
+        if (a == null) return -1;
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 131 + a[i]);
+        return h;
+    }
+
+    static int HashBytes(ReadOnlySpan<byte> a)
+    {
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 131 + a[i]);
+        return h;
+    }
+
+    static int HashChars(ReadOnlySpan<char> a)
+    {
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 313 + a[i]);
+        return h;
+    }
+
+    static byte[] MakeBytes(int x)
+    {
+        int len = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 16 : x < 0 ? 37 : 64;
+        var data = new byte[len];
+        for (int i = 0; i < len; ++i) data[i] = unchecked((byte)(x * 17 + i * 29 + (i >> 3)));
+        return data;
+    }
+
+    // 1. ToHexString / ToHexStringLower (byte[], byte[]+offset+len, ReadOnlySpan<byte>)
+    // Exercises empty, 1-byte, 16-byte, 37-byte, 2100-byte (large), full byte range 0..255.
+    public static int EncodeStrings(int x)
+    {
+        var data = MakeBytes(x);
+        ReadOnlySpan<byte> view = data;
+        string a = Convert.ToHexString(data);
+        string b = Convert.ToHexStringLower(data);
+        string c = Convert.ToHexString(view);
+        string d = Convert.ToHexStringLower(view);
+        int off = data.Length > 3 ? 2 : 0;
+        int len = data.Length > 5 ? data.Length - 3 : data.Length;
+        string e = Convert.ToHexString(data, off, len);
+        string f = Convert.ToHexStringLower(data, off, len);
+        int emptyId = 0;
+        if (data.Length == 0)
+        {
+            if (!ReferenceEquals(a, "")) return -1;
+            if (!ReferenceEquals(b, "")) return -2;
+            if (!ReferenceEquals(c, "")) return -3;
+            if (!ReferenceEquals(d, "")) return -4;
+            emptyId = 17;
+        }
+        return unchecked(Hash(a) + 3 * Hash(b) + 5 * Hash(c) + 7 * Hash(d) + 11 * Hash(e) + 13 * Hash(f) + emptyId);
+    }
+
+    // 2. All 256 byte values roundtrip across Upper, Lower, UTF-16 span, UTF-8 span
+    public static int AllBytesRoundtrip(int x)
+    {
+        var src = new byte[256];
+        for (int i = 0; i < 256; ++i) src[i] = (byte)((i + x) & 0xFF);
+        string upper = Convert.ToHexString(src);
+        string lower = Convert.ToHexStringLower(src);
+        byte[] fromU = Convert.FromHexString(upper);
+        byte[] fromL = Convert.FromHexString(lower);
+        ReadOnlySpan<char> charSpan = upper.AsSpan().Slice(4, 200);
+        byte[] fromSpan = Convert.FromHexString(charSpan);
+        var utf8 = new byte[512];
+        if (!Convert.TryToHexStringLower(src, utf8, out int written) || written != 512) return -1;
+        byte[] fromUtf8 = Convert.FromHexString((ReadOnlySpan<byte>)utf8);
+        for (int i = 0; i < 256; ++i)
+        {
+            if (fromU[i] != src[i] || fromL[i] != src[i] || fromUtf8[i] != src[i]) return -2 - i;
+        }
+        for (int i = 0; i < 100; ++i)
+        {
+            if (fromSpan[i] != src[i + 2]) return -300 - i;
+        }
+        return unchecked(Hash(upper) ^ Hash(lower) ^ HashBytes(fromU) ^ HashBytes(fromSpan) ^ HashBytes(fromUtf8));
+    }
+
+    // 3. FromHexString(string / ReadOnlySpan<char> / ReadOnlySpan<byte>) including large >= 2048 bytes (GC worker) & empty Array.Empty<byte>() identity
+    public static int DecodeArrays(int x)
+    {
+        var data = MakeBytes(x);
+        string hex = (x & 1) == 0 ? Convert.ToHexString(data) : Convert.ToHexStringLower(data);
+        byte[] d1 = Convert.FromHexString(hex);
+        byte[] d2 = Convert.FromHexString(hex.AsSpan());
+        var ascii = new byte[hex.Length];
+        for (int i = 0; i < hex.Length; ++i) ascii[i] = (byte)hex[i];
+        byte[] d3 = Convert.FromHexString((ReadOnlySpan<byte>)ascii);
+        int id = 0;
+        if (data.Length == 0)
+        {
+            if (!ReferenceEquals(d1, Array.Empty<byte>())) return -1;
+            if (!ReferenceEquals(d2, Array.Empty<byte>())) return -2;
+            if (!ReferenceEquals(d3, Array.Empty<byte>())) return -3;
+            id = 23;
+        }
+        if (x == int.MaxValue)
+        {
+            var big = new char[4096];
+            for (int i = 0; i < 4096; ++i)
+            {
+                int n = (i * 7 + (i >> 4)) & 15;
+                big[i] = (char)(n < 10 ? ('0' + n) : ((i & 1) == 0 ? ('A' + n - 10) : ('a' + n - 10)));
+            }
+            byte[] bigDec = Convert.FromHexString((ReadOnlySpan<char>)big);
+            if (bigDec.Length != 2048) return -4;
+            id = unchecked(id ^ HashBytes(bigDec));
+        }
+        return unchecked(HashBytes(d1) + 3 * HashBytes(d2) + 5 * HashBytes(d3) + id);
+    }
+
+    // 4. TryToHexString / TryToHexStringLower to Span<char> & Span<byte> (exact, slack, too short, empty)
+    public static int TryEncodeSpans(int x)
+    {
+        var data = MakeBytes(x);
+        if (data.Length > 64)
+        {
+            var small = new byte[40];
+            for (int i = 0; i < 40; ++i) small[i] = data[i];
+            data = small;
+        }
+        var cbuf = new char[data.Length * 2 + 4];
+        var bbuf = new byte[data.Length * 2 + 4];
+        Span<char> cspan = cbuf;
+        Span<byte> bspan = bbuf;
+        int h = 0;
+        int w;
+        if (!Convert.TryToHexString(data, cspan.Slice(2), out w)) return -1;
+        h = unchecked(h * 31 + w + HashChars(cspan.Slice(2, w)));
+        if (!Convert.TryToHexStringLower(data, cspan.Slice(1), out w)) return -2;
+        h = unchecked(h * 31 + w + HashChars(cspan.Slice(1, w)));
+        if (!Convert.TryToHexString(data, bspan.Slice(2), out w)) return -3;
+        h = unchecked(h * 31 + w + HashBytes(bspan.Slice(2, w)));
+        if (!Convert.TryToHexStringLower(data, bspan.Slice(1), out w)) return -4;
+        h = unchecked(h * 31 + w + HashBytes(bspan.Slice(1, w)));
+        if (data.Length > 0)
+        {
+            w = 999;
+            if (Convert.TryToHexString(data, cspan.Slice(0, data.Length * 2 - 1), out w) || w != 0) return -5;
+            w = 999;
+            if (Convert.TryToHexStringLower(data, bspan.Slice(0, data.Length * 2 - 1), out w) || w != 0) return -6;
+            h ^= 77;
+        }
+        return h;
+    }
+
+    // 5. OperationStatus FromHexString (string, ReadOnlySpan<char>, ReadOnlySpan<byte>) across Done, DestinationTooShort, NeedMoreData, InvalidData
+    public static int DecodeStatus(int x)
+    {
+        string text = x == 0 ? "" : x == 1 ? "A" : x == -1 ? "0a1B2c3" : x < 0 ? "012345ZZ" : "0123456789abcdef";
+        var utf8 = new byte[text.Length];
+        for (int i = 0; i < text.Length; ++i) utf8[i] = (byte)text[i];
+        int cap = x == int.MaxValue ? 3 : 8;
+        var dst1 = new byte[cap];
+        var dst2 = new byte[cap];
+        var dst3 = new byte[cap];
+        var s1 = Convert.FromHexString(text, dst1, out int c1, out int w1);
+        var s2 = Convert.FromHexString(text.AsSpan(), dst2, out int c2, out int w2);
+        var s3 = Convert.FromHexString((ReadOnlySpan<byte>)utf8, dst3, out int c3, out int w3);
+        if (s1 != s2 || s1 != s3 || c1 != c2 || c1 != c3 || w1 != w2 || w1 != w3) return -1;
+        // Also test high-nibble bad vs low-nibble bad position reporting!
+        var dst4 = new byte[4];
+        var s4 = Convert.FromHexString("01G0", dst4, out int c4, out int w4);
+        var s5 = Convert.FromHexString("010G", dst4, out int c5, out int w5);
+        var s6 = Convert.FromHexString("01GG", dst4, out int c6, out int w6);
+        var s7 = Convert.FromHexString("\u0100\u0100", dst4, out int c7, out int w7);
+        int h = (int)s1 * 1009 + c1 * 37 + w1 * 13 + HashBytes(dst1);
+        h = unchecked(h * 31 + (int)s4 * 17 + c4 * 7 + w4);
+        h = unchecked(h * 31 + (int)s5 * 17 + c5 * 7 + w5);
+        h = unchecked(h * 31 + (int)s6 * 17 + c6 * 7 + w6);
+        h = unchecked(h * 31 + (int)s7 * 17 + c7 * 7 + w7);
+        return h;
+    }
+
+    // 6. FormatException details: odd length vs bad char (message, HResult) + recovery
+    public static int FormatErrors(int x)
+    {
+        int h = 0;
+        string bad = x == 0 ? "A" : x == 1 ? "012" : x == -1 ? "0G" : x < 0 ? "G0" : "01\u0130a";
+        try
+        {
+            return Convert.FromHexString(bad).Length;
+        }
+        catch (FormatException ex)
+        {
+            h = unchecked(Hash(ex.Message) ^ ex.HResult);
+        }
+        try
+        {
+            return Convert.FromHexString(bad.AsSpan()).Length;
+        }
+        catch (FormatException ex)
+        {
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        var ascii = new byte[bad.Length];
+        for (int i = 0; i < bad.Length; ++i) ascii[i] = (byte)(bad[i] > 127 ? 0x80 : bad[i]);
+        try
+        {
+            return Convert.FromHexString((ReadOnlySpan<byte>)ascii).Length;
+        }
+        catch (FormatException ex)
+        {
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        // Recovery on same context after three FormatExceptions
+        byte[] ok = Convert.FromHexString("DEadBEef");
+        return unchecked(h ^ HashBytes(ok));
+    }
+
+    // 7. ArgumentNullException details: ParamName + Message + HResult across null overloads + recovery
+    public static int NullErrors(int x)
+    {
+        int h = 0;
+        var dst = new byte[4];
+        try { return Convert.ToHexString((byte[])null).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -1;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return Convert.ToHexString((byte[])null, -1, -1).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -2;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return Convert.ToHexStringLower((byte[])null).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -3;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return Convert.ToHexStringLower((byte[])null, 0, 0).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -4;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return Convert.FromHexString((string)null).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "s") return -5;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return (int)Convert.FromHexString((string)null, dst, out _, out _); }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "source") return -6;
+            h = unchecked(h * 31 + Hash(ex.Message) ^ ex.HResult);
+        }
+        return unchecked(h ^ Hash(Convert.ToHexString(new byte[] { (byte)x })));
+    }
+
+    // 8. ArgumentOutOfRangeException details: ParamName, ActualValue, Message, HResult on offset/length overloads
+    public static int RangeErrors(int x)
+    {
+        var data = new byte[8];
+        int off = x == 0 ? 0 : x == 1 ? -1 : x == -1 ? 5 : x < 0 ? int.MinValue : 9;
+        int len = x == 0 ? -1 : x == 1 ? 2 : x == -1 ? 4 : x < 0 ? 1 : 0;
+        string expectedParam = len < 0 ? "length" : "offset";
+        int expectedActual = len < 0 ? len : off;
+        int h = 0;
+        try { return Convert.ToHexString(data, off, len).Length; }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != expectedParam) return -1;
+            if ((int)ex.ActualValue != expectedActual) return -2;
+            h = unchecked(Hash(ex.Message) ^ ex.HResult);
+        }
+        try { return Convert.ToHexStringLower(data, off, len).Length; }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != expectedParam) return -3;
+            if ((int)ex.ActualValue != expectedActual) return -4;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        return unchecked(h ^ Hash(Convert.ToHexStringLower(data, 2, 3)));
+    }
+
+    // 9. GC root preservation across allocations and GC.Collect()
+    public static int GcRoots(int x)
+    {
+        var src = MakeBytes(x);
+        string upper = Convert.ToHexString(src);
+        string lower = Convert.ToHexStringLower(src);
+        GC.Collect();
+        byte[] decoded = Convert.FromHexString(upper);
+        GC.Collect();
+        string again = Convert.ToHexStringLower(decoded);
+        if (again != lower) return -1;
+        return unchecked(Hash(upper) ^ HashBytes(decoded) ^ Hash(again));
+    }
+
+    // 10. Stackalloc byte spans (stack-backed ReadOnlySpan<byte>, Span<byte>) + char[] Span<char>
+    public static int StackSpans(int x)
+    {
+        Span<byte> raw = stackalloc byte[6];
+        for (int i = 0; i < raw.Length; ++i) raw[i] = unchecked((byte)(x + i * 37));
+        string s = Convert.ToHexString((ReadOnlySpan<byte>)raw);
+        Span<char> cbuf = new char[12];
+        if (!Convert.TryToHexStringLower(raw, cbuf, out int cw) || cw != 12) return -1;
+        Span<byte> bbuf = stackalloc byte[12];
+        if (!Convert.TryToHexString(raw, bbuf, out int bw) || bw != 12) return -2;
+        Span<byte> outBytes = stackalloc byte[6];
+        var st = Convert.FromHexString((ReadOnlySpan<byte>)bbuf, outBytes, out int consumed, out int written);
+        if (st != OperationStatus.Done || consumed != 12 || written != 6) return -3;
+        byte[] fromChars = Convert.FromHexString((ReadOnlySpan<char>)cbuf);
+        for (int i = 0; i < 6; ++i)
+        {
+            if (outBytes[i] != raw[i] || fromChars[i] != raw[i]) return -4 - i;
+        }
+        return unchecked(Hash(s) ^ HashChars(cbuf) ^ HashBytes(outBytes));
+    }
+
+    static void Write(string name, Func<int, int> fn)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, i => fn(i))));
+    }
+
+    public static void Main()
+    {
+        Write(nameof(EncodeStrings), EncodeStrings);
+        Write(nameof(AllBytesRoundtrip), AllBytesRoundtrip);
+        Write(nameof(DecodeArrays), DecodeArrays);
+        Write(nameof(TryEncodeSpans), TryEncodeSpans);
+        Write(nameof(DecodeStatus), DecodeStatus);
+        Write(nameof(FormatErrors), FormatErrors);
+        Write(nameof(NullErrors), NullErrors);
+        Write(nameof(RangeErrors), RangeErrors);
+        Write(nameof(GcRoots), GcRoots);
+        Write(nameof(StackSpans), StackSpans);
+    }
+}

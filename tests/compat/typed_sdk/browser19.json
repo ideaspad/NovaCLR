@@ -1,0 +1,40 @@
+{
+  "paired_sha256": "1274aaf5ce6e59470d9514585d11d14931a4bf3b08dd5848c22b602b6e985cd0",
+  "priority_sha256": "16c5cde7e3b79a40bac7f7eee05992a30c0ba8c2256b4e01b51bf85a24ab02ff",
+  "files": {
+    "Priority.dll": "9facb799a9f395e8a542226ba8ec3bf6410096bde35e44fdbe36b3f2bfd6288c",
+    "cases.tsv": "332ca018576df9f51b2b0f9325b099d991e50e35b41355aa315908539201f409",
+    "x86.tsv": "0c4f2b80e7213fec8e9a6081da49ab9cba41b9de6b775684c27abd98e0c2deed",
+    "x86-lf.tsv": "51cc015dcc8334b384a1e2955f615747683f9e86470c85020a18d90361bc5ba3",
+    "bundle.js": "ca392971d07aecea096b5c5a72c1510139ec810413971c2cea2f6e644a338630",
+    "bundle.wasm": "69fccb3086a7bbca151cbd034524010a5e7405ca253e40d5e56f74d351d9838e"
+  },
+  "methods": 1567,
+  "rows": 7835,
+  "reports": {
+    "chrome.exe": {
+      "sha256": "4c16a8403d9e33adee8c7b6d01f8f2d4ceef2bfce665fc5ff63631606137404c",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "platform_differences": [
+        142,
+        91,
+        0
+      ],
+      "unsupported_clock_rows_per_run": 5,
+      "matched_x86_lf": 7830
+    },
+    "msedge.exe": {
+      "sha256": "f59aac8e50146de3693ec551c26dbbfe687879d881faac9c2045e3a5db71a274",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "platform_differences": [
+        142,
+        91,
+        0
+      ],
+      "unsupported_clock_rows_per_run": 5,
+      "matched_x86_lf": 7830
+    }
+  },
+  "complete_match": false,
+  "release_approval": null
+}

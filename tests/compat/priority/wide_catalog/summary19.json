@@ -1,0 +1,51 @@
+{
+  "sdk": "10.0.403",
+  "runtime": "10.0.14",
+  "pack_sha256": "bc0f6d6649266102de76bfdcd0cf08b38ffec316e5f0d4d73ba3ae7bdd34d42b",
+  "fields": 69,
+  "direct_credits_added": 0,
+  "hosts": {
+    "native": "ce7c3d0033f4a28ee78e77c8f4278b15e3ab61bcd276c55190bb3f58f3b05d46",
+    "plain": "e9ecea54b07a4513b6c1b7e7f92e2fa97c55de2e9e39e08c64c07351e9d1543f"
+  },
+  "WideAccess": {
+    "methods": 140,
+    "rows_per_host": 700,
+    "trace_rows": 2090
+  },
+  "WideLoads": {
+    "methods": 69,
+    "rows_per_host": 345,
+    "trace_rows": 690
+  },
+  "artifacts": {
+    "build.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build.out": "4ac6b1bb54d2e1077fd6aa76275eb9311523ee1e2f7842f9f3dec17b4a981980",
+    "expected.tsv": "48e1c95f1696044b00fa618c7407fe5cd21940f6a589fccb2a9b2ede4d8d5afd",
+    "global.json": "5bc559894f23e9573817cddfaa9801374148727d9e1f29f71b07689e2ea9fa77",
+    "manifest.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "manifest.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "NuGet.Config": "e497501960554d323eef45860c14474958accd1ae7f3ae6f95b10e4c1d340401",
+    "Program.cs": "266591811198243189a54649064a7570b78dc7c3357dab1cfadfb56f3bff4ae2",
+    "ReferenceFields.cs": "8d799539bc774c440d9b14deaca119e3e4410c3053c60fdbc66c01676112bfa6",
+    "WideAccess-native.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideAccess-native.out": "bc88a22ff2cf62c1cf3e89e5841e27323f4669ec75216aca4e2bb6d08413ac86",
+    "WideAccess-oracle.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideAccess-oracle.out": "342740f7eef996048d539c493f978c872d9f002e4ffc2dea07e7ca7a56fffdde",
+    "WideAccess-plain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideAccess-plain.out": "bc88a22ff2cf62c1cf3e89e5841e27323f4669ec75216aca4e2bb6d08413ac86",
+    "WideAccess-trace.tsv": "633c13ad1ec8f40e79c1da7c241e957cbffd18abde5fdb12d48181c1b3662b0f",
+    "WideAccess.dll": "73234fedfc47365fe8464899d3a76d2a5af45215237209e8ede19e8777af642e",
+    "WideAccess.tsv": "c2acd034da1b4b1ec29ab36640697a09533054ad6c746e9c00c645cc1ac80702",
+    "WideCatalog.csproj": "6b97e742bed778a81e2860eef51c9b7694bc0364ea754fb523b5b02403d47dc1",
+    "WideLoads-native.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideLoads-native.out": "e967c3599c2cd6970a099060c2cc957a40975b2218269df6bfd34c37ab4fa3a3",
+    "WideLoads-oracle.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideLoads-oracle.out": "3db4e082c332c30835909209b4f9966fd086c21229a1fc2988a9ea0f5cc287a9",
+    "WideLoads-plain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "WideLoads-plain.out": "e967c3599c2cd6970a099060c2cc957a40975b2218269df6bfd34c37ab4fa3a3",
+    "WideLoads-trace.tsv": "2e6a16c3e05cb26e471ace88fc6c74a668bb9fe0e7e2f680e7c7d2518ecd13fd",
+    "WideLoads.dll": "f51ca9d0d98864faa53ad9f1cecab76993267adac1cdaf729ca8c3725b60ab5e",
+    "WideLoads.tsv": "d4dd459dd29adc53c48eab2611f86aa9c4d483ac6803886c85cbc7b73974dfe6"
+  }
+}

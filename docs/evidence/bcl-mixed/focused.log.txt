@@ -1,0 +1,212 @@
+[mixed/bigmul]
+PASS removed BigMul full: 85 matched, 0 rejected, 160 events
+PASS removed BigMul bare: 25 matched, 60 rejected, 0 events
+PASS removed BigMul bridge-only: 25 matched, 60 rejected, 0 events
+PASS removed BigMul no-facade: 25 matched, 60 rejected, 0 events
+PASS removed BigMul no-core: 25 matched, 60 rejected, 0 events
+PASS removed BigMul no-bridge: 65 matched, 20 rejected, 80 events
+[mixed/copy_to]
+PASS CopyTo on both hosts, 25 checked rows, 15 escapes with intact outputs and 5 recovery rows
+[mixed/float]
+PASS removed direct managed rows=120 events=330 bitcasts=90
+PASS removed foreign managed rows=120 events=570 bitcasts=90
+PASS removed absent reject rows=120 events=0 bitcasts=0
+PASS removed no-bridge reject rows=120 events=0 bitcasts=0
+PASS removed bridge-only reject rows=120 events=0 bitcasts=0
+PASS removed signed legacy rows=45 events=0 bitcasts=0
+PASS removed signed-absent legacy rows=45 events=0 bitcasts=0
+PASS removed no-core reject rows=120 events=0 bitcasts=0
+PASS removed no-facade reject rows=120 events=0 bitcasts=0
+[mixed/minmax]
+PASS removed Min/Max direct managed rows=280 events=1814 services=98
+PASS removed Min/Max repeat managed rows=140 events=1940 services=140
+PASS removed Min/Max chain managed rows=280 events=2934 services=98
+PASS removed Min/Max control integer rows=40 events=30 services=0
+PASS removed Min/Max absent reject rows=280 events=0 services=0
+PASS removed Min/Max no-core reject rows=280 events=0 services=0
+PASS removed Min/Max no-facade reject rows=280 events=0 services=0
+PASS removed Min/Max no-bridge reject rows=280 events=0 services=0
+PASS removed Min/Max no-leaf reject rows=280 events=0 services=0
+PASS removed Min/Max chain-only reject rows=280 events=0 services=0
+PASS removed Min/Max chain-no-core reject rows=280 events=0 services=0
+PASS removed Min/Max chain-no-facade reject rows=280 events=0 services=0
+[mixed/signature]
+PASS 17 public scalar targets and signature boundaries
+PASS System.Decimal::op_LessThan 100664305
+PASS System.Decimal::op_GreaterThan 100664307
+PASS System.Decimal::get_High 100664395
+PASS System.Decimal::get_Low64 100664398
+PASS System.Decimal+DecCalc::VarDecCmp 100664435
+PASS System.Decimal+DecCalc::VarDecCmpSub 100664436
+PASS System.Math::BigMul 100664892
+PASS System.Math::BigMul 100664894
+PASS System.Math::<BigMul>g__SoftwareFallback|49_0 100664985
+PASS System.Math::ThrowMinMaxException 100664979
+PASS 10 registered helpers, 15 reloaded mutations, ownership, tags, constructor and external gates
+[suite/callback]
+PASS .NET 10.0.14 collection callbacks on both hosts methods=6 rows=30 exceptions=0
+[suite/depth]
+PASS ForeignRun
+PASS ForeignRecurse
+PASS ForeignThrow
+PASS ForeignRecover
+PASS LocalValue
+PASS LocalFault
+PASS LocalHelper
+PASS LocalBridge
+PASS DelegateValue
+PASS DelegateThrow
+PASS CallbackValue
+PASS CallbackThrow
+PASS ListValue
+PASS ListThrow
+PASS ImmutableListValue
+PASS ImmutableArrayValue
+PASS 80 rows per host including 16 depth refusals and recovery
+[suite/exception]
+PASS .NET 10.0.14 differential cases
+PASS .NET 10.0.14 differential escapes
+[suite/exception_stack]
+PASS .NET 10.0.14 exception source, target and frames methods=14 rows=70 exceptions=0
+[suite/graph_limits]
+PASS 128/129 instances, 4096/4097 IL bytes and 128/129 mixed entries, status 7 and recovery
+[suite/identity]
+PASS priority_plain 45 invocations including 5 expected failures
+PASS bcl_audit_host 45 invocations including 5 expected failures
+[suite/math]
+PASS signed and unsigned limits, exception catches, floating point raw bits on both hosts
+PASS all migrated callers refused missing dependencies without fallback
+[suite/mixed]
+PASS checked MaxAbs 5 rows per host
+PASS checked AbsMax 5 rows per host
+PASS checked IntHelper 5 rows per host
+PASS checked MiddleCatchAll 5 rows per host
+PASS checked CallerCatchAll 5 rows per host
+PASS checked FilterRethrow 5 rows per host
+PASS checked FilterAbs 5 rows per host
+PASS checked FilterSign 5 rows per host
+PASS checked FilterThrows 5 rows per host
+[suite/proof-rejections]
+PASS 18 rejections and exact recovery, managed SHA-256 60a3ce900ac02b662fff12d7536989f334c2e5f4d0bf93ff4c6092faecaa113a
+[suite/service-rejection]
+PASS synchronized SR.GetResourceString rejected before execution, five intact outputs per host, exact recovery
+[suite/services]
+PASS linked scalar signatures, invariant format, neutral resources and recovery
+[suite/width]
+PASS 105 scalar results per host including overloads, mixed arguments and floating-point bits
+PASS equal-width parameter and return mismatches rejected independently
+[verified/clamp]
+PASS removed clamp direct: 200 rows per host, route=managed, events=7376
+PASS removed clamp absent: 200 rows per host, route=reject, events=0
+PASS removed clamp no-core: 200 rows per host, route=reject, events=0
+PASS removed clamp no-facade: 200 rows per host, route=reject, events=0
+[verified/core_field_data]
+PASS CreateSpan<UInt32> data, isolation, bounds, identity and input release
+[verified/core_signature]
+PASS 17 public scalar targets and signature boundaries
+PASS System.Decimal::op_LessThan 100664305
+PASS System.Decimal::op_GreaterThan 100664307
+PASS System.Decimal::get_High 100664395
+PASS System.Decimal::get_Low64 100664398
+PASS System.Decimal+DecCalc::VarDecCmp 100664435
+PASS System.Decimal+DecCalc::VarDecCmpSub 100664436
+PASS System.Math::BigMul 100664892
+PASS System.Math::BigMul 100664894
+PASS System.Math::<BigMul>g__SoftwareFallback|49_0 100664985
+PASS System.Math::ThrowMinMaxException 100664979
+PASS 10 registered helpers, 15 reloaded mutations, ownership, tags, constructor and external gates
+[verified/decimal_mutations]
+PASS 12 callers, 4 Decimal paths including the constructor, 68 rejected mutations with original method and IL
+[verified/dispatch-mutations]
+PASS removed scalar orders, identity wrappers and sign call sequences
+[verified/exception-mutations]
+PASS removed direct managed 120 rows
+PASS removed foreign managed 180 rows
+PASS removed control managed 30 rows
+PASS removed absent reject 120 rows
+PASS removed no-core reject 30 rows
+PASS removed no-facade reject 30 rows
+PASS removed bridge-only reject 30 rows
+PASS removed no-bridge reject 30 rows
+[verified/exceptions]
+PASS removed control: managed, rows=30, linked_roots=25
+PASS removed direct: managed, rows=120, linked_roots=120
+PASS removed foreign: managed, rows=180, linked_roots=170
+PASS removed no-bridge: reject, rows=30, linked_roots=0
+PASS removed bridge-only: reject, rows=30, linked_roots=0
+PASS removed no-core: reject, rows=30, linked_roots=0
+PASS removed no-facade: reject, rows=30, linked_roots=0
+PASS removed absent: reject, rows=120, linked_roots=0
+[verified/identity]
+PASS removed direct managed, 5 rows per host
+PASS removed foreign managed, 5 rows per host
+PASS removed mixed managed, 5 rows per host
+PASS removed byref reject, 5 rows per host
+PASS removed caller-return reject, 5 rows per host
+PASS removed caller-parameter reject, 5 rows per host
+PASS removed target-return reject, 5 rows per host
+PASS removed target-parameter reject, 5 rows per host
+PASS removed shadow-scope reject, 5 rows per host
+PASS removed wrong-version reject, 5 rows per host
+PASS removed restored managed, 5 rows per host
+[verified/linked_span]
+PASS locals 11
+PASS get_Item closed owner and required modifier
+PASS both fields and !0 versus !!0
+PASS service System.Runtime.CompilerServices.RuntimeHelpers::CreateSpan
+PASS service System.Runtime.CompilerServices.Unsafe::Add
+PASS 72 assertions
+[verified/ordinary]
+PASS 2 unsigned versions beside CoreLib, both load orders, 100 rows per host and exact typed calls
+[verified/proof-mutations]
+PASS four manifest controls and 6 independent header checks
+PASS 23 rejected structurally valid mutations {'service': 10, 'delete': 5, 'swap_type': 2, 'frame': 3, 'spec': 1, 'offset': 1, 'input substitution': 1}
+[verified/proof]
+PASS {'scale': 1160, 'reverse': 320, 'control': 5}
+Matched input-specific original IL, verified VM services, software BigMul and original throw sites.
+[verified/scale]
+control verified IL entries=15 services=15
+CAPTURED 1485 rows per host, 0 mismatches, see $work\verified\scale
+[verified/scale_mutations]
+callers=2 methods=17 calls=33 services=7 fields=5 tables=1 ldloca=2 ldind.u4=1 stind.i8=1 rejected=284 failures=0
+PASS original plans intact, mutations rejected at their original MethodDef and IL
+[verified/sign]
+PASS removed sign direct: 60 rows per host, route=managed, events=280
+PASS removed sign absent: 60 rows per host, route=reject, events=0
+PASS removed sign foreign: 60 rows per host, route=managed, events=400
+PASS removed sign no-bridge: 60 rows per host, route=reject, events=0
+PASS removed sign bridge-only: 60 rows per host, route=reject, events=0
+PASS removed sign no-core: 60 rows per host, route=reject, events=0
+PASS removed sign no-facade: 60 rows per host, route=reject, events=0
+[external]
+PASS metadata-only accessor loads but cannot be invoked
+PASS unrelated scalar library, version/parameter/access/initializer rejection
+[scalar]
+PASS 150 actual managed returns including same-RID calls across images
+PASS shared depth 5, exact budgets 23/30, recursive graph, batch rollback, late load and ambiguity
+PASS linked Abs depth 2, budget 14, overflow origin, identity, owner and legacy PopCount fallback
+PASS mixed depths 64/65, budgets 684/1368/83/92/46 and first failure sites
+PASS shared local and external IL at 1048576 bytes, refusal at 1048577 on both graphs
+PASS direct, typed, multi-assembly, missing, ambiguous, mismatched and initializing targets
+[effects]
+One observable write and one Sum dispatch per input; overflow caught
+[vb]
+PASS original VB targets through Widthint, 15 external returns
+PASS absent, unrelated and duplicate dependencies rejected at first call
+PASS official CoreLib Math.Sign, 5 inputs
+PASS wrong attribute, wrong kind and corrupted payload denied
+[instances]
+PASS 530824 sites, List<Int32>, Sum, non-generic candidates and two reverse reachability checks
+[list]
+baseline rows=25 mismatches=0 host_exit=0
+without rows=25 mismatches=15 host_exit=1
+restore rows=25 mismatches=0 host_exit=0
+PASS 25 baseline, 15 rejected before execution, 10 controls, 25 restored per host
+[argument-null]
+direct rows=40 mismatches=0 host_exit=0
+absent rows=40 mismatches=0 host_exit=0
+foreign rows=15 mismatches=15 host_exit=1
+escape rows=5 mismatches=2 host_exit=1
+PASS ThrowIfNull baseline: native object and pointer overloads, three external rejections, no linked hits
+[gettype]
+PASS bcl-mixed replay 228 dispatches. Fresh Object.GetType per mode: {'object_inputs': 105, 'match': 75, 'limited': 30, 'null_caught': 5, 'dispatches': 75, 'other_Type_GetType_control': 5}

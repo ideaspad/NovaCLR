@@ -1,0 +1,4 @@
+PASS 150 actual managed returns including same-RID calls across images
+after.tsv 1d8d5d5d76a2621d37c7d277f311af2f10491c1967cf682dfa540d78778f87d2
+managed.tsv 7531d0f70686649b803407829077fdf34d3716c51358718cef4010947f4fb2df
+PASS byte-identical before/after deletion dispatch, returns and host stdout

@@ -1,0 +1,113 @@
+extern alias Twin;
+using System;
+using System.Numerics;
+using System.Reflection;
+using Arithmetic;
+
+public struct Amount { public int N; }
+public struct Delta { public int N; }
+
+public struct Factor : IChannel<Factor, Amount, int>, IChannel<Factor, Delta, uint>,
+                       IChannel<Factor, Amount, Delta>, IInteger<Factor, Amount>,
+                       Twin::Arithmetic.IChannel<Factor, Amount, int>, IDetached<Factor, Amount, int>
+{
+    public int N;
+    public static Amount operator *(Factor left, int right) => new Amount { N = left.N * 3 + right };
+    public static Amount operator -(Factor left, int right) => new Amount { N = left.N - right * 7 };
+    public static Amount Decoy(Factor left, int right) => new Amount { N = left.N + right * 53 };
+    static Delta IMultiplyOperators<Factor, uint, Delta>.operator *(Factor left, uint right)
+        => new Delta { N = left.N * 11 - (int)right };
+    public static Delta operator -(Factor left, uint right) => new Delta { N = left.N - (int)right * 13 };
+    static Amount IMultiplyOperators<Factor, Delta, Amount>.operator *(Factor left, Delta right)
+        => new Amount { N = left.N * 17 + right.N * 19 };
+    public static Amount operator -(Factor left, Delta right) => new Amount { N = left.N - right.N * 23 };
+}
+
+public struct Overridden : IChannel<Overridden, Amount, int>
+{
+    public int N;
+    public static Amount operator *(Overridden left, int right) => new Amount { N = left.N - right };
+    static Amount IMultiplyOperators<Overridden, int, Amount>.operator checked *(Overridden left, int right)
+        => new Amount { N = checked(left.N * right + 29) };
+    public static Amount operator -(Overridden left, int right) => new Amount { N = left.N + right };
+}
+
+public struct Failing : IInteger<Failing, Amount>
+{
+    public int N;
+    public static Amount operator *(Failing left, int right) => new Amount { N = checked(left.N * right + 31) };
+    public static Amount operator -(Failing left, int right) => new Amount { N = left.N + right };
+}
+
+public static class Client
+{
+    static V Direct<T, U, V>(T x, U y) where T : struct, IChannel<T, V, U>
+        where U : struct where V : struct => checked(x * y);
+    static V Through<T, U, V>(T x, U y) where T : struct, IChannel<T, V, U>
+        where U : struct where V : struct => T.Apply(x, y);
+    static V Other<T, U, V>(T x, U y) where T : struct, Twin::Arithmetic.IChannel<T, V, U>
+        where U : struct where V : struct => T.Apply(x, y);
+    static V Fixed<T, V>(T x, int y) where T : struct, IInteger<T, V> where V : struct => T.Execute(x, y);
+    static V Ordinary<T, U, V>(T x, U y) where T : struct, IChannel<T, V, U>
+        where U : struct where V : struct => x * y;
+
+    public static int Regular(int n) => Ordinary<Factor, int, Amount>(new Factor { N = n }, 5).N;
+    public static int Inherited(int n) => Direct<Factor, int, Amount>(new Factor { N = n }, 5).N;
+    public static int Forward(int n) => Through<Factor, int, Amount>(new Factor { N = n }, 5).N;
+    public static int Unsigned(int n) => Through<Factor, uint, Delta>(new Factor { N = n }, 5u).N;
+    public static int Different(int n) => Through<Factor, Delta, Amount>(
+        new Factor { N = n }, new Delta { N = 5 }).N;
+    public static int Constant(int n) => Fixed<Factor, Amount>(new Factor { N = n }, 5).N;
+    public static int Sibling(int n) => Other<Factor, int, Amount>(new Factor { N = n }, 5).N;
+    public static int Together(int n) => Forward(n) - Sibling(n) + Unsigned(n) - Different(n) + Constant(n);
+
+    public static int Override(int n)
+    {
+        try { return Through<Overridden, int, Amount>(new Overridden { N = n }, 5).N; }
+        catch (OverflowException) { return -9101; }
+    }
+
+    public static int Overflow(int n)
+    {
+        try { return Fixed<Failing, Amount>(new Failing { N = n }, 5).N; }
+        catch (OverflowException) { return -9103; }
+    }
+
+    public static int Recovery(int n) => Overflow(n) + Override(n) + Forward(n) - Sibling(n);
+    public static int Local(int n) => n * 5 + 37;
+
+    static void Inspect(Type owner)
+    {
+        foreach (var method in owner.GetMethods(BindingFlags.Static | BindingFlags.DeclaredOnly |
+                                                BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            var code = method.GetMethodBody()?.GetILAsByteArray();
+            var parameters = method.GetParameters();
+            var last = parameters.Length == 0 ? "-" : parameters[^1].ParameterType.Name;
+            if (code != null)
+                Console.WriteLine($"il\t{owner.Assembly.GetName().Name}\t{method.MetadataToken:X8}\t" +
+                                   $"{owner.FullName}::{method.Name}\t{Convert.ToHexString(code)}\t" +
+                                   $"{method.ReturnType.Name}\t{last}");
+        }
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14") throw new InvalidOperationException();
+        if (args.Length != 0)
+        {
+            foreach (var t in new[] { typeof(Client), typeof(Factor), typeof(Overridden), typeof(Failing),
+                typeof(IChannel<,,>), typeof(IInteger<,>), typeof(Twin::Arithmetic.IChannel<,,>),
+                typeof(IMultiplyOperators<,,>), typeof(ISubtractionOperators<,,>) }) Inspect(t);
+            if (args[0] == "copies") Variants.Write();
+            return;
+        }
+        foreach (var fn in new Func<int, int>[] { Regular, Inherited, Forward, Unsigned, Different,
+            Constant, Sibling, Together, Override, Overflow, Recovery, Local })
+        {
+            Console.Write($"Client\t{fn.Method.Name}");
+            foreach (int n in new[] { 0, 1, -1, int.MinValue, int.MaxValue }) Console.Write($"\t{fn(n)}");
+            Console.WriteLine();
+        }
+    }
+}

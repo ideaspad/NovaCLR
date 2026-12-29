@@ -1,0 +1,121 @@
+group	subset	case	rows	status0	status5	status6	status7	effect_reads	plain	audit	inputs	tabulated
+mixed	bigmul	bare	85	25	60	0	0	0	mixed/bigmul/bare.priority_plain.log	mixed/bigmul/bare.bcl_audit_host.log	mixed/bigmul/bare.tsv	mixed/bigmul/bare.results.tsv
+mixed	bigmul	bridge-only	85	25	60	0	0	0	mixed/bigmul/bridge-only.priority_plain.log	mixed/bigmul/bridge-only.bcl_audit_host.log	mixed/bigmul/bridge-only.tsv	mixed/bigmul/bridge-only.results.tsv
+mixed	bigmul	full	85	85	0	0	0	0	mixed/bigmul/full.priority_plain.log	mixed/bigmul/full.bcl_audit_host.log	mixed/bigmul/full.tsv	mixed/bigmul/full.results.tsv
+mixed	bigmul	no-bridge	85	65	20	0	0	0	mixed/bigmul/no-bridge.priority_plain.log	mixed/bigmul/no-bridge.bcl_audit_host.log	mixed/bigmul/no-bridge.tsv	mixed/bigmul/no-bridge.results.tsv
+mixed	bigmul	no-core	85	25	60	0	0	0	mixed/bigmul/no-core.priority_plain.log	mixed/bigmul/no-core.bcl_audit_host.log	mixed/bigmul/no-core.tsv	mixed/bigmul/no-core.results.tsv
+mixed	bigmul	no-facade	85	25	60	0	0	0	mixed/bigmul/no-facade.priority_plain.log	mixed/bigmul/no-facade.bcl_audit_host.log	mixed/bigmul/no-facade.tsv	mixed/bigmul/no-facade.results.tsv
+mixed	copy_to	cases	25	25	0	0	0	0	mixed/copy_to/priority_plain-cases.log	mixed/copy_to/bcl_audit_host-cases.log	mixed/copy_to/cases.tsv	
+mixed	copy_to	escapes	20	5	0	15	0	0	mixed/copy_to/priority_plain-escapes.log	mixed/copy_to/bcl_audit_host-escapes.log	mixed/copy_to/escapes.tsv	
+mixed	float	absent	120	0	120	0	0	0	mixed/float/absent.priority_plain.log	mixed/float/absent.bcl_audit_host.log	mixed/float/absent.tsv	mixed/float/absent.results.tsv
+mixed	float	bridge-only	120	0	120	0	0	0	mixed/float/bridge-only.priority_plain.log	mixed/float/bridge-only.bcl_audit_host.log	mixed/float/bridge-only.tsv	mixed/float/bridge-only.results.tsv
+mixed	float	direct	120	120	0	0	0	0	mixed/float/direct.priority_plain.log	mixed/float/direct.bcl_audit_host.log	mixed/float/direct.tsv	mixed/float/direct.results.tsv
+mixed	float	foreign	120	120	0	0	0	0	mixed/float/foreign.priority_plain.log	mixed/float/foreign.bcl_audit_host.log	mixed/float/foreign.tsv	mixed/float/foreign.results.tsv
+mixed	float	no-bridge	120	0	120	0	0	0	mixed/float/no-bridge.priority_plain.log	mixed/float/no-bridge.bcl_audit_host.log	mixed/float/no-bridge.tsv	mixed/float/no-bridge.results.tsv
+mixed	float	no-core	120	0	120	0	0	0	mixed/float/no-core.priority_plain.log	mixed/float/no-core.bcl_audit_host.log	mixed/float/no-core.tsv	mixed/float/no-core.results.tsv
+mixed	float	no-facade	120	0	120	0	0	0	mixed/float/no-facade.priority_plain.log	mixed/float/no-facade.bcl_audit_host.log	mixed/float/no-facade.tsv	mixed/float/no-facade.results.tsv
+mixed	float	signed-absent	45	45	0	0	0	0	mixed/float/signed-absent.priority_plain.log	mixed/float/signed-absent.bcl_audit_host.log	mixed/float/signed-absent.tsv	mixed/float/signed-absent.results.tsv
+mixed	float	signed	45	45	0	0	0	0	mixed/float/signed.priority_plain.log	mixed/float/signed.bcl_audit_host.log	mixed/float/signed.tsv	mixed/float/signed.results.tsv
+mixed	minmax	absent	280	0	280	0	0	0	mixed/minmax/absent.priority_plain.log	mixed/minmax/absent.bcl_audit_host.log	mixed/minmax/absent.tsv	mixed/minmax/absent.results.tsv
+mixed	minmax	chain-no-core	280	0	280	0	0	0	mixed/minmax/chain-no-core.priority_plain.log	mixed/minmax/chain-no-core.bcl_audit_host.log	mixed/minmax/chain-no-core.tsv	mixed/minmax/chain-no-core.results.tsv
+mixed	minmax	chain-no-facade	280	0	280	0	0	0	mixed/minmax/chain-no-facade.priority_plain.log	mixed/minmax/chain-no-facade.bcl_audit_host.log	mixed/minmax/chain-no-facade.tsv	mixed/minmax/chain-no-facade.results.tsv
+mixed	minmax	chain-only	280	0	280	0	0	0	mixed/minmax/chain-only.priority_plain.log	mixed/minmax/chain-only.bcl_audit_host.log	mixed/minmax/chain-only.tsv	mixed/minmax/chain-only.results.tsv
+mixed	minmax	chain	280	280	0	0	0	0	mixed/minmax/chain.priority_plain.log	mixed/minmax/chain.bcl_audit_host.log	mixed/minmax/chain.tsv	mixed/minmax/chain.results.tsv
+mixed	minmax	control	40	40	0	0	0	0	mixed/minmax/control.priority_plain.log	mixed/minmax/control.bcl_audit_host.log	mixed/minmax/control.tsv	mixed/minmax/control.results.tsv
+mixed	minmax	direct	280	280	0	0	0	0	mixed/minmax/direct.priority_plain.log	mixed/minmax/direct.bcl_audit_host.log	mixed/minmax/direct.tsv	mixed/minmax/direct.results.tsv
+mixed	minmax	no-bridge	280	0	280	0	0	0	mixed/minmax/no-bridge.priority_plain.log	mixed/minmax/no-bridge.bcl_audit_host.log	mixed/minmax/no-bridge.tsv	mixed/minmax/no-bridge.results.tsv
+mixed	minmax	no-core	280	0	280	0	0	0	mixed/minmax/no-core.priority_plain.log	mixed/minmax/no-core.bcl_audit_host.log	mixed/minmax/no-core.tsv	mixed/minmax/no-core.results.tsv
+mixed	minmax	no-facade	280	0	280	0	0	0	mixed/minmax/no-facade.priority_plain.log	mixed/minmax/no-facade.bcl_audit_host.log	mixed/minmax/no-facade.tsv	mixed/minmax/no-facade.results.tsv
+mixed	minmax	no-leaf	280	0	280	0	0	0	mixed/minmax/no-leaf.priority_plain.log	mixed/minmax/no-leaf.bcl_audit_host.log	mixed/minmax/no-leaf.tsv	mixed/minmax/no-leaf.results.tsv
+mixed	minmax	repeat	140	140	0	0	0	0	mixed/minmax/repeat.priority_plain.log	mixed/minmax/repeat.bcl_audit_host.log	mixed/minmax/repeat.tsv	mixed/minmax/repeat.results.tsv
+verified	clamp	absent	200	0	200	0	0	0	verified/clamp/absent.priority_plain.log	verified/clamp/absent.bcl_audit_host.log	verified/clamp/absent.tsv	verified/clamp/absent.results.tsv
+verified	clamp	direct	200	200	0	0	0	0	verified/clamp/direct.priority_plain.log	verified/clamp/direct.bcl_audit_host.log	verified/clamp/direct.tsv	verified/clamp/direct.results.tsv
+verified	clamp	no-core	200	0	200	0	0	0	verified/clamp/no-core.priority_plain.log	verified/clamp/no-core.bcl_audit_host.log	verified/clamp/no-core.tsv	verified/clamp/no-core.results.tsv
+verified	clamp	no-facade	200	0	200	0	0	0	verified/clamp/no-facade.priority_plain.log	verified/clamp/no-facade.bcl_audit_host.log	verified/clamp/no-facade.tsv	verified/clamp/no-facade.results.tsv
+verified	exceptions	absent	120	0	120	0	0	0	verified/exceptions/absent.priority_plain.log	verified/exceptions/absent.bcl_audit_host.log	verified/exceptions/absent.tsv	verified/exceptions/absent.results.tsv
+verified	exceptions	bridge-only	30	10	20	0	0	10	verified/exceptions/bridge-only.priority_plain.log	verified/exceptions/bridge-only.bcl_audit_host.log	verified/exceptions/bridge-only.tsv	verified/exceptions/bridge-only.results.tsv
+verified	exceptions	control	30	28	0	2	0	0	verified/exceptions/control.priority_plain.log	verified/exceptions/control.bcl_audit_host.log	verified/exceptions/control.tsv	verified/exceptions/control.results.tsv
+verified	exceptions	direct	120	120	0	0	0	0	verified/exceptions/direct.priority_plain.log	verified/exceptions/direct.bcl_audit_host.log	verified/exceptions/direct.tsv	verified/exceptions/direct.results.tsv
+verified	exceptions	foreign	180	176	0	4	0	0	verified/exceptions/foreign.priority_plain.log	verified/exceptions/foreign.bcl_audit_host.log	verified/exceptions/foreign.tsv	verified/exceptions/foreign.results.tsv
+verified	exceptions	no-bridge	30	10	20	0	0	10	verified/exceptions/no-bridge.priority_plain.log	verified/exceptions/no-bridge.bcl_audit_host.log	verified/exceptions/no-bridge.tsv	verified/exceptions/no-bridge.results.tsv
+verified	exceptions	no-core	30	10	20	0	0	10	verified/exceptions/no-core.priority_plain.log	verified/exceptions/no-core.bcl_audit_host.log	verified/exceptions/no-core.tsv	verified/exceptions/no-core.results.tsv
+verified	exceptions	no-facade	30	10	20	0	0	10	verified/exceptions/no-facade.priority_plain.log	verified/exceptions/no-facade.bcl_audit_host.log	verified/exceptions/no-facade.tsv	verified/exceptions/no-facade.results.tsv
+verified	identity	byref	5	0	5	0	0	0	verified/identity/byref.priority_plain.log	verified/identity/byref.bcl_audit_host.log	verified/identity/byref.tsv	verified/identity/byref.results.tsv
+verified	identity	caller-parameter	5	0	5	0	0	0	verified/identity/caller-parameter.priority_plain.log	verified/identity/caller-parameter.bcl_audit_host.log	verified/identity/caller-parameter.tsv	verified/identity/caller-parameter.results.tsv
+verified	identity	caller-return	5	0	5	0	0	0	verified/identity/caller-return.priority_plain.log	verified/identity/caller-return.bcl_audit_host.log	verified/identity/caller-return.tsv	verified/identity/caller-return.results.tsv
+verified	identity	direct	5	5	0	0	0	0	verified/identity/direct.priority_plain.log	verified/identity/direct.bcl_audit_host.log	verified/identity/direct.tsv	verified/identity/direct.results.tsv
+verified	identity	foreign	5	5	0	0	0	0	verified/identity/foreign.priority_plain.log	verified/identity/foreign.bcl_audit_host.log	verified/identity/foreign.tsv	verified/identity/foreign.results.tsv
+verified	identity	mixed	5	5	0	0	0	0	verified/identity/mixed.priority_plain.log	verified/identity/mixed.bcl_audit_host.log	verified/identity/mixed.tsv	verified/identity/mixed.results.tsv
+verified	identity	restored	5	5	0	0	0	0	verified/identity/restored.priority_plain.log	verified/identity/restored.bcl_audit_host.log	verified/identity/restored.tsv	verified/identity/restored.results.tsv
+verified	identity	shadow-scope	5	0	5	0	0	0	verified/identity/shadow-scope.priority_plain.log	verified/identity/shadow-scope.bcl_audit_host.log	verified/identity/shadow-scope.tsv	verified/identity/shadow-scope.results.tsv
+verified	identity	target-parameter	5	0	5	0	0	0	verified/identity/target-parameter.priority_plain.log	verified/identity/target-parameter.bcl_audit_host.log	verified/identity/target-parameter.tsv	verified/identity/target-parameter.results.tsv
+verified	identity	target-return	5	0	5	0	0	0	verified/identity/target-return.priority_plain.log	verified/identity/target-return.bcl_audit_host.log	verified/identity/target-return.tsv	verified/identity/target-return.results.tsv
+verified	identity	wrong-version	5	0	5	0	0	0	verified/identity/wrong-version.priority_plain.log	verified/identity/wrong-version.bcl_audit_host.log	verified/identity/wrong-version.tsv	verified/identity/wrong-version.results.tsv
+verified	ordinary	forward0	25	25	0	0	0	0	verified/ordinary/forward0.priority_plain.log	verified/ordinary/forward0.bcl_audit_host.log	verified/ordinary/forward0.tsv	verified/ordinary/forward0.results.tsv
+verified	ordinary	forward1	25	25	0	0	0	0	verified/ordinary/forward1.priority_plain.log	verified/ordinary/forward1.bcl_audit_host.log	verified/ordinary/forward1.tsv	verified/ordinary/forward1.results.tsv
+verified	ordinary	reverse0	25	25	0	0	0	0	verified/ordinary/reverse0.priority_plain.log	verified/ordinary/reverse0.bcl_audit_host.log	verified/ordinary/reverse0.tsv	verified/ordinary/reverse0.results.tsv
+verified	ordinary	reverse1	25	25	0	0	0	0	verified/ordinary/reverse1.priority_plain.log	verified/ordinary/reverse1.bcl_audit_host.log	verified/ordinary/reverse1.tsv	verified/ordinary/reverse1.results.tsv
+verified	scale	control	5	5	0	0	0	0	verified/scale/control.priority_plain.log	verified/scale/control.bcl_audit_host.log	verified/scale/control.tsv	verified/scale/results.tsv
+verified	scale	reverse	320	320	0	0	0	0	verified/scale/reverse.priority_plain.log	verified/scale/reverse.bcl_audit_host.log	verified/scale/reverse.tsv	verified/scale/results.tsv
+verified	scale	scale	1160	1160	0	0	0	0	verified/scale/scale.priority_plain.log	verified/scale/scale.bcl_audit_host.log	verified/scale/scale.tsv	verified/scale/results.tsv
+verified	sign	absent	60	0	60	0	0	0	verified/sign/absent.priority_plain.log	verified/sign/absent.bcl_audit_host.log	verified/sign/absent.tsv	verified/sign/absent.results.tsv
+verified	sign	bridge-only	60	0	60	0	0	0	verified/sign/bridge-only.priority_plain.log	verified/sign/bridge-only.bcl_audit_host.log	verified/sign/bridge-only.tsv	verified/sign/bridge-only.results.tsv
+verified	sign	direct	60	60	0	0	0	0	verified/sign/direct.priority_plain.log	verified/sign/direct.bcl_audit_host.log	verified/sign/direct.tsv	verified/sign/direct.results.tsv
+verified	sign	foreign	60	60	0	0	0	0	verified/sign/foreign.priority_plain.log	verified/sign/foreign.bcl_audit_host.log	verified/sign/foreign.tsv	verified/sign/foreign.results.tsv
+verified	sign	no-bridge	60	0	60	0	0	0	verified/sign/no-bridge.priority_plain.log	verified/sign/no-bridge.bcl_audit_host.log	verified/sign/no-bridge.tsv	verified/sign/no-bridge.results.tsv
+verified	sign	no-core	60	0	60	0	0	0	verified/sign/no-core.priority_plain.log	verified/sign/no-core.bcl_audit_host.log	verified/sign/no-core.tsv	verified/sign/no-core.results.tsv
+verified	sign	no-facade	60	0	60	0	0	0	verified/sign/no-facade.priority_plain.log	verified/sign/no-facade.bcl_audit_host.log	verified/sign/no-facade.tsv	verified/sign/no-facade.results.tsv
+suite	callback	main	30	30	0	0	0	0	suite/callback/priority_plain.log	suite/callback/bcl_audit_host.log	suite/callback/cases.tsv	
+suite	depth	CallbackThrow	5	4	0	0	1	0	suite/depth/CallbackThrow.priority_plain.log	suite/depth/CallbackThrow.bcl_audit_host.log	suite/depth/CallbackThrow.tsv	
+suite	depth	CallbackValue	5	4	0	0	1	0	suite/depth/CallbackValue.priority_plain.log	suite/depth/CallbackValue.bcl_audit_host.log	suite/depth/CallbackValue.tsv	
+suite	depth	DelegateThrow	5	4	0	0	1	0	suite/depth/DelegateThrow.priority_plain.log	suite/depth/DelegateThrow.bcl_audit_host.log	suite/depth/DelegateThrow.tsv	
+suite	depth	DelegateValue	5	4	0	0	1	0	suite/depth/DelegateValue.priority_plain.log	suite/depth/DelegateValue.bcl_audit_host.log	suite/depth/DelegateValue.tsv	
+suite	depth	ForeignRecover	5	4	0	0	1	0	suite/depth/ForeignRecover.priority_plain.log	suite/depth/ForeignRecover.bcl_audit_host.log	suite/depth/ForeignRecover.tsv	
+suite	depth	ForeignRecurse	5	4	0	0	1	0	suite/depth/ForeignRecurse.priority_plain.log	suite/depth/ForeignRecurse.bcl_audit_host.log	suite/depth/ForeignRecurse.tsv	
+suite	depth	ForeignRun	5	4	0	0	1	0	suite/depth/ForeignRun.priority_plain.log	suite/depth/ForeignRun.bcl_audit_host.log	suite/depth/ForeignRun.tsv	
+suite	depth	ForeignThrow	5	4	0	0	1	0	suite/depth/ForeignThrow.priority_plain.log	suite/depth/ForeignThrow.bcl_audit_host.log	suite/depth/ForeignThrow.tsv	
+suite	depth	ImmutableArrayValue	5	4	0	0	1	0	suite/depth/ImmutableArrayValue.priority_plain.log	suite/depth/ImmutableArrayValue.bcl_audit_host.log	suite/depth/ImmutableArrayValue.tsv	
+suite	depth	ImmutableListValue	5	4	0	0	1	0	suite/depth/ImmutableListValue.priority_plain.log	suite/depth/ImmutableListValue.bcl_audit_host.log	suite/depth/ImmutableListValue.tsv	
+suite	depth	ListThrow	5	4	0	0	1	0	suite/depth/ListThrow.priority_plain.log	suite/depth/ListThrow.bcl_audit_host.log	suite/depth/ListThrow.tsv	
+suite	depth	ListValue	5	4	0	0	1	0	suite/depth/ListValue.priority_plain.log	suite/depth/ListValue.bcl_audit_host.log	suite/depth/ListValue.tsv	
+suite	depth	LocalBridge	5	4	0	0	1	0	suite/depth/LocalBridge.priority_plain.log	suite/depth/LocalBridge.bcl_audit_host.log	suite/depth/LocalBridge.tsv	
+suite	depth	LocalFault	5	4	0	0	1	0	suite/depth/LocalFault.priority_plain.log	suite/depth/LocalFault.bcl_audit_host.log	suite/depth/LocalFault.tsv	
+suite	depth	LocalHelper	5	4	0	0	1	0	suite/depth/LocalHelper.priority_plain.log	suite/depth/LocalHelper.bcl_audit_host.log	suite/depth/LocalHelper.tsv	
+suite	depth	LocalValue	5	4	0	0	1	0	suite/depth/LocalValue.priority_plain.log	suite/depth/LocalValue.bcl_audit_host.log	suite/depth/LocalValue.tsv	
+suite	exception	cases	45	45	0	0	0	0	suite/exception/priority_plain-cases.log	suite/exception/bcl_audit_host-cases.log	suite/exception/cases.tsv	
+suite	exception	escapes	20	17	0	3	0	0	suite/exception/priority_plain-escapes.log	suite/exception/bcl_audit_host-escapes.log	suite/exception/escapes.tsv	
+suite	exception_stack	main	70	70	0	0	0	0	suite/exception_stack/priority_plain.log	suite/exception_stack/bcl_audit_host.log	suite/exception_stack/cases.tsv	
+suite	graph_limits	main	60	40	0	0	20	0	suite/graph_limits/priority_plain.log	suite/graph_limits/bcl_audit_host.log	suite/graph_limits/cases.tsv	
+suite	identity	main	45	40	0	5	0	0	suite/identity/priority_plain.log	suite/identity/bcl_audit_host.log	suite/identity/resource.tsv	
+plain-only	math	absent	910	0	910	0	0	0	suite/math/absent.log		suite/math/cases.tsv	
+plain-only	math	no-core	910	0	910	0	0	0	suite/math/no-core.log		suite/math/cases.tsv	
+plain-only	math	no-facade	910	0	910	0	0	0	suite/math/no-facade.log		suite/math/cases.tsv	
+suite	math	loaded	910	910	0	0	0	0	suite/math/plain.log	suite/math/audit.log	suite/math/cases.tsv	
+suite	mixed	AbsMax	5	5	0	0	0	0	suite/mixed/AbsMax.priority_plain.log	suite/mixed/AbsMax.bcl_audit_host.log	suite/mixed/AbsMax.tsv	
+suite	mixed	CallerCatchAll	5	5	0	0	0	0	suite/mixed/CallerCatchAll.priority_plain.log	suite/mixed/CallerCatchAll.bcl_audit_host.log	suite/mixed/CallerCatchAll.tsv	
+suite	mixed	FilterAbs	5	5	0	0	0	0	suite/mixed/FilterAbs.priority_plain.log	suite/mixed/FilterAbs.bcl_audit_host.log	suite/mixed/FilterAbs.tsv	
+suite	mixed	FilterRethrow	5	5	0	0	0	0	suite/mixed/FilterRethrow.priority_plain.log	suite/mixed/FilterRethrow.bcl_audit_host.log	suite/mixed/FilterRethrow.tsv	
+suite	mixed	FilterSign	5	5	0	0	0	0	suite/mixed/FilterSign.priority_plain.log	suite/mixed/FilterSign.bcl_audit_host.log	suite/mixed/FilterSign.tsv	
+suite	mixed	FilterThrows	5	5	0	0	0	0	suite/mixed/FilterThrows.priority_plain.log	suite/mixed/FilterThrows.bcl_audit_host.log	suite/mixed/FilterThrows.tsv	
+suite	mixed	IntHelper	5	5	0	0	0	0	suite/mixed/IntHelper.priority_plain.log	suite/mixed/IntHelper.bcl_audit_host.log	suite/mixed/IntHelper.tsv	
+suite	mixed	MaxAbs	5	5	0	0	0	0	suite/mixed/MaxAbs.priority_plain.log	suite/mixed/MaxAbs.bcl_audit_host.log	suite/mixed/MaxAbs.tsv	
+suite	mixed	MiddleCatchAll	5	5	0	0	0	0	suite/mixed/MiddleCatchAll.priority_plain.log	suite/mixed/MiddleCatchAll.bcl_audit_host.log	suite/mixed/MiddleCatchAll.tsv	
+service	service-rejection	original	5	5	0	0	0	0	suite/service-rejection/original.priority_plain.log	suite/service-rejection/original.bcl_audit_host.log	suite/service-rejection/cases.tsv	
+service	service-rejection	restored	5	5	0	0	0	0	suite/service-rejection/restored.priority_plain.log	suite/service-rejection/restored.bcl_audit_host.log	suite/service-rejection/cases.tsv	
+service	service-rejection	synchronized	5	0	5	0	0	0	suite/service-rejection/synchronized.priority_plain.log	suite/service-rejection/synchronized.bcl_audit_host.log	suite/service-rejection/cases.tsv	
+plain-only	width	parameter	5	0	5	0	0	0	suite/width/parameter.log		suite/width/char.tsv	
+suite	width	main	105	105	0	0	0	0	suite/width/priority_plain.log	suite/width/bcl_audit_host.log	suite/width/cases.tsv	
+plain-only	width	result	5	0	5	0	0	0	suite/width/result.log		suite/width/char.tsv	
+signed	signed	absent	125	0	125	0	0	0	signed/absent.priority_plain.log	signed/absent.bcl_audit_host.log	signed/absent.tsv	signed/absent.results.tsv
+signed	signed	bridge-only	125	0	125	0	0	0	signed/bridge-only.priority_plain.log	signed/bridge-only.bcl_audit_host.log	signed/bridge-only.tsv	signed/bridge-only.results.tsv
+signed	signed	direct	125	125	0	0	0	0	signed/direct.priority_plain.log	signed/direct.bcl_audit_host.log	signed/direct.tsv	signed/direct.results.tsv
+signed	signed	foreign	125	125	0	0	0	0	signed/foreign.priority_plain.log	signed/foreign.bcl_audit_host.log	signed/foreign.tsv	signed/foreign.results.tsv
+signed	signed	mismatch	250	125	125	0	0	0	signed/mismatch.priority_plain.log	signed/mismatch.bcl_audit_host.log	signed/mismatch.tsv	signed/mismatch.results.tsv
+signed	signed	no-bridge	125	0	125	0	0	0	signed/no-bridge.priority_plain.log	signed/no-bridge.bcl_audit_host.log	signed/no-bridge.tsv	signed/no-bridge.results.tsv
+signed	signed	no-core	125	0	125	0	0	0	signed/no-core.priority_plain.log	signed/no-core.bcl_audit_host.log	signed/no-core.tsv	signed/no-core.results.tsv
+signed	signed	no-facade	125	0	125	0	0	0	signed/no-facade.priority_plain.log	signed/no-facade.bcl_audit_host.log	signed/no-facade.tsv	signed/no-facade.results.tsv
+signed	signed	offset	125	125	0	0	0	0	signed/offset.priority_plain.log	signed/offset.bcl_audit_host.log	signed/offset.tsv	signed/offset.results.tsv
+signed	signed	repeat	125	125	0	0	0	0	signed/repeat.priority_plain.log	signed/repeat.bcl_audit_host.log	signed/repeat.tsv	signed/repeat.results.tsv
+signed	signed	restored	125	125	0	0	0	0	signed/restored.priority_plain.log	signed/restored.bcl_audit_host.log	signed/restored.tsv	signed/restored.results.tsv
+observer	observer	absent	300	300	0	0	0	0	observer/absent.priority_plain.log	observer/absent.bcl_audit_host.log	observer/absent.tsv	observer/absent.results.tsv
+observer	observer	loaded	300	300	0	0	0	0	observer/loaded.priority_plain.log	observer/loaded.bcl_audit_host.log	observer/loaded.tsv	observer/loaded.results.tsv

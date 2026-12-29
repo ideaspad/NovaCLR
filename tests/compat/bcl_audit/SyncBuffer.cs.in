@@ -1,0 +1,280 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    public static int CancelRead(int x)
+    {
+        byte[] dst = { 17, (byte)x, 19 };
+        var inner = new MemoryStream(new byte[] { 37 });
+        Stream stream = Stream.Synchronized(inner);
+        var token = new CancellationToken(true);
+        var read = stream.ReadAsync(new Memory<byte>(dst, 1, 1), token);
+        if (!read.IsCanceled || !read.IsCompleted || inner.Position != 0) return -1;
+        try { return read.GetAwaiter().GetResult() - 400; }
+        catch (OperationCanceledException e)
+        {
+            return e.CancellationToken == token && dst[0] == 17 && dst[2] == 19 ? dst[1] : -2;
+        }
+    }
+
+    public static int CancelWrite(int x)
+    {
+        var src = new CancellationTokenSource();
+        src.Cancel();
+        var inner = new MemoryStream();
+        Stream stream = Stream.Synchronized(inner);
+        var data = new ReadOnlyMemory<byte>(new byte[] { 42, (byte)x }, 1, 1);
+        var write = stream.WriteAsync(data, src.Token);
+        if (!write.IsCanceled || !write.IsCompleted || inner.Length != 0) return -3;
+        try { write.GetAwaiter().GetResult(); return -4; }
+        catch (OperationCanceledException e)
+        {
+            return e.CancellationToken == src.Token && inner.Position == 0 ? (byte)x : -5;
+        }
+    }
+
+    public static int ClosedCancel(int x)
+    {
+        var ms = new MemoryStream();
+        Stream stream = Stream.Synchronized(ms);
+        ms.Close();
+        var token = new CancellationToken(true);
+        var r = stream.ReadAsync(default(Memory<byte>), token);
+        var w = stream.WriteAsync(default(ReadOnlyMemory<byte>), token);
+        return r.IsCanceled && w.IsCanceled ? (byte)x : -6;
+    }
+
+    public static int NullCancel(int x)
+    {
+        Stream stream = Stream.Synchronized(Stream.Null);
+        var token = new CancellationToken(true);
+        byte[] bytes = { (byte)x, 23 };
+        var r = stream.ReadAsync(bytes, token);
+        var w = stream.WriteAsync(bytes, token);
+        return r.IsCanceled && w.IsCanceled && bytes[1] == 23 ? bytes[0] : -7;
+    }
+
+    public static int ReadSlice(int x)
+    {
+        byte[] dst = { 11, 22, 33, 44, 55, 66 };
+        var inner = new MemoryStream(new byte[] { 77, (byte)x, 99 }, 1, 2);
+        Stream stream = Stream.Synchronized(Stream.Synchronized(inner));
+        Memory<byte> view = new Memory<byte>(dst, 1, 4).Slice(1);
+        ValueTask<int> read = stream.ReadAsync(view);
+        GC.Collect();
+        int n = read.GetAwaiter().GetResult();
+        return n == 2 && read.IsCompletedSuccessfully && !Monitor.IsEntered(inner) &&
+            dst[1] == 22 && dst[3] == 99 && dst[4] == 55 && inner.Position == 2 ? dst[2] : -8;
+    }
+
+    public static int WriteSlice(int x)
+    {
+        var inner = new MemoryStream();
+        inner.Position = 2;
+        byte[] bytes = { 7, (byte)x, 8, 9 };
+        Stream stream = Stream.Synchronized(inner);
+        ReadOnlyMemory<byte> view = new ReadOnlyMemory<byte>(bytes, 1, 2);
+        var write = stream.WriteAsync(view, CancellationToken.None);
+        GC.Collect();
+        write.GetAwaiter().GetResult();
+        return write.IsCompletedSuccessfully && !Monitor.IsEntered(inner) &&
+            inner.GetBuffer()[1] == 0 && inner.GetBuffer()[3] == 8 && inner.Length == 4
+            ? inner.GetBuffer()[2] : -9;
+    }
+
+    public static int Sink(int x)
+    {
+        Stream stream = Stream.Synchronized(Stream.Null);
+        byte[] bytes = { (byte)x, 3 };
+        var write = stream.WriteAsync(bytes, CancellationToken.None);
+        if (!write.IsCompletedSuccessfully) return -10;
+        write.GetAwaiter().GetResult();
+        var read = stream.ReadAsync(bytes);
+        if (!read.IsCompletedSuccessfully) return -11;
+        return read.GetAwaiter().GetResult() == 0 && !Monitor.IsEntered(Stream.Null) &&
+            bytes[1] == 3 ? bytes[0] : -12;
+    }
+
+    public static int Empty(int x)
+    {
+        var inner = new MemoryStream();
+        Stream stream = Stream.Synchronized(inner);
+        stream.WriteAsync(default(ReadOnlyMemory<byte>)).GetAwaiter().GetResult();
+        var read = stream.ReadAsync(default(Memory<byte>));
+        return read.GetAwaiter().GetResult() == 0 && inner.Length == 0 ? (byte)x : -13;
+    }
+
+    public static int ClosedThrow(int x)
+    {
+        var inner = new MemoryStream(new byte[] { 12, 34 });
+        Stream stream = Stream.Synchronized(inner);
+        inner.Close();
+        int caught = 0;
+        try { var r = stream.ReadAsync(new byte[1]); return -14; }
+        catch (NotSupportedException) { if (!Monitor.IsEntered(inner)) caught += 1; }
+        try { var w = stream.WriteAsync(new byte[1]); return -15; }
+        catch (NotSupportedException) { if (!Monitor.IsEntered(inner)) caught += 2; }
+        var fresh = new MemoryStream(new byte[] { (byte)x });
+        byte[] dst = { 0 };
+        int n = Stream.Synchronized(fresh).ReadAsync(dst).GetAwaiter().GetResult();
+        return caught == 3 && n == 1 ? dst[0] : -16;
+    }
+
+    public static int ReadOnlyThrow(int x)
+    {
+        var inner = new MemoryStream(new byte[] { (byte)x }, false);
+        Stream stream = Stream.Synchronized(inner);
+        bool caught = false;
+        try { var w = stream.WriteAsync(new byte[] { 55 }); return -17; }
+        catch (NotSupportedException) { caught = !Monitor.IsEntered(inner); }
+        byte[] dst = { 0 };
+        int n = stream.ReadAsync(dst).GetAwaiter().GetResult();
+        return caught && n == 1 && !Monitor.IsEntered(inner) ? dst[0] : -18;
+    }
+
+    public static int FixedFault(int x)
+    {
+        var inner = new MemoryStream(new byte[] { (byte)x }, true);
+        inner.Position = 1;
+        Stream stream = Stream.Synchronized(inner);
+        ValueTask write = stream.WriteAsync(new byte[] { 99 });
+        bool caught = false;
+        try { write.GetAwaiter().GetResult(); return -19; }
+        catch (NotSupportedException) { caught = write.IsFaulted && !Monitor.IsEntered(inner); }
+        inner.Position = 0;
+        byte[] dst = { 0 };
+        int n = stream.ReadAsync(dst).GetAwaiter().GetResult();
+        return caught && n == 1 && !Monitor.IsEntered(inner) ? dst[0] : -20;
+    }
+
+    public static int TwoPending(int x)
+    {
+        var inner = new MemoryStream();
+        Stream stream = Stream.Synchronized(inner);
+        byte[] a = { (byte)x, 5 };
+        byte[] b = { 6, 7 };
+        var w1 = stream.WriteAsync(a);
+        var w2 = stream.WriteAsync(b);
+        w2.GetAwaiter().GetResult();
+        w1.GetAwaiter().GetResult();
+        inner.Position = 0;
+        byte[] r1buf = new byte[2];
+        byte[] r2buf = new byte[2];
+        var r1 = stream.ReadAsync(r1buf);
+        var r2 = stream.ReadAsync(r2buf);
+        int n2 = r2.GetAwaiter().GetResult();
+        int n1 = r1.GetAwaiter().GetResult();
+        return n1 == 2 && n2 == 2 && r1buf[1] == 5 && r2buf[0] == 6 && r2buf[1] == 7 &&
+            inner.Length == 4 && !Monitor.IsEntered(inner) ? r1buf[0] : -21;
+    }
+
+    private static async Task<int> AfterWrite(Task pending, int x)
+    {
+        await pending.ConfigureAwait(false);
+        return pending.IsCompletedSuccessfully ? (byte)x : -22;
+    }
+
+    private static async Task<int> AfterRead(Task<int> pending, int x)
+    {
+        int n = await pending.ConfigureAwait(false);
+        return n == 2 && pending.IsCompletedSuccessfully ? (byte)x : -23;
+    }
+
+    public static int Awaited(int x)
+    {
+        var inner = new MemoryStream();
+        Stream stream = Stream.Synchronized(inner);
+        byte[] src = { (byte)x, 41 };
+        ValueTask write = stream.WriteAsync(src).Preserve();
+        if (AfterWrite(write.AsTask(), x).GetAwaiter().GetResult() != (byte)x) return -24;
+        inner.Position = 0;
+        byte[] dst = new byte[2];
+        ValueTask<int> read = stream.ReadAsync(dst).Preserve();
+        int res = AfterRead(read.AsTask(), x).GetAwaiter().GetResult();
+        return res == (byte)x && dst[0] == (byte)x && dst[1] == 41 && !Monitor.IsEntered(inner) ? dst[0] : -25;
+    }
+
+    public static int Alternate(int x)
+    {
+        var direct = new MemoryStream();
+        var wrapped = new MemoryStream();
+        Stream syncMem = Stream.Synchronized(wrapped);
+        Stream syncNull = Stream.Synchronized(Stream.Null);
+        byte[] src = { (byte)x };
+        byte[] dst = new byte[1];
+        int sum = 0;
+        for (int i = 0; i < 3; ++i)
+        {
+            Stream s = i == 0 ? direct : i == 1 ? syncMem : syncNull;
+            s.WriteAsync(src).GetAwaiter().GetResult();
+            if (i < 2) s.Position = 0;
+            int n = s.ReadAsync(dst).GetAwaiter().GetResult();
+            if (i < 2 && (n != 1 || dst[0] != (byte)x)) return -23 - i;
+            if (i == 2 && n != 0) return -26;
+            sum += n;
+        }
+        return sum == 2 ? (byte)x : -27;
+    }
+
+    public static int FinalDrain(int x)
+    {
+        var inner = new MemoryStream();
+        Stream stream = Stream.Synchronized(inner);
+        byte[] src = { (byte)x };
+        var write = stream.WriteAsync(src);
+        return write.IsFaulted ? -28 : (byte)x;
+    }
+
+    public static void Main()
+    {
+        var sync = Stream.Synchronized(Stream.Null).GetType();
+        var module = sync.Module;
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}");
+        foreach (var m in sync.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (m.Name != "ReadAsync" && m.Name != "WriteAsync") continue;
+            if (m.DeclaringType != typeof(Stream)) throw new InvalidOperationException();
+            Console.Error.WriteLine($"inherited\t{m.Name}\t{m.GetParameters().Length}\t{m.MetadataToken:X8}");
+        }
+        foreach (int id in new[] {
+            0x06009122, 0x06009130, 0x06009121, 0x0600912F, 0x06009127, 0x06009132,
+            0x060044C1, 0x060044D7, 0x060044D8, 0x060044D9, 0x060044DA,
+            0x0600917F, 0x06009180, 0x06009186, 0x06009187,
+            0x0600915C, 0x0600915D, 0x0600915E, 0x0600915F,
+            0x0600911D, 0x0600911E, 0x0600911F, 0x06009128, 0x06009129, 0x0600912D,
+            0x0600912A, 0x0600912B, 0x0600912C,
+            0x0600914B, 0x0600914C, 0x0600914D, 0x0600914E,
+            0x0600918F, 0x06009190, 0x06009191, 0x06009192, 0x06009193, 0x06009194, 0x06009195,
+            0x06002482, 0x06002483
+        })
+        {
+            var m = module.ResolveMethod(id);
+            Console.Error.WriteLine($"body\t{m.DeclaringType.FullName}::{m.Name}\t{id:X8}\t" +
+                Convert.ToHexString(m.GetMethodBody().GetILAsByteArray()));
+        }
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] {
+            CancelRead, CancelWrite, ClosedCancel, NullCancel, ReadSlice, WriteSlice,
+            Sink, Empty, ClosedThrow, ReadOnlyThrow, FixedFault, TwoPending,
+            Awaited, Alternate, FinalDrain })
+        {
+            var m = run.Method;
+            var code = m.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= code.Length; ++i)
+            {
+                if (code[i] != 0x6f || code[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(code, i + 1);
+                var target = m.Module.ResolveMethod(member);
+                if ((target.Name != "ReadAsync" && target.Name != "WriteAsync") || target.DeclaringType != typeof(Stream)) continue;
+                Console.Error.WriteLine($"site\t{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{target.MetadataToken:X8}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + m.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

@@ -1,0 +1,10 @@
+phase	case	route	rows	managed_events	bitcast_services
+removed	direct	managed	120	330	90
+removed	foreign	managed	120	570	90
+removed	absent	reject	120	0	0
+removed	no-bridge	reject	120	0	0
+removed	bridge-only	reject	120	0	0
+removed	signed	legacy	45	0	0
+removed	signed-absent	legacy	45	0	0
+removed	no-core	reject	120	0	0
+removed	no-facade	reject	120	0	0

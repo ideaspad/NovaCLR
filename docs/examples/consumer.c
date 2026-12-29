@@ -1,4 +1,4 @@
-/* Compile-only consumer of the proposed scalar ABI. */
+/* Compile-only examples of the scalar ABI. */
 #include "novaclr.h"
 
 int32_t run_clamp(const uint8_t *image, uint32_t length, int32_t *out) {
@@ -17,4 +17,11 @@ int32_t run_clamp(const uint8_t *image, uint32_t length, int32_t *out) {
     if (rc == 0) rc = closed;
     if (rc == 0) *out = value;
     return rc;
+}
+
+/* Pass the resolved Probe.Clamp handle and space for three results.
+ * Success writes 0, 4, 10. A failure leaves all three results untouched. */
+int32_t run_clamp_batch(uint64_t ctx, uint64_t method, int32_t results[3]) {
+    const int32_t args[] = {-1, 10, 4, 10, 11, 10};
+    return novaclr_invoke_i32_batch(ctx, method, args, 2, 3, results);
 }

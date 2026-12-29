@@ -1,0 +1,384 @@
+using System;
+
+public static class Entry
+{
+    private static string Name(int x) => x == int.MinValue ? null : x == 1 ? "" : "\u53c2\u6570";
+
+    private static int Observe(ArgumentOutOfRangeException error, int value, string name)
+    {
+        if (error.ParamName != name || error.ActualValue is uint ||
+            (int)error.ActualValue != value) return -100;
+        return Hash(error);
+    }
+
+    private static int Observe(ArgumentOutOfRangeException error, long value, string name)
+    {
+        if (error.ParamName != name || error.ActualValue is ulong ||
+            (long)error.ActualValue != value) return -200;
+        return Hash(error);
+    }
+
+    private static int Hash(ArgumentOutOfRangeException error)
+    {
+        int code = error.HResult;
+        string text = error.Message;
+        for (int i = 0; i < text.Length; ++i) code = unchecked(code * 31 + text[i]);
+        return code;
+    }
+
+    public static int Negative32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfNegative(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeOrZero32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int Zero32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfZero(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int LessThan32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfLessThan(value, x > 1 ? -1 : 1, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThan32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThan(value, x > 1 ? -1 : 1); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int LessThanOrEqual32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, x > 1 ? -1 : 1, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanOrEqual32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, x > 1 ? -1 : 1, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int Negative64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfNegative(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeOrZero64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int Zero64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfZero(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int LessThan64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfLessThan(value, x > 1 ? -1L : 1L, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThan64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThan(value, x > 1 ? -1L : 1L); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int LessThanOrEqual64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, x > 1 ? -1L : 1L, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanOrEqual64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, x > 1 ? -1L : 1L, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int Equal32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfEqual(value, x == int.MinValue ? int.MinValue : 0, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NotEqual32(int x)
+    {
+        int value = x;
+        try { ArgumentOutOfRangeException.ThrowIfNotEqual(value, x == int.MinValue ? int.MinValue : 0, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int Equal64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfEqual(value, x == int.MinValue ? long.MinValue : 0L, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NotEqual64(int x)
+    {
+        long value = (long)x << 32;
+        try { ArgumentOutOfRangeException.ThrowIfNotEqual(value, x == int.MinValue ? long.MinValue : 0L, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfNegative(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeOrZeroU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int ZeroU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfZero(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int LessThanU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfLessThan(value, 1u, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 1u); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int LessThanOrEqualU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 1u, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanOrEqualU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, 1u, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfNegative(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NegativeOrZeroU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int ZeroU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfZero(value, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int LessThanU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfLessThan(value, 1UL, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 1UL); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, "value"); }
+        return 1;
+    }
+
+    public static int LessThanOrEqualU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 1UL, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int GreaterThanOrEqualU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, 1UL, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int EqualU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfEqual(value, uint.MaxValue, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NotEqualU32(int x)
+    {
+        uint value = unchecked((uint)x);
+        try { ArgumentOutOfRangeException.ThrowIfNotEqual(value, uint.MaxValue, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int EqualU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfEqual(value, x == int.MaxValue ? 0UL : ulong.MaxValue, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    public static int NotEqualU64(int x)
+    {
+        ulong value = WideInput(x);
+        try { ArgumentOutOfRangeException.ThrowIfNotEqual(value, x == int.MaxValue ? 0UL : ulong.MaxValue, Name(x)); }
+        catch (ArgumentOutOfRangeException error) { return Observe(error, value, Name(x)); }
+        return 1;
+    }
+
+    private static int Observe(ArgumentOutOfRangeException error, uint value, string name)
+    {
+        if (error.ParamName != name || error.ActualValue is int ||
+            (uint)error.ActualValue != value) return -300;
+        return Hash(error);
+    }
+
+    private static int Observe(ArgumentOutOfRangeException error, ulong value, string name)
+    {
+        if (error.ParamName != name || error.ActualValue is long ||
+            (ulong)error.ActualValue != value) return -400;
+        return Hash(error);
+    }
+
+    // With the low word zero, neither IsZero nor equality with zero may
+    // ignore the high word. The input -1 still exercises UInt64.MaxValue.
+    private static ulong WideInput(int x) =>
+        x == int.MaxValue ? 1UL << 32 : unchecked((ulong)(long)x);
+
+    public static void Main()
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Converter<int, int>[] tests = [
+            Negative32,
+            NegativeOrZero32,
+            Zero32,
+            LessThan32,
+            GreaterThan32,
+            LessThanOrEqual32,
+            GreaterThanOrEqual32,
+            Negative64,
+            NegativeOrZero64,
+            Zero64,
+            LessThan64,
+            GreaterThan64,
+            LessThanOrEqual64,
+            GreaterThanOrEqual64,
+            Equal32,
+            NotEqual32,
+            Equal64,
+            NotEqual64,
+            NegativeU32,
+            NegativeOrZeroU32,
+            ZeroU32,
+            LessThanU32,
+            GreaterThanU32,
+            LessThanOrEqualU32,
+            GreaterThanOrEqualU32,
+            NegativeU64,
+            NegativeOrZeroU64,
+            ZeroU64,
+            LessThanU64,
+            GreaterThanU64,
+            LessThanOrEqualU64,
+            GreaterThanOrEqualU64,
+            EqualU32,
+            NotEqualU32,
+            EqualU64,
+            NotEqualU64,
+        ];
+        foreach (var test in tests)
+        {
+            Console.Error.WriteLine($"{test.Method.Name} {test.Method.MetadataToken:X8} " +
+                Convert.ToHexString(test.Method.GetMethodBody().GetILAsByteArray()));
+            Console.WriteLine("Entry\t" + test.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, test)));
+        }
+    }
+}

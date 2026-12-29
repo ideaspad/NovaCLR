@@ -75,3 +75,18 @@ git -C leanclr-research.git show d9e9873d665512d1d5c70760976ebcfe6748d596:src/te
 ```
 
 **结论**　NovaCLR 以 .NET 10 BCL 为固定目标，按执行后端、线程、回收和宿主服务描述同一内核的能力。先交付可独立验证的 .NET 10 子集，再扩展能力。[兼容矩阵](../product/compatibility.md)负责记录具体方法与证据。
+
+## 2026-12-26 补充 · 方法如何执行
+
+本节单独记录官方产品说明与 NovaCLR 工作区的对照，前文仍以固定提交为准。根据 [LeanCLR 介绍](https://doc.leanclr.com/docs/intro/)及 [LeanAOT 概述](https://doc.leanclr.com/docs/aot/overview/)，发布时可将选中方法生成 C++ 并链接，其他方法由 IR 解释器执行，运行时无需 JIT。[工具说明](https://doc.leanclr.com/docs/aot/leanaot-tool/)区分社区版和商业版可提前编译的范围。社区版对泛型方法及包含异常处理区的方法仍有 AOT 限制。[官方兼容性说明](https://doc.leanclr.com/docs/intro/compatibility/)将 Standard 的 CoreCLR 分支标为开发中。各分支、版本、目标和验收结果需要分别看待。
+
+NovaCLR 的[执行决策](../adr/0005-execution.md)同样选择解释与选择性 AOT，后端在方法入口选定。两项问题分别核验。第一项是实际来源，区分原版 IL、运行时服务和存量手写替代。第二项是原版方法体由哪个后端执行。把官方 IL 生成 C++ 后编译仍可属于原版执行，条件是有方法身份、生成来源及实际进入编译代码的证据。
+
+| NovaCLR 调用方式 | 可观察行为与边界 |
+| --- | --- |
+| [基础 C ABI](../../src/host/invoke.cpp) | 普通调用默认解释。简单整数方法可以使用寄存器 IR，宽标量、引用或异常等需要类型化执行。执行开始前完成解析和验证，不能在已有写入后换实现重试 |
+| [内部逐方法桥](../../tests/aot/bridge_test.cpp) | Top 调 Scale 再调 Divide，三个方法各选解释或编译，共八种配置。测试检查正常值、除零位置和副作用次数。只代表受限标量实验 |
+| [可选 SDK AOT 入口](../../tools/sdk/extensions/extensions.cpp) | 调用前要求全部可达槽有编译入口，缺件返回 5。公开基础入口尚未自动选用内部混调 |
+| [跨程序集方法](../design/014-bcl-execution.md) | 本批从调用者进入原版 CoreLib 的路径使用解释执行。[编译桥](../../src/aot/bridge.cpp)保留跨程序集限制，尚需单独证明泛型上下文、活根、异常搜索和回调经过编译边界时一致 |
+
+以上为架构和验收范围对照。没有在同一机器、应用、目标和配置上运行两套 VM，不能据此比较速度、内存或包体。

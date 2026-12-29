@@ -1,0 +1,843 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class PublicListSpan
+{
+    public static int Alias(int value)
+    {
+        var data = new List<int>(3) { 22, value };
+        var span = CollectionsMarshal.AsSpan(data);
+        Span<int> end = span.Slice(1);
+        data.Add(4);
+        end[0] = 17;
+        return span.Length * 1000 + data[1] + data.Count;
+    }
+    public static int Replace(int value)
+    {
+        var data = new List<int>(2) { 12, value };
+        var span = CollectionsMarshal.AsSpan(data);
+        var tail = span.Slice(1, 1);
+        data.Add(22);
+        data.Capacity = 3;
+        var fresh = CollectionsMarshal.AsSpan(data);
+        fresh[1] = 31;
+        span[1] = 41;
+        return data[1] * 100 + tail[0];
+    }
+    public static int Restore(int value)
+    {
+        var data = new List<int>(2) { value, -3 };
+        var span = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 8;
+        data.Capacity = 2;
+        GC.Collect();
+        data[0] = 18;
+        ReadOnlySpan<int> view = span;
+        return view[0] + 100 * data[0];
+    }
+    public static int Null(int value) => CollectionsMarshal.AsSpan<int>(null).Length + value;
+    public static int Bounds(int value)
+    {
+        var data = new List<int> { value };
+        try { return CollectionsMarshal.AsSpan(data).Slice(2).Length; }
+        catch (ArgumentOutOfRangeException) { return data[0]; }
+    }
+    public static int Empty(int value)
+    {
+        var data = new List<int>();
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Add(value);
+        return 100 * old.Length + CollectionsMarshal.AsSpan(data).Length;
+    }
+    public static ref int Leak(int value)
+    {
+        var data = new List<int> { value };
+        return ref CollectionsMarshal.AsSpan(data)[0];
+    }
+    public static int Escape(int value) => Leak(value);
+    public static int Hold(int value)
+    {
+        var data = new List<int>(1) { value };
+        ref var item = ref CollectionsMarshal.AsSpan(data)[0];
+        data.Add(10);
+        GC.Collect();
+        item = 23;
+        return data[0] + item;
+    }
+    public static int Invalid(int value)
+    {
+        var data = new List<int> { value };
+        var view = CollectionsMarshal.AsSpan(data);
+        try { return view[1]; }
+        catch (IndexOutOfRangeException) { return view[0]; }
+    }
+    public static int Other(int value)
+    {
+        _ = CollectionsMarshal.AsSpan<uint>(null);
+        return value;
+    }
+    private static int Layer(int depth, int x)
+    {
+        var data = new List<int>(4) { depth, x };
+        var entire = CollectionsMarshal.AsSpan(data);
+        var part = entire.Slice(1);
+        var duplicate = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        data.Add(13);
+        data[1] = -1;
+        if (depth == 0) GC.Collect();
+        int child = depth == 0 ? 0 : Layer(depth - 1, x);
+        duplicate[1] = depth;
+        return child + part[0] + entire[1] + data[1];
+    }
+    public static int Nested(int x) => Layer(24, x);
+
+    private static int ReleaseBacking(int x)
+    {
+        var data = new List<int>(524288) { x };
+        var entire = CollectionsMarshal.AsSpan(data);
+        var part = entire.Slice(0, 1);
+        data.Capacity = 1;
+        data[0] = 9;
+        return part[0];
+    }
+    public static int Release(int x)
+    {
+        var old = ReleaseBacking(x);
+        var data = new List<int>(524288) { 7 };
+        return old + data[0];
+    }
+    public static int Retained(int x)
+    {
+        var data = new List<int>(524288) { x };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 1;
+        var other = new List<int>(524288) { 7 };
+        return old[0] + other[0];
+    }
+    public static int Reuse(int x)
+    {
+        var data = new List<int>(2) { x };
+        for (int i = 0; i < 2048; ++i)
+        {
+            var current = CollectionsMarshal.AsSpan(data);
+            current[0] = current[0] + 1;
+        }
+        return data[0];
+    }
+
+    private static int Mutate(Span<int> span, int value)
+    {
+        var copy = span.Slice(1);
+        var other = new List<int>(1) { value };
+        var live = CollectionsMarshal.AsSpan(other);
+        other.Add(-11);
+        GC.Collect();
+        copy[0] += live[0];
+        return span[1] + live[0];
+    }
+    public static int PassSpan(int x)
+    {
+        var data = new List<int>(3) { -321, 2, x };
+        var result = Mutate(CollectionsMarshal.AsSpan(data).Slice(1, 2), 17);
+        return data[2] * 23 + result;
+    }
+    private static int Inspect(ReadOnlySpan<int> input, int skip)
+    {
+        var view = input.Slice(skip, input.Length - skip);
+        GC.Collect();
+        return view[0] - view[1] + input.Length;
+    }
+    public static int PassReadonly(int x)
+    {
+        var data = new List<int>(4) { 88, -8, x, 42 };
+        ReadOnlySpan<int> old = CollectionsMarshal.AsSpan(data).Slice(1);
+        data.Add(4);
+        data[2] = -1;
+        return Inspect(old, 1) + data[2];
+    }
+    private static int ThroughRef(ref int slot, int x)
+    {
+        var data = new List<int>(1) { x };
+        var after = CollectionsMarshal.AsSpan(data);
+        data.Add(8);
+        GC.Collect();
+        slot += after[0];
+        return slot;
+    }
+    public static int PassElement(int x)
+    {
+        var data = new List<int>(2) { x, -17 };
+        ref int item = ref CollectionsMarshal.AsSpan(data).Slice(1)[0];
+        data.Add(x);
+        data[1] = 99;
+        return ThroughRef(ref item, x) + data[1] + item;
+    }
+    private static int Grow(List<int> data, int x)
+    {
+        data.Add(8);
+        data[1] = -4;
+        GC.Collect();
+        return data[0] + x;
+    }
+    public static int StoreAfterCall(int x)
+    {
+        var data = new List<int>(2) { 11, x };
+        var prior = CollectionsMarshal.AsSpan(data).Slice(1);
+        prior[0] = Grow(data, x);
+        return prior[0] + data[1];
+    }
+    private static int Compare(int a, int b)
+    {
+        var data = new List<int>(2) { a, b };
+        var view = CollectionsMarshal.AsSpan(data);
+        data.Add(9);
+        GC.Collect();
+        return view[0] - view[1];
+    }
+    public static int Callback(int x)
+    {
+        var data = new List<int>(2) { x, 29 };
+        var old = CollectionsMarshal.AsSpan(data).Slice(1, 1);
+        data.Add(-7);
+        int[] sortable = new int[3];
+        sortable[0] = 7;
+        sortable[1] = 3;
+        sortable[2] = x & 31;
+        Array.Sort(sortable, new Comparison<int>(Compare));
+        old[0] += sortable[1];
+        return old[0] + data[1] + sortable[0] + x;
+    }
+    private static bool Filter(int value)
+    {
+        var data = new List<int>(1) { value };
+        var span = CollectionsMarshal.AsSpan(data);
+        data.Add(5);
+        GC.Collect();
+        return span[0] == value;
+    }
+    private static int Raise() => throw new ArgumentException();
+    public static int Unwind(int x)
+    {
+        var data = new List<int>(2) { 3, x };
+        var old = CollectionsMarshal.AsSpan(data).Slice(1);
+        data.Add(-4);
+        data[1] = 27;
+        try { old[0] = Raise(); }
+        catch (ArgumentException) when (Filter(x)) { old[0] += 7; }
+        finally { GC.Collect(); old[0] -= data[1]; }
+        return old[0] + 19;
+    }
+    public static int SliceEdges(int x)
+    {
+        var data = new List<int>(3) { 2, x, 6 };
+        var view = CollectionsMarshal.AsSpan(data).Slice(1, 2);
+        ReadOnlySpan<int> old = view;
+        data.Add(3);
+        GC.Collect();
+        int result = view.Slice(2, 0).Length + old.Slice(2).Length;
+        try { result += view.Slice(-1).Length; }
+        catch (ArgumentOutOfRangeException) { result += 1; }
+        try { result += old.Slice(2, 1).Length; }
+        catch (ArgumentOutOfRangeException) { result += 2; }
+        try { result += old.Slice(int.MaxValue, int.MaxValue).Length; }
+        catch (ArgumentOutOfRangeException) { result += 4; }
+        try { result += view.Slice(0, -1).Length; }
+        catch (ArgumentOutOfRangeException) { result += 8; }
+        return result + old.Slice(0)[0] + view.Slice(1)[0];
+    }
+
+    private static int ReadItem(in int value)
+    {
+        var nested = new List<int>(1) { 13 };
+        var view = CollectionsMarshal.AsSpan(nested);
+        nested.Add(-4);
+        GC.Collect();
+        return value + view[0];
+    }
+    public static int PassIn(int x)
+    {
+        var data = new List<int>(2) { 0, x };
+        ReadOnlySpan<int> span = CollectionsMarshal.AsSpan(data).Slice(1);
+        data.Add(3);
+        data[1] = x + 29;
+        return ReadItem(in span[0]) + data[1];
+    }
+    private static Span<int> ClosedSlice(Span<int> source)
+    {
+        GC.Collect();
+        return source.Slice(1, 1);
+    }
+    public static int Returned(int x)
+    {
+        var data = new List<int>(2) { -8, x };
+        var old = ClosedSlice(CollectionsMarshal.AsSpan(data));
+        data.Add(27);
+        data[1] -= 1;
+        GC.Collect();
+        old[0] ^= 97;
+        return old[0] + data[1];
+    }
+    private static int Relay(int depth, Span<int> value, ReadOnlySpan<int> seen)
+    {
+        if (depth == 0) { GC.Collect(); value[0] += 9; return seen[0]; }
+        var nested = new List<int>(2) { depth, 7 };
+        var alias = CollectionsMarshal.AsSpan(nested);
+        nested.Add(-5);
+        int child = Relay(depth - 1, value.Slice(0, 1), seen.Slice(0));
+        value[0] += alias[0];
+        return child + seen[0];
+    }
+    public static int Recursive(int x)
+    {
+        var data = new List<int>(2) { 6, x };
+        var source = CollectionsMarshal.AsSpan(data).Slice(1);
+        data.Add(-71);
+        return Relay(12, source, source) + data[1];
+    }
+    public static int RefOnly(int x)
+    {
+        var data = new List<int>(2) { 6, x };
+        return ThroughRef(ref CollectionsMarshal.AsSpan(data).Slice(1)[0], 7) + data[1];
+    }
+    private static int RefAndNew(ref int endpoint, Span<int> view, int x)
+    {
+        GC.Collect();
+        endpoint *= 7;
+        view[0] += x;
+        return endpoint + view[0];
+    }
+    public static int Paired(int x)
+    {
+        var data = new List<int>(3) { 9, x, 12 };
+        var first = CollectionsMarshal.AsSpan(data).Slice(1);
+        var second = CollectionsMarshal.AsSpan(data).Slice(0, 2);
+        data.Add(3);
+        GC.Collect();
+        return RefAndNew(ref first[0], second.Slice(1), x) + first[0] + data[1];
+    }
+    public static int UnsupportedCopy(int x)
+    {
+        var data = new List<int>(1) { x };
+        return CollectionsMarshal.AsSpan(data).ToArray()[0];
+    }
+    private static ref int ReturnItem(ref int x) => ref x;
+    private static ref int LeakThroughRef(int x)
+    {
+        var data = new List<int>(1) { x };
+        return ref ReturnItem(ref CollectionsMarshal.AsSpan(data)[0]);
+    }
+    public static int EscapeByRef(int x) => LeakThroughRef(x);
+
+    private static int Consume(Span<int> value, int x)
+    {
+        GC.Collect();
+        value[0] += x;
+        return value[0];
+    }
+    public static int StackOnly(int x)
+    {
+        var data = new List<int>(2) { x, 2 };
+        // No span local. The first argument stays on the evaluation stack
+        // while Grow detaches the list backing and triggers a collection.
+        var result = Consume(CollectionsMarshal.AsSpan(data), Grow(data, x));
+        return result + data[0];
+    }
+    private static int DetachAndThrow(List<int> data)
+    {
+        data.Capacity = 1;
+        throw new ArgumentException();
+    }
+    private static bool LargeFilter()
+    {
+        GC.Collect();
+        var data = new List<int>(524288) { 7 };
+        return data[0] == 7;
+    }
+    public static int FilterRetained(int x)
+    {
+        var data = new List<int>(524288) { x };
+        try { return Consume(CollectionsMarshal.AsSpan(data), DetachAndThrow(data)); }
+        catch (ArgumentException) when (LargeFilter()) { return x; }
+    }
+    public static int FilterRelease(int x)
+    {
+        var data = new List<int>(524288) { x };
+        try { return Consume(CollectionsMarshal.AsSpan(data), DetachAndThrow(data)); }
+        catch (ArgumentException) when (Filter(x))
+        {
+            var other = new List<int>(524288) { 13 };
+            return data[0] + other[0];
+        }
+    }
+    private static int BadElement(List<uint> data) => data == null ? 5 : 7;
+    public static int WrongElement(int x) => x + BadElement(null);
+    private static List<int> ReturnList() => new List<int>(3);
+    public static int EscapingList(int x)
+    {
+        var data = new List<int>(1) { x };
+        return CollectionsMarshal.AsSpan(data)[0] + ReturnList().Count;
+    }
+
+    private static int WithNull(List<int> data, int x)
+    {
+        var view = CollectionsMarshal.AsSpan(data);
+        return view.Slice(0, 0).Length + x;
+    }
+    public static int NullList(int x) => WithNull(null, x);
+    private static int Alter(List<int> data, Span<int> original, int x)
+    {
+        data[1] = x ^ 29;
+        data.RemoveAt(0);
+        int shifted = original[0] + 17 * original[1] + 37 * original[2];
+        data.Clear();
+        GC.Collect();
+        int retained = original[0] + original[2];
+        data.Add(13);
+        return shifted + 7 * retained + 31 * original[0];
+    }
+    public static int AliasedWrite(int x)
+    {
+        var data = new List<int>(3) { x, 5, 19 };
+        return Alter(data, CollectionsMarshal.AsSpan(data), x) + data[0];
+    }
+    private static int BothSides(Span<int> prior, List<int> data, int x)
+    {
+        data.Capacity = 8;
+        var fresh = CollectionsMarshal.AsSpan(data);
+        GC.Collect();
+        fresh[0] += 17;
+        prior[0] ^= x;
+        return prior[0] + 13 * fresh[0];
+    }
+    public static int SplitOwner(int x)
+    {
+        var data = new List<int>(2) { 23, x };
+        return BothSides(CollectionsMarshal.AsSpan(data).Slice(1), data, x) + data[1];
+    }
+
+    // A getter receiver may be the only live address while a child
+    // replaces the backing array. After its last use, a compiler temporary
+    // must no longer hold the old allocation against the list budget.
+    private static int GrowAlias(List<int> data, int x)
+    {
+        data.Add(x ^ 17);
+        data[1] = x ^ 29;
+        var current = CollectionsMarshal.AsSpan(data);
+        GC.Collect();
+        return current[2] + current[1];
+    }
+
+    public static int Generations(int x)
+    {
+        var data = new List<int>(2) { x, 21 };
+        var first = CollectionsMarshal.AsSpan(data);
+        ReadOnlySpan<int> shared = CollectionsMarshal.AsSpan(data).Slice(1);
+        ref int held = ref first[1];
+        held ^= GrowAlias(data, x);
+        var second = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 9;
+        GC.Collect();
+        var third = CollectionsMarshal.AsSpan(data);
+        second[1] += 17;
+        third[1] += 9;
+        return held + shared[0] * 11 + second[1] * 37 + data[1] * 53;
+    }
+
+    private static int ReplaceTwice(List<int> data, Span<int> old, ref int byref, int x)
+    {
+        int seed = GrowAlias(data, x);
+        var newView = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 3;
+        old[0] += seed;
+        byref ^= old[0];
+        newView[0] += 5;
+        GC.Collect();
+        return byref * 19 + old[0] * 31 + newView[0] * 47;
+    }
+
+    public static int CrossFrame(int x)
+    {
+        var data = new List<int>(2) { x, 13 };
+        Span<int> original = CollectionsMarshal.AsSpan(data);
+        return ReplaceTwice(data, original, ref original[1], x) + data[0] + 17 * original[1];
+    }
+
+    public static int RebindRef(int x)
+    {
+        var data = new List<int>(524288) { x, 9 };
+        ref int slot = ref CollectionsMarshal.AsSpan(data)[0];
+        data.Capacity = 2;
+        slot ^= 11;
+        int value = slot;
+        slot = ref CollectionsMarshal.AsSpan(data)[1];
+        GC.Collect();
+        var other = new List<int>(524288) { 31 };
+        return slot + other[0] + value;
+    }
+
+    public static int LastBorrow(int x)
+    {
+        var data = new List<int>(524288) { x, 17 };
+        var left = CollectionsMarshal.AsSpan(data);
+        var right = CollectionsMarshal.AsSpan(data);
+        ref int cell = ref right[0];
+        data.Capacity = 2;
+        left = default;
+        right = default;
+        GC.Collect();
+        var other = new List<int>(524288) { 31 };
+        return cell + other[0] + left.Length + right.Length;
+    }
+
+    public static int LastBorrowGone(int x)
+    {
+        var data = new List<int>(524288) { x, 17 };
+        var left = CollectionsMarshal.AsSpan(data);
+        var right = CollectionsMarshal.AsSpan(data);
+        ref int cell = ref right[0];
+        data.Capacity = 2;
+        int value = left[0] ^ cell;
+        left = default;
+        right = default;
+        cell = ref CollectionsMarshal.AsSpan(data)[1];
+        GC.Collect();
+        var other = new List<int>(524288) { 31 };
+        return value + cell + other[0] + left.Length + right.Length;
+    }
+
+    public static int DoubleCharge(int x)
+    {
+        var data = new List<int>(524287) { x, 17 };
+        var a = CollectionsMarshal.AsSpan(data);
+        var b = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        var other = new List<int>(524287) { 31 };
+        a[0] += 47;
+        GC.Collect();
+        return b[0] + data[0] + other[0];
+    }
+
+    public static int SameCapacity(int x)
+    {
+        var data = new List<int>(524288) { x, 17 };
+        var a = CollectionsMarshal.AsSpan(data);
+        data.Capacity = data.Capacity;
+        var b = CollectionsMarshal.AsSpan(data);
+        var other = new List<int>(524288) { 7 };
+        a[0] = x + 19;
+        return b[0] + other[0] + data[0];
+    }
+
+    public static int LastFrameRoot(int x)
+    {
+        var data = new List<int>(524288) { x, 7 };
+        ref int a = ref CollectionsMarshal.AsSpan(data)[1];
+        data.Capacity = 2;
+        a ^= x;
+        int copy = a;
+        GC.Collect();
+        var other = new List<int>(524288) { 19 };
+        return copy + other[0];
+    }
+
+    private static int GrowIndex(List<int> data, int x)
+    {
+        data.Add(x ^ 41);
+        data[1] = x ^ 29;
+        var current = CollectionsMarshal.AsSpan(data);
+        GC.Collect();
+        current[0] = 41;
+        return 1;
+    }
+
+    public static int AddressOnly(int x)
+    {
+        var data = new List<int>(2) { 13, x };
+        int old = CollectionsMarshal.AsSpan(data)[GrowIndex(data, x)];
+        return old + data[0] + 17 * data[1];
+    }
+
+    private static int LastArgument(Span<int> old, List<int> data, int x)
+    {
+        data.Capacity = 2;
+        old[0] ^= x;
+        int copied = old[0];
+        GC.Collect();
+        var other = new List<int>(524288) { 7 };
+        return copied + other[0] + 17 * data[0];
+    }
+
+    public static int ReleasedArgument(int x)
+    {
+        var data = new List<int>(524288) { x ^ 29, 17 };
+        return LastArgument(CollectionsMarshal.AsSpan(data), data, x);
+    }
+
+    private static int KeepArgument(ReadOnlySpan<int> old, List<int> data)
+    {
+        data.Capacity = 2;
+        GC.Collect();
+        var other = new List<int>(524288) { 7 };
+        return old[0] + other[0] + 17 * data[0];
+    }
+
+    public static int RetainedArgument(int x)
+    {
+        var data = new List<int>(524288) { x ^ 29, 17 };
+        return KeepArgument(CollectionsMarshal.AsSpan(data), data);
+    }
+
+    public static int BackEdge(int x)
+    {
+        var data = new List<int>(524288) { x, 7 };
+        var view = CollectionsMarshal.AsSpan(data).Slice(1);
+        int sum = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            sum = sum * 31 + view[0];
+            if (i == 0) data.Capacity = 2;
+            data[1] = x ^ i;
+            GC.Collect();
+        }
+        var other = new List<int>(524288) { 29 };
+        return sum + data[1] + 17 * other[0];
+    }
+
+    public static int Overwrite(int x)
+    {
+        var data = new List<int>(524288) { x, 7 };
+        var view = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        int copied = view[0];
+        var other = new List<int>(524288) { 29 };
+        view = CollectionsMarshal.AsSpan(other);
+        return copied + view[0];
+    }
+
+    public static int ExceptionReleased(int x)
+    {
+        var data = new List<int>(524288) { x, 7 };
+        var view = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        int copied = 0;
+        try { copied = view[2]; }
+        catch (IndexOutOfRangeException)
+        {
+            GC.Collect();
+            copied = view[0];
+        }
+        var other = new List<int>(524288) { 31 };
+        return copied + other[0];
+    }
+
+    private static int SortKey(int a, int b)
+    {
+        GC.Collect();
+        return a - b;
+    }
+
+    public static int UnusedAfterCallback(int x)
+    {
+        var data = new List<int>(524288) { x, 7 };
+        ref int element = ref CollectionsMarshal.AsSpan(data)[0];
+        data.Capacity = 2;
+        int[] elements = new int[2];
+        elements[0] = 19;
+        elements[1] = 11;
+        Array.Sort(elements, new Comparison<int>(SortKey));
+        element += elements[0];
+        int copied = element;
+        var other = new List<int>(524288) { 29 };
+        return data[0] + copied + other[0];
+    }
+
+    public static int CapacityOps(int x)
+    {
+        var data = new List<int>(2) { x, 7 };
+        var original = CollectionsMarshal.AsSpan(data);
+        int capacity = data.EnsureCapacity(8);
+        var second = CollectionsMarshal.AsSpan(data);
+        data[1] = 13;
+        data.TrimExcess();
+        var third = CollectionsMarshal.AsSpan(data);
+        data.Insert(0, 31);
+        var fourth = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 9;
+        data[1] = 41;
+        original[1] = 51;
+        second[1] = 61;
+        third[1] = 71;
+        fourth[1] = 81;
+        GC.Collect();
+        return capacity + original[1] + second[1] * 11 + third[1] * 23 + fourth[1] * 31 + data[1] * 41 + data[2];
+    }
+
+    public static int ReturnBeforeRead(int x)
+    {
+        var data = new List<int>(524288) { x, 11 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        int captured = old[0];
+        if (x >= 0) {
+            GC.Collect();
+            var other = new List<int>(524288) { 17 };
+            return captured + other[0];
+        }
+        GC.Collect();
+        return old[1] + captured;
+    }
+    public static int Redirect(int x)
+    {
+        var data = new List<int>(524288) { x, 19 };
+        ref int old = ref CollectionsMarshal.AsSpan(data)[1];
+        data.Capacity = 2;
+        data[1] = 29;
+        if ((x & 1) != 0)
+        {
+            GC.Collect();
+            var other = new List<int>(524288) { 23 };
+            return data[1] + other[0];
+        }
+        GC.Collect();
+        return old + data[1];
+    }
+    public static int LiveAlternate(int x)
+    {
+        var data = new List<int>(524288) { x, 17 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        var other = new List<int>(524288) { 3 };
+        if (x >= 0) return other[0];
+        return old[0];
+    }
+    public static int BranchBeforeOverwrite(int x)
+    {
+        var data = new List<int>(524288) { x, 17 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        GC.Collect();
+        if (x >= 0)
+        {
+            var other = new List<int>(524288) { 31 };
+            old = CollectionsMarshal.AsSpan(other);
+        }
+        else
+        {
+            data[0] = x ^ 17;
+        }
+        return old[0] ^ data[0];
+    }
+
+    public static int LastReadBeforeTry(int x)
+    {
+        var data = new List<int>(524288) { x, 23 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        int captured = old[0];
+        try
+        {
+            GC.Collect();
+            var other = new List<int>(524288) { 7 };
+            return captured ^ other[0];
+        }
+        finally { data[1] = 9; }
+    }
+    public static int ReadInFinally(int x)
+    {
+        var data = new List<int>(524288) { x, 23 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        data[0] = 3;
+        int captured = 0;
+        try
+        {
+            GC.Collect();
+            var other = new List<int>(524288) { 7 };
+            captured = other[0];
+        }
+        finally { captured ^= old[0]; }
+        return captured ^ data[0];
+    }
+    public static int BeforeTryNoRead(int x)
+    {
+        var data = new List<int>(524288) { x, 23 };
+        ref int old = ref CollectionsMarshal.AsSpan(data)[0];
+        data.Capacity = 2;
+        data[0] = 31;
+        int captured = old;
+        GC.Collect();
+        var other = new List<int>(524288) { 13 };
+        try { return captured + data[0] ^ other[0]; }
+        finally { data[1] = 19; }
+    }
+
+    public static int LastReadInsideTry(int x)
+    {
+        var data = new List<int>(524288) { x, 41 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        data[0] = x ^ 37;
+        try
+        {
+            int captured = old[0];
+            GC.Collect();
+            var other = new List<int>(524288) { 53 };
+            return (captured + other[0]) ^ data[0];
+        }
+        finally { data[1] = 11; }
+    }
+    public static int LastReadInsideFinally(int x)
+    {
+        var data = new List<int>(524288) { x, 41 };
+        ref int old = ref CollectionsMarshal.AsSpan(data)[0];
+        data.Capacity = 2;
+        int captured = 0;
+        try { data[0] = x ^ 23; }
+        finally
+        {
+            captured = old;
+            GC.Collect();
+            var other = new List<int>(524288) { 59 };
+            captured ^= other[0];
+        }
+        return captured + data[0];
+    }
+    public static int ReadAfterFinally(int x)
+    {
+        var data = new List<int>(524288) { x, 43 };
+        var old = CollectionsMarshal.AsSpan(data);
+        data.Capacity = 2;
+        int captured = 0;
+        try { data[0] = x ^ 19; }
+        finally
+        {
+            GC.Collect();
+            var other = new List<int>(524288) { 61 };
+            captured ^= other[0];
+        }
+        return old[0] + data[0] + captured;
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        foreach (var x in new[] { 0, 1, -1, int.MinValue, int.MaxValue })
+            Console.WriteLine(
+                $"{Alias(x)} {Replace(x)} {Restore(x)} {Null(x)} {Bounds(x)} " +
+                $"{Empty(x)} {Hold(x)} {Invalid(x)} {Nested(x)} {Release(x)} " +
+                $"{Reuse(x)} {PassSpan(x)} {PassReadonly(x)} {PassElement(x)} {StoreAfterCall(x)} " +
+                $"{Callback(x)} {Unwind(x)} {SliceEdges(x)} {PassIn(x)} {Returned(x)} " +
+                $"{Recursive(x)} {RefOnly(x)} {Paired(x)} {StackOnly(x)} {FilterRelease(x)} " +
+                $"{NullList(x)} {AliasedWrite(x)} {SplitOwner(x)} " +
+                $"{Generations(x)} {CrossFrame(x)} {RebindRef(x)} " +
+                $"{LastBorrowGone(x)} {DoubleCharge(x)} {SameCapacity(x)} " +
+                $"{LastFrameRoot(x)} {AddressOnly(x)} {ReleasedArgument(x)} " +
+                $"{BackEdge(x)} {Overwrite(x)} {ExceptionReleased(x)} " +
+                $"{UnusedAfterCallback(x)} {CapacityOps(x)} " +
+                $"{ReturnBeforeRead(x)} {Redirect(x)} {BranchBeforeOverwrite(x)} " +
+                $"{LastReadBeforeTry(x)} {BeforeTryNoRead(x)} " +
+                $"{LastReadInsideTry(x)} {LastReadInsideFinally(x)}");
+    }
+}

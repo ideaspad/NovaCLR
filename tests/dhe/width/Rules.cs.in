@@ -1,0 +1,23 @@
+public static class Rules
+{
+#if MOVE
+    public static int Armor(int p) => unchecked(p - 3);
+#endif
+    public static int Tick(int p) => unchecked(Damage(p) + 1);
+#if MULTIPLY
+    public static int Damage(int p) => Armor(checked((int)(((nint)p >> 33) + (nint)p * 3)));
+#elif REBIND
+    public static int Damage(int p) => Other(checked((int)(((nint)p >> 33) + (nint)p * 2)));
+#else
+    public static int Damage(int p) => Armor(checked((int)(((nint)p >> 33) + (nint)p * 2)));
+#endif
+#if REBIND
+    public static int Other(int p) => unchecked(p + 7);
+#endif
+#if !MOVE
+    public static int Armor(int p) => unchecked(p - 3);
+#endif
+#if !REBIND
+    public static int Other(int p) => unchecked(p + 7);
+#endif
+}

@@ -1,0 +1,16 @@
+only lib/novaclr.lib differs; header and missing-member records agree
+ARCHIVE MATCH docs\evidence\bcl-mixed\preflight-summary.json 4f0be0cc2038e7f2670cfb8ee57ad8dd0dceea3c80a6db7ac52b3f1fb85c4366
+PASS bcl-mixed actual 996ddc296e07bcff598d7df858d714bdc088c4ca4fd6982acdf298e43c185218 4f0be0cc2038e7f2670cfb8ee57ad8dd0dceea3c80a6db7ac52b3f1fb85c4366 8a607d3a9d276019e7ea654c08011d12d9e81102955115d925228ecfe0c74aba
+REPRODUCED prior gate accepted the genuine other SDK under bcl-mixed
+REJECTED bcl-mixed opposite a03f5588c845db3e1216407f9616eae39e122273e4edfb7d3a68cea13f1118c1 wrong preflight SDK batch
+RESTORED bcl-mixed opposite
+REJECTED bcl-mixed index32.1 6447b813b07b28db9ff0fcb8660fb5d2778e4d02b68f5e529601b4764ab39d46 wrong preflight SDK batch
+RESTORED bcl-mixed index32.1
+ARCHIVE MATCH docs\evidence\bcl-signed\preflight-summary.json a03f5588c845db3e1216407f9616eae39e122273e4edfb7d3a68cea13f1118c1
+PASS bcl-signed actual e31db595909a7cb5d4618576e6ef97ea1a97f25da9b8d2bf93013c50256a7a7e a03f5588c845db3e1216407f9616eae39e122273e4edfb7d3a68cea13f1118c1 c371b44d438ace1b8cab1a284b1306216332d081cefb63e9eb582706e38aff39
+REPRODUCED prior gate accepted the genuine other SDK under bcl-signed
+REJECTED bcl-signed opposite 4f0be0cc2038e7f2670cfb8ee57ad8dd0dceea3c80a6db7ac52b3f1fb85c4366 wrong preflight SDK batch
+RESTORED bcl-signed opposite
+REJECTED bcl-signed index32.1 6447b813b07b28db9ff0fcb8660fb5d2778e4d02b68f5e529601b4764ab39d46 wrong preflight SDK batch
+RESTORED bcl-signed index32.1
+PASS both real batches; four different installed SDK controls rejected and restored

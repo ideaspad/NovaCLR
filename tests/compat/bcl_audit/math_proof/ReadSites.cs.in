@@ -1,0 +1,106 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Text.Json;
+
+// Decode the two images as data. No assembly from a captured run is loaded.
+var codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+    .Select(field => (OpCode)field.GetValue(null)!).ToDictionary(op => (ushort)op.Value);
+using var facade = new PEReader(File.OpenRead(args[1]));
+var runtime = facade.GetMetadataReader();
+var forwarded = runtime.ExportedTypes.Select(runtime.GetExportedType)
+    .Where(type => type.IsForwarder && runtime.GetString(type.Namespace) == "System" &&
+        type.Implementation.Kind == HandleKind.AssemblyReference &&
+        runtime.GetString(runtime.GetAssemblyReference((AssemblyReferenceHandle)type.Implementation).Name)
+            == "System.Private.CoreLib")
+    .Select(type => runtime.GetString(type.Name)).ToHashSet();
+
+static string Token(EntityHandle handle) => MetadataTokens.GetToken(handle).ToString("X8");
+
+void Read(string file, bool entry)
+{
+    using var pe = new PEReader(File.OpenRead(file));
+    var md = pe.GetMetadataReader();
+    string Name(StringHandle h) => md.GetString(h);
+    string Hex(BlobHandle h) => Convert.ToHexString(md.GetBlobBytes(h));
+    var requested = args.Skip(3).ToHashSet();
+    foreach (var handle in md.MethodDefinitions)
+    {
+        if (!entry && !requested.Contains(Token(handle))) continue;
+        var method = md.GetMethodDefinition(handle);
+        var type = md.GetTypeDefinition(method.GetDeclaringType());
+        string owner = type.Namespace.IsNil ? Name(type.Name) : Name(type.Namespace) + "." + Name(type.Name);
+        string name = Name(method.Name);
+        if (entry && (owner != "Entry" || !name.Contains('_'))) continue;
+        var body = pe.GetMethodBody(method.RelativeVirtualAddress);
+        var il = body.GetILReader();
+        var instructions = new List<object[]>();
+        while (il.RemainingBytes > 0)
+        {
+            int offset = il.Offset;
+            ushort opcode = il.ReadByte();
+            if (opcode == 0xfe) opcode = (ushort)(0xfe00 | il.ReadByte());
+            var op = codes[opcode];
+            int branch = -1;
+            string raw = "", target = "", context = "";
+            if (op.OperandType == OperandType.InlineMethod)
+            {
+                var operand = MetadataTokens.EntityHandle(il.ReadInt32());
+                raw = Token(operand);
+                if (operand.Kind == HandleKind.MethodSpecification)
+                {
+                    var spec = md.GetMethodSpecification((MethodSpecificationHandle)operand);
+                    context = Hex(spec.Signature);
+                    operand = spec.Method;
+                }
+                if (entry)
+                {
+                    var member = md.GetMemberReference((MemberReferenceHandle)operand);
+                    string called = Name(member.Name);
+                    if (called is "Abs" or "Clamp" or "CopySign")
+                    {
+                        var t = md.GetTypeReference((TypeReferenceHandle)member.Parent);
+                        var scope = md.GetAssemblyReference((AssemblyReferenceHandle)t.ResolutionScope);
+                        if (Name(scope.Name) != "System.Runtime" || scope.Version != new Version(10, 0, 0, 0)
+                            || scope.Flags != 0 || !scope.Culture.IsNil
+                            || Hex(scope.PublicKeyOrToken) != "B03F5F7F11D50A3A"
+                            || Name(t.Namespace) != "System" || !forwarded.Contains(Name(t.Name)))
+                            throw new InvalidDataException("Unexpected MemberRef or forwarder");
+                        target = "System." + Name(t.Name) + "::" + called;
+                        context = Hex(member.Signature);
+                    }
+                }
+                else if (operand.Kind == HandleKind.MethodDefinition) target = Token(operand);
+            }
+            else if (op.OperandType is OperandType.ShortInlineBrTarget or OperandType.InlineBrTarget)
+            {
+                int delta = op.OperandType == OperandType.ShortInlineBrTarget ? il.ReadSByte() : il.ReadInt32();
+                branch = il.Offset + delta;
+            }
+            else
+            {
+                il.Offset += op.OperandType switch
+                {
+                    OperandType.InlineNone => 0,
+                    OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                    OperandType.InlineVar => 2,
+                    OperandType.InlineField or OperandType.InlineI or OperandType.InlineSig or
+                        OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType or
+                        OperandType.ShortInlineR => 4,
+                    OperandType.InlineI8 or OperandType.InlineR => 8,
+                    _ => throw new InvalidDataException($"Unexpected {op.Name} at {name} IL_{offset:X4}")
+                };
+            }
+            instructions.Add([offset, op.Name!, branch, raw, target, context]);
+        }
+        bool exposed = (method.Attributes & (MethodAttributes.MemberAccessMask | MethodAttributes.Static))
+            == (MethodAttributes.Public | MethodAttributes.Static);
+        Console.WriteLine(JsonSerializer.Serialize(new {entry, token = Token(handle), name = owner + "::" + name,
+            signature = Hex(method.Signature), exposed, handlers = body.ExceptionRegions.Length, instructions}));
+    }
+}
+
+Read(args[0], true);
+Read(args[2], false);

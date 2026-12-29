@@ -1,0 +1,36 @@
+{
+  "assembly_sha256": "383e5bd31bb377692f3843153ef4aea0d1955ec73c75555e94bc186a29262fd6",
+  "fields_sha256_lf": "36736e578c960cf6bcfe69c6f13673b98ce168baf35dd46044fb7de6ea76fb1c",
+  "fields": 46,
+  "reference": {
+    "runtime": "10.0.14",
+    "raw_values": 230,
+    "ldsfld_missing_field": 230
+  },
+  "direct_credits_added": 0,
+  "hosts": {
+    "native": {
+      "sha256": "17e578d51a6223fe1d58f7515edcb11ba787387cccf5b142d10bc6067e8bc88b",
+      "raw_status_5": 230,
+      "ldsfld_status_5": 230,
+      "local_raw_unbound": 5,
+      "control_pass": 5
+    },
+    "plain": {
+      "sha256": "68750cdfccd4e5c403cb2b9b6083ff142dfc519efca6b42b24f15a07faf3514a",
+      "raw_status_5": 230,
+      "ldsfld_status_5": 230,
+      "local_raw_unbound": 5,
+      "control_pass": 5
+    }
+  },
+  "artifacts": {
+    "oracle.out": "ebe09b12e4042f317d2f9ac396657d688b42010937e908424571572aaaec9b03",
+    "cases.tsv": "8dc0d2943ef348fadb5c49f293ee32cf9885166a205b37fc32b78826d019ba8f",
+    "native.out": "fdba2e9c124cd002f8212cdb8949d8a109a34c457aa65b48ad61fc8da22c2bc3",
+    "native.err": "614b30f7fe735827237580f6fa8fe9ce4e0ac23534c9497393a7d2e0d2359105",
+    "plain.out": "fdba2e9c124cd002f8212cdb8949d8a109a34c457aa65b48ad61fc8da22c2bc3",
+    "plain.err": "614b30f7fe735827237580f6fa8fe9ce4e0ac23534c9497393a7d2e0d2359105",
+    "raw.tsv": "1ea13f5fcda9b4000ca43e81a966e6e27d3ff38963b74bf4217ec36b7ac3d9c2"
+  }
+}

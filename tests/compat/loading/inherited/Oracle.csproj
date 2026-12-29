@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Caller/Caller.csproj;../Target/Target.csproj;../Neighbor/Neighbor.csproj;../Wrong/Wrong.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

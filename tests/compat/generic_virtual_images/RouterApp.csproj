@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RouterApp.cs" />
+    <Compile Include="Sites.cs" />
+    <ProjectReference Include="RouterLib.csproj" />
+    <ProjectReference Include="RouterTwin.csproj" Aliases="Twin" />
+  </ItemGroup>
+</Project>

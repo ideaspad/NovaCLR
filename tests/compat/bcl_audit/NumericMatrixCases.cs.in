@@ -1,0 +1,206 @@
+using System;
+
+public static class NumericMatrixCases
+{
+    public static int IntRanges(int x)
+    {
+        var a = new int[2, 3];
+        a[0, 0] = x;
+        a[0, 2] = x ^ 17;
+        a[1, 0] = x ^ 29;
+        a[1, 1] = 73;
+        a[1, 2] = -5;
+        Array.Clear(a, 2, 3);
+        GC.Collect();
+        if (a[0, 0] != x || a[0, 2] != 0 || a[1, 0] != 0 || a[1, 1] != 0 || a[1, 2] != -5) return x;
+        Array.Clear(a);
+        return a[0, 0] == 0 && a[1, 2] == 0 ? x ^ 23 : x;
+    }
+
+    public static int IntRows(int x)
+    {
+        var a = new int[2, 4];
+        var b = new int[4, 2];
+        a[0, 2] = x;
+        a[0, 3] = x ^ 31;
+        a[1, 0] = -17;
+        a[1, 3] = 34;
+        b[2, 0] = 99;
+        Array.Copy(a, 2, b, 1, 3);
+        if (b[0, 1] != x || b[1, 0] != (x ^ 31) || b[1, 1] != -17 || b[2, 0] != 99) return x;
+        Array.Copy(a, b, 8);
+        GC.Collect();
+        return b[0, 1] == 0 && b[1, 0] == x && b[2, 0] == -17 && b[3, 1] == 34 ? x ^ 23 : x;
+    }
+
+    public static int Overlap(int x)
+    {
+        var a = new int[3, 3];
+        for (int i = 0; i < 9; ++i) a[i / 3, i % 3] = x ^ i;
+        Array.Copy(a, 0, a, 2, 7);
+        for (int i = 2; i < 9; ++i)
+            if (a[i / 3, i % 3] != (x ^ (i - 2))) return x;
+        Array.Copy(a, 2, a, 0, 7);
+        Array.Copy(a, 1, a, 1, 6);
+        for (int i = 0; i < 7; ++i)
+            if (a[i / 3, i % 3] != (x ^ i)) return x;
+        return a[2, 2] == (x ^ 6) ? x ^ 23 : x;
+    }
+
+    public static int LongBits(int x)
+    {
+        long value = 0x71A9746371234567L ^ x;
+        var a = new long[2, 3];
+        var b = new long[3, 2];
+        a[0, 0] = long.MinValue;
+        a[0, 2] = value;
+        a[1, 0] = long.MaxValue;
+        a[1, 1] = -69;
+        Array.Copy(a, b, 6);
+        Array.Copy(b, 2, b, 3, 3);
+        if (b[1, 1] != value || b[2, 0] != long.MaxValue || b[2, 1] != -69) return x;
+        Array.Clear(b, 1, 2);
+        if (b[0, 0] != long.MinValue || b[1, 0] != 0 || b[1, 1] != value) return x;
+        Array.Clear(b);
+        return b[0, 0] == 0 && b[2, 1] == 0 && a[0, 2] == value ? x ^ 23 : x;
+    }
+
+    public static int Bounds(int x)
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new[] { 2, 3 }, new[] { -6, 3 });
+        var b = (int[,])Array.CreateInstance(typeof(int), new[] { 3, 2 }, new[] { 4, -1 });
+        a[-6, 5] = x ^ 13;
+        a[-5, 3] = x ^ 11;
+        a[-5, 5] = 83;
+        Array.Copy(a, -4, b, 5, 2);
+        if (b[4, 0] != (x ^ 13) || b[5, -1] != (x ^ 11)) return x;
+        Array.Copy(a, b, 6);
+        Array.Clear(b, 5, 2);
+        return b[4, 0] == 0 && b[5, -1] == 0 && b[5, 0] == (x ^ 11) && b[6, 0] == 83 ? x ^ 23 : x;
+    }
+
+    public static int Empty(int x)
+    {
+        var a = new long[0, 4];
+        var b = new long[2, 0];
+        Array.Copy(a, b, 0);
+        Array.Copy(a, 0, b, 0, 0);
+        Array.Clear(a, 0, 0);
+        Array.Clear(b);
+        return x ^ 23;
+    }
+
+    public static int ClearFaults(int x)
+    {
+        var a = new long[1, 2];
+        a[0, 0] = long.MinValue;
+        a[0, 1] = x;
+        int errors = 0;
+        try { Array.Clear(a, 0, -1); } catch (IndexOutOfRangeException) { ++errors; }
+        try { Array.Clear(a, -1, 0); } catch (IndexOutOfRangeException) { ++errors; }
+        try { Array.Clear(a, 1, int.MaxValue); } catch (IndexOutOfRangeException) { ++errors; }
+        Array.Clear(a, 2, 0);
+        return errors == 3 && a[0, 0] == long.MinValue && a[0, 1] == x ? x ^ 23 : x;
+    }
+
+    public static int CopyFaults(int x)
+    {
+        var a = new int[1, 2];
+        var b = new int[2, 2];
+        a[0, 0] = 101;
+        b[0, 0] = x;
+        b[1, 1] = 190;
+        int errors = 0;
+        try { Array.Copy(a, b, 3); } catch (ArgumentException) { ++errors; }
+        try { Array.Copy(a, -1, b, 0, 1); } catch (ArgumentOutOfRangeException) { ++errors; }
+        try { Array.Copy(a, 0, b, 3, 2); } catch (ArgumentException) { ++errors; }
+        try { Array.Copy(a, b, -1); } catch (ArgumentOutOfRangeException) { ++errors; }
+        if (errors != 4 || b[0, 0] != x || b[1, 1] != 190) return x;
+        Array.Copy(a, 0, b, 3, 1);
+        return b[1, 1] == 101 ? x ^ 23 : x;
+    }
+
+    public static int ExtentFaults(int x)
+    {
+        var a = new int[2, 2];
+        var b = new int[1, 3];
+        a[0, 0] = 101;
+        b[0, 0] = x;
+        b[0, 2] = 190;
+        int errors = 0;
+        try { Array.Copy(a, 3, b, 0, 2); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "sourceArray" && e.HResult == -2147024809) ++errors;
+        }
+        try { Array.Copy(a, 1, b, -2, int.MaxValue); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "sourceArray") ++errors;
+        }
+        try { Array.ConstrainedCopy(a, 0, b, 2, 2); }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName == "destinationArray" && e.HResult == -2147024809) ++errors;
+        }
+        if (errors != 3 || b[0, 0] != x || b[0, 2] != 190) return x;
+        Array.ConstrainedCopy(a, 0, b, 2, 1);
+        return b[0, 2] == 101 ? x ^ 23 : x;
+    }
+
+    public static int RankFault(int x)
+    {
+        var a = new long[1, 3];
+        var b = new long[2, 2, 2];
+        b[0, 0, 0] = x;
+        try { Array.Copy(a, 0, b, 0, -1); }
+        catch (RankException e)
+        {
+            if (e.HResult != -2146233065) return x;
+            return b[0, 0, 0] == x ? x ^ 23 : x;
+        }
+        return x;
+    }
+
+    public static int Unsigned(int x)
+    {
+        var a = new ulong[2, 3, 2];
+        var b = new ulong[3, 2, 2];
+        ulong value = 0xF3B0A51512345678UL ^ (uint)x;
+        a[0, 2, 1] = value;
+        a[1, 0, 0] = ulong.MaxValue;
+        Array.Copy(a, 5, b, 3, 2);
+        if (b[0, 1, 1] != value || b[1, 0, 0] != ulong.MaxValue) return x;
+        Array.Clear(b, 3, 1);
+        return b[0, 1, 1] == 0 && b[1, 0, 0] == ulong.MaxValue ? x ^ 23 : x;
+    }
+
+    public static int WideBounds(int x)
+    {
+        var a = (long[,])Array.CreateInstance(typeof(long), new[] { 2, 2 }, new[] { -3, 1 });
+        var b = (long[,])Array.CreateInstance(typeof(long), new[] { 2, 2 }, new[] { 8, 9 });
+        long value = long.MinValue ^ x;
+        a[-3, 2] = value;
+        a[-2, 1] = long.MaxValue;
+        Array.ConstrainedCopy(a, -2, b, 9, 2);
+        GC.Collect();
+        if (b[8, 10] != value || b[9, 9] != long.MaxValue) return x;
+        Array.Clear(b, 9, 2);
+        if (b[8, 10] != 0 || b[9, 9] != 0) return x;
+        Array.Copy(a, b, 4);
+        return b[8, 10] == value && b[9, 9] == long.MaxValue ? x ^ 23 : x;
+    }
+
+    public static int Large(int x)
+    {
+        var a = new int[2, 600];
+        var b = new int[3, 400];
+        for (int i = 0; i < 1200; ++i) a[i / 600, i % 600] = x ^ i;
+        Array.Copy(a, 4, b, 7, 1110);
+        Array.Clear(b, 8, 1108);
+        if (b[0, 7] != (x ^ 4) || b[2, 316] != (x ^ 1113)) return x;
+        for (int i = 8; i < 1116; ++i)
+            if (b[i / 400, i % 400] != 0) return x;
+        return x ^ 23;
+    }
+}

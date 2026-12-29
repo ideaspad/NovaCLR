@@ -1,0 +1,19 @@
+{
+  "literal_fields": 5577,
+  "rows_per_host": 27885,
+  "surface": "e8a786b9add916963a72f2b0f0d3c169633fec4fb810aa5e4d65f17d64c88071",
+  "dependencies": {
+    "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
+    "System.Private.CoreLib.dll": "69d56e12535d3a8f2f8f89ac8f97577e6dc788d26f2e7b69be8fb5f6ff17ff28"
+  },
+  "hosts": {
+    "native": "a775e64d93fb50b0e6a8ad6d9e722ef14ea9ada8cfc37aa8c66ee44b731ec5e4",
+    "plain": "3d8341c99d9e7f815c26fd68832bb0cc528eb3f579c43906bf419e15d16089ea"
+  },
+  "files": {
+    "Inline.dll": "de2a3afd271b5f0464952941da6c220045047a44cb02a4fbd36b375e8c51b67d",
+    "fields.tsv": "f1da4403713ea3300766f2f1abcf490975f9ae29856631c24b0c00af2613ab4e",
+    "cases.tsv": "2a06f2e870b5a588663c8d57ca6a1551b5a3cfc77226c7e3a2aff718106f59f1"
+  },
+  "scope": "compiler-inlined values only, no direct field access credit"
+}

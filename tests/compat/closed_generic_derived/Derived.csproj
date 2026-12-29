@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Derived</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Derived.cs" />
+  </ItemGroup>
+</Project>

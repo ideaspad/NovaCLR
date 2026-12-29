@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>InheritedTarget</AssemblyName>
+    <PackageId>Contract</PackageId>
+  </PropertyGroup>
+</Project>

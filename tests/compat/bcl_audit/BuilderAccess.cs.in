@@ -1,0 +1,132 @@
+using System;
+using System.Reflection;
+using System.Text;
+
+public static class Entry
+{
+    private static StringBuilder Make(int x)
+    {
+        if (x == int.MinValue) return null;
+        var b = new StringBuilder(1, 300);
+        b.Append('\ud83d').Append('\ude42').Append('\0');
+        if (x > 0) b.Append("56789").Append((char)x);
+        return b;
+    }
+
+    public static int Length(int x)
+    {
+        try { return Make(x).Length; }
+        catch (NullReferenceException) { return -1; }
+    }
+
+    public static int At(int x)
+    {
+        try { return Make(x)[x]; }
+        catch (IndexOutOfRangeException) { return -2; }
+        catch (NullReferenceException) { return -1; }
+    }
+
+    public static int Set(int x)
+    {
+        var b = Make(x);
+        var alias = b;
+        try { b[x] = (char)(x + 32768); }
+        catch (ArgumentOutOfRangeException) { return -3; }
+        catch (NullReferenceException) { return -1; }
+        return alias.ToString()[x];
+    }
+
+    public static int Limit(int x)
+    {
+        try { return Make(x).MaxCapacity; }
+        catch (NullReferenceException) { return -1; }
+    }
+
+    public static int Capacity(int x)
+    {
+        try { return Make(x).Capacity; }
+        catch (NullReferenceException) { return -1; }
+    }
+
+    public static int Walk(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append('\0').Append('A').Append('\ud800').Append('\udfff');
+        b.Append("xy").Append('\uffff').Append('Z').Append('9');
+        var alias = b;
+        string frozen = b.ToString();
+        int index = x & 7;
+        b[index] = unchecked((char)(x + 0x8500));
+        int checksum = frozen[index];
+        for (int i = 0; i < 9; ++i)
+            checksum = unchecked(checksum * 31 + alias[i]);
+        return checksum;
+    }
+
+    public static int Edit(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append("abc").Append('D').Append("e\0f");
+        b.Insert(2, "Q").Remove(3, 1);
+        b.Length = 4 + (x & 1);
+        var alias = b;
+        alias[1] = '\udfff';
+        return unchecked(b[1] * 1000 + b.Length * 10 + alias[3]);
+    }
+
+    public static int Empty(int x)
+    {
+        var b = new StringBuilder(2);
+        if (x != 0) b.Append("ab").Append('c').Clear();
+        try { return b[x]; }
+        catch (IndexOutOfRangeException) { return b.Length; }
+    }
+
+    public static int Rejected(int x)
+    {
+        var b = new StringBuilder(1);
+        b.Append('a').Append('b').Append('c');
+        int index = x == 0 ? 3 : x == 1 ? 4 : x;
+        try { b[index] = 'Q'; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            int observed = b[2];
+            if (e.ParamName != "index") return -100;
+            if (e.Message.Length == 0) return -101;
+            return observed;
+        }
+        return -102;
+    }
+
+    private static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        var t = typeof(StringBuilder);
+        Console.Error.WriteLine(t.Assembly.Location);
+        Console.Error.WriteLine($"{t.MetadataToken:X8} {t.Attributes:X}");
+        foreach (var f in t.GetFields(BindingFlags.NonPublic | BindingFlags.Instance))
+            Console.Error.WriteLine($"{f.MetadataToken:X8} {f.Attributes:X} {f.Name} {f.FieldType}");
+        foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            if (m.Name != "get_Length" && m.Name != "get_Chars" && m.Name != "set_Chars" &&
+                m.Name != "get_Capacity" && m.Name != "get_MaxCapacity") continue;
+            var body = m.GetMethodBody();
+            Console.Error.WriteLine($"{m.MetadataToken:X8} {m.Attributes:X} {m.MethodImplementationFlags:X} {m} {Convert.ToHexString(body.GetILAsByteArray())}");
+            Console.Error.WriteLine($"  maxStack {body.MaxStackSize} {body.LocalSignatureMetadataToken:X8} {string.Join(", ", body.LocalVariables)}");
+        }
+        Row(nameof(Length), Length);
+        Row(nameof(At), At);
+        Row(nameof(Set), Set);
+        Row(nameof(Limit), Limit);
+        Row(nameof(Capacity), Capacity);
+        Row(nameof(Walk), Walk);
+        Row(nameof(Edit), Edit);
+        Row(nameof(Empty), Empty);
+        Row(nameof(Rejected), Rejected);
+    }
+}

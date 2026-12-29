@@ -1,0 +1,79 @@
+{
+  "hosts": {
+    "bcl_audit_host.exe": "ee2bfe11709c80b81cfa0694c85f54a81e974d2758ffea6e669b050daabc8203",
+    "priority_plain.exe": "4fac9f231a0af8753b886866209d9f89f59924a49e12eb968864e12e8f5999cd"
+  },
+  "pending": [
+    {
+      "assembly_identity": "System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "call_signature": "cc=20 arity=0 required=1 (String)->class [System.Runtime]System.IO.Stream",
+      "evidence": "NO_CASE_INDEX",
+      "kind": "method",
+      "member_ref": "GetManifestResourceStream",
+      "name": "GetManifestResourceStream",
+      "reference_declaration": "06001F4D",
+      "reference_method": "06001F4D",
+      "scope": "public",
+      "signature": "cc=20 arity=0 required=1 (String)->class [System.Runtime]System.IO.Stream",
+      "specialty": "",
+      "task": "TASK-036",
+      "type": "System.Reflection.Assembly"
+    },
+    {
+      "assembly_identity": "System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "call_signature": "cc=20 arity=0 required=0 ()->String",
+      "evidence": "NO_CASE_INDEX",
+      "kind": "property",
+      "member_ref": "get_Location",
+      "name": "Location",
+      "reference_declaration": "170003C5",
+      "reference_method": "06001F30",
+      "scope": "public",
+      "signature": "cc=28 arity=0 required=0 ()->String",
+      "specialty": "",
+      "task": "TASK-036",
+      "type": "System.Reflection.Assembly"
+    },
+    {
+      "assembly_identity": "System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "call_signature": "cc=20 arity=0 required=0 ()->String",
+      "evidence": "NO_CASE_INDEX",
+      "kind": "property",
+      "member_ref": "get_CultureName",
+      "name": "CultureName",
+      "reference_declaration": "170003DD",
+      "reference_method": "06001F98",
+      "scope": "public",
+      "signature": "cc=28 arity=0 required=0 ()->String",
+      "specialty": "",
+      "task": "TASK-036",
+      "type": "System.Reflection.AssemblyName"
+    },
+    {
+      "assembly_identity": "System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+      "call_signature": "cc=20 arity=0 required=0 ()->class [System.Runtime]System.Version",
+      "evidence": "NO_CASE_INDEX",
+      "kind": "property",
+      "member_ref": "get_Version",
+      "name": "Version",
+      "reference_declaration": "170003E5",
+      "reference_method": "06001FA6",
+      "scope": "public",
+      "signature": "cc=28 arity=0 required=0 ()->class [System.Runtime]System.Version",
+      "specialty": "",
+      "task": "TASK-036",
+      "type": "System.Reflection.AssemblyName"
+    }
+  ],
+  "platform": "windows-x64",
+  "runtime": "10.0.14",
+  "sdk": "10.0.403",
+  "sources": {
+    "consumer": "8a70b953063dc10f729d76db9bb715f3911b85f0e2d695f26ed075865c3f3738",
+    "family": "e4af22241abf9af98f19cd0c2c0b35f0edb3919f7e34fa4763a33a657e133832",
+    "historical_index": "dd99299090f4d7a658135bd446eb33dc49bd7d79c13ba01ee48f497e7f17054a",
+    "historical_preflight": "6447b813b07b28db9ff0fcb8660fb5d2778e4d02b68f5e529601b4764ab39d46",
+    "members": "37c6a0ce96d1a57c4a5f51e05a91ffa0fd7d3a473129d411ea758aff69dbd89a",
+    "surface": "e8a786b9add916963a72f2b0f0d3c169633fec4fb810aa5e4d65f17d64c88071"
+  }
+}

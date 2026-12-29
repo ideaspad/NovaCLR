@@ -1,0 +1,15 @@
+{
+  "literal_fields": 5577,
+  "rows_per_host": 27885,
+  "surface": "e8a786b9add916963a72f2b0f0d3c169633fec4fb810aa5e4d65f17d64c88071",
+  "hosts": {
+    "native": "ce7c3d0033f4a28ee78e77c8f4278b15e3ab61bcd276c55190bb3f58f3b05d46",
+    "plain": "e9ecea54b07a4513b6c1b7e7f92e2fa97c55de2e9e39e08c64c07351e9d1543f"
+  },
+  "files": {
+    "Inline.dll": "de2a3afd271b5f0464952941da6c220045047a44cb02a4fbd36b375e8c51b67d",
+    "fields.tsv": "f1da4403713ea3300766f2f1abcf490975f9ae29856631c24b0c00af2613ab4e",
+    "cases.tsv": "2a06f2e870b5a588663c8d57ca6a1551b5a3cfc77226c7e3a2aff718106f59f1"
+  },
+  "scope": "compiler-inlined values only, no direct field access credit"
+}

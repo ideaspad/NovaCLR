@@ -1,0 +1,16 @@
+isa_pointer_refs unique=1756 platform=8588 range=192 per_host=8780 image=8831ff3fb35f279d1ea7fcf7f074fa26573e7211ff706d2b9d8830800ac49ec1
+REJECTED pointer.sdk pointer run metadata drift
+REJECTED pointer.reference pointer run metadata drift
+REJECTED pointer.worklist pointer run metadata drift
+REJECTED pointer.methods pointer run metadata drift
+REJECTED pointer.inputs pointer run metadata drift
+REJECTED pointer.DOTNET_EnableHWIntrinsic wrong pointer suite mode
+REJECTED pointer.sdk.out pointer reference drift
+REJECTED pointer.reference.err pointer reference drift
+REJECTED reject.conflicting_pass wrong rejection log
+REJECTED reject.wrong_method wrong rejection case
+REJECTED cross_image_isa wrong image
+REJECTED pointer.blank_trace pointer input drift
+isa_pointer_refs unique=1756 platform=8588 range=192 per_host=8780 image=8831ff3fb35f279d1ea7fcf7f074fa26573e7211ff706d2b9d8830800ac49ec1
+REJECTED boundaries.different_host different historical ISA host batch
+total 13 accepted 0 rejected 13

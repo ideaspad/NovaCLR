@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+
+public static class Entry
+{
+    public static int CopyAndFinish(int x)
+    {
+        var list = new List<int> { x, ~x };
+        var a = list.GetEnumerator();
+        int result = a.Current;
+        if (!a.MoveNext()) return -11;
+        var b = a;
+        list.Capacity = 13;
+        GC.Collect();
+        if (!a.MoveNext()) return -12;
+        b.Dispose();
+        result = unchecked(result + 23 * b.Current + a.Current);
+        if (!b.MoveNext() || a.MoveNext() || a.MoveNext()) return -13;
+        a.Dispose();
+        return unchecked(result + 17 * a.Current + b.Current);
+    }
+
+    public static int Changed(int x)
+    {
+        var list = new List<int> { x };
+        var cur = list.GetEnumerator();
+        if (!cur.MoveNext()) return -14;
+        list[0] = x;
+        try
+        {
+            cur.MoveNext();
+            return -15;
+        }
+        catch (InvalidOperationException error)
+        {
+            GC.Collect();
+            return unchecked(cur.Current + error.Message.Length * 3);
+        }
+        finally
+        {
+            cur.Dispose();
+        }
+    }
+
+    public static int Early(int x)
+    {
+        int sum = 0;
+        foreach (int element in new List<int> { 13, x, -7 })
+        {
+            GC.Collect();
+            sum = unchecked(sum * 31 + element);
+            if (element == x) break;
+        }
+        return sum;
+    }
+
+    public static int Empty(int x)
+    {
+        var cur = new List<int>().GetEnumerator();
+        if (cur.MoveNext()) return -21;
+        cur.Dispose();
+        if (cur.MoveNext()) return -22;
+        return unchecked(cur.Current + x);
+    }
+
+    public static int DefaultCursor(int x)
+    {
+        List<int>.Enumerator cur = default;
+        cur.Dispose();
+        try
+        {
+            cur.MoveNext();
+            return -23;
+        }
+        catch (NullReferenceException)
+        {
+            return unchecked(cur.Current + x);
+        }
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] { CopyAndFinish, Changed, Early, Empty, DefaultCursor })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

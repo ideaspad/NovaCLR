@@ -1,0 +1,160 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class Entry
+{
+    public static int Nested(int x)
+    {
+        Stream first = Stream.Synchronized(new MemoryStream());
+        Stream same = Stream.Synchronized(first);
+        Task task = same.FlushAsync();
+        task.Wait();
+        if (task.CreationOptions != TaskCreationOptions.DenyChildAttach || task.AsyncState == null) return -9;
+        return first == same && task != Task.CompletedTask && task.IsCompletedSuccessfully ? (byte)x : -1;
+    }
+
+    public static int Sink(int x)
+    {
+        Stream s = Stream.Synchronized(Stream.Null);
+        Task task = s.FlushAsync(CancellationToken.None);
+        task.GetAwaiter().GetResult();
+        return task != Task.CompletedTask && task.IsCompletedSuccessfully ? (byte)x : -2;
+    }
+
+    public static int Closed(int x)
+    {
+        var m = new MemoryStream();
+        Stream s = Stream.Synchronized(m);
+        m.Close();
+        var a = s.FlushAsync();
+        var b = s.FlushAsync(default);
+        b.Wait();
+        a.Wait();
+        return a != b && a.AsyncState == b.AsyncState &&
+            a.IsCompletedSuccessfully && b.IsCompletedSuccessfully ? (byte)x : -3;
+    }
+
+    public static int Canceled(int x)
+    {
+        Stream s = Stream.Synchronized(new MemoryStream());
+        var token = new CancellationToken(true);
+        var a = s.FlushAsync(token);
+        var b = s.FlushAsync(token);
+        // Cancellation of separate queued tasks can complete in either order.
+        try { b.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        try { a.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException e)
+        {
+            return a.AsyncState != null && a.AsyncState == b.AsyncState &&
+                a.CreationOptions == TaskCreationOptions.DenyChildAttach && a != b &&
+                b.IsCanceled && e.CancellationToken == token ? (byte)x : -4;
+        }
+        return -5;
+    }
+
+    public static int Recover(int x)
+    {
+        Stream s = Stream.Synchronized(Stream.Null);
+        var source = new CancellationTokenSource();
+        source.Cancel();
+        var canceled = s.FlushAsync(source.Token);
+        var completed = s.FlushAsync();
+        completed.Wait();
+        // Waiting for the successful flush does not join the canceled one.
+        try { canceled.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        return canceled.IsCanceled && canceled.AsyncState == completed.AsyncState &&
+            completed != Task.CompletedTask ? (byte)x : -6;
+    }
+
+    public static int Alternate(int x)
+    {
+        Stream memory = new MemoryStream();
+        Stream normal = Stream.Synchronized(memory);
+        Stream sink = Stream.Synchronized(Stream.Null);
+        int result = -1;
+        for (int i = 0; i < 4; ++i)
+        {
+            Stream s = i == 0 ? memory : i == 1 ? normal : i == 2 ? Stream.Null : sink;
+            Task a = s.FlushAsync();
+            a.Wait();
+            if ((a == Task.CompletedTask) != ((i & 1) == 0)) return -7;
+            result = (byte)x;
+        }
+        return result;
+    }
+
+    public static int TwoPending(int x)
+    {
+        Stream s = Stream.Synchronized(new MemoryStream());
+        Stream other = Stream.Synchronized(Stream.Null);
+        var a = s.FlushAsync();
+        var b = other.FlushAsync(CancellationToken.None);
+        Task.WaitAll(a, b);
+        a.Wait();
+        b.Wait();
+        return a != b && a.AsyncState != b.AsyncState &&
+            a.IsCompletedSuccessfully && b.IsCompletedSuccessfully ? (byte)x : -8;
+    }
+
+    private static async Task<int> AfterFlush(Task pending, int x)
+    {
+        await pending.ConfigureAwait(false);
+        return pending.IsCompletedSuccessfully ? (byte)x : -10;
+    }
+
+    public static int Awaited(int x)
+    {
+        Stream stream = Stream.Synchronized(new MemoryStream());
+        Task task = stream.FlushAsync(CancellationToken.None);
+        return AfterFlush(task, x).GetAwaiter().GetResult();
+    }
+
+    public static int FinalDrain(int x)
+    {
+        Stream stream = Stream.Synchronized(Stream.Null);
+        Task task = stream.FlushAsync();
+        return task.CreationOptions == TaskCreationOptions.DenyChildAttach ? (byte)x : -11;
+    }
+
+    public static void Main()
+    {
+        var type = Stream.Synchronized(Stream.Null).GetType();
+        var module = type.Module;
+        Console.Error.WriteLine($"{module.FullyQualifiedName}\t{module.ModuleVersionId}");
+        foreach (var m in type.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (m.Name != "FlushAsync") continue;
+            if (m.DeclaringType != typeof(Stream)) throw new InvalidOperationException();
+            Console.Error.WriteLine($"inherited\t{m.GetParameters().Length}\t{m.MetadataToken:X8}");
+        }
+        foreach (int id in new[] { 0x0600911A, 0x0600911B, 0x0600918C, 0x0600918E,
+                                       0x060046C7, 0x0600451C, 0x0600917B })
+        {
+            var m = module.ResolveMethod(id);
+            Console.Error.WriteLine($"body\t{m.DeclaringType.FullName}::{m.Name}\t{id:X8}\t" +
+                Convert.ToHexString(m.GetMethodBody().GetILAsByteArray()));
+        }
+        int[] values = { 0, 1, -1, int.MinValue, int.MaxValue };
+        foreach (var run in new Converter<int, int>[] { Nested, Sink, Closed, Canceled, Recover, Alternate, TwoPending, Awaited, FinalDrain })
+        {
+            var m = run.Method;
+            var code = m.GetMethodBody().GetILAsByteArray();
+            for (int i = 0; i + 5 <= code.Length; ++i)
+            {
+                if (code[i] != 0x6f || code[i + 4] != 0x0a) continue;
+                int member = BitConverter.ToInt32(code, i + 1);
+                var target = m.Module.ResolveMethod(member);
+                if (target.Name != "FlushAsync" || target.DeclaringType != typeof(Stream)) continue;
+                Console.Error.WriteLine($"site\t{m.Name}\t{m.MetadataToken:X8}\tIL_{i:X4}\t{member:X8}\t" +
+                    $"{target.MetadataToken:X8}");
+                i += 4;
+            }
+            Console.WriteLine("Entry\t" + m.Name + "\t" + string.Join("\t", Array.ConvertAll(values, run)));
+        }
+    }
+}

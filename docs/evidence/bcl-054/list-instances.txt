@@ -1,0 +1,10 @@
+Static sites only {'direct': 279990, 'direct_closed': 60084, 'direct_open': 26442, 'dynamic_or_address': 137023, 'dynamic_or_address_closed': 11967, 'dynamic_or_address_open': 10033, 'indirect': 138, 'interface': 113, 'interface_closed': 16, 'interface_open': 2849, 'unknown_arguments': 850, 'unknown_member': 1153, 'unknown_owner': 166}
+Root System.Private.CoreLib:0600A450 System.Collections.Generic.List`1<Int32>::Add IL
+Unique static instances 1192 {'IL': 1166, 'InternalCall': 11, 'QCall': 13, 'PInvoke': 2}
+Call sites by instance {'direct': 5724, 'dynamic_or_address': 224, 'interface': 213, 'unknown_arguments': 12}
+System.Private.CoreLib:0600A450 System.Collections.Generic.List`1<Int32>::Add IL IL_0036 direct -> System.Private.CoreLib:0600A451 System.Collections.Generic.List`1<Int32>::AddWithResize IL
+System.Private.CoreLib:0600A451 System.Collections.Generic.List`1<Int32>::AddWithResize IL IL_000B direct -> System.Private.CoreLib:0600A461 System.Collections.Generic.List`1<Int32>::Grow IL
+System.Private.CoreLib:0600A461 System.Collections.Generic.List`1<Int32>::Grow IL IL_0003 direct -> System.Private.CoreLib:0600A463 System.Collections.Generic.List`1<Int32>::GetNewCapacity IL
+System.Private.CoreLib:0600A461 System.Collections.Generic.List`1<Int32>::Grow IL IL_0008 direct -> System.Private.CoreLib:0600A444 System.Collections.Generic.List`1<Int32>::set_Capacity IL
+System.Private.CoreLib:0600A444 System.Collections.Generic.List`1<Int32>::set_Capacity IL IL_000C direct -> System.Private.CoreLib:06002476 System.ThrowHelper::ThrowArgumentOutOfRangeException IL
+System.Private.CoreLib:0600A444 System.Collections.Generic.List`1<Int32>::set_Capacity IL IL_003D direct -> System.Private.CoreLib:0600027E System.Array::Copy IL

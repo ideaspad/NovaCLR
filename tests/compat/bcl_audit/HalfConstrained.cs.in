@@ -1,0 +1,48 @@
+using System;
+using System.Numerics;
+
+public static class HalfConstrained
+{
+    private static D Check<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => D.CreateChecked(value);
+
+    private static D Saturate<D, S>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => D.CreateSaturating(value);
+
+    private static D Truncate<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => D.CreateTruncating(value);
+
+    private static D Relay<S, D>(S value) where S : INumberBase<S> where D : INumberBase<D>
+        => Check<S, D>(value);
+
+    private static class Target<D> where D : INumberBase<D>
+    {
+        public static D Convert<S>(S value) where S : INumberBase<S> => D.CreateChecked(value);
+    }
+
+    public static int IntChecked(int x) => BitConverter.HalfToUInt16Bits(Check<int, Half>(x));
+    public static int IntSaturating(int x) => BitConverter.HalfToUInt16Bits(Saturate<Half, int>(x));
+    public static int IntTruncating(int x) => BitConverter.HalfToUInt16Bits(Truncate<int, Half>(x));
+    public static int SingleChecked(int x) =>
+        BitConverter.HalfToUInt16Bits(Check<float, Half>(BitConverter.Int32BitsToSingle(x)));
+    public static int SingleSaturating(int x) =>
+        BitConverter.HalfToUInt16Bits(Saturate<Half, float>(BitConverter.Int32BitsToSingle(x)));
+    public static int SingleTruncating(int x) =>
+        BitConverter.HalfToUInt16Bits(Truncate<float, Half>(BitConverter.Int32BitsToSingle(x)));
+    public static int ViaRelay(int x) => BitConverter.HalfToUInt16Bits(Relay<int, Half>(x));
+    public static int ViaType(int x) => BitConverter.HalfToUInt16Bits(Target<Half>.Convert(x));
+    public static int Distinct(int x) => IntChecked(x) ^ SingleChecked(x);
+    public static int RoundTrip(int x) => Check<Half, int>(Check<int, Half>(x & 1023));
+
+    public static void Main()
+    {
+        Func<int, int>[] cases = { IntChecked, IntSaturating, IntTruncating, SingleChecked,
+                                    SingleSaturating, SingleTruncating, ViaRelay, ViaType, Distinct, RoundTrip };
+        int[] inputs = { 0, 1, -1, 65519, 65520, -65520, int.MinValue, int.MaxValue,
+                         0x33000000, 0x33000001, 0x3f801000, 0x3f801001, 0x7f800000,
+                         unchecked((int)0xff800000), unchecked((int)0xff816501) };
+        foreach (var run in cases)
+            foreach (var x in inputs)
+                Console.WriteLine($"{run.Method.Name}\t{x}\t{run(x)}");
+    }
+}

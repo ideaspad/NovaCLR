@@ -1,0 +1,164 @@
+using System;
+using System.Text;
+
+public static class Entry
+{
+    public static int Builders(int x)
+    {
+        var dst = new StringBuilder(3);
+        dst.Append("ab");
+        var src = new StringBuilder(2);
+        src.Append("cd").Append("efg");
+        if (x == 0)
+        {
+            dst.Append((StringBuilder)null);
+            dst.Append(new StringBuilder());
+        }
+        else if (x == 1)
+        {
+            dst.Append(dst); // self-append!
+        }
+        else
+        {
+            dst.Append(src);
+        }
+        int code = dst.Length * 31 + dst.Capacity + src.Length;
+        foreach (var chunk in dst.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < dst.Length; ++i) code = unchecked(code * 31 + dst[i]);
+        return code;
+    }
+
+    public static int BuilderSlice(int x)
+    {
+        var dst = new StringBuilder(3);
+        dst.Append("a");
+        var src = new StringBuilder(2);
+        src.Append("01").Append("234").Append("56");
+        if (x == 0) dst.Append((StringBuilder)null, 0, 0);
+        else if (x == 1) dst.Append(src, 2, 0);
+        else if (x == -1) dst.Append(dst, 0, 1); // self slice!
+        else dst.Append(src, 1, 5); // crosses all 3 chunks of src and expands dst!
+        int code = dst.Length * 31 + dst.Capacity;
+        foreach (var chunk in dst.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < dst.Length; ++i) code = unchecked(code * 31 + dst[i]);
+        return code;
+    }
+
+    public static int MemoryAndBool(int x)
+    {
+        var b = new StringBuilder(4);
+        b.Append(x >= 0);
+        b.Append(x < 0);
+        ReadOnlyMemory<char> m;
+        if (x == 0) m = default;
+        else if (x == 1) m = "hello".AsMemory(1, 3);
+        else if (x == -1) m = new char[] { 'q', 'w', 'e', 'r' }.AsMemory(1, 2);
+        else
+        {
+            var other = new StringBuilder(2);
+            other.Append("xy").Append("zw");
+            var e = other.GetChunks();
+            e.MoveNext();
+            e.MoveNext();
+            m = e.Current;
+        }
+        var alias = b.Append(m);
+        if (!ReferenceEquals(alias, b)) return -1;
+        int code = b.Length * 31 + b.Capacity;
+        foreach (var chunk in b.GetChunks()) code = unchecked(code * 31 + chunk.Length);
+        for (int i = 0; i < b.Length; ++i) code = unchecked(code * 31 + b[i]);
+        return code;
+    }
+
+    public static int SliceErrors(int x)
+    {
+        var dst = new StringBuilder(2, 6);
+        dst.Append("ab");
+        var src = new StringBuilder("12345");
+        if (x == 0)
+        {
+            try { dst.Append(src, -2, 1); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "startIndex" || e.Message.Length == 0 || (int)e.ActualValue != -2) return -1;
+                dst.Append(src, 0, 1);
+                return dst[2] * 31 + dst.Length + e.Message.Length;
+            }
+            return -2;
+        }
+        if (x == 1)
+        {
+            try { dst.Append(src, 0, -3); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "count" || e.Message.Length == 0 || (int)e.ActualValue != -3) return -3;
+                dst.Append(src, 1, 1);
+                return dst[2] * 31 + dst.Length + e.Message.Length;
+            }
+            return -4;
+        }
+        if (x == -1)
+        {
+            try { dst.Append((StringBuilder)null, 0, 1); }
+            catch (ArgumentNullException e)
+            {
+                if (e.ParamName != "value" || e.Message.Length == 0) return -5;
+                dst.Append(true);
+                return dst.Length * 31 + e.Message.Length;
+            }
+            return -6;
+        }
+        if (x == int.MinValue)
+        {
+            try { dst.Append(src, 3, 4); }
+            catch (ArgumentOutOfRangeException e)
+            {
+                if (e.ParamName != "startIndex" || e.Message.Length == 0 || e.ActualValue != null) return -7;
+                dst.Append(src, 4, 1);
+                return dst[2] * 31 + dst.Length + e.Message.Length;
+            }
+            return -8;
+        }
+        try { dst.Append(src, 0, 5); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName != "Capacity" || e.Message.Length == 0 || dst.Length != 2) return -9;
+            dst.Append(src, 0, 2);
+            return dst[3] * 31 + dst.Length + e.Message.Length;
+        }
+        return -10;
+    }
+
+    public static int NullAndLarge(int x)
+    {
+        if (x == 0)
+        {
+            StringBuilder n = null;
+            try { n.Append(new StringBuilder("a")); }
+            catch (NullReferenceException) { return -1; }
+            return -2;
+        }
+        var dst = new StringBuilder(2);
+        dst.Append("ab");
+        var src = new StringBuilder(1025);
+        src.Append('k', 1025);
+        dst.Append(src);
+        return dst.Length * 31 + dst.Capacity + dst[0] + dst[1026];
+    }
+
+    static void Row(string name, Converter<int, int> method)
+    {
+        int[] values = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(values, method)));
+    }
+
+    public static void Main()
+    {
+        Console.Error.WriteLine(typeof(StringBuilder).Assembly.Location);
+        Row(nameof(Builders), Builders);
+        Row(nameof(BuilderSlice), BuilderSlice);
+        Row(nameof(MemoryAndBool), MemoryAndBool);
+        Row(nameof(SliceErrors), SliceErrors);
+        Row(nameof(NullAndLarge), NullAndLarge);
+    }
+}

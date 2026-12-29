@@ -1,0 +1,60 @@
+{
+  "by_task": {
+    "TASK-024": 18,
+    "TASK-032": 11,
+    "TASK-033": 17
+  },
+  "capture": {
+    "files": {
+      "literal_info/LiteralInfo.dll": "8a2738c219da0feea93a3ac73b0f197f5b0994f2c977beafd122986260f1c51f",
+      "literal_info/cases.tsv": "03cb646bde3df5226a05185ce350966b630f05dc04af5cf509b82b633f99e604",
+      "literal_info/fields.tsv": "36736e578c960cf6bcfe69c6f13673b98ce168baf35dd46044fb7de6ea76fb1c",
+      "literal_info/native.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "literal_info/native.out": "5fe1200efdd5423a352240a354133b71de4ce10e8fc71cb1124af028dc2e6da9",
+      "literal_info/oracle.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "literal_info/oracle.out": "f314ccc5c96a9d409802d4b39925fa2f4b2e840c47ef1cf9233efb201b793a71",
+      "literal_info/plain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "literal_info/plain.out": "5fe1200efdd5423a352240a354133b71de4ce10e8fc71cb1124af028dc2e6da9",
+      "literal_info/raw.tsv": "8cbc1bcb3ff82de0d951d7610553702daf84897682e394143c596a602220a33f",
+      "literal_info/reject-native.err": "d1e7d7757b01606b5852b837662bbaa24bae328c36ba0e8b61ed49e941bd6131",
+      "literal_info/reject-native.out": "5e70467b663fdbf36bb920cd6effdc273414a32b353a7ce10852a7c605e43bf4",
+      "literal_info/reject-plain.err": "d1e7d7757b01606b5852b837662bbaa24bae328c36ba0e8b61ed49e941bd6131",
+      "literal_info/reject-plain.out": "5e70467b663fdbf36bb920cd6effdc273414a32b353a7ce10852a7c605e43bf4",
+      "literal_info/reject-raw.tsv": "1f9dec461881c0af0285eddfe061b91e64842bc0d7786883202b35fadc50f136",
+      "literal_info/reject.tsv": "eccd8da8621f099b655c996fe88569b0230827750e4e30744a4248244130efe5",
+      "literals/Inline.dll": "de2a3afd271b5f0464952941da6c220045047a44cb02a4fbd36b375e8c51b67d",
+      "literals/cases.tsv": "2a06f2e870b5a588663c8d57ca6a1551b5a3cfc77226c7e3a2aff718106f59f1",
+      "literals/fields.tsv": "f1da4403713ea3300766f2f1abcf490975f9ae29856631c24b0c00af2613ab4e",
+      "literals/native.log": "2f2a97a8956680296b747a6bf5dedcd9b2df2040da5bfe595bbb68a8c132dd19",
+      "literals/plain.log": "2f2a97a8956680296b747a6bf5dedcd9b2df2040da5bfe595bbb68a8c132dd19",
+      "literals/reference.log": "38710a8eca23ad22ce6f431090d52de7d6e04b4a10478cc72874eae9b054e6d6"
+    },
+    "hosts": {
+      "native": "a775e64d93fb50b0e6a8ad6d9e722ef14ea9ada8cfc37aa8c66ee44b731ec5e4",
+      "plain": "3d8341c99d9e7f815c26fd68832bb0cc528eb3f579c43906bf419e15d16089ea"
+    },
+    "runtime": "10.0.14",
+    "sdk": "10.0.403",
+    "sources": {
+      "literal_info/Generator.csproj": "06c79bab56d3b549ae2508844f3954fdf0061911ea58ff1b041676e4100d3c2c",
+      "literal_info/Program.cs": "685d92b8eac3e5dd4383fdcd920708ca654f70e23519a19a69c9b376cfea5c0f",
+      "literal_info/verify.py": "4901c78b1b6bc4789ec0d0e68fbc674c6c9da62f9998019f3f891643e853d187",
+      "literals/Oracle.csproj": "370130d106b136e54b76d7c26f0d9805a8852379b775cd0bc604757a5f03a99f",
+      "literals/Program.cs": "d59e1684c06b54cae7b8a24cf66e2f87040ae9406671e982edf61007f94fe7b3",
+      "literals/verify.py": "6620fbacf006b9d6e52ae6b7e8589b9a15bff60337716a6d3657cdc1f0cd8dc3"
+    }
+  },
+  "caught_load_samples_per_host": 230,
+  "control_passes_per_host": 5,
+  "direct_credit": 0,
+  "field_info_samples_per_host": 1380,
+  "field_info_trace_rows": 4830,
+  "fields": 46,
+  "fields_sha256": "a74105aae9806fc7bc6536267eca375de8e16082fc42a0926932cd25bdc5da30",
+  "inline_samples_per_host": 230,
+  "ordinary_storage_rejections_per_host": 5,
+  "preflight_sha256": "4f0be0cc2038e7f2670cfb8ee57ad8dd0dceea3c80a6db7ac52b3f1fb85c4366",
+  "raw_load_sha256": "e6d9096e0066bac148c3139d7af1754660a3beab6112557e681a59010df01558",
+  "raw_samples_per_host": 230,
+  "scope": "literal behavior only, no direct load successes"
+}

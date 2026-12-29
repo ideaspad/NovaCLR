@@ -1,0 +1,273 @@
+using System;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Linq;
+
+public static class Entry
+{
+    public static int Mutable(int x)
+    {
+        var data = new int[12];
+        var memory = new Memory<int>(data, 2, 8);
+        var part = memory.Slice(2).Slice(1, 3);
+        var span = part.Span;
+        span[0] = x;
+        GC.Collect();
+        data[7] = x ^ 87;
+        if (part.IsEmpty || part.Length != 3 || span.Length != 3 || span[2] != data[7]) return -1;
+        return data[5] ^ span[2] ^ x;
+    }
+
+    public static int ReadOnly(int x)
+    {
+        var data = new int[7];
+        var window = new ReadOnlyMemory<int>(data, 1, 6);
+        var tail = window.Slice(2, 4).Slice(1);
+        data[4] = x;
+        GC.Collect();
+        return tail.IsEmpty || tail.Length != 3 ? -1 : tail.Span[0] ^ 713;
+    }
+
+    public static int Bytes(int x)
+    {
+        var data = new byte[8];
+        Memory<byte> first = data;
+        var slice = first.Slice(2, 4);
+        ReadOnlyMemory<byte> read = slice;
+        slice.Span[1] = (byte)(x + 3);
+        var seen = read.Span;
+        GC.Collect();
+        data[4] = (byte)(x + 7);
+        return seen[1] + 1000 * seen[2] + 1000000 * read.Length;
+    }
+
+    public static int Chars(int x)
+    {
+        var data = new char[6];
+        var first = new Memory<char>(data);
+        var tail = first.Slice(2);
+        var old = new ReadOnlyMemory<char>(data, 3, 2);
+        tail.Span[1] = (char)x;
+        tail.Span[2] = (char)(x + 3);
+        return old.Span[0] + 100000 * old.Length + 1000000 * (old.Span[1] & 15);
+    }
+
+    public static int Empty(int x)
+    {
+        var empty = new Memory<byte>((byte[])null);
+        var read = new ReadOnlyMemory<int>(null, 0, 0);
+        var none = Memory<int>.Empty;
+        var blank = ReadOnlyMemory<byte>.Empty;
+        if (!empty.IsEmpty || !read.IsEmpty || !none.IsEmpty || !blank.IsEmpty) return -1;
+        if (empty.Span.Length != 0 || read.Span.Length != 0 ||
+            none.Slice(0).Length != 0 || blank.Slice(0, 0).Length != 0) return -2;
+        var data = new int[3];
+        var end = new Memory<int>(data, 3, 0);
+        var before = new Memory<int>(data);
+        if (!end.Equals(before.Slice(3, 0)) || end.Equals(none) || end.Span.Length != 0) return -3;
+        return x ^ 317;
+    }
+
+    public static int Invalid(int x)
+    {
+        var data = new int[4];
+        var keep = new Memory<int>(data, 1, 2);
+        keep.Span[0] = x;
+        int score = 0;
+        try { keep = new Memory<int>(data, int.MaxValue, 2); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == null) score += 1; }
+        try { keep = keep.Slice(-1); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "start") score += 2; }
+        try { keep = keep.Slice(1, int.MaxValue); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == null) score += 4; }
+        if (keep.Length != 2 || keep.Span[0] != x) return -1;
+        return x ^ score;
+    }
+
+    public static int Bounds(int x)
+    {
+        var data = new byte[3];
+        ReadOnlyMemory<byte> memory = data;
+        int score = 0;
+        try { memory = memory.Slice(4); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "start") score++; }
+        try { memory = memory.Slice(1, -2); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == "start") score += 2; }
+        try { memory = new ReadOnlyMemory<byte>(null, -1, 0); }
+        catch (ArgumentOutOfRangeException e) { if (e.ParamName == null) score += 4; }
+        return memory.Length == 3 ? x ^ (100 + score) : -1;
+    }
+
+    public static int Preserved(int x)
+    {
+        var data = new int[5];
+        ReadOnlyMemory<int> copy = new Memory<int>(data).Slice(1, 3);
+        var previous = copy.Span;
+        copy = default;
+        GC.Collect();
+        data[2] = x;
+        if (copy.Span.Length != 0 || previous.Length != 3) return -1;
+        return previous[1] ^ 421;
+    }
+    public static int EmptyIdentity(int x)
+    {
+        Memory<int> empty = default;
+        var source = new byte[7];
+        var tail = new ReadOnlyMemory<byte>(source).Slice(7);
+        var letters = new Memory<char>(new char[0]);
+        var first = empty.ToArray();
+        var second = tail.ToArray();
+        var third = letters.ToArray();
+        GC.Collect();
+        if (first != Array.Empty<int>() || second != Array.Empty<byte>() || third != Array.Empty<char>() ||
+            third != "".ToCharArray()) return -1;
+        if (empty.ToArray() != first || tail.ToArray() != second || letters.ToArray() != third) return -2;
+        return x ^ 43;
+    }
+
+    public static int Snapshot(int x)
+    {
+        var data = new int[10];
+        var part = new Memory<int>(data).Slice(2, 6);
+        ReadOnlyMemory<int> view = part;
+        part.Span[1] = x;
+        data[5] = x ^ 163;
+        var first = part.ToArray();
+        var second = view.Slice(1, 4).ToArray();
+        data[3] = x ^ 11;
+        GC.Collect();
+        if (first.Length != 6 || second.Length != 4 || first[1] != x || second[0] != x) return -1;
+        first[3] = x ^ 71;
+        if (second[2] != data[5] || data[5] != (x ^ 163)) return -2;
+        return first[3];
+    }
+
+    public static int Units(int x)
+    {
+        var source = new byte[11];
+        var middle = new Memory<byte>(source, 4, 6);
+        source[5] = (byte)x;
+        var copy = middle.ToArray();
+        copy[2] = 71;
+        source[5] = 13;
+        var data = new char[9];
+        var view = new ReadOnlyMemory<char>(data, 3, 5);
+        data[4] = (char)x;
+        var chars = view.ToArray();
+        data[4] = 'z';
+        if (source[6] != 0 || copy.Length != 6 || chars.Length != 5 || copy[1] != (byte)x) return -1;
+        return chars[1] ^ copy[1] ^ 901;
+    }
+
+    public static int Immutable(int x)
+    {
+        var source = "abc\ud83d\udc1az".AsMemory();
+        var slice = source.Slice(1, 4);
+        var copy = slice.ToArray();
+        copy[1] = 'v';
+        GC.Collect();
+        if (slice.Span[1] != 'c' || copy[0] != 'b' || copy[2] != '\ud83d') return -1;
+        return x ^ copy[3];
+    }
+
+    public static int StringFirst(int x)
+    {
+        var empty = "".ToCharArray();
+        var text = new string('Z', 2);
+        var a = text.ToCharArray();
+        var b = text.ToCharArray();
+        a[1] = 'v';
+        GC.Collect();
+        if (a == b || b[1] != 'Z' || text[1] != 'Z') return -1;
+        if (empty != Memory<char>.Empty.ToArray() || empty != Array.Empty<char>()) return -2;
+        string missing = null;
+        try { return missing.ToCharArray().Length; }
+        catch (NullReferenceException) { return x ^ 101; }
+    }
+
+    public static int ArrayFirst(int x)
+    {
+        var empty = Array.Empty<char>();
+        var memory = new ReadOnlyMemory<char>(empty);
+        GC.Collect();
+        if (empty != "".ToCharArray() || empty != memory.ToArray()) return -1;
+        return x ^ 159;
+    }
+
+    public static int TextThenMemory(int x)
+    {
+        var first = "".ToCharArray();
+        GC.Collect();
+        return first == ReadOnlyMemory<char>.Empty.ToArray() ? x ^ 631 : -1;
+    }
+
+    public static int MemoryThenText(int x)
+    {
+        var first = Memory<char>.Empty.ToArray();
+        GC.Collect();
+        return first == "".ToCharArray() ? x ^ 817 : -1;
+    }
+    public static int Closed(int x)
+    {
+        int a = Window(new int[8], 3);
+        int b = Window(new byte[7], 3);
+        int c = Window(new char[9], 3);
+        return x ^ (a + b * 10 + c * 1000);
+    }
+
+    private static int Window<T>(T[] data, int start)
+    {
+        var source = new Memory<T>(data);
+        var tail = source.Slice(start);
+        ReadOnlyMemory<T> other = tail;
+        return 100 * tail.Span.Length + other.Slice(1, 2).Span.Length;
+    }
+}
+
+public static class Program
+{
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14") throw new Exception();
+        var core = typeof(Memory<>).Module;
+        Console.Error.WriteLine($"{core.FullyQualifiedName}\t{core.ModuleVersionId}");
+        var codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(f => (OpCode)f.GetValue(null)).ToDictionary(op => (ushort)op.Value);
+        foreach (var method in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+        {
+            var code = method.GetMethodBody().GetILAsByteArray();
+            for (int pc = 0; pc < code.Length;)
+            {
+                int i = pc;
+                ushort raw = code[pc++];
+                if (raw == 0xfe) raw = (ushort)(0xfe00 | code[pc++]);
+                var op = codes[raw];
+                pc += op.OperandType switch
+                {
+                    OperandType.InlineNone => 0,
+                    OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                    OperandType.InlineVar => 2,
+                    OperandType.InlineI8 or OperandType.InlineR => 8,
+                    OperandType.InlineSwitch => 4 + BitConverter.ToInt32(code, pc) * 4,
+                    _ => 4
+                };
+                if (op != OpCodes.Call && op != OpCodes.Newobj && op != OpCodes.Callvirt) continue;
+                int operand = BitConverter.ToInt32(code, i + 1);
+                if (operand >> 24 != 0x0a) continue;
+                var target = method.Module.ResolveMethod(operand, null, method.GetGenericArguments());
+                Type type = target.DeclaringType;
+                if (type.IsGenericType) type = type.GetGenericTypeDefinition();
+                if (type == typeof(string) ? target.Name != "ToCharArray" || target.GetParameters().Length != 0 :
+                    type != typeof(Memory<>) && type != typeof(ReadOnlyMemory<>) || target.Name == "Equals") continue;
+                string name = type.FullName + "::" + target.Name;
+                Console.Error.WriteLine($"{method.Name}\t{method.MetadataToken:X8}\tIL_{i:X4}\t{code[i]:X2}\t" +
+                                        $"{operand:X8}\t{target.MetadataToken:X8}\t{name}");
+            }
+            if (method.IsGenericMethod) continue;
+            Console.Write($"Entry\t{method.Name}");
+            foreach (int x in new[] { 0, 1, -1, int.MinValue, int.MaxValue })
+                Console.Write($"\t{method.Invoke(null, new object[] { x })}");
+            Console.WriteLine();
+        }
+    }
+}

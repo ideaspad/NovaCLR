@@ -1,0 +1,218 @@
+using System;
+using System.Reflection;
+
+internal class MethodParent { }
+internal sealed class MethodChild : MethodParent { }
+internal class MethodScope
+{
+    public static void Pick<T, U>() where T : class where U : T, new() { }
+    public static U Forward<T, U>(T first, U second) where U : T => second;
+    public static T Value<T>(T item) where T : struct => item;
+    public static void Free<T>() { }
+    public static int Other(int value) => value;
+}
+
+public static class GenericMethodCases
+{
+    public static int Definition(int input)
+    {
+        MethodInfo open = typeof(MethodScope).GetMethod("Pick");
+        var method = open.GetGenericMethodDefinition();
+        var args = method.GetGenericArguments();
+        int flags = method == open ? 1 : 0;
+        if (args.Length == 2 && args[0].DeclaringMethod == method) flags |= 2;
+        if (args[1].GetGenericParameterConstraints()[0] == args[0]) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int GenericFlags(int input)
+    {
+        MethodInfo generic = typeof(MethodScope).GetMethod("Value");
+        int flags = generic.IsGenericMethod ? 1 : 0;
+        if (generic.IsGenericMethodDefinition) flags |= 2;
+        return flags ^ input;
+    }
+
+    public static int OrdinaryFlags(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Other");
+        int flags = !method.IsGenericMethod ? 1 : 0;
+        if (!method.IsGenericMethodDefinition) flags |= 2;
+        return flags ^ input;
+    }
+
+    public static int OrdinaryDefinition(int input)
+    {
+        MethodInfo other = typeof(MethodScope).GetMethod("Other");
+        int flags = 0;
+        try { other.GetGenericMethodDefinition(); }
+        catch (InvalidOperationException ex) { flags = ex.HResult; }
+        return flags ^ input;
+    }
+
+    public static int FormalRoundTrip(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Forward");
+        Type[] args = method.GetGenericArguments();
+        MethodInfo projection = method.MakeGenericMethod(args);
+        int flags = projection == method ? 1 : 0;
+        if (projection.IsGenericMethodDefinition) flags |= 2;
+        if (projection.GetGenericMethodDefinition() == method) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int NullArgument(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Pick");
+        int flags = 0;
+        try { method.MakeGenericMethod(null); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "methodInstantiation") flags |= 1; }
+        try { method.MakeGenericMethod(typeof(MethodParent), null); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == null) flags |= 2; }
+        if (method.GetGenericArguments()[0].DeclaringMethod == method) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int ClosedArguments(int input)
+    {
+        MethodInfo open = typeof(MethodScope).GetMethod("Pick");
+        var method = open.MakeGenericMethod(typeof(MethodParent), typeof(MethodChild));
+        var args = method.GetGenericArguments();
+        int flags = args.Length == 2 && args[0] == typeof(MethodParent) && args[1] == typeof(MethodChild) ? 1 : 0;
+        if (method.IsGenericMethod && !method.IsGenericMethodDefinition) flags |= 2;
+        if (method.GetGenericMethodDefinition() == open) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int Repeated(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Value");
+        MethodInfo first = method.MakeGenericMethod(typeof(int));
+        MethodInfo next = method.MakeGenericMethod(typeof(double));
+        MethodInfo again = method.MakeGenericMethod(typeof(int));
+        int flags = first == again && first != next ? 1 : 0;
+        if (first.GetGenericArguments()[0] == typeof(int)) flags |= 2;
+        if (next.GetGenericArguments()[0] == typeof(double)) flags |= 4;
+        if (first.GetGenericMethodDefinition() == method) flags |= 8;
+        return flags ^ input;
+    }
+
+    public static int Rehash(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Free");
+        MethodInfo first = method.MakeGenericMethod(typeof(string));
+        MethodInfo second = method.MakeGenericMethod(typeof(object));
+        MethodInfo third = method.MakeGenericMethod(typeof(MethodScope));
+        MethodInfo fourth = method.MakeGenericMethod(typeof(MethodChild));
+        MethodInfo fifth = method.MakeGenericMethod(typeof(int));
+        int flags = first == method.MakeGenericMethod(typeof(string)) ? 1 : 0;
+        if (second == method.MakeGenericMethod(typeof(object))) flags |= 2;
+        if (third.GetGenericArguments()[0] == typeof(MethodScope)) flags |= 4;
+        if (fourth.GetGenericArguments()[0] == typeof(MethodChild)) flags |= 8;
+        if (fifth.GetGenericArguments()[0] == typeof(int)) flags |= 16;
+        return flags ^ input;
+    }
+
+    public static int FreshArrays(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Forward");
+        Type[] args = { typeof(MethodParent), typeof(MethodChild) };
+        MethodInfo first = method.MakeGenericMethod(args);
+        args[0] = typeof(string);
+        Type[] read = first.GetGenericArguments();
+        int flags = read[0] == typeof(MethodParent) ? 1 : 0;
+        read[1] = typeof(object);
+        if (first.GetGenericArguments()[1] == typeof(MethodChild)) flags |= 2;
+        if (first.GetGenericMethodDefinition() == method) flags |= 4;
+        return flags ^ input;
+    }
+
+    public static int VoidArg(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Free");
+        try { method.MakeGenericMethod(typeof(void)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message == "The type 'System.Void' may not be used as a type argument." &&
+                method.MakeGenericMethod(typeof(string)).GetGenericArguments()[0] == typeof(string))
+                return input ^ ex.HResult;
+        }
+        return input;
+    }
+
+    public static int Excess(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Free");
+        try { method.MakeGenericMethod(typeof(int), typeof(int)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message ==
+                "The type or method has 1 generic parameter(s), but 2 generic argument(s) were provided. " +
+                "A generic argument must be provided for each generic parameter." &&
+                method.GetGenericArguments().Length == 1)
+                return ex.HResult ^ input;
+        }
+        return input;
+    }
+
+    public static int Missing(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Pick");
+        try { method.MakeGenericMethod(typeof(int)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message ==
+                "The type or method has 2 generic parameter(s), but 1 generic argument(s) were provided. " +
+                "A generic argument must be provided for each generic parameter." &&
+                method.GetGenericArguments().Length == 2)
+                return ex.HResult ^ input;
+        }
+        return input;
+    }
+
+    public static int Empty(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Free");
+        try { method.MakeGenericMethod(new Type[0]); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message ==
+                "The type or method has 1 generic parameter(s), but 0 generic argument(s) were provided. " +
+                "A generic argument must be provided for each generic parameter." &&
+                method.GetGenericArguments().Length == 1)
+                return ex.HResult ^ input;
+        }
+        return input;
+    }
+
+    public static int Many(int input)
+    {
+        MethodInfo method = typeof(MethodScope).GetMethod("Free");
+        try { method.MakeGenericMethod(new Type[] {
+                typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
+                typeof(int), typeof(int), typeof(int), typeof(int), typeof(int)
+            }); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == null && ex.Message ==
+                "The type or method has 1 generic parameter(s), but 10 generic argument(s) were provided. " +
+                "A generic argument must be provided for each generic parameter." &&
+                method.GetGenericArguments().Length == 1)
+                return ex.HResult ^ input;
+        }
+        return input;
+    }
+
+    public static int DistinctDefinitions(int input)
+    {
+        MethodInfo first = typeof(MethodScope).GetMethod("Value");
+        MethodInfo second = typeof(MethodScope).GetMethod("Free");
+        MethodInfo a = first.MakeGenericMethod(typeof(int));
+        MethodInfo b = second.MakeGenericMethod(typeof(int));
+        int flags = a != b ? 1 : 0;
+        if (a.GetGenericMethodDefinition() == first) flags |= 2;
+        if (b.GetGenericMethodDefinition() == second) flags |= 4;
+        if (first.MakeGenericMethod(typeof(int)) == a) flags |= 8;
+        return flags ^ input;
+    }
+}

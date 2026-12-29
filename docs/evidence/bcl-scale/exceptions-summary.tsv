@@ -1,0 +1,9 @@
+phase	case	route	rows	status0	status5	status6	linked_roots	throws
+removed	control	managed	30	28	0	2	25	14
+removed	direct	managed	120	120	0	0	120	120
+removed	foreign	managed	180	176	0	4	170	148
+removed	no-bridge	reject	30	10	20	0	0	0
+removed	bridge-only	reject	30	10	20	0	0	0
+removed	no-core	reject	30	10	20	0	0	0
+removed	no-facade	reject	30	10	20	0	0	0
+removed	absent	reject	120	0	120	0	0	0

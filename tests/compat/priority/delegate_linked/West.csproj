@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);WEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Callbacks.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,118 @@
+#if TWIN
+namespace Coincident;
+public sealed class Item { }
+#elif DEPENDENCY
+namespace Remote;
+public static class Selection
+{
+    public static int Tag<T>(int x) => x ^ 101;
+    public static int Tag<T, U>(int x) => x ^ 201;
+    public static int Reference<T>(int x) where T : class => x ^ 301;
+    public static int Assign<T, U>(int x)
+#if !UNCONSTRAINED
+        where T : U
+#endif
+        => x ^ 401;
+    public static int Pick<T>(T value, int x) => x ^ 501;
+    public static int Pick<T>(T[] value, int x) => value == null ? x ^ 502 : x ^ 503;
+    public static int Pick<T>(T[][] value, int x) => x ^ 504;
+    public static int Pick<T>(T[,] value, int x) => x ^ 505;
+    public static int Pick<T, U>((T, int) value, int x) => x ^ 601;
+    public static int Pick<T, U>((int, T) value, int x) => x ^ 602;
+    public static T Identity<T>(T value) => value;
+    public static int Count<T>(T[] values, int x) => values.Length + x;
+}
+public static class Box<T>
+{
+    public static int Outer<U>(int x) => Selection.Tag<U, T>(x * 3);
+    public static int Wrap<U>(int x) => Selection.Tag<U[], T[]>(x * 5);
+    public static T Keep(T value) => Selection.Identity<T>(value);
+}
+#else
+extern alias Left;
+extern alias Right;
+
+using System;
+using System.Reflection;
+using Remote;
+using A = Left::Coincident.Item;
+using B = Right::Coincident.Item;
+
+public static class Entry
+{
+    public static int SameA(int x) => Selection.Assign<A[][], A[][]>(x);
+    public static int SameB(int x) => Selection.Assign<B[][], B[][]>(x);
+#if INVALID
+    public static int LeftToRight(int x) => Selection.Assign<A[][], B[][]>(x);
+    public static int RightToLeft(int x) => Selection.Assign<B[][], A[][]>(x);
+    public static int WrongRank(int x) => Selection.Assign<int[,], int[][]>(x);
+    public static int WrongWidth(int x) => Selection.Assign<int[][], long[][]>(x);
+    public static int Reordered(int x) => Selection.Assign<(int, long), (long, int)>(x);
+#else
+    public static int Jagged(int x) => Selection.Tag<int[][]>(x);
+    public static int Matrix(int x) => Selection.Tag<int[,]>(x);
+    public static int Cube(int x) => Selection.Tag<ulong[,,][]>(x);
+    public static int WidePair(int x) => Selection.Tag<(long, long)>(x);
+    public static int DeepPair(int x) => Selection.Tag<((int, int), long)>(x);
+    public static int PairArray(int x) => Selection.Tag<(int[], long)[]>(x);
+    public static int Named(int x) => Selection.Reference<A[][]>(x);
+    public static int Both(int x) => Selection.Tag<((A[], B[]), int[])[]>(x);
+    public static int Forward(int x) => Box<(int, long)>.Outer<int[][]>(x);
+    public static int ForwardWide(int x) => Box<(long, long)>.Outer<int[][]>(x);
+    public static int ForwardNamed(int x) => Box<(int, A[])>.Outer<B[][]>(x);
+    public static int Wrap(int x) => Box<int>.Wrap<int[]>(x);
+    public static int WrapNamed(int x) => Box<(int, A[])>.Wrap<B[][]>(x);
+    public static int MixedFirst(int x) => Selection.Pick<long, A[][]>(((long)x + 2, x + 3), x);
+    public static int MixedLast(int x) => Selection.Pick<long, B[][]>((x + 3, (long)x + 2), x);
+    public static int Vector(int x) => Selection.Pick<int>(new int[1], x);
+    public static int VectorAsT(int x) => Selection.Pick<int[]>(new int[1], x);
+    public static int WideVector(int x) => Selection.Pick<long>(new long[1], x);
+    public static int NullVector(int x) => Selection.Pick<long>((long[])null, x);
+    public static int Identity(int x) => Selection.Identity<int[]>(new int[] { x ^ 13 })[0];
+    public static int LongIdentity(int x) => (int)Selection.Identity<long[]>(new long[] { (long)x ^ 344 })[0];
+    public static int ForwardIdentity(int x) => Box<int[]>.Keep(new int[] { x ^ 33 })[0];
+    public static int ForwardByte(int x) => Box<byte[]>.Keep(new byte[] { (byte)x })[0];
+    public static int Count(int x) => Selection.Count<int>(new int[(x & 3) + 2], x);
+    public static int CountLong(int x) => Selection.Count<long>(new long[(x & 7) + 1], x);
+    public static int Alias(int x)
+    {
+        var a = new int[] { x };
+        var b = Selection.Identity<int[]>(a);
+        b[0] ^= 17;
+        return a[0];
+    }
+
+    public static void Main()
+    {
+        foreach (var m in typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (m.ReturnType != typeof(int)) continue;
+            var f = m.CreateDelegate<Func<int, int>>();
+            Console.WriteLine($"R\t{m.Name}\t{f(0)}\t{f(1)}\t{f(-1)}\t{f(int.MinValue)}\t{f(int.MaxValue)}");
+            var current = m;
+            // Each test has exactly one call into the dependency. A relay
+            // adds one more call, in the dependency's own generic context.
+            for (int depth = 0; depth < 3; ++depth)
+            {
+                byte[] il = current.GetMethodBody().GetILAsByteArray();
+                MethodInfo next = null;
+                for (int i = 0; i + 4 < il.Length; ++i)
+                {
+                    if (il[i] != 0x28 || il[i + 4] is not (0x06 or 0x0a or 0x2b)) continue;
+                    int token = BitConverter.ToInt32(il, i + 1);
+                    var called = (MethodInfo)current.Module.ResolveMethod(token,
+                        current.DeclaringType.GetGenericArguments(), current.GetGenericArguments());
+                    if (called.Module != typeof(Selection).Module) continue;
+                    if (next != null) throw new InvalidOperationException("multiple calls");
+                    next = called;
+                    Console.WriteLine($"E\t{m.Name}\t{current.MetadataToken:X8}\tIL_{i:X4}\t{token:X8}" +
+                        $"\t{called.MetadataToken:X8}\t{called.DeclaringType.FullName.Split('[')[0]}::{called.Name}");
+                }
+                if (next == null) break;
+                current = next;
+            }
+        }
+    }
+#endif
+}
+#endif

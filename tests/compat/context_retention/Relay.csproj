@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Relay.cs" />
+    <Reference Include="Worker" HintPath="$(Original)" Private="false" />
+  </ItemGroup>
+</Project>

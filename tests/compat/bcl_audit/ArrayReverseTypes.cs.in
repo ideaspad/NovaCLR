@@ -1,0 +1,201 @@
+using System;
+
+public static class Entry
+{
+    public static int Short(int x)
+    {
+        short[] a = [(short)x, -2, 0, short.MinValue, (short)~x];
+        Array.Reverse(a);
+        Array.Reverse(a, 1, 3);
+        return a[1] == -2 && a[2] == 0 && a[3] == short.MinValue && a[4] == (short)x ? a[0] : -20;
+    }
+
+    public static int UnsignedShort(int x)
+    {
+        ushort[] a = [(ushort)x, 42001, 1, 5, ushort.MaxValue, (ushort)~x];
+        Array.Reverse(a, 1, 4);
+        Array.Reverse(a);
+        return a[1] == 42001 && a[2] == 1 && a[3] == 5 && a[4] == ushort.MaxValue ? a[0] + a[5] : -21;
+    }
+
+    public static int Characters(int x)
+    {
+        char[] a = [(char)x, 'A', '\ud83c', '\udf43', (char)~x];
+        Array.Reverse(a);
+        if (a[1] != '\udf43' || a[2] != '\ud83c') return -22;
+        Array.Reverse(a, 2, 2);
+        return a[2] == 'A' && a[3] == '\ud83c' && a[4] == (char)x ? a[0] : -23;
+    }
+
+    public static int Unsigned(int x)
+    {
+        uint[] a = [(uint)x, 0x80000000u, 7, uint.MaxValue, (uint)~x];
+        Array.Reverse(a);
+        Array.Reverse(a, 0, 3);
+        return a[0] == 7 && a[1] == uint.MaxValue && a[3] == 0x80000000u && a[4] == (uint)x ? (int)a[2] : -24;
+    }
+
+    public static int Single(int x)
+    {
+        float v = BitConverter.Int32BitsToSingle(0x7fc01234);
+        float[] a = [v, (float)x, -0f, -3.5f];
+        Array.Reverse(a);
+        Array.Reverse(a, 0, 2);
+        return BitConverter.SingleToInt32Bits(a[0]) == int.MinValue && a[1] == -3.5f && a[2] == (float)x
+            ? BitConverter.SingleToInt32Bits(a[3]) : -25;
+    }
+
+    public static int Long(int x)
+    {
+        long v = (long)x << 32 | 0xabcd1234u;
+        long[] a = [long.MinValue, v, 5, ~v, long.MaxValue];
+        Array.Reverse(a);
+        Array.Reverse(a, 2, 3);
+        return a[0] == long.MaxValue && a[1] == ~v && a[2] == long.MinValue && a[3] == v && a[4] == 5
+            ? (int)(a[3] >> 32) : -26;
+    }
+
+    public static int UnsignedLong(int x)
+    {
+        ulong v = (ulong)(uint)x | 0xfedc123400000000ul;
+        ulong[] a = [v, 9, ~v, ulong.MaxValue];
+        Array.Reverse(a, 1, 3);
+        Array.Reverse(a);
+        return a[0] == 9 && a[1] == ~v && a[2] == ulong.MaxValue && a[3] == v ? (int)a[1] : -27;
+    }
+
+    public static int Double(int x)
+    {
+        double v = BitConverter.Int64BitsToDouble(0x7ff80000abcdef01L);
+        double[] a = [-0d, x, v, 3.75d, -4.25d];
+        Array.Reverse(a);
+        Array.Reverse(a, 1, 3);
+        return a[0] == -4.25d && a[1] == x && a[3] == 3.75d &&
+               BitConverter.DoubleToInt64Bits(a[4]) == long.MinValue
+            ? (int)BitConverter.DoubleToInt64Bits(a[2]) : -28;
+    }
+
+    public static int Text(int x)
+    {
+        string value = x == 0 ? "zero" : "other";
+        string[] a = [value, null, "four", "five", value, "tail"];
+        string[] alias = a;
+        Array.Reverse(alias);
+        GC.Collect();
+        if (a[0] != "tail" || a[1] != value || a[4] != null || a[5] != value) return -29;
+        Array.Reverse(a, 1, 4);
+        GC.Collect();
+        return alias[1] == null && alias[2] == "four" && alias[3] == "five" ? alias[4].Length : -30;
+    }
+
+    public static int Mixed(int x)
+    {
+        int[] a = [x, 7, ~x];
+        uint[] b = [(uint)x, 9, (uint)~x];
+        long[] c = [x, 2, (long)x << 32];
+        string[] d = ["first", null, "end"];
+        Array.Reverse(a);
+        Array.Reverse(b);
+        Array.Reverse(c);
+        Array.Reverse(d);
+        GC.Collect();
+        Array.Reverse(c, 0, 2);
+        Array.Reverse(a, 1, 2);
+        return c[1] == (long)x << 32 && c[2] == x && a[0] == ~x && a[1] == x && d[0] == "end"
+            ? (int)b[0] : -31;
+    }
+
+    public static int Bytes(int x)
+    {
+        byte[] a = new byte[30];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        Array.Reverse(a);
+        for (int i = 0; i < a.Length; ++i)
+            if (a[i] != (byte)(x + 29 - i)) return -32;
+        Array.Reverse(a, 1, 15);
+        for (int i = 0; i < a.Length; ++i)
+            if (a[i] != (byte)(x + (i >= 1 && i <= 15 ? 13 + i : 29 - i))) return -33;
+        return a[3];
+    }
+
+    public static int SignedBytes(int x)
+    {
+        sbyte[] a = [(sbyte)x, -3, 4, 5, -7, -11, (sbyte)~x];
+        Array.Reverse(a, 1, 5);
+        Array.Reverse(a);
+        return a[1] == -3 && a[2] == 4 && a[3] == 5 && a[4] == -7 && a[5] == -11 && a[6] == (sbyte)x ? a[0] : -34;
+    }
+
+    public static int Flags(int x)
+    {
+        bool[] a = [x < 0, false, true, true, false, true, false, false, true];
+        Array.Reverse(a);
+        Array.Reverse(a, 1, 7);
+        if (!a[0] || a[1] || !a[2] || !a[3] || a[4] || !a[5] || a[6] || a[7]) return -35;
+        return a[8] ? 13 : 31;
+    }
+
+    public static int ByteTail(int x)
+    {
+        byte[] a = new byte[23];
+        for (int i = 0; i < a.Length; ++i) a[i] = (byte)(x + i);
+        Array.Reverse(a, 1, 18);
+        for (int i = 0; i < a.Length; ++i)
+            if (a[i] != (byte)(x + (i >= 1 && i <= 18 ? 19 - i : i))) return -44;
+        Array.Reverse(a, 0, 20);
+        Array.Reverse(a, 3, 3);
+        int hash = 0;
+        for (int i = 0; i < a.Length; ++i) hash = unchecked(hash * 31 + a[i]);
+        return hash;
+    }
+
+    public static int NullArray(int x)
+    {
+        try { Array.Reverse<string>(null, -1, -1); return -36; }
+        catch (ArgumentNullException e) { return e.ParamName == "array" ? e.Message.Length : -37; }
+    }
+
+    public static int Negative(int x)
+    {
+        long[] a = [x, ~x];
+        try { Array.Reverse(a, int.MaxValue, -1); return -38; }
+        catch (ArgumentOutOfRangeException e)
+        {
+            return a[0] == x && e.ParamName == "length" ? e.Message.Length : -39;
+        }
+    }
+
+    public static int Overflow(int x)
+    {
+        ushort[] a = [(ushort)x, 123];
+        try { Array.Reverse(a, 1, int.MaxValue); return -40; }
+        catch (ArgumentException e)
+        {
+            if (e.ParamName != null || a[1] != 123) return -41;
+            Array.Reverse(a);
+            return a[0] == 123 ? e.Message.Length : -42;
+        }
+    }
+
+    public static int Degenerate(int x)
+    {
+        double[] a = new double[0];
+        Array.Reverse(a);
+        string[] b = ["keep"];
+        Array.Reverse(b, 1, 0);
+        sbyte[] c = [(sbyte)x];
+        Array.Reverse(c);
+        return a.Length == 0 && b[0] == "keep" ? c[0] : -43;
+    }
+
+    public static void Main()
+    {
+        if (Environment.Version.ToString() != "10.0.14" || IntPtr.Size != 8) throw new Exception();
+        Console.Error.WriteLine(typeof(object).Assembly.Location);
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var run in new Converter<int, int>[] {
+            Short, UnsignedShort, Characters, Unsigned, Single, Long, UnsignedLong, Double, Text, Mixed,
+            Bytes, SignedBytes, Flags, ByteTail, NullArray, Negative, Overflow, Degenerate })
+            Console.WriteLine($"Entry\t{run.Method.Name}\t" + string.Join("\t", Array.ConvertAll(inputs, run)));
+    }
+}

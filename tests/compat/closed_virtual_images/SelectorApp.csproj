@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SelectorApp</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="SelectorApp.cs" />
+    <Compile Include="Sites.cs" />
+    <ProjectReference Include="Selector.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,132 @@
+{
+  "scope": "BM-302 partial internal diagnostic. Windows x64 MSVC Release. No cross-VM timing.",
+  "utc": "2026-12-17T22:34:33.560603+00:00",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "sdk": "10.0.403",
+  "runtime": "10.0.10",
+  "module_sha256": "1c5ce32ede398526b7ca77d001db7a210eb75f99d4005e505a3c3021ff9234ce",
+  "corelib_sha256": "76a49f17e83f613bc8a5b55fc98830b764e7838265aacbdbcc8f46707f80a3c9",
+  "native_sha256": "2219912fb97bc9e5da5edce4584c2dc17b6c82d830231a9a2296a9f0dddc2363",
+  "inputs": {
+    "tests/collections/collections_test.cpp": "885d3c4edcbc81931792b2faa4b7a25314b5aa3182a9df7dcb05cf14a29f04aa",
+    "tests/collections/Collections.cs": "2dd282cda697b16d3e9e05cd6e4fcadc2b6349560ad7d41362d80bc59485960b",
+    "tests/collections/Collections.csproj": "b17f129a20704a7177c990fb2e88d1161abe378be748ad3a56147d37a77d5e8b",
+    "tests/collections/verify.py": "8ddbd1c1feab92942e8b31d8f92b6fc13e1edabf8a659d3a8ecae32f19c35a6e",
+    "src/vm/collections/collections.cpp": "59331101228764cb208bc46d0dd529e21ef401c9a5ce24efc2a05f98cc76d0d6",
+    "src/vm/collections/collections.h": "acc33d030d988d5b0ad5daa81c790ee87c4a51b5bfe9271ec7595fac3a79a967"
+  },
+  "reference_and_actual": [
+    "31 -2 8 901 System.ArgumentOutOfRangeException System.ArgumentOutOfRangeException",
+    "31 -2 8 901 System.Collections.Generic.KeyNotFoundException",
+    "System.ArgumentException",
+    "65 0 20013 55357 56832 66 System.IndexOutOfRangeException System.IndexOutOfRangeException",
+    "-1782905263 -1594394126 1624558352"
+  ],
+  "batches": [
+    {
+      "ListAt": {
+        "bind_ns": 6800,
+        "first_ns": 700,
+        "first_objects": 2,
+        "first_payload_bytes": 32,
+        "calls": 4096,
+        "time_ns": 1978100,
+        "objects_per_call": 2,
+        "payload_bytes": 131072,
+        "sum": 3690496
+      },
+      "Lookup": {
+        "bind_ns": 15800,
+        "first_ns": 1100,
+        "first_objects": 3,
+        "first_payload_bytes": 88,
+        "calls": 4096,
+        "time_ns": 3147200,
+        "objects_per_call": 3,
+        "payload_bytes": 360448,
+        "sum": -8192
+      },
+      "Scan": {
+        "bind_ns": 17900,
+        "first_ns": 1600,
+        "first_objects": 1,
+        "first_payload_bytes": 24,
+        "calls": 4096,
+        "time_ns": 1789500,
+        "objects_per_call": 0,
+        "payload_bytes": 0,
+        "sum": -6530638340096
+      }
+    },
+    {
+      "ListAt": {
+        "bind_ns": 6500,
+        "first_ns": 700,
+        "first_objects": 2,
+        "first_payload_bytes": 32,
+        "calls": 4096,
+        "time_ns": 1894300,
+        "objects_per_call": 2,
+        "payload_bytes": 131072,
+        "sum": 3690496
+      },
+      "Lookup": {
+        "bind_ns": 10200,
+        "first_ns": 1000,
+        "first_objects": 3,
+        "first_payload_bytes": 88,
+        "calls": 4096,
+        "time_ns": 3886900,
+        "objects_per_call": 3,
+        "payload_bytes": 360448,
+        "sum": -8192
+      },
+      "Scan": {
+        "bind_ns": 17500,
+        "first_ns": 1300,
+        "first_objects": 1,
+        "first_payload_bytes": 24,
+        "calls": 4096,
+        "time_ns": 1815000,
+        "objects_per_call": 0,
+        "payload_bytes": 0,
+        "sum": -6530638340096
+      }
+    },
+    {
+      "ListAt": {
+        "bind_ns": 8000,
+        "first_ns": 700,
+        "first_objects": 2,
+        "first_payload_bytes": 32,
+        "calls": 4096,
+        "time_ns": 1970200,
+        "objects_per_call": 2,
+        "payload_bytes": 131072,
+        "sum": 3690496
+      },
+      "Lookup": {
+        "bind_ns": 12100,
+        "first_ns": 1600,
+        "first_objects": 3,
+        "first_payload_bytes": 88,
+        "calls": 4096,
+        "time_ns": 3245000,
+        "objects_per_call": 3,
+        "payload_bytes": 360448,
+        "sum": -8192
+      },
+      "Scan": {
+        "bind_ns": 19500,
+        "first_ns": 1900,
+        "first_objects": 1,
+        "first_payload_bytes": 24,
+        "calls": 4096,
+        "time_ns": 1937600,
+        "objects_per_call": 0,
+        "payload_bytes": 0,
+        "sum": -6530638340096
+      }
+    }
+  ]
+}

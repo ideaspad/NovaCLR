@@ -1,0 +1,83 @@
+{
+  "all_exception_only_declarations": "UNKNOWN",
+  "all_flagged_and_bodyless": 4130,
+  "approved_hotspot_replacements": "UNKNOWN",
+  "body": {
+    "Abstract": 3737,
+    "IL": 131802,
+    "InternalCall": 207,
+    "NoBody": 923,
+    "PInvoke": 821,
+    "QCall": 390
+  },
+  "candidates": 13211,
+  "closed_nodes": 31513,
+  "declarations": 54602,
+  "direct_sites": 122873,
+  "disabled_hardware_by_archive": {
+    "compat_priority_isa_pointer_refs": 1756,
+    "compat_priority_isa_refs": 7258
+  },
+  "evidence": {
+    "legacy_and_typed_original_defs": 103,
+    "original_declarations": 89,
+    "original_declarations_only_unwind": 0,
+    "original_instances": 103,
+    "original_instances_only_in_unwound_roots": 4,
+    "returned_originals_only_in_unwound_roots": 2,
+    "service_defs": 9,
+    "service_events_only_in_unwound_roots": 26,
+    "service_instances": 14,
+    "service_instances_only_in_unwound_roots": 4,
+    "services": 318,
+    "typed_frames_only_unwind": 2,
+    "typed_root_instances": 68,
+    "typed_root_instances_using_intrinsic_service": 16,
+    "typed_root_instances_using_service": 21,
+    "typed_roots_only_unwind": 0,
+    "typed_roots_with_unwind": 5
+  },
+  "expanded": 10880,
+  "methods": 137880,
+  "missing_bindings": {
+    "IL_Intrinsic": "UNKNOWN",
+    "InternalCall": "UNKNOWN",
+    "PInvoke": "UNKNOWN",
+    "QCall": "UNKNOWN"
+  },
+  "open_roots": 2331,
+  "routes": {
+    "NATIVE": 19989,
+    "NATIVE+ORIGINAL": 8,
+    "ORIGINAL": 81,
+    "UNKNOWN": 34524
+  },
+  "stopped": {
+    "dynamic_or_address": 21035,
+    "indirect": 13,
+    "interface": 9318,
+    "unknown_arguments": 333,
+    "unknown_member": 49,
+    "unknown_owner": 1
+  },
+  "summary_sha256": "996ddc296e07bcff598d7df858d714bdc088c4ca4fd6982acdf298e43c185218",
+  "unknown_by_kind": {
+    "constructor": 1874,
+    "event": 124,
+    "field": 6577,
+    "method": 21667,
+    "property": 4282
+  },
+  "unknown_disjoint": {
+    "hardware_exception_archive": 9014,
+    "other_indexed": 1342,
+    "unindexed": 24168
+  },
+  "unmapped_by_route": {
+    "UNKNOWN": 317
+  },
+  "unresolved_by_kind": {
+    "method": 193,
+    "property": 124
+  }
+}

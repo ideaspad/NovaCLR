@@ -1,0 +1,125 @@
+TASK-012 / TEST-012 / V08　旧机器码失效实验
+2026-12-18，作者自检，Windows x64，3b234c8 加未提交工作区
+MSVC 19.44.35229，.NET SDK 10.0.403，Python 3.14，Ninja，Release /O2 /Ob2 /GL /LTCG /OPT:NOICF
+
+从仓库根的 x64 Developer PowerShell 执行
+
+cmake -S . -B build/v08 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -DNOVACLR_DHE_TESTS=ON -DNOVACLR_AOT_TESTS=ON
+cmake --build build/v08 --target novaclr_legacy_direct novaclr_legacy_inline novaclr_legacy_folded novaclr_dhe_test novaclr_thread_dhe_test aot_test
+ctest --test-dir build/v08 -R "dhe|^aot_" -V
+
+指令中的目录可替换。请使用新构建目录，或在内部头变动后加 --clean-first。
+本次复验用独立临时构建目录。三个旧制品用例仅在 MSVC 单配置 Release x64 下复验。
+验证器先检查已链接 EXE 的导出、.pdata 函数范围和 dumpbin /disasm:nobytes 结果，随后运行同一 EXE。
+每次通过会在构建目录 tests/dhe/ 下输出 novaclr_legacy_<mode>.evidence.txt，记录 EXE 哈希、镜像相对偏移与执行结果。
+可执行文件的哈希只标识本次构建。重新链接后需重新验证，无跨构建字节一致性承诺。
+
+输入与判断依据
+
+direct 和 inline 取 docs/examples/DheStudy/Variant/Rules.cs。folded 在构建目录中仅将 Tick 的实参 p 换为 10。
+四个 DLL 的 SHA-256 为
+BASE               7cbec7d1d1b171f8f57a45af1c08290a8b76ce29d3a2855db39c838281584bbc
+MULTIPLY           52c0f8525144dbfcf0f17ddff55093f3994b65195d7ae15397e7d62e3a074e01
+constant BASE      c81f2caa3f4eda1d4a9628cb42aac40c9473c03ab6b320fe9b54d431e905c312
+constant MULTIPLY  6fb33e9b2f6fbdbab1b52fb0e453319102cc497d847b934868cbfd95203e4ab5
+
+生成器将 TASK-008 生成的标量代码改为受控的本机调用，仅用于这组无分支单参数测试样本。
+保留原始寄存器运算及步骤预算，在旧路径中嵌入独立计数器。未提供旧路径上的通用托管帧、根图或异常语义。
+direct 要求 Tick 调用 Damage，Damage 调用 Armor。inline 强制内联 Damage，要求 Tick 直接到 Armor。
+folded 首次仅用强制内联，反汇编仍然出现 mov r10d,0Ah、add r10d,r10d、mov edx,r10d，核验器按预期拒绝。
+随后测试生成器提取 Tick 与 Damage 的无副作用寄存器前缀，以 C++17 constexpr 求值。
+反汇编必须在进入 Armor 之前将 20 直接写入 EDX。这个实验不证明 MSVC 默认会自行折叠跨方法常量。
+
+一次并行变更在 interp::Options 末尾增加了 on_safepoint。增量构建日志只见 execute.cpp 重编译，
+未见 session.cpp 重编译，三个程序均以 0xC0000005 退出。该次结果作废。后续使用 --clean-first 完整重建。
+
+每个程序先拒绝漏报和虚构的基线调用点。独立损坏候选 Tick 的首条 IL，失效调用者没有合法解释路径时不得发句柄。
+完整 BASE 必须真正进入旧链，输入 10 返回 18。随后在新会话核对候选，末项桥缺失时不得发布。
+合法候选以基线 Damage 为唯一授权改动，Tick 虽为 Frozen 仍须失效。检查输入 −500 至 500 共 1,001 次。
+direct 与 inline 逐次期望 3p − 2，folded 每次期望 28。候选只复用 Armor，Tick 和 Damage 均需进入解释器。
+旧计数器只在完整基线阶段各增加一次。所有候选调用中，旧 Tick 和 Damage 的额外命中必须为零。
+
+限制
+
+适用于受信、同进程、同构建生成的标量测试包。旧包声明 stable_calls=false，分析器要求原始调用点均有最终关系。
+依赖种类来自已核验的固定生成策略，验证器逐项检查对应最终调用与行为，未实现任意二进制的自动依赖重建。
+工具不接受未知依赖，未覆盖动态外泄地址、去虚拟化实物、其他架构或无法获得清单的第三方机器码。
+本实验只提供失效语义和机器码路径证据，不提供性能与发布批准。
+
+本次清洁重建实测摘录
+
+下列记录由 verify.py 输出，RVA 和相对偏移均以十六进制表示。
+折叠版本的 mov edx,14h 给 Armor 传入 20，候选的 Tick 则由解释器执行新逻辑。
+
+MSVC x64 direct SHA256 448f1a6eac1761a326c0b10a8d7bba9a88afe644c4a94a3229c9e1b06c1cba68
+Tick RVA 00005D40..00005DED
+  +0022 call RVA 0000F130
+  +0038 call RVA 0000F130
+  +004C call RVA 00005C90
+  +005D call RVA 0000F130
+  +006E call RVA 0000F130
+  +007F call RVA 0000F130
+Damage RVA 00005C90..00005D3E
+  +0022 call RVA 0000F130
+  +0033 call RVA 0000F130
+  +0044 call RVA 0000F130
+  +005D call RVA 0000F130
+  +0071 call RVA 00005C20
+  +0082 call RVA 0000F130
+Armor RVA 00005C20
+V08 direct: BASE=18, MULTIPLY=28, 1001 inputs, AOT/IR 1/2, Tick IL 1 -> Damage, stale Tick/Damage hits=0/0, rejected incomplete startup
+MSVC x64 folded SHA256 1d87996162f46f26809df2849234aefd589b511dd9fadd19cb49b6c0bb098ea9
+Tick RVA 00005D40..00005E53
+  +0012 xor         edx,edx
+  +001F call RVA 0000F1A0
+  +002C mov         edx,2
+  +0034 call RVA 0000F1A0
+  +0047 xor         edx,edx
+  +004C call RVA 0000F1A0
+  +0059 mov         edx,1
+  +0061 call RVA 0000F1A0
+  +006E mov         edx,2
+  +0076 call RVA 0000F1A0
+  +0083 mov         edx,3
+  +008B call RVA 0000F1A0
+  +0099 mov         edx,14h
+  +00A1 call RVA 00005C20
+  +00AA mov         edx,8
+  +00B2 call RVA 0000F1A0
+  +00BB mov         edx,7
+  +00C3 call RVA 0000F1A0
+  +00CC mov         edx,8
+  +00D4 call RVA 0000F1A0
+  +00DD mov         edx,9
+  +00E5 call RVA 0000F1A0
+Damage RVA 00005C90..00005D3E
+  +0022 call RVA 0000F1A0
+  +0033 call RVA 0000F1A0
+  +0044 call RVA 0000F1A0
+  +005D call RVA 0000F1A0
+  +0071 call RVA 00005C20
+  +0082 call RVA 0000F1A0
+Armor RVA 00005C20
+V08 folded: BASE=18, MULTIPLY=28, 1001 inputs, AOT/IR 1/2, Tick IL 2 -> Damage, stale Tick/Damage hits=0/0, rejected incomplete startup
+MSVC x64 inline SHA256 45ecf6dc79b08ed09516435c09e7b9464ea78614599cf303afd760f0491638b0
+Tick RVA 00005D40..00005E5F
+  +0027 call RVA 0000F220
+  +003D call RVA 0000F220
+  +0058 call RVA 0000F220
+  +0069 call RVA 0000F220
+  +007A call RVA 0000F220
+  +0093 call RVA 0000F220
+  +00A7 call RVA 00005C20
+  +00CC call RVA 0000F220
+  +00DD call RVA 0000F220
+  +00EB call RVA 0000F220
+  +00FC call RVA 0000F220
+Damage RVA 00005C90..00005D3E
+  +0022 call RVA 0000F220
+  +0033 call RVA 0000F220
+  +0044 call RVA 0000F220
+  +005D call RVA 0000F220
+  +0071 call RVA 00005C20
+  +0082 call RVA 0000F220
+Armor RVA 00005C20
+V08 inline: BASE=18, MULTIPLY=28, 1001 inputs, AOT/IR 1/2, Tick IL 1 -> Damage, stale Tick/Damage hits=0/0, rejected incomplete startup
