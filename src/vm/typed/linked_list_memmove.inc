@@ -210,10 +210,11 @@ Word span(Op op, uint32_t depth, const Args& input) {
             case Pointer: {
                 const auto at = take(Tag::To);
                 extent(Tag::To, at, 0);
-                // Only the low six bits are consumed inside the bound
-                // alignment helper. A pointer never enters a managed frame.
-                push(Tag::PointerBits, binder ? 0 : destination.i32_dest ? (at & 63) :
-                     reinterpret_cast<uintptr_t>(destination.address(lists, at, 0)) & 63);
+                // Model each VM destination as a 64-byte-aligned region, as
+                // for an Int32 heap array. Keep validating borrowed storage,
+                // but never let its host allocation select a managed IL branch.
+                if (!binder && !destination.i32_dest) (void)destination.address(lists, at, 0);
+                push(Tag::PointerBits, binder ? 0 : (at & 63));
                 break;
             }
             case Read: {

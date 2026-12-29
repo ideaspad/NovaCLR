@@ -445,7 +445,7 @@ bool application_signature(const Module* module, const std::vector<uint8_t>& blo
                 type = {Kind::ExceptionDispatch};
             } else {
                 const auto* name = framework_exception_name(*module, node.type_token);
-                if (!name || std::string_view(name) != "System.Exception") return false;
+                if (!name) return false;
                 type = {Kind::Exception, node.type_token};
             }
             exception = true;
@@ -517,7 +517,7 @@ bool local_reference_directions(const Module& module, const Method& method, cons
     const auto row = method.token & 0xffffffu;
     const auto& methods = module.image.methods;
     const auto count = signature.parameters.size();
-    const bool integer_instance = signature.instance && tagged_integer_parameters(signature) &&
+    const bool integer_instance = signature.instance && delegate_borrow_parameters(signature) &&
                                  integer_instance_method(module, method);
     if ((method.token >> 24) != 6 || !row || row > methods.size() || (!method.il_size && !integer_instance) ||
         !count || count > max_parameters || count != method.parameter_count) return false;
@@ -545,16 +545,18 @@ bool local_reference_directions(const Module& module, const Method& method, cons
     uint32_t references = 0;
     uint32_t handlers = 0;
     uint32_t scoped = 0;
-    // A scoped numeric borrow may never flow out through the result. The
-    // local verifier independently rejects storing an address in a field.
+    // A scoped numeric or reference borrow may never flow out through the result.
+    // The local verifier independently rejects storing an address in a field.
     const auto result = signature.result.kind;
     const bool scalar_result = result == Kind::Void || result == Kind::I32 || result == Kind::I64 ||
                                result == Kind::F32 || result == Kind::F64;
+    const bool safe_result = scalar_result || result == Kind::String || result == Kind::Object;
     for (size_t i = 0; i < count; ++i) {
         const auto parameter = signature.parameters[i];
         const bool numeric = local_integer_reference(parameter) ||
-            (!signature.instance && !method.calling_convention && linked_float_address(parameter));
-        if (scalar_result && numeric) scoped |= uint32_t{1} << i;
+            (((!signature.instance && !method.calling_convention) || integer_instance) &&
+             linked_float_address(parameter));
+        if (safe_result && (numeric || struct_field_borrow::projected(parameter))) scoped |= uint32_t{1} << i;
         if (interpolation_reference(parameter)) handlers |= uint32_t{1} << i;
         if (numeric || parameter.kind == Kind::StructAddress ||
             struct_field_borrow::projected(parameter))

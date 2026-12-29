@@ -27,9 +27,9 @@ PINNED = {
 }
 
 
-# New SDK pairs also exercise the migrated Utf8JsonReader methods.
+# The second archived set included the migrated Utf8JsonReader methods.
 JSON_IMAGES = ("System.Memory.dll", "System.Text.Encodings.Web.dll", "System.Text.Json.dll")
-PRIORITY = {
+JSON_PRIORITY = {
     "win-x64": {**PINNED["win-x64"], **dict(zip(JSON_IMAGES, (
         "5bbec55d9b01c664055180840b651b1b1f01c15f7f45ee84192b95a09f2c355b",
         "319eb068c30ae985653a31911086141f5ba26b99e0ce7ff083f455ad42d4c584",
@@ -39,6 +39,19 @@ PRIORITY = {
         "6674d8325f9f800937e253bfc607d3d1a1d6bf741f8560d761b6a9ff86742861",
         "70c0ea099b1d7cf803fd3fc2c2256747c9a446ca975b11ae45cb1f43beb72e3a",
         "0f31bc9599ef1cbcabd41a79708bd8330ded6fbffab570f8d8379fb34dfe9853",
+    ), strict=True))},
+}
+
+# Both targets use these additional implementations in the same order.
+COLLECTION_IMAGES = (
+    "System.Collections.dll",
+)
+PRIORITY = {
+    "win-x64": {**JSON_PRIORITY["win-x64"], **dict(zip(COLLECTION_IMAGES, (
+        "78d429a901a73a09cda6037befaa56b79bfa557000b2a69ba1c1210253c0b21d",
+    ), strict=True))},
+    "win-x86": {**JSON_PRIORITY["win-x86"], **dict(zip(COLLECTION_IMAGES, (
+        "5558b59175ac42e17e654e91448be70b31032e5169d70e623577a7d3a55ac6eb",
     ), strict=True))},
 }
 
@@ -57,8 +70,8 @@ def verify_framework(pair, record):
     # Offline replay accepts only complete earlier pairs or complete current
     # pairs. Always use the canonical load order, even for sorted JSON records.
     selected = record["framework_sha256"]
-    require(selected in (PRIORITY, PINNED), "framework identity")
-    pins = PRIORITY if selected == PRIORITY else PINNED
+    pins = next((group for group in (PRIORITY, JSON_PRIORITY, PINNED) if selected == group), None)
+    require(pins is not None, "framework identity")
     for target, expected in pins.items():
         folder = pair / target
         require(folder.is_dir() and {p.name for p in folder.iterdir()} == set(expected),

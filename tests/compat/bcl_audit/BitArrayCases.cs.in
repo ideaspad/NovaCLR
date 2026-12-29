@@ -1,0 +1,385 @@
+using System;
+using System.Collections;
+using System.Globalization;
+
+public static class Entry
+{
+    private static int CheckArgNull(ArgumentNullException e, string param)
+    {
+        int mask = 0;
+        if (e.ParamName == param) mask |= 1;
+        if (e.Message == $"Value cannot be null. (Parameter '{param}')") mask |= 2;
+        if (e.HResult == unchecked((int)0x80004003)) mask |= 4;
+        return mask;
+    }
+
+    private static int CheckArgRange(ArgumentOutOfRangeException e, string param, int actual, string expectedPrefix)
+    {
+        int mask = 0;
+        if (e.ParamName == param) mask |= 1;
+        if (e.ActualValue is int v && v == actual) mask |= 2;
+        if (e.Message != null && e.Message.StartsWith(expectedPrefix, StringComparison.Ordinal) &&
+            e.Message.Contains($"(Parameter '{param}')", StringComparison.Ordinal) &&
+            e.Message.Contains($"Actual value was {actual}.", StringComparison.Ordinal)) mask |= 4;
+        if (e.HResult == unchecked((int)0x80131502)) mask |= 8;
+        return mask;
+    }
+
+    private static int CheckArgEx(ArgumentException e, string param, string expectedPrefix)
+    {
+        int mask = 0;
+        if (e.ParamName == param) mask |= 1;
+        if (e.Message != null && e.Message.StartsWith(expectedPrefix, StringComparison.Ordinal)) mask |= 2;
+        if (param == null || (e.Message != null && e.Message.Contains($"(Parameter '{param}')", StringComparison.Ordinal))) mask |= 4;
+        if (e.HResult == unchecked((int)0x80070057)) mask |= 8;
+        return mask;
+    }
+
+    // 1. All 6 constructors across boundary lengths 0, 1, 31, 32, 33, 64, 100
+    public static int CtorLengths(int x)
+    {
+        int[] lengths = [0, 1, 31, 32, 33, 64, 100];
+        int h = x;
+        for (int i = 0; i < lengths.Length; i++)
+        {
+            int len = lengths[i];
+            var a = new BitArray(len);
+            var b = new BitArray(len, true);
+            var c = new BitArray(len, false);
+            var copy = new BitArray(b);
+            h = unchecked(h * 31 + a.Length + b.Count * 3 + c.Length * 5 + copy.Length * 7);
+            h = unchecked(h * 31 + (a.HasAllSet() ? 1 : 0) + (a.HasAnySet() ? 2 : 0));
+            h = unchecked(h * 31 + (b.HasAllSet() ? 4 : 0) + (b.HasAnySet() ? 8 : 0));
+            h = unchecked(h * 31 + (copy.HasAllSet() ? 16 : 0) + (copy.HasAnySet() ? 32 : 0));
+            if (len > 0)
+            {
+                h = unchecked(h * 31 + (a.Get(0) ? 1 : 0) + (b.Get(len - 1) ? 2 : 0) + (copy[len - 1] ? 4 : 0));
+                copy[0] = false;
+                // Modifying copy must not mutate b
+                h = unchecked(h * 31 + (b[0] ? 8 : 0) + (copy[0] ? 16 : 0));
+            }
+        }
+        return h;
+    }
+
+    // 2. Ctor from bool[], byte[], int[] across 0, 1, 31, 32, 33, 64, 100 lengths
+    public static int CtorArrays(int x)
+    {
+        int[] boolLens = [0, 1, 31, 32, 33, 64, 100];
+        int h = 17;
+        for (int li = 0; li < boolLens.Length; li++)
+        {
+            int len = boolLens[li];
+            var bools = new bool[len];
+            for (int i = 0; i < len; i++) bools[i] = ((x + i * 7) & 3) == 1 || i == len - 1;
+            var ba = new BitArray(bools);
+            h = unchecked(h * 31 + ba.Length);
+            for (int i = 0; i < len; i++)
+                h = unchecked(h * 31 + (ba[i] == bools[i] ? 1 : 0) + (ba.Get(i) ? 2 : 0));
+            h = unchecked(h * 31 + (ba.HasAllSet() ? 4 : 0) + (ba.HasAnySet() ? 8 : 0));
+        }
+        var emptyBytes = new BitArray(new byte[0]);
+        var bytes = new BitArray(new byte[] { (byte)x, 0xA5, 0x00, 0xFF, 0x81 });
+        var emptyInts = new BitArray(new int[0]);
+        var ints = new BitArray(new int[] { x, unchecked((int)0xF0F00F0F), 0, -1 });
+        h = unchecked(h * 31 + emptyBytes.Length + bytes.Length + emptyInts.Length + ints.Length);
+        for (int i = 0; i < bytes.Length; i++) h = unchecked(h * 31 + (bytes[i] ? 1 : 0));
+        for (int i = 0; i < ints.Length; i++) h = unchecked(h * 31 + (ints[i] ? 1 : 0));
+        return h;
+    }
+
+    // 3. Get, Set, indexer, SetAll, HasAllSet, HasAnySet across word boundaries
+    public static int GetSetFill(int x)
+    {
+        int[] lengths = [0, 1, 31, 32, 33, 64, 100];
+        int h = 23;
+        for (int li = 0; li < lengths.Length; li++)
+        {
+            int len = lengths[li];
+            var ba = new BitArray(len);
+            ba.SetAll(true);
+            h = unchecked(h * 31 + (ba.HasAllSet() ? 1 : 0) + (ba.HasAnySet() ? 2 : 0));
+            if (len > 0)
+            {
+                int mid = len / 2;
+                ba.Set(mid, false);
+                h = unchecked(h * 31 + (ba.HasAllSet() ? 4 : 0) + (ba.HasAnySet() ? 8 : 0) + (ba.Get(mid) ? 16 : 0));
+                ba[mid] = true;
+                h = unchecked(h * 31 + (ba.HasAllSet() ? 32 : 0));
+                ba.SetAll(false);
+                h = unchecked(h * 31 + (ba.HasAllSet() ? 64 : 0) + (ba.HasAnySet() ? 128 : 0));
+                int idx = (int)((uint)x % (uint)len);
+                ba[idx] = true;
+                h = unchecked(h * 31 + (ba.HasAnySet() ? 256 : 0) + (ba.Get(idx) ? 512 : 0));
+            }
+            else
+            {
+                ba.SetAll(false);
+                h = unchecked(h * 31 + (ba.HasAllSet() ? 64 : 0) + (ba.HasAnySet() ? 128 : 0));
+            }
+        }
+        return h;
+    }
+
+    // 4. Length shrink/grow masking tail bits, including >1024-byte shrink (Array.Resize branch)
+    public static int LengthResizeMask(int x)
+    {
+        int h = 0;
+        var ba = new BitArray(100, true);
+        ba[31] = (x & 1) != 0;
+        ba[32] = (x & 2) != 0;
+        ba[63] = (x & 4) != 0;
+        ba[64] = (x & 8) != 0;
+        // Shrink across word boundary, then regrow: discarded bits MUST stay false
+        ba.Length = 33;
+        h = unchecked(h * 31 + ba.Length + (ba.HasAllSet() ? 1 : 0) + (ba[32] ? 2 : 0));
+        ba.Length = 100;
+        for (int i = 33; i < 100; i++)
+            if (ba[i]) return -1000 - i;
+        h = unchecked(h * 31 + (ba[31] ? 4 : 0) + (ba[32] ? 8 : 0) + (ba[33] ? 16 : 0) + (ba[99] ? 32 : 0));
+
+        // Shrink to 0 and grow back to 65
+        ba.Length = 0;
+        h = unchecked(h * 31 + (ba.HasAllSet() ? 64 : 0) + (ba.HasAnySet() ? 128 : 0));
+        ba.Length = 65;
+        if (ba.HasAnySet()) return -2000;
+
+        // Large buffer shrink (> 1024 bytes = 8192 bits) exercises Array.Resize shrink path
+        var big = new BitArray(9000, true);
+        big.Length = 35;
+        if (!big.HasAllSet()) return -3000;
+        big.Length = 64;
+        for (int i = 0; i < 64; i++)
+            if (big[i] != (i < 35)) return -4000 - i;
+        return unchecked(h * 31 + big.Length + big.Count);
+    }
+
+    // 5. And, Or, Xor, Not across word boundaries + fluent return identity + tail bit masking
+    public static int BitwiseOps(int x)
+    {
+        int[] lengths = [0, 1, 31, 32, 33, 64, 100];
+        int h = 37;
+        for (int li = 0; li < lengths.Length; li++)
+        {
+            int len = lengths[li];
+            var a = new BitArray(len);
+            var b = new BitArray(len);
+            for (int i = 0; i < len; i++)
+            {
+                a[i] = ((x + i * 3) & 1) != 0;
+                b[i] = ((x + i * 5) & 2) != 0;
+            }
+            var aCopy = new BitArray(a);
+            var rAnd = a.And(b);
+            if (!object.ReferenceEquals(rAnd, a)) return -10;
+            for (int i = 0; i < len; i++) h = unchecked(h * 31 + (a[i] ? 1 : 0));
+
+            var rOr = a.Or(aCopy);
+            if (!object.ReferenceEquals(rOr, a)) return -20;
+            var rXor = a.Xor(b);
+            if (!object.ReferenceEquals(rXor, a)) return -30;
+            var rNot = a.Not();
+            if (!object.ReferenceEquals(rNot, a)) return -40;
+
+            // Verify Not properly masked tail bits by growing and checking new bits are 0
+            a.Length = len + 17;
+            for (int i = len; i < len + 17; i++)
+                if (a[i]) return -50 - i;
+            for (int i = 0; i < len; i++) h = unchecked(h * 31 + (a[i] ? 1 : 0));
+        }
+        return h;
+    }
+
+    // 6. LeftShift and RightShift across word boundaries (0, 1, 5, 31, 32, 33, 63, 64, 99, 100, 150)
+    public static int ShiftOps(int x)
+    {
+        int[] lengths = [0, 1, 31, 32, 33, 64, 100];
+        int[] shifts = [0, 1, 5, 31, 32, 33, 63, 64, 99, 100, 150];
+        int h = 53;
+        for (int li = 0; li < lengths.Length; li++)
+        {
+            int len = lengths[li];
+            var seed = new BitArray(len);
+            for (int i = 0; i < len; i++) seed[i] = ((x ^ (i * 13)) & 5) == 1 || i == 0 || i == len - 1;
+            for (int si = 0; si < shifts.Length; si++)
+            {
+                int s = shifts[si];
+                var l = new BitArray(seed);
+                var r = new BitArray(seed);
+                if (!object.ReferenceEquals(l.LeftShift(s), l)) return -11;
+                if (!object.ReferenceEquals(r.RightShift(s), r)) return -12;
+                for (int i = 0; i < len; i++)
+                {
+                    bool expL = i >= s && seed[i - s];
+                    bool expR = (i + s) < len && seed[i + s];
+                    if (l[i] != expL) return -1000 - li * 100 - si;
+                    if (r[i] != expR) return -2000 - li * 100 - si;
+                }
+                h = unchecked(h * 31 + (l.HasAnySet() ? 1 : 0) + (r.HasAnySet() ? 2 : 0));
+            }
+        }
+        return h;
+    }
+
+    // 7. CopyTo int[], byte[], bool[] at 0 and non-zero offsets across lengths 0, 1, 31, 32, 33, 64, 100
+    public static int CopyToAll(int x)
+    {
+        int[] lengths = [0, 1, 31, 32, 33, 64, 100];
+        int h = 71;
+        for (int li = 0; li < lengths.Length; li++)
+        {
+            int len = lengths[li];
+            var ba = new BitArray(len);
+            for (int i = 0; i < len; i++) ba[i] = ((x + i * 11) & 3) != 0;
+            // Also test after Not() so tail bits would show up if unmasked!
+            ba.Not();
+
+            int intNeed = (len + 31) / 32;
+            var dstInt = new int[intNeed + 2];
+            dstInt[0] = 0x12345678;
+            dstInt[intNeed + 1] = unchecked((int)0x9ABCDEF0);
+            ba.CopyTo(dstInt, 1);
+            for (int i = 0; i < dstInt.Length; i++) h = unchecked(h * 31 + dstInt[i]);
+
+            int byteNeed = (len + 7) / 8;
+            var dstByte = new byte[byteNeed + 2];
+            dstByte[0] = 0x5A;
+            dstByte[byteNeed + 1] = 0xA5;
+            ba.CopyTo(dstByte, 1);
+            for (int i = 0; i < dstByte.Length; i++) h = unchecked(h * 31 + dstByte[i]);
+
+            var dstBool = new bool[len + 2];
+            dstBool[0] = true;
+            dstBool[len + 1] = true;
+            ba.CopyTo(dstBool, 1);
+            for (int i = 0; i < dstBool.Length; i++) h = unchecked(h * 31 + (dstBool[i] ? 1 : 0));
+        }
+        return h;
+    }
+
+    // 8. Clone, IsReadOnly, IsSynchronized, SyncRoot, GC rooting across GC.Collect()
+    public static int ClonePropsGc(int x)
+    {
+        var a = new BitArray(67, true);
+        a[0] = (x & 1) != 0;
+        a[33] = false;
+        a[66] = (x & 2) != 0;
+        var clone = (BitArray)a.Clone();
+        GC.Collect();
+        a[1] = false;
+        GC.Collect();
+        int mask = 0;
+        if (!a.IsReadOnly) mask |= 1;
+        if (!a.IsSynchronized) mask |= 2;
+        if (object.ReferenceEquals(a.SyncRoot, a)) mask |= 4;
+        if (!object.ReferenceEquals(clone, a)) mask |= 8;
+        if (clone.Length == 67 && clone.Count == 67) mask |= 16;
+        if (clone[1] && !a[1]) mask |= 32;
+        if (clone[0] == a[0] && !clone[33] && clone[66] == a[66]) mask |= 64;
+        return mask;
+    }
+
+    // 9. Exact .NET 10.0.14 exception parity: ParamName, ActualValue, Message, HResult
+    public static int ExceptionParity(int x)
+    {
+        int neg = x < 0 ? x : -1 - (x & 7);
+        int ok = 0;
+        // Negative ctor lengths
+        try { _ = new BitArray(neg); return -1; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "length", neg, "length ('") == 15) ok |= 1; }
+        try { _ = new BitArray(neg, true); return -2; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "length", neg, "length ('") == 15) ok |= 2; }
+
+        // Null ctors
+        try { _ = new BitArray((bool[])null); return -3; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "values") == 7) ok |= 4; }
+        try { _ = new BitArray((byte[])null); return -4; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "bytes") == 7) ok |= 8; }
+        try { _ = new BitArray((int[])null); return -5; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "values") == 7) ok |= 16; }
+        try { _ = new BitArray((BitArray)null); return -6; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "bits") == 7) ok |= 32; }
+
+        var ba = new BitArray(33, true);
+        // Get / Set / indexer OOB (negative and >= Length)
+        try { _ = ba.Get(neg); return -7; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "index", neg, "Index was out of range.") == 15) ok |= 64; }
+        try { _ = ba[33]; return -8; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "index", 33, "Index was out of range.") == 15) ok |= 128; }
+        try { ba.Set(33, false); return -9; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "index", 33, "Index was out of range.") == 15) ok |= 256; }
+
+        // Length negative
+        try { ba.Length = neg; return -10; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "value", neg, "value ('") == 15) ok |= 512; }
+
+        // Shifts negative
+        try { ba.LeftShift(neg); return -11; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "count", neg, "count ('") == 15) ok |= 1024; }
+        try { ba.RightShift(neg); return -12; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "count", neg, "count ('") == 15) ok |= 2048; }
+
+        // Bitwise null & mismatched length
+        try { ba.And(null); return -13; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "value") == 7) ok |= 4096; }
+        try { ba.Or(null); return -14; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "value") == 7) ok |= 8192; }
+        try { ba.Xor(null); return -15; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "value") == 7) ok |= 16384; }
+
+        var other = new BitArray(32);
+        try { ba.And(other); return -16; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Array lengths must be the same.") == 15) ok |= 32768; }
+        try { ba.Or(other); return -17; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Array lengths must be the same.") == 15) ok |= 65536; }
+        try { ba.Xor(other); return -18; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Array lengths must be the same.") == 15) ok |= 131072; }
+
+        // CopyTo null, negative index, short int[]/byte[]/bool[], unsupported object[], multi-dim int[,]
+        try { ba.CopyTo(null, 0); return -19; }
+        catch (ArgumentNullException e) { if (CheckArgNull(e, "array") == 7) ok |= 262144; }
+        try { ba.CopyTo(new int[2], neg); return -20; }
+        catch (ArgumentOutOfRangeException e) { if (CheckArgRange(e, "index", neg, "index ('") == 15) ok |= 524288; }
+        try { ba.CopyTo(new int[1], 0); return -21; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Offset and length were out of bounds") == 15) ok |= 1048576; }
+        try { ba.CopyTo(new byte[4], 0); return -22; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Offset and length were out of bounds") == 15) ok |= 2097152; }
+        try { ba.CopyTo(new bool[32], 0); return -23; }
+        catch (ArgumentException e) { if (CheckArgEx(e, null, "Offset and length were out of bounds") == 15) ok |= 4194304; }
+        try { ba.CopyTo(new object[33], 0); return -24; }
+        catch (ArgumentException e) { if (CheckArgEx(e, "array", "Only supported array types for CopyTo on BitArrays are Boolean[], Int32[] and Byte[].") == 15) ok |= 8388608; }
+        try { ba.CopyTo(new int[2, 2], 0); return -25; }
+        catch (ArgumentException e) { if (CheckArgEx(e, "array", "Only single dimensional arrays are supported") == 15) ok |= 16777216; }
+
+        // Null receiver -> NullReferenceException
+        BitArray emptyRef = null;
+        try { _ = emptyRef.Length; return -26; }
+        catch (NullReferenceException) { ok |= 33554432; }
+        return ok;
+    }
+
+    // 10. Escape test for C ABI recovery verification
+    public static int EscapeRange(int x)
+    {
+        if (x < 0)
+        {
+            var ba = new BitArray(x);
+            return ba.Length;
+        }
+        var ok = new BitArray(x & 63, true);
+        ok.Not().LeftShift(3);
+        return ok.Length + (ok.HasAnySet() ? 1 : 0);
+    }
+
+    public static void Main()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Converter<int, int>[] cases = [
+            CtorLengths, CtorArrays, GetSetFill, LengthResizeMask,
+            BitwiseOps, ShiftOps, CopyToAll, ClonePropsGc, ExceptionParity
+        ];
+        foreach (var f in cases)
+            Console.WriteLine("Entry\t" + f.Method.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, f)));
+    }
+}

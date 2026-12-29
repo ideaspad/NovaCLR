@@ -14,6 +14,7 @@
 #include "metadata/method_identity.h"
 #include "metadata/numeric_interfaces.h"
 #include "vm/typed/type_attributes.h"
+#include "vm/typed/custom_exception.h"
 #include "vm/typed/bind_extension.h"
 #include "vm/typed/calendar_types.h"
 #include "vm/typed/generic.h"
@@ -28,12 +29,15 @@
 #include "vm/typed/linked_sequence.h"
 #include "vm/typed/linked_interpolation.h"
 #include "vm/typed/linked_date_format.h"
+#include "vm/typed/enum_bind.h"
+#include "vm/typed/linked_timespan_text.h"
 #include "vm/typed/interpolation_scope.h"
 #include "vm/typed/integer_try_format.h"
 #include "vm/typed/linked_span.h"
 #include "vm/typed/linked_stream_array.h"
 #include "vm/typed/linked_span_transfer.h"
 #include "vm/typed/linked_kvp.h"
+#include "vm/typed/linked_hash_code.h"
 #include "vm/typed/linked_span_order.h"
 #include "vm/typed/linked_guid.h"
 #include "vm/typed/linked_bit_converter.h"
@@ -43,6 +47,7 @@
 #include "vm/typed/linked_list_item.h"
 #include "vm/typed/linked_stack.h"
 #include "vm/typed/linked_queue.h"
+#include "vm/typed/linked_sorted_list.h"
 #include "vm/typed/linked_value_array.h"
 #include "vm/typed/linked_array_fill.h"
 #include "vm/typed/linked_string_reader.h"
@@ -50,7 +55,9 @@
 #include "vm/typed/linked_decimal_calc.h"
 #include "vm/typed/property_invoke.h"
 #include "vm/typed/parameter_invoke.h"
+#include "vm/typed/field_invoke.h"
 #include "vm/typed/linked_type_query.h"
+#include "vm/typed/linked_convert_base64.h"
 #include "vm/typed/registered_matrix.h"
 #include "vm/typed/private_references.h"
 #include "vm/typed/generic_matrix.h"
@@ -58,6 +65,7 @@
 #include "vm/typed/linked_thread_pool.h"
 #include "vm/typed/linked_json_writer.h"
 #include "vm/typed/linked_string_slice.h"
+#include "vm/typed/linked_bit_array.h"
 #include "vm/typed/linked_path.h"
 #include "vm/typed/linked_encoding.h"
 #include "vm/typed/linked_cancellation.h"
@@ -65,15 +73,25 @@
 #include "vm/typed/linked_convert_hex.h"
 #include "vm/typed/linked_crypto.h"
 #include "vm/typed/linked_string_edit.h"
+#include "vm/typed/linked_string_ops.h"
+#include "vm/typed/linked_sha_hash.h"
+#include "vm/typed/linked_hmac_hash.h"
 #include "vm/typed/linked_vector_io.h"
 #include "vm/typed/linked_binary.h"
 #include "vm/typed/linked_record.h"
 #include "vm/typed/linked_stopwatch.h"
 #include "vm/typed/linked_random.h"
 #include "vm/typed/linked_environment.h"
+#include "vm/typed/linked_version.h"
+#include "vm/typed/linked_binary_io.h"
+#include "vm/typed/linked_os.h"
+#include "vm/typed/linked_encoding_wide.h"
 #include "vm/typed/linked_tuple_read.h"
 #include "vm/typed/linked_delegate_iteration.h"
 #include "vm/typed/linked_weak_ref.h"
+#include "vm/typed/linked_time_format.h"
+#include "vm/typed/linked_resource.h"
+#include "vm/typed/linked_dto_format.h"
 #include "vm/typed/tuple_bind.h"
 #include "vm/typed/list_value.h"
 #include "vm/typed/list_interface.h"
@@ -85,6 +103,7 @@
 #include "vm/typed/dictionary_mutation.h"
 #include "metadata/field_data.h"
 #include "vm/typed/linked_linked_list.h"
+#include "vm/typed/linked_priority_queue.h"
 #include "metadata/user_string.h"
 #include "vm/typed/delegate_bind.h"
 
@@ -102,13 +121,18 @@
 #include "vm/typed/linked_value_awaiter.inc"
 #include "vm/typed/linked_nullable.inc"
 #include "vm/typed/linked_array_segment.inc"
+#include "vm/typed/linked_lazy_bind.inc"
 #include "vm/typed/linked_record.inc"
 #include "vm/typed/linked_random.inc"
+#include "vm/typed/linked_binary_io.inc"
+#include "vm/typed/linked_binary_io_run.inc"
+#include "vm/typed/linked_os.inc"
 #include "vm/typed/linked_vector_io.inc"
 #include "vm/typed/linked_span_transfer.inc"
 #include "vm/typed/linked_date_format.inc"
 #include "vm/typed/linked_cancellation.inc"
 #include "vm/typed/linked_binary.inc"
+#include "vm/typed/linked_dto_format.inc"
 
 namespace novaclr::vm {
 namespace {
@@ -381,6 +405,8 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::unique_ptr<typed::DictionaryLookup> dictionary_lookup;
     std::unique_ptr<typed::DictionaryMutation> dictionary_mutation;
     std::unique_ptr<typed::LinkedHashSet> hash_set;
+    std::unique_ptr<typed::LinkedPriorityQueue> priority_queue;
+    std::map<std::pair<const Image*, uint32_t>, typed::LinkedPriorityQueueSite> priority_queue_sites;
 
 #include "vm/typed/linked_composite.inc"
     std::array<std::unique_ptr<typed::DictionaryCursor>, typed::DictionaryCursor::Variants> dictionary_cursors;
@@ -390,6 +416,8 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::SetSlot>> set_slots;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::PropertyInvocation>> property_sites;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::ParameterInvocation>> parameter_sites;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::FieldInvocation>> field_sites;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::FieldInvocation>> field_member_sites;
     std::map<std::pair<const Image*, const Method*>, std::pair<uint32_t, uint32_t>> property_slots;
     std::set<const Image*> registered_framework;
     const Method* vector_entry = nullptr;
@@ -400,6 +428,11 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::map<ArraySite, std::unique_ptr<typed::LinkedNullable>> nullable_calls;
     std::map<ArraySite, std::unique_ptr<typed::LinkedKeyValuePair>> kvp_calls;
     std::map<ArraySite, std::unique_ptr<typed::LinkedArraySegment>> array_segment_calls;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedLazy>> lazy_calls;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedLazy>> lazy_tostring_calls;
+    std::map<ArraySite, std::unique_ptr<typed::LinkedHashCode>> hash_code_calls;
+    std::map<std::tuple<const Image*, uint32_t, uint32_t>, std::unique_ptr<typed::LinkedTimeSpanText>> timespan_texts;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedTimeSpanText>> boxed_timespan_texts;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedValueAwaiter>> value_awaiters;
     std::map<std::pair<const Image*, uint32_t>, const Method*> environment_sites;
     std::map<std::pair<const Image*, uint32_t>, const Method*> runtime_service_sites;
@@ -1487,18 +1520,21 @@ struct ManagedCalls::Index final : typed::LinkedModules {
             // check both System.Exception TypeRefs before ignoring a RID change.
             typed::LinkedSignature requested, defined;
             const auto* data = image.bytes.data() + method.signature_offset;
+            const auto same_slot = [&](typed::Type a, typed::Type b) {
+                if (a == b) return true;
+                if (a.kind != typed::Kind::Exception || b.kind != typed::Kind::Exception) return false;
+                const auto* left = typed::framework_exception_name(from.view(), a.token);
+                const auto* right = typed::framework_exception_name(module.view(), b.token);
+                return left && right && std::string_view(left) == std::string_view(right);
+            };
             if (module.identity == core_identity || from.identity == core_identity ||
                 !typed::linked_exception_signature(from.view(), ref.signature, requested) ||
                 !typed::linked_exception_signature(module.view(), {data, data + method.signature_size}, defined) ||
                 requested.result != defined.result || requested.parameters != defined.parameters ||
-                requested.signature.result.kind != defined.signature.result.kind ||
+                !same_slot(requested.signature.result, defined.signature.result) ||
                 !std::equal(requested.signature.parameters.begin(), requested.signature.parameters.end(),
                             defined.signature.parameters.begin(), defined.signature.parameters.end(),
-                            [](typed::Type a, typed::Type b) {
-                                // Only an independently resolved Exception can differ by token.
-                                // The ByRef tag alone does not identify the borrowed element.
-                                return a == b || (a.kind == typed::Kind::Exception && b.kind == typed::Kind::Exception);
-                            }))
+                            same_slot))
                 throw ParseError{4, method.signature_offset, "mismatched managed signature"};
         }
         return {&image, &method, {}, binding.hierarchy.size() > 1};
@@ -1557,9 +1593,19 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::map<const Image*, std::shared_ptr<const typed::LinkedRandom::Graph>> random_graphs;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedRandom>> randoms;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedEnvironment>> environment_readonly_sites;
+    std::map<const Image*, std::shared_ptr<const typed::LinkedVersion::Program>> version_programs;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedVersion>> versions;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedBinaryIO>> binary_io_sites;
+    std::map<std::pair<const Image*, uint32_t>, std::pair<const typed::LinkedBinaryIO*, const typed::LinkedBinaryIO*>> binary_io_dispose_sites;
+    std::unique_ptr<typed::LinkedBinaryIO> binary_reader_dispose;
+    std::unique_ptr<typed::LinkedBinaryIO> binary_writer_dispose;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedOs>> os_sites;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedTupleRead>> tuple_reads;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedDelegateIteration>> iterations;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedWeakReference>> weak_refs;
+    std::map<std::tuple<const Image*, uint32_t, uint32_t>, std::unique_ptr<typed::LinkedTimeFormat>> time_formats;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedTimeFormat>> boxed_time_formats;
+    std::map<std::tuple<const Image*, uint32_t, uint32_t>, std::unique_ptr<const typed::LinkedDtoFormat>> dto_formats;
     struct ReflectedTypes {
         std::map<uint32_t, ReflectedGeneric> tokens;
         std::map<std::pair<uint32_t, uint32_t>, uint32_t> definitions;  // Image and TypeDef RID.
@@ -1570,6 +1616,12 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::map<uint32_t, std::pair<const typed::Module*, uint32_t>> registered_definitions;
     std::map<uint32_t, std::unique_ptr<typed::LinkedStringSlice>> string_slices;
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedStringSlice*> string_slice_sites;
+    std::shared_ptr<const typed::LinkedBitArray::Program> bit_array_program;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedBitArray>> bit_arrays;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedBitArray*> bit_array_sites;
+    std::map<const Image*, std::shared_ptr<const typed::LinkedConvertBase64::Shared>> convert_base64_shared;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedConvertBase64>> convert_base64s;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedConvertBase64*> convert_base64_sites;
     std::map<uint32_t, std::unique_ptr<typed::LinkedPath>> path_graphs;
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedPath*> path_sites;
     std::unique_ptr<typed::LinkedEncoding> encoding_program;
@@ -1588,17 +1640,28 @@ struct ManagedCalls::Index final : typed::LinkedModules {
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedCrypto*> crypto_sites;
     std::map<uint32_t, std::unique_ptr<typed::LinkedStringEdit>> string_edits;
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedStringEdit*> string_edit_sites;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedStringOps>> string_ops;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedStringOps*> string_ops_sites;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedShaHash>> sha_hash_graphs;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedShaHash*> sha_hash_sites;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedHmacHash>> hmac_hash_graphs;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedHmacHash*> hmac_hash_sites;
     std::map<uint32_t, std::unique_ptr<typed::LinkedManifest>> manifests;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedThreadPool>> thread_pool_sites;
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedManifest*> manifest_sites;
     std::unique_ptr<typed::LinkedJsonWriter> json_writer_disposer;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedJsonWriter>> json_writer_sites;
+    std::unique_ptr<typed::LinkedEncodingWide> encoding_wide_program;
+    std::map<uint32_t, std::unique_ptr<typed::LinkedEncodingWide>> encodings_wide;
+    std::map<std::pair<const Image*, uint32_t>, const typed::LinkedEncodingWide*> encoding_wide_sites;
     std::unique_ptr<typed::LinkedTypeTest> type_test;
     std::set<std::pair<const Image*, uint32_t>> type_test_sites;
     std::shared_ptr<const typed::LinkedDecimalCalc::Program> decimal_calc_program;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedDecimalCalc>> decimal_calc_sites;
     std::map<std::pair<const Method*, uint8_t>, std::unique_ptr<typed::LinkedListAdd>> capacity_entries;
     std::map<std::pair<const Image*, uint32_t>, const typed::LinkedListAdd*> capacity_sites;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedSortedList>> sorted_list_sites;
+    std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedSortedList>> sorted_list_view_sites;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedBuilderAppend>> append_sites;
     std::shared_ptr<const typed::LinkedStringWriter::CoreGraph> string_writer_graph;
     std::map<std::pair<const Image*, uint32_t>, std::unique_ptr<typed::LinkedStringWriter>> string_writer_sites;
@@ -2031,6 +2094,44 @@ const typed::ParameterInvocation* ManagedCalls::bind_parameter(const typed::Modu
     return index_->parameter_sites.emplace(key, std::move(body)).first->second.get();
 }
 
+const typed::FieldInvocation* ManagedCalls::field_site(const Image& caller, uint32_t token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->field_sites.find({&caller, token});
+    return found == index_->field_sites.end() ? nullptr : found->second.get();
+}
+
+const typed::FieldInvocation* ManagedCalls::bind_field(const typed::Module& caller, uint32_t token) {
+    if (const auto* cached = field_site(caller.image, token)) return cached;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(caller.pe, caller.tables, token, ref) ||
+        ref.type != "System.Reflection.FieldInfo" || !typed::FieldInvocation::field_candidate(ref.name))
+        return nullptr;
+    const auto target = reflection_target(caller, token, ref);
+    if (!target.first) return nullptr;
+    auto body = std::make_unique<typed::FieldInvocation>(*target.first, target.second);
+    const auto key = std::make_pair(&caller.image, token);
+    return index_->field_sites.emplace(key, std::move(body)).first->second.get();
+}
+
+const typed::FieldInvocation* ManagedCalls::field_member_site(const Image& caller, uint32_t token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->field_member_sites.find({&caller, token});
+    return found == index_->field_member_sites.end() ? nullptr : found->second.get();
+}
+
+const typed::FieldInvocation* ManagedCalls::bind_field_member(const typed::Module& caller, uint32_t token) {
+    if (const auto* cached = field_member_site(caller.image, token)) return cached;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(caller.pe, caller.tables, token, ref) ||
+        ref.type != "System.Reflection.MemberInfo" || !typed::FieldInvocation::member_candidate(ref.name))
+        return nullptr;
+    const auto target = reflection_target(caller, token, ref);
+    if (!target.first) return nullptr;
+    auto body = std::make_unique<typed::FieldInvocation>(*target.first, target.second);
+    const auto key = std::make_pair(&caller.image, token);
+    return index_->field_member_sites.emplace(key, std::move(body)).first->second.get();
+}
+
 void ManagedCalls::register_property_slot(const Image& caller, const Method& declaration,
                                           uint32_t method, uint32_t owner) {
     if (!index_ || !method || !owner) throw ParseError{3, 0, "invalid property projection"};
@@ -2362,6 +2463,88 @@ const typed::LinkedArraySegment* ManagedCalls::bind_array_segment(
     auto graph = std::make_unique<typed::LinkedArraySegment>(core.view(), closed.declaring_type,
                                                              closed.method_token, call);
     return index_->array_segment_calls.emplace(std::move(key), std::move(graph)).first->second.get();
+}
+
+const typed::LinkedLazy* ManagedCalls::lazy(const Image& caller, uint32_t token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->lazy_calls.find({&caller, token});
+    return found == index_->lazy_calls.end() ? nullptr : found->second.get();
+}
+
+const typed::LinkedLazy* ManagedCalls::lazy_tostring(const Image& caller, uint32_t payload_token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->lazy_tostring_calls.find({&caller, payload_token});
+    return found == index_->lazy_tostring_calls.end() ? nullptr : found->second.get();
+}
+
+const typed::LinkedLazy* ManagedCalls::bind_lazy(const typed::Module& source, uint32_t token) {
+    const auto call = typed::LinkedLazy::candidate(source, token);
+    if (call.builtin != typed::Builtin::LinkedLazy) return nullptr;
+    if (const auto* cached = lazy(source.image, token)) return cached;
+    if (std::none_of(images_.begin(), images_.end(), [](const Image* image) {
+        return image->assembly_name == "System.Private.CoreLib";
+    })) throw ParseError{5, 0, "missing System.Private.CoreLib for System.Lazy<T>"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const auto& from = *index_->by_image.at(&source.image);
+    const auto path = metadata::read_linked_generic_ref(from.pe, from.tables, token);
+    const bool meta = typed::lazy_is_metadata(call.owner.token);
+    const std::string_view expected_type = meta ? "System.Lazy`2" : "System.Lazy`1";
+    if (!path.assembly_ref || path.type != expected_type)
+        throw ParseError{4, 0, "invalid lazy declaration"};
+    const auto assembly = metadata::read_assembly_ref(from.pe, from.tables, path.assembly_ref);
+    const auto target = index_->catalog.resolve(assembly, path.type);
+    const auto& core = *index_->modules.at(target.module);
+    if ((assembly != runtime_identity && assembly != core_identity) || core.identity != core_identity ||
+        core.module_init || (index_->private_scope && !index_->registered_framework.count(&core.image)))
+        throw ParseError{4, 0, "invalid lazy CoreLib scope"};
+
+    const auto& view = core.view();
+    const uint32_t lazy1 = typed::lazy_detail::find_core_type(view, "System", "Lazy`1");
+    const uint32_t lazy2 = meta ? typed::lazy_detail::find_core_type(view, "System", "Lazy`2") : 0u;
+    const uint32_t helper = typed::lazy_detail::find_core_type(view, "System", "LazyHelper");
+    const uint32_t resolved_owner = 0x02000000u | target.type_rid;
+    if (!lazy1 || !helper || (meta && !lazy2) || resolved_owner != (meta ? lazy2 : lazy1))
+        throw ParseError{4, 0, "invalid lazy CoreLib type definition"};
+
+    const auto closed = metadata::close_instance_hierarchy(from.pe, from.tables, token, core.pe, core.tables,
+        {}, {}, index_->catalog);
+    if (closed.origin.token != token || closed.origin.mvid != source.image.mvid ||
+        closed.target_mvid != core.image.mvid || closed.target_assembly != core.image.assembly_identity ||
+        closed.referenced_module != target.module || closed.declaring_module != target.module ||
+        closed.hierarchy.size() != 1 || closed.declaring_type != resolved_owner ||
+        closed.declaring_arguments.size() != (meta ? 2u : 1u) || !closed.arguments.empty())
+        throw ParseError{4, 0, "invalid lazy closure"};
+    if (core.needs_init(core.image.methods.at((closed.method_token & 0xffffffu) - 1u)))
+        throw ParseError{5, 0, "unsupported lazy initializer"};
+    auto graph = std::make_unique<typed::LinkedLazy>(view, lazy1, lazy2, helper,
+                                                     closed.method_token, call, source);
+    return index_->lazy_calls.emplace(std::make_pair(&source.image, token), std::move(graph)).first->second.get();
+}
+
+const typed::LinkedLazy* ManagedCalls::bind_lazy_tostring(
+    const typed::Module& source, typed::Type lazy_type, uint32_t object_tostring_member) {
+    const auto call = typed::LinkedLazy::tostring_candidate(source, lazy_type, object_tostring_member);
+    if (call.builtin != typed::Builtin::LinkedLazy) return nullptr;
+    if (const auto* cached = lazy_tostring(source.image, lazy_type.token)) return cached;
+    if (std::none_of(images_.begin(), images_.end(), [](const Image* image) {
+        return image->assembly_name == "System.Private.CoreLib";
+    })) throw ParseError{5, 0, "missing System.Private.CoreLib for System.Lazy<T>.ToString"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const auto target = index_->catalog.resolve(core_identity, "System.Lazy`1");
+    const auto& core = *index_->modules.at(target.module);
+    if (core.identity != core_identity || core.module_init ||
+        (index_->private_scope && !index_->registered_framework.count(&core.image)))
+        throw ParseError{4, 0, "invalid lazy ToString CoreLib scope"};
+    const auto& view = core.view();
+    const uint32_t lazy1 = 0x02000000u | target.type_rid;
+    const uint32_t lazy2 = typed::lazy_is_metadata(lazy_type.token)
+        ? typed::lazy_detail::find_core_type(view, "System", "Lazy`2") : 0u;
+    const uint32_t helper = typed::lazy_detail::find_core_type(view, "System", "LazyHelper");
+    const uint32_t tostring_tok = typed::lazy_detail::find_core_method(view, lazy1, "ToString", {0x20, 0, 0x0e});
+    auto graph = std::make_unique<typed::LinkedLazy>(view, lazy1, lazy2, helper,
+                                                     tostring_tok, call, source);
+    return index_->lazy_tostring_calls.emplace(std::make_pair(&source.image, lazy_type.token),
+                                               std::move(graph)).first->second.get();
 }
 
 const typed::LinkedValueAwaiter* ManagedCalls::value_awaiter(const Image& caller, uint32_t token) const {
@@ -3224,7 +3407,8 @@ std::shared_ptr<const typed::LinkedSequence> ManagedCalls::bind_sequence(
          ref.name != "First" && ref.name != "FirstOrDefault" &&
          ref.name != "Single" && ref.name != "SingleOrDefault" &&
          ref.name != "Last" && ref.name != "LastOrDefault" &&
-         ref.name != "ElementAt" && ref.name != "ElementAtOrDefault") ||
+         ref.name != "ElementAt" && ref.name != "ElementAtOrDefault" &&
+         ref.name != "Contains" && ref.name != "Skip" && ref.name != "Take") ||
         ref.assembly != "System.Linq, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0")
         return {};
     if (!index_) index_ = std::make_unique<Index>(images_);
@@ -3441,6 +3625,116 @@ const typed::LinkedVectorIO* ManagedCalls::bind_vector_io(const typed::Module& s
     return index_->vector_io_sites.emplace(std::make_pair(&source.image, token), std::move(graph)).first->second.get();
 }
 
+const typed::LinkedBinaryIO* ManagedCalls::binary_io(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->binary_io_sites.find({&source, member});
+    return it == index_->binary_io_sites.end() ? nullptr : it->second.get();
+}
+
+const typed::LinkedBinaryIO* ManagedCalls::bind_binary_io(const typed::Module& source, uint32_t member) {
+    if (const auto* cached = binary_io(source.image, member)) return cached;
+    typed::LinkedBinaryIO::Request req;
+    if (!typed::LinkedBinaryIO::parse_request(source, member, req)) return nullptr;
+    const auto loaded = [&](std::string_view name) {
+        return std::any_of(images_.begin(), images_.end(), [&](const Image* image) {
+            return image->assembly_name == name;
+        });
+    };
+    const bool has_core = loaded("System.Private.CoreLib");
+    const bool has_runtime = loaded("System.Runtime");
+    if (!has_runtime) return nullptr;
+    if (!has_core) throw ParseError{5, 0, "incomplete binary I/O dependencies"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const auto& core = *index_->modules.at(index_->catalog.bind(core_identity));
+    if (core.identity != core_identity || core.module_init)
+        throw ParseError{4, 0, "invalid binary I/O CoreLib"};
+    constexpr std::string_view required_types[] = {
+        "System.IO.BinaryReader", "System.IO.BinaryWriter", "System.IO.Stream",
+        "System.IO.MemoryStream", "System.Text.Encoding", "System.Span`1",
+        "System.ReadOnlySpan`1", "System.IO.SeekOrigin", "System.Half"
+    };
+    for (const auto type_name : required_types) {
+        if (index_->catalog.resolve(runtime_identity, type_name).module != core.index)
+            throw ParseError{4, 0, "invalid binary I/O runtime forwarder"};
+    }
+    const auto owner_name = req.writer ? "System.IO.BinaryWriter" : "System.IO.BinaryReader";
+    const auto owner = index_->catalog.resolve(runtime_identity, owner_name);
+    if (owner.module != core.index) throw ParseError{4, 0, "invalid binary I/O owner"};
+    const auto& from = *index_->by_image.at(&source.image);
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), member,
+                                                         core.signatures(), index_->catalog);
+    if (slot.referenced_module != core.index || slot.declaring_module != core.index ||
+        slot.declaring_type != (0x02000000u | owner.type_rid) || slot.hierarchy.size() != 1 ||
+        slot.target_mvid != core.image.mvid)
+        throw ParseError{4, 0, "invalid binary I/O method binding"};
+    const auto& target_method = core.image.methods.at((slot.method_token & 0xffffffu) - 1);
+    if (!req.writer && core.needs_init(target_method))
+        throw ParseError{5, 0, "unexpected BinaryReader initializer"};
+    auto graph = std::make_unique<typed::LinkedBinaryIO>(core.view(), slot.method_token, req);
+    return index_->binary_io_sites.emplace(std::make_pair(&source.image, member), std::move(graph)).first->second.get();
+}
+
+const typed::LinkedBinaryIO* ManagedCalls::binary_io_dispose(const Image& source, uint32_t member,
+                                                             bool writer) const {
+    if (!index_) return nullptr;
+    const auto it = index_->binary_io_dispose_sites.find({&source, member});
+    if (it == index_->binary_io_dispose_sites.end()) return nullptr;
+    return writer ? it->second.second : it->second.first;
+}
+
+bool ManagedCalls::bind_binary_io_dispose(const typed::Module& source, uint32_t member,
+                                          size_t& charged_bytes) {
+    charged_bytes = 0;
+    if (index_ && index_->binary_io_dispose_sites.count({&source.image, member})) return true;
+    const auto loaded = [&](std::string_view name) {
+        return std::any_of(images_.begin(), images_.end(), [&](const Image* image) {
+            return image->assembly_name == name;
+        });
+    };
+    if (!loaded("System.Private.CoreLib") || !loaded("System.Runtime")) return false;
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const auto& core = *index_->modules.at(index_->catalog.bind(core_identity));
+    if (core.identity != core_identity || core.module_init) return false;
+    const auto br = index_->catalog.resolve(runtime_identity, "System.IO.BinaryReader");
+    const auto bw = index_->catalog.resolve(runtime_identity, "System.IO.BinaryWriter");
+    const auto disp = index_->catalog.resolve(runtime_identity, "System.IDisposable");
+    if (br.module != core.index || bw.module != core.index || disp.module != core.index) return false;
+    const auto& view = core.view();
+    const auto find_dispose = [&](uint32_t rid) -> uint32_t {
+        return typed::binary_io_il::find_method_by_sig(view, 0x02000000u | rid, "Dispose", {0x20, 0, 1});
+    };
+    if (!index_->binary_reader_dispose) {
+        const uint32_t tok = find_dispose(br.type_rid);
+        if (!tok) return false;
+        typed::LinkedBinaryIO::Request req;
+        req.token = member;
+        req.writer = false;
+        req.dispose_interface = true;
+        req.name = "Dispose";
+        req.receiver = typed::io_record::binary_reader;
+        req.signature = {{}, {}, true};
+        index_->binary_reader_dispose = std::make_unique<typed::LinkedBinaryIO>(view, tok, req);
+        charged_bytes += index_->binary_reader_dispose->bytes();
+    }
+    if (!index_->binary_writer_dispose) {
+        const uint32_t tok = find_dispose(bw.type_rid);
+        if (!tok) return false;
+        typed::LinkedBinaryIO::Request req;
+        req.token = member;
+        req.writer = true;
+        req.dispose_interface = true;
+        req.name = "Dispose";
+        req.receiver = typed::io_record::binary_writer;
+        req.signature = {{}, {}, true};
+        index_->binary_writer_dispose = std::make_unique<typed::LinkedBinaryIO>(view, tok, req);
+        charged_bytes += index_->binary_writer_dispose->bytes();
+    }
+    index_->binary_io_dispose_sites.emplace(
+        std::make_pair(&source.image, member),
+        std::make_pair(index_->binary_reader_dispose.get(), index_->binary_writer_dispose.get()));
+    return true;
+}
+
 const typed::LinkedBinaryPrimitives* ManagedCalls::binary_primitive(const Image& source, uint32_t token) const {
     if (!index_) return nullptr;
     const auto it = index_->binary_primitives.find({&source, token});
@@ -3576,6 +3870,21 @@ const typed::LinkedTypeQuery* ManagedCalls::bind_type_query(
         if (ref.name == "GetType") {
             if (!shape.take({0x20, 0, 0x12}) || !shape.runtime("Type") || !shape.end()) return nullptr;
             which = Entry::TypeGetType;
+        } else if (ref.name == "GetField") {
+            const bool flags = shape.take({0x20, 2});
+            if ((!flags && !shape.take({0x20, 1})) ||
+                !shape.take({0x12}) || !shape.runtime("FieldInfo", "System.Reflection") ||
+                !shape.take({14}) ||
+                (flags && (!shape.take({0x11}) || !shape.runtime("BindingFlags", "System.Reflection"))) ||
+                !shape.end()) return nullptr;
+            which = flags ? Entry::FindFieldFlags : Entry::FindField;
+        } else if (ref.name == "GetFields") {
+            const bool flags = shape.take({0x20, 1});
+            if ((!flags && !shape.take({0x20, 0})) ||
+                !shape.take({0x1d, 0x12}) || !shape.runtime("FieldInfo", "System.Reflection") ||
+                (flags && (!shape.take({0x11}) || !shape.runtime("BindingFlags", "System.Reflection"))) ||
+                !shape.end()) return nullptr;
+            which = flags ? Entry::FindFieldsFlags : Entry::FindFields;
         } else if (ref.name == "GetProperty") {
             const bool result = shape.take({0x20, 3});
             if ((!result && !shape.take({0x20, 2})) ||
@@ -3717,6 +4026,91 @@ const typed::LinkedStringSlice* ManagedCalls::bind_string_slice(const typed::Mod
     return graph.get();
 }
 
+const typed::LinkedBitArray* ManagedCalls::bit_array(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->bit_array_sites.find({&source, member});
+    return it == index_->bit_array_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedBitArray* ManagedCalls::bind_bit_array(const typed::Module& source, uint32_t token) {
+    if (const auto* bound = bit_array(source.image, token)) return bound;
+    constexpr std::string_view collections_identity =
+        "System.Collections, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref) ||
+        ref.assembly != collections_identity || ref.type != "System.Collections.BitArray" ||
+        ref.name == "GetEnumerator")
+        return nullptr;
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const bool has_col = index.catalog.has_simple_name("System.Collections");
+    const bool has_core = index.catalog.has_simple_name("System.Private.CoreLib");
+    const bool has_rt = index.catalog.has_simple_name("System.Runtime");
+    if (!has_col && !has_core && !has_rt) return nullptr;
+    const auto& from = *index.by_image.at(&source.image);
+    // Authenticate System.Runtime, System.Collections -> ExportedType forwarder -> CoreLib.
+    const auto rt_obj = index.catalog.resolve(runtime_identity, "System.Object");
+    const auto target = index.catalog.resolve(collections_identity, "System.Collections.BitArray");
+    const auto& core = *index.modules.at(target.module);
+    if (target.module != rt_obj.module || core.identity != core_identity || core.module_init ||
+        &source.image == &core.image)
+        throw ParseError{4, 0, "invalid BitArray assembly"};
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, core.signatures(), index.catalog);
+    const uint32_t ba_type = 0x02000000u | target.type_rid;
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != ba_type ||
+        slot.target_mvid != core.image.mvid)
+        throw ParseError{4, 0, "invalid BitArray declaration"};
+    if (!index.bit_array_program) index.bit_array_program = typed::LinkedBitArray::compile(core.view(), ba_type);
+    auto& graph = index.bit_arrays[slot.method_token];
+    if (!graph) graph = std::make_unique<typed::LinkedBitArray>(index.bit_array_program, slot.method_token);
+    if (graph->target().name != ref.name)
+        throw ParseError{5, 0, "conflicting BitArray declaration"};
+    index.bit_array_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
+const typed::LinkedConvertBase64* ManagedCalls::convert_base64(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->convert_base64_sites.find({&source, member});
+    return it == index_->convert_base64_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedConvertBase64* ManagedCalls::bind_convert_base64(const typed::Module& source, uint32_t token,
+                                                                    const typed::Call& call) {
+    if (const auto* bound = convert_base64(source.image, token)) return bound;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref) ||
+        (ref.assembly != runtime_identity && ref.assembly != core_identity) || ref.type != "System.Convert" ||
+        (ref.name != "ToBase64String" && ref.name != "ToBase64CharArray" &&
+         ref.name != "TryToBase64Chars" && ref.name != "FromBase64String" &&
+         ref.name != "FromBase64CharArray" && ref.name != "TryFromBase64String" &&
+         ref.name != "TryFromBase64Chars") ||
+        ref.signature.size() < 3 || ref.signature[0] != 0)
+        throw ParseError{5, 0, "invalid convert base64 reference"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto simple = std::string_view(ref.assembly).substr(0, ref.assembly.find(','));
+    if (!index.catalog.has_simple_name(simple)) return nullptr;
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, ref.type);
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity) throw ParseError{5, 0, "invalid convert base64 assembly"};
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, core.signatures(), index.catalog);
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != core.image.mvid) throw ParseError{5, 0, "invalid convert base64 declaration"};
+    auto& shared = index.convert_base64_shared[&core.image];
+    if (!shared) shared = typed::LinkedConvertBase64::share(core.view());
+    auto& graph = index.convert_base64s[slot.method_token];
+    if (!graph) graph = std::make_unique<typed::LinkedConvertBase64>(shared, slot.method_token);
+    if (graph->target().name != ref.name || graph->target().parameter_count != ref.signature[1] ||
+        !graph->matches_call(call))
+        throw ParseError{5, 0, "conflicting convert base64 declaration"};
+    index.convert_base64_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
 const typed::LinkedThreadPool* ManagedCalls::thread_pool(const Image& source, uint32_t token) const {
     if (!index_) return nullptr;
     const auto found = index_->thread_pool_sites.find({&source, token});
@@ -3767,8 +4161,14 @@ const typed::LinkedJsonWriter* ManagedCalls::bind_json_writer(const typed::Modul
     uint32_t method_def = 0;
     bool is_options = false;
     bool is_ctor = false;
-    if (!typed::LinkedJsonWriter::match_call(source, member, ctx.json, call, method_def, is_options, is_ctor))
+    if (!typed::LinkedJsonWriter::match_call(source, member, ctx.json, call, method_def, is_options, is_ctor)) {
+        // Only previously bound stream operations may borrow the linked writer's buffer.
+        // Identity, missing dependencies and graph verification errors never fall back.
+        const auto extension = typed::bind_call(source, member);
+        if (extension.builtin == typed::Builtin::JsonWriter && extension.owner.kind == typed::Kind::JsonWriter)
+            return nullptr;
         throw ParseError{5, 0, "unsupported linked System.Text.Json writer member"};
+    }
     if (is_ctor && !index.json_writer_disposer) {
         uint32_t dispose_def = 0;
         for (const auto& m : ctx.json.image.methods) {
@@ -3789,6 +4189,90 @@ const typed::LinkedJsonWriter* ManagedCalls::bind_json_writer(const typed::Modul
     const auto* raw = graph.get();
     index.json_writer_sites.emplace(std::make_pair(&source.image, member), std::move(graph));
     return raw;
+}
+
+const typed::LinkedDtoFormat* ManagedCalls::dto_format(const Image& source, uint32_t token,
+                                                       uint32_t constraint) const {
+    if (!index_) return nullptr;
+    const auto it = index_->dto_formats.find(std::make_tuple(&source, token, constraint));
+    return it == index_->dto_formats.end() ? nullptr : it->second.get();
+}
+
+size_t ManagedCalls::bind_dto_format(const typed::Module& source, uint32_t token, const typed::Call& call,
+                                     uint32_t constraint) {
+    if (!typed::LinkedDtoFormat::candidate(call) || token >> 24 != 10) return 0;
+    const auto rid = token & 0xffffffu;
+    const auto parent = source.tables.get(10, rid, 0);
+    if ((parent & 7u) != 1) return 0;
+    const auto path = metadata::read_reference_path(source.tables, 0x01000000u | (parent >> 3));
+    if (!path.assembly_ref) return 0;
+    const auto assembly = metadata::read_assembly_ref(source.pe, source.tables, path.assembly_ref);
+    const auto simple = std::string_view(assembly).substr(0, assembly.find(','));
+    const auto name = source.tables.string(source.tables.get(10, rid, 1));
+    metadata::ReferencePath owner_path{};
+    std::string owner_scope;
+    std::string_view owner_simple;
+    if (constraint) {
+        owner_path = metadata::read_reference_path(source.tables, constraint);
+        if (!owner_path.assembly_ref) return 0;
+        owner_scope = metadata::read_assembly_ref(source.pe, source.tables, owner_path.assembly_ref);
+        owner_simple = std::string_view(owner_scope).substr(0, owner_scope.find(','));
+    }
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    // Bare-load (no framework facade or CoreLib registered) retains legacy fallback.
+    if (!index.catalog.has_simple_name("System.Private.CoreLib") && !index.catalog.has_simple_name(simple) &&
+        (!constraint || !index.catalog.has_simple_name(owner_simple)))
+        return 0;
+    if (!index.catalog.has_simple_name("System.Private.CoreLib") || !index.catalog.has_simple_name(simple) ||
+        (constraint && !index.catalog.has_simple_name(owner_simple)))
+        throw ParseError{5, 0, "missing DateTimeOffset formatting dependency"};
+    if (const auto* existing = dto_format(source.image, token, constraint)) return existing->bytes();
+
+    const auto& from = *index.by_image.at(&source.image);
+    const auto type = index.catalog.resolve(assembly, path.type);
+    const auto& core = *index.modules.at(type.module);
+    if (core.identity != core_identity || core.module_init)
+        throw ParseError{5, 0, "wrong DateTimeOffset formatting owner"};
+    const auto selected = metadata::resolve_method_hierarchy(from.signatures(), token,
+                                                            core.signatures(), index.catalog);
+    if (selected.hierarchy.size() != 1 || selected.referenced_module != type.module ||
+        selected.declaring_module != type.module || selected.declaring_type != (0x02000000u | type.type_rid) ||
+        selected.target_mvid != core.image.mvid)
+        throw ParseError{5, 0, "invalid DateTimeOffset formatting method binding"};
+    const auto& method = core.image.methods.at((selected.method_token & 0xffffffu) - 1);
+    if (method.token != selected.method_token || method.type != path.type || method.name != name)
+        throw ParseError{5, method.signature_offset, "invalid DateTimeOffset formatting target"};
+    const auto* body = &method;
+    if (constraint) {
+        typed::Call checked;
+        if (!typed::bind_constrained_date(source, token, constraint, checked) ||
+            checked.id != call.id || path.type != "System.Object" || !(method.flags & 0x40u))
+            throw ParseError{5, method.signature_offset, "invalid DateTimeOffset object slot"};
+        const auto actual = index.catalog.resolve(owner_scope, owner_path.type);
+        if (actual.module != type.module || owner_path.type != "System.DateTimeOffset")
+            throw ParseError{5, 0, "invalid DateTimeOffset override module"};
+        body = nullptr;
+        const auto& bytes = core.image.bytes;
+        metadata::ByteReader(bytes).require(method.signature_offset, method.signature_size, "object slot signature");
+        for (const auto& candidate : core.image.methods) {
+            if (candidate.name != method.name || candidate.type != owner_path.type ||
+                (candidate.flags & 0x157u) != 0x46u || candidate.signature_size != method.signature_size ||
+                core.view().owners.at(candidate.token) != (0x02000000u | actual.type_rid)) continue;
+            metadata::ByteReader(bytes).require(candidate.signature_offset, candidate.signature_size,
+                                                "DateTimeOffset override signature");
+            const auto* first = bytes.data() + method.signature_offset;
+            if (!std::equal(first, first + method.signature_size, bytes.data() + candidate.signature_offset)) continue;
+            if (body) throw ParseError{5, candidate.signature_offset, "ambiguous DateTimeOffset override"};
+            body = &candidate;
+        }
+        if (!body) throw ParseError{5, method.signature_offset, "missing DateTimeOffset override"};
+    }
+    auto graph = std::unique_ptr<const typed::LinkedDtoFormat>(
+        new typed::LinkedDtoFormat(core.view(), *body, call));
+    const auto bytes = graph->bytes();
+    index.dto_formats.emplace(std::make_tuple(&source.image, token, constraint), std::move(graph));
+    return bytes;
 }
 
 const typed::LinkedThreadPool* ManagedCalls::bind_thread_pool(const typed::Module& source, uint32_t token) {
@@ -4348,6 +4832,153 @@ const typed::LinkedStringEdit* ManagedCalls::bind_string_edit(const typed::Modul
     return graph.get();
 }
 
+const typed::LinkedStringOps* ManagedCalls::string_ops(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->string_ops_sites.find({&source, member});
+    return it == index_->string_ops_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedStringOps* ManagedCalls::bind_string_ops(const typed::Module& source, uint32_t token) {
+    if (const auto* bound = string_ops(source.image, token)) return bound;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref))
+        return nullptr;
+    if (!typed::LinkedStringOps::matches_signature(source, token, ref))
+        return nullptr;
+    if (ref.assembly != runtime_identity && ref.assembly != core_identity)
+        throw ParseError{5, 0, "invalid string op assembly"};
+    const bool has_framework = std::any_of(images_.begin(), images_.end(), [](const Image* img) {
+        return img && (img->assembly_name == "System.Runtime" || img->assembly_name == "System.Private.CoreLib");
+    });
+    if (!has_framework) return nullptr;
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, ref.type);
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity) throw ParseError{5, 0, "invalid string op core assembly"};
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, core.signatures(), index.catalog);
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != core.image.mvid) throw ParseError{5, 0, "invalid string op declaration"};
+    auto& graph = index.string_ops[slot.method_token];
+    if (!graph) graph = std::make_unique<typed::LinkedStringOps>(core.view(), slot.method_token);
+    if (graph->target().name != ref.name || graph->target().parameter_count != ref.signature[1])
+        throw ParseError{5, 0, "conflicting string op declaration"};
+    index.string_ops_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
+const typed::LinkedShaHash* ManagedCalls::sha_hash(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->sha_hash_sites.find({&source, member});
+    return it == index_->sha_hash_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedShaHash* ManagedCalls::bind_sha_hash(const typed::Module& source, uint32_t token) {
+    if (const auto* bound = sha_hash(source.image, token)) return bound;
+    typed::LinkedShaHash::Request request{};
+    if (!typed::LinkedShaHash::parse(source, token, request)) return nullptr;
+    constexpr std::string_view crypto_identity =
+        "System.Security.Cryptography, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref) ||
+        ref.assembly != crypto_identity ||
+        (ref.type != "System.Security.Cryptography.SHA256" &&
+         ref.type != "System.Security.Cryptography.SHA512"))
+        throw ParseError{5, 0, "invalid System.Security.Cryptography SHA reference"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    if (!index.catalog.has_simple_name("System.Security.Cryptography"))
+        throw ParseError{5, 0, "SHA256/SHA512 requires System.Security.Cryptography"};
+    if (!index.catalog.has_simple_name("System.Private.CoreLib"))
+        throw ParseError{5, 0, "SHA256/SHA512 requires System.Private.CoreLib"};
+    if (!index.catalog.has_simple_name("System.Runtime"))
+        throw ParseError{5, 0, "SHA256/SHA512 requires System.Runtime"};
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(crypto_identity, ref.type);
+    const auto& crypto = *index.modules.at(target.module);
+    if (crypto.identity != crypto_identity || crypto.module_init || &crypto.image == &source.image)
+        throw ParseError{5, 0, "invalid System.Security.Cryptography assembly"};
+    const auto core_target = index.catalog.resolve(runtime_identity, "System.ReadOnlySpan`1");
+    const auto& core = *index.modules.at(core_target.module);
+    if (core.identity != core_identity || core.module_init || &core.image == &source.image)
+        throw ParseError{5, 0, "invalid System.Private.CoreLib assembly for SHA"};
+    for (const std::string_view forwarded : {"System.Span`1", "System.ArgumentException",
+                                             "System.ArgumentNullException"}) {
+        const auto fwd = index.catalog.resolve(runtime_identity, forwarded);
+        if (fwd.module != core_target.module)
+            throw ParseError{5, 0, "invalid System.Runtime forwarding for SHA"};
+    }
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, crypto.signatures(), index.catalog);
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != crypto.image.mvid)
+        throw ParseError{5, 0, "invalid SHA256/SHA512 declaration"};
+    auto& graph = index.sha_hash_graphs[slot.method_token];
+    if (!graph) graph = std::make_unique<typed::LinkedShaHash>(crypto.view(), core.view(), slot.method_token, request);
+    if (graph->entry() != request.entry || graph->target().name != ref.name ||
+        graph->target().parameter_count != request.signature.parameters.size())
+        throw ParseError{5, 0, "conflicting SHA256/SHA512 declaration"};
+    index.sha_hash_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
+const typed::LinkedHmacHash* ManagedCalls::hmac_hash(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->hmac_hash_sites.find({&source, member});
+    return it == index_->hmac_hash_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedHmacHash* ManagedCalls::bind_hmac_hash(const typed::Module& source, uint32_t token) {
+    if (const auto* bound = hmac_hash(source.image, token)) return bound;
+    typed::LinkedHmacHash::Request request{};
+    if (!typed::LinkedHmacHash::parse(source, token, request)) return nullptr;
+    constexpr std::string_view crypto_identity =
+        "System.Security.Cryptography, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref) ||
+        ref.assembly != crypto_identity ||
+        (ref.type != "System.Security.Cryptography.HMACSHA256" &&
+         ref.type != "System.Security.Cryptography.HMACSHA512"))
+        throw ParseError{5, 0, "invalid System.Security.Cryptography HMAC reference"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    if (!index.catalog.has_simple_name("System.Security.Cryptography"))
+        throw ParseError{5, 0, "HMACSHA256/HMACSHA512 requires System.Security.Cryptography"};
+    if (!index.catalog.has_simple_name("System.Private.CoreLib"))
+        throw ParseError{5, 0, "HMACSHA256/HMACSHA512 requires System.Private.CoreLib"};
+    if (!index.catalog.has_simple_name("System.Runtime"))
+        throw ParseError{5, 0, "HMACSHA256/HMACSHA512 requires System.Runtime"};
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(crypto_identity, ref.type);
+    const auto& crypto = *index.modules.at(target.module);
+    if (crypto.identity != crypto_identity || crypto.module_init || &crypto.image == &source.image)
+        throw ParseError{5, 0, "invalid System.Security.Cryptography assembly"};
+    const auto core_target = index.catalog.resolve(runtime_identity, "System.ReadOnlySpan`1");
+    const auto& core = *index.modules.at(core_target.module);
+    if (core.identity != core_identity || core.module_init || &core.image == &source.image)
+        throw ParseError{5, 0, "invalid System.Private.CoreLib assembly for HMAC"};
+    for (const std::string_view forwarded : {"System.Span`1", "System.ArgumentException",
+                                             "System.ArgumentNullException"}) {
+        const auto fwd = index.catalog.resolve(runtime_identity, forwarded);
+        if (fwd.module != core_target.module)
+            throw ParseError{5, 0, "invalid System.Runtime forwarding for HMAC"};
+    }
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, crypto.signatures(), index.catalog);
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != crypto.image.mvid)
+        throw ParseError{5, 0, "invalid HMACSHA256/HMACSHA512 declaration"};
+    auto& graph = index.hmac_hash_graphs[slot.method_token];
+    if (!graph) graph = std::make_unique<typed::LinkedHmacHash>(crypto.view(), core.view(), slot.method_token, request);
+    if (graph->entry() != request.entry || graph->target().name != ref.name ||
+        graph->target().parameter_count != request.signature.parameters.size())
+        throw ParseError{5, 0, "conflicting HMACSHA256/HMACSHA512 declaration"};
+    index.hmac_hash_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
 const typed::LinkedManifest* ManagedCalls::manifest(const Image& source, uint32_t member) const {
     if (!index_) return nullptr;
     const auto it = index_->manifest_sites.find({&source, member});
@@ -4380,6 +5011,64 @@ const typed::LinkedManifest* ManagedCalls::bind_manifest(const typed::Module& so
     if (graph->namespaced() != (ref.signature[1] == 2))
         throw ParseError{4, 0, "conflicting manifest declaration"};
     index.manifest_sites.emplace(std::make_pair(&source.image, token), graph.get());
+    return graph.get();
+}
+
+const typed::LinkedEncodingWide* ManagedCalls::encoding_wide(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->encoding_wide_sites.find({&source, member});
+    return it == index_->encoding_wide_sites.end() ? nullptr : it->second;
+}
+
+const typed::LinkedEncodingWide* ManagedCalls::bind_encoding_wide(const typed::Module& source, uint32_t token) {
+    if (const auto* bound = encoding_wide(source.image, token)) return bound;
+    MemberIdentity ref;
+    constexpr std::string_view encoding_extensions_identity =
+        "System.Text.Encoding.Extensions, Version=10.0.0.0, Culture=neutral, "
+        "PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    if (metadata::read_member_identity(source.pe, source.tables, token, ref))
+        throw ParseError{5, 0, "invalid wide encoding reference"};
+    if (ref.type == "System.Text.UTF8Encoding" || ref.type == "System.Text.ASCIIEncoding" ||
+        ref.type == "System.Text.UTF32Encoding")
+        return nullptr;
+    if ((ref.assembly != runtime_identity && ref.assembly != core_identity &&
+         ref.assembly != encoding_extensions_identity) ||
+        (ref.type != "System.Text.Encoding" && ref.type != "System.Text.UnicodeEncoding" &&
+         ref.type != "System.Text.Latin1Encoding"))
+        throw ParseError{5, 0, "invalid wide encoding reference"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto scope = std::string_view(ref.assembly).substr(0, ref.assembly.find(','));
+    const bool has_scope = index.catalog.has_simple_name(scope);
+    const bool has_core = index.catalog.has_simple_name("System.Private.CoreLib");
+    if (ref.assembly == runtime_identity) {
+        if (!has_scope && !has_core) return nullptr;
+    } else if (!has_scope) {
+        return nullptr;
+    }
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, ref.type);
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity || core.module_init)
+        throw ParseError{5, 0, "invalid wide encoding assembly"};
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), token, core.signatures(), index.catalog);
+    const bool direct_base = ref.type == "System.Text.Encoding";
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.target_mvid != core.image.mvid ||
+        (direct_base ? (slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid))
+                     : (slot.hierarchy.size() != 1 && slot.hierarchy.size() != 2)))
+        throw ParseError{5, 0, "invalid wide encoding declaration"};
+    auto& graph = index.encodings_wide[slot.method_token];
+    if (!graph) {
+        if (!index.encoding_wide_program) {
+            graph = std::make_unique<typed::LinkedEncodingWide>(core.view(), slot.method_token);
+            index.encoding_wide_program = std::make_unique<typed::LinkedEncodingWide>(*graph, slot.method_token);
+        } else {
+            graph = std::make_unique<typed::LinkedEncodingWide>(*index.encoding_wide_program, slot.method_token);
+        }
+    }
+    if (graph->target().name != ref.name) throw ParseError{5, 0, "conflicting wide encoding declaration"};
+    index.encoding_wide_sites.emplace(std::make_pair(&source.image, token), graph.get());
     return graph.get();
 }
 
@@ -4575,6 +5264,234 @@ const typed::LinkedEnvironment* ManagedCalls::bind_environment_readonly(const ty
         .first->second.get();
 }
 
+const typed::LinkedVersion* ManagedCalls::version(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->versions.find({&source, member});
+    return it == index_->versions.end() ? nullptr : it->second.get();
+}
+
+const typed::LinkedVersion* ManagedCalls::bind_version(const typed::Module& source, uint32_t member) {
+    if (const auto* bound = version(source.image, member)) return bound;
+    if ((member >> 24) != 10) return nullptr;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, member, ref) ||
+        (ref.assembly != runtime_identity && ref.assembly != core_identity) ||
+        !typed::LinkedVersion::candidate(ref)) return nullptr;
+
+    // Parse caller-side Version signature against source.tables before checking dependencies.
+    const auto parent = source.tables.get(10, member & 0xffffffu, 0);
+    if ((parent & 7u) != 1u) return nullptr;
+    const uint32_t face = 0x01000000u | (parent >> 3);
+    using typed::Kind;
+    using typed::Type;
+    const Type owner{Kind::AppDomain, face};
+    const Type integer{Kind::I32}, text{Kind::String}, object{Kind::Object};
+    typed::Shape shape(source, source.tables.blob(source.tables.get(10, member & 0xffffffu, 2)));
+    const auto same_ver = [&](typed::Shape& s) {
+        uint32_t ref_tok = 0;
+        return s.take({0x12}) && s.type_ref(ref_tok) && ref_tok == face;
+    };
+    const auto span_arg = [](typed::Shape& s, bool read_only) -> Type {
+        if (!s.take({0x15, 0x11}) || !s.runtime(read_only ? "ReadOnlySpan`1" : "Span`1") || !s.take({1})) return {};
+        auto copy = s;
+        if (copy.take({3})) {
+            s.take({3});
+            return {read_only ? Kind::ReadOnlyCharSpan : Kind::CharSpan};
+        }
+        if (s.take({5})) return {read_only ? Kind::ReadOnlyByteSpan : Kind::ByteSpan};
+        return {};
+    };
+    typed::Signature sig{};
+    Type recv{};
+    bool matched = false;
+    const auto set_sig = [&](Type ret, std::initializer_list<Type> params, bool inst) {
+        sig = {ret, params, inst};
+        recv = inst ? owner : Type{};
+        matched = true;
+    };
+    const auto& n = ref.name;
+    if (n == ".ctor") {
+        if (shape.end({0x20, 1, 1, 0x0e})) set_sig({}, {text}, true);
+        else if (shape.end({0x20, 2, 1, 8, 8})) set_sig({}, {integer, integer}, true);
+        else if (shape.end({0x20, 3, 1, 8, 8, 8})) set_sig({}, {integer, integer, integer}, true);
+        else if (shape.end({0x20, 4, 1, 8, 8, 8, 8})) set_sig({}, {integer, integer, integer, integer}, true);
+    } else if (n == "GetHashCode") {
+        if (shape.end({0x20, 0, 8})) set_sig(integer, {}, true);
+    } else if (n == "ToString") {
+        if (shape.end({0x20, 0, 0x0e})) set_sig(text, {}, true);
+        else if (shape.end({0x20, 1, 0x0e, 8})) set_sig(text, {integer}, true);
+    } else if (n == "CompareTo") {
+        if (shape.end({0x20, 1, 8, 0x1c})) set_sig(integer, {object}, true);
+        else if (shape.take({0x20, 1, 8}) && same_ver(shape) && shape.end()) set_sig(integer, {owner}, true);
+    } else if (n == "Equals") {
+        if (shape.end({0x20, 1, 2, 0x1c})) set_sig(integer, {object}, true);
+        else if (shape.take({0x20, 1, 2}) && same_ver(shape) && shape.end()) set_sig(integer, {owner}, true);
+    } else if (n == "op_Equality" || n == "op_Inequality" || n == "op_LessThan" ||
+               n == "op_LessThanOrEqual" || n == "op_GreaterThan" || n == "op_GreaterThanOrEqual") {
+        if (shape.take({0, 2, 2}) && same_ver(shape) && same_ver(shape) && shape.end())
+            set_sig(integer, {owner, owner}, false);
+    } else if (n == "TryFormat") {
+        auto copy = shape;
+        const bool with_count = copy.take({0x20, 3, 2});
+        if (shape.take({0x20, static_cast<uint8_t>(with_count ? 3 : 2), 2})) {
+            const auto target = span_arg(shape, false);
+            if (target.kind != Kind::Void && (!with_count || shape.take({8})) && shape.end({0x10, 8})) {
+                if (with_count) set_sig(integer, {target, integer, {Kind::ByRef}}, true);
+                else set_sig(integer, {target, {Kind::ByRef}}, true);
+            }
+        }
+    } else if (n == "Parse") {
+        if (shape.take({0, 1}) && same_ver(shape)) {
+            auto copy = shape;
+            if (copy.end({0x0e})) set_sig(owner, {text}, false);
+            else {
+                const auto input = span_arg(shape, true);
+                if (input.kind != Kind::Void && shape.end()) set_sig(owner, {input}, false);
+            }
+        }
+    } else if (n == "TryParse") {
+        if (shape.take({0, 2, 2})) {
+            auto copy = shape;
+            Type input = text;
+            if (copy.take({0x0e})) shape.take({0x0e});
+            else input = span_arg(shape, true);
+            if (input.kind != Kind::Void && shape.take({0x10}) && same_ver(shape) && shape.end())
+                set_sig(integer, {input, {Kind::ReferenceAddress, face}}, false);
+        }
+    }
+    if (!matched) return nullptr;
+
+    const auto loaded = [&](std::string_view simple) {
+        return std::any_of(images_.begin(), images_.end(), [&](const Image* image) {
+            return image->assembly_name == simple;
+        });
+    };
+    const auto req_asm = std::string_view(ref.assembly).substr(0, ref.assembly.find(','));
+    if (!loaded("System.Private.CoreLib") || !loaded(req_asm)) {
+        // Keep bare-load standalone execution intact when no framework images are loaded;
+        // once either facade or CoreLib is loaded, refuse incomplete dependencies.
+        if (loaded("System.Private.CoreLib") || loaded("System.Runtime"))
+            throw ParseError{5, 0, "incomplete version dependencies"};
+        return nullptr;
+    }
+
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, ref.type);
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity || core.module_init || &source.image == &core.image)
+        throw ParseError{4, 0, "invalid version assembly"};
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), member,
+                                                         core.signatures(), index.catalog);
+    if (slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != core.image.mvid)
+        throw ParseError{4, 0, "invalid version declaration"};
+    auto& program = index.version_programs[&core.image];
+    if (!program) program = typed::LinkedVersion::prepare(core.view());
+    auto binding = std::make_unique<typed::LinkedVersion>(program, slot.method_token, recv, std::move(sig));
+    return index.versions.emplace(std::make_pair(&source.image, member), std::move(binding)).first->second.get();
+}
+
+const typed::LinkedVersion* ManagedCalls::bind_version_override(const typed::Module& source, uint32_t member) {
+    if (const auto* bound = version(source.image, member)) return bound;
+    if ((member >> 24) != 10) return nullptr;
+    MemberIdentity ref;
+    if (metadata::read_member_identity(source.pe, source.tables, member, ref) ||
+        (ref.assembly != runtime_identity && ref.assembly != core_identity) ||
+        ref.type != "System.Object") return nullptr;
+
+    using typed::Kind;
+    using typed::Type;
+    typed::Shape shape(source, source.tables.blob(source.tables.get(10, member & 0xffffffu, 2)));
+    typed::Signature sig{};
+    if (ref.name == "ToString" && shape.end({0x20, 0, 0x0e})) sig = {{Kind::String}, {}, true};
+    else if (ref.name == "Equals" && shape.end({0x20, 1, 2, 0x1c})) sig = {{Kind::I32}, {{Kind::Object}}, true};
+    else if (ref.name == "GetHashCode" && shape.end({0x20, 0, 8})) sig = {{Kind::I32}, {}, true};
+    else return nullptr;
+
+    const auto loaded = [&](std::string_view simple) {
+        return std::any_of(images_.begin(), images_.end(), [&](const Image* image) {
+            return image->assembly_name == simple;
+        });
+    };
+    const auto req_asm = std::string_view(ref.assembly).substr(0, ref.assembly.find(','));
+    if (!loaded("System.Private.CoreLib") || !loaded(req_asm)) {
+        if (loaded("System.Private.CoreLib") || loaded("System.Runtime"))
+            throw ParseError{5, 0, "incomplete version dependencies"};
+        return nullptr;
+    }
+
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, "System.Version");
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity || core.module_init || &source.image == &core.image)
+        throw ParseError{4, 0, "invalid version assembly"};
+    // Verify the caller's System.Object virtual slot resolves cleanly in CoreLib too.
+    const auto obj_slot = metadata::resolve_method_hierarchy(from.signatures(), member,
+                                                             core.signatures(), index.catalog);
+    const auto obj_type = index.catalog.resolve(ref.assembly, "System.Object");
+    if (obj_slot.referenced_module != core.index || obj_slot.declaring_module != core.index ||
+        obj_slot.hierarchy.size() != 1 || obj_slot.declaring_type != (0x02000000u | obj_type.type_rid) ||
+        obj_slot.target_mvid != core.image.mvid)
+        throw ParseError{4, 0, "invalid version object override"};
+    auto& program = index.version_programs[&core.image];
+    if (!program) program = typed::LinkedVersion::prepare(core.view());
+    const uint32_t method_token = typed::LinkedVersion::object_override_token(*program, ref.name);
+    if (!method_token) return nullptr;
+    auto binding = std::make_unique<typed::LinkedVersion>(program, method_token, Type{Kind::Object}, std::move(sig));
+    return index.versions.emplace(std::make_pair(&source.image, member), std::move(binding)).first->second.get();
+}
+
+const typed::LinkedOs* ManagedCalls::os(const Image& source, uint32_t member) const {
+    if (!index_) return nullptr;
+    const auto it = index_->os_sites.find({&source, member});
+    return it == index_->os_sites.end() ? nullptr : it->second.get();
+}
+
+const typed::LinkedOs* ManagedCalls::bind_os(const typed::Module& source, uint32_t member) {
+    if (const auto* bound = os(source.image, member)) return bound;
+    MemberIdentity ref;
+    if (member >> 24 != 10 || !contains_image(source.image) ||
+        metadata::read_member_identity(source.pe, source.tables, member, ref) ||
+        ref.type != "System.OperatingSystem") return nullptr;
+    const bool platform = ref.name == "IsOSPlatform";
+    if (!platform && !typed::os_il::is_platform_guard(ref.name)) return nullptr;
+    // Standalone plans predate framework loading. Once any platform image is
+    // loaded, missing/duplicate/tampered dependencies must refuse with no
+    // downgrade to legacy native OperatingSystem shortcuts.
+    if (std::none_of(images_.begin(), images_.end(), [](const Image* image) {
+            return image->assembly_name == "System.Private.CoreLib" ||
+                   image->assembly_name == "System.Runtime" ||
+                   image->assembly_name == "System.Runtime.Extensions";
+        })) return nullptr;
+    if (ref.assembly != runtime_identity && ref.assembly != extensions_identity &&
+        ref.assembly != core_identity)
+        throw ParseError{4, 0, "invalid OperatingSystem assembly identity"};
+    if (ref.signature != (platform ? Tags{0, 1, 2, 0x0e} : Tags{0, 0, 2}))
+        throw ParseError{4, 0, "invalid OperatingSystem signature"};
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    auto& index = *index_;
+    const auto& from = *index.by_image.at(&source.image);
+    const auto target = index.catalog.resolve(ref.assembly, ref.type);
+    const auto& core = *index.modules.at(target.module);
+    if (core.identity != core_identity || core.module_init || &source.image == &core.image)
+        throw ParseError{4, 0, "invalid OperatingSystem assembly"};
+    const auto parent = source.tables.get(10, member & 0xffffffu, 0);
+    const auto slot = metadata::resolve_method_hierarchy(from.signatures(), member,
+                                                         core.signatures(), index.catalog);
+    if ((parent & 7u) != 1 || slot.referenced_module != target.module || slot.declaring_module != target.module ||
+        slot.hierarchy.size() != 1 || slot.declaring_type != (0x02000000u | target.type_rid) ||
+        slot.target_mvid != core.image.mvid)
+        throw ParseError{4, 0, "invalid OperatingSystem declaration"};
+    index.require_runtime_provider(core, ref);
+    auto binding = std::make_unique<typed::LinkedOs>(core.view(), slot.method_token, slot.declaring_type);
+    return index.os_sites.emplace(std::make_pair(&source.image, member), std::move(binding)).first->second.get();
+}
+
 const typed::LinkedTypeTest* ManagedCalls::type_test(const Image& source, uint32_t member) const {
     if (!index_ || !index_->type_test_sites.count({&source, member})) return nullptr;
     return index_->type_test.get();
@@ -4685,6 +5602,10 @@ const typed::LinkedInterpolation* ManagedCalls::interpolation(const Image& sourc
 
 size_t ManagedCalls::bind_interpolation(const typed::Module& source, uint32_t token, const typed::Call& call,
                                         uint32_t constraint) {
+    if (constraint == typed::enum_object_tostring_spec) {
+        return call.builtin == typed::Builtin::StringToString && token == call.method
+            ? link_interpolation(source, token, token, call, 0, typed::enum_object_tostring_spec) : 0;
+    }
     if (typed::integer_try_format::candidate(call))
         return token == call.method ? link_interpolation(source, token, token, call, constraint,
                                                          typed::integer_try_format::specialization(call)) : 0;
@@ -4749,15 +5670,56 @@ size_t ManagedCalls::link_interpolation(const typed::Module& source, uint32_t to
     if (method.token != selected.method_token || method.type != path.type || method.name != name)
         throw ParseError{5, method.signature_offset, "invalid interpolation target"};
     const bool integer_format = typed::integer_try_format::candidate(call);
-    if (specialization && !integer_format) {
+    const bool enum_object_override = specialization == typed::enum_object_tostring_spec;
+    const bool enum_constrained = constraint != 0 && typed::enum_constrained_format(call);
+    if (specialization && !integer_format && !enum_object_override) {
         metadata::TypeNode argument{};
         const auto scalar = static_cast<uint32_t>(typed::Interpolation::Scalar);
         argument.kind = static_cast<metadata::ElementType>(specialization - scalar);
         metadata::validate_generic_method_constraints(core.pe, core.tables, method.token, {}, {argument});
     }
     const auto* body = &method;
+    auto find_enum_override = [&](const Method& slot) -> const Method* {
+        const auto actual = index.catalog.resolve(assembly, "System.Enum");
+        if (actual.module != type.module) throw ParseError{5, 0, "invalid enum override module"};
+        const Method* found = nullptr;
+        const auto& bytes = core.image.bytes;
+        metadata::ByteReader(bytes).require(slot.signature_offset, slot.signature_size, "enum slot signature");
+        for (const auto& candidate : core.image.methods) {
+            if (candidate.name != slot.name || candidate.type != "System.Enum" ||
+                (candidate.flags & 0x57u) != 0x46u || candidate.signature_size != slot.signature_size ||
+                core.view().owners.at(candidate.token) != (0x02000000u | actual.type_rid)) continue;
+            metadata::ByteReader(bytes).require(candidate.signature_offset, candidate.signature_size,
+                                                "enum override signature");
+            const auto* first = bytes.data() + slot.signature_offset;
+            if (!std::equal(first, first + slot.signature_size, bytes.data() + candidate.signature_offset)) continue;
+            if (found) throw ParseError{5, candidate.signature_offset, "ambiguous enum override"};
+            found = &candidate;
+        }
+        if (!found) throw ParseError{5, slot.signature_offset, "missing enum override"};
+        return found;
+    };
     if (integer_format) {
         body = &typed::LinkedInterpolation::integer_target(core.view(), method, call, constraint != 0);
+    } else if (enum_object_override) {
+        if (constraint || call.builtin != typed::Builtin::StringToString || path.type != "System.Object" ||
+            method.name != "ToString" || method.flags != 0x1c6u || method.signature_size != 3)
+            throw ParseError{5, method.signature_offset, "invalid enum object slot"};
+        body = find_enum_override(method);
+    } else if (enum_constrained) {
+        typed::Call checked;
+        if (!typed::bind_constrained_enum_format(source, token, constraint, checked) ||
+            checked.id != call.id || checked.owner != call.owner ||
+            checked.signature.parameters != call.signature.parameters)
+            throw ParseError{5, method.signature_offset, "invalid constrained enum format slot"};
+        if (path.type == "System.Enum") {
+            body = &method;
+        } else if (path.type == "System.Object" || path.type == "System.IFormattable") {
+            if (!(method.flags & 0x40u)) throw ParseError{5, method.signature_offset, "invalid enum virtual slot"};
+            body = find_enum_override(method);
+        } else {
+            throw ParseError{5, method.signature_offset, "invalid constrained enum owner"};
+        }
     } else if (constraint) {
         // Roslyn emits constrained. DefaultInterpolatedStringHandler followed
         // by callvirt Object.ToString. Verify both identities and the actual
@@ -4886,9 +5848,11 @@ size_t ManagedCalls::bind_date_format(const typed::Module& source, uint32_t toke
 #include "vm/typed/linked_tuple_read_bind.inc"
 #include "vm/typed/linked_delegate_iteration_bind.inc"
 #include "vm/typed/linked_weak_ref_bind.inc"
+#include "vm/typed/linked_time_format_bind.inc"
 #include "vm/typed/dictionary_cursor_bind.inc"
 #include "vm/typed/dictionary_lookup_bind.inc"
 #include "vm/typed/dictionary_mutation_bind.inc"
+#include "vm/typed/linked_priority_queue_bind.inc"
 #include "vm/typed/set_interface_bind.inc"
 #include "vm/typed/linked_hash_set_bind.inc"
 #include "vm/typed/linked_linked_list_bind.inc"
@@ -5067,6 +6031,161 @@ const typed::LinkedListAdd* ManagedCalls::list_add(const Image& source, uint32_t
     if (!index_) return nullptr;
     const auto found = index_->capacity_sites.find({&source, member});
     return found == index_->capacity_sites.end() ? nullptr : found->second;
+}
+
+const typed::LinkedSortedList* ManagedCalls::sorted_list(const Image& source, uint32_t token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->sorted_list_sites.find({&source, token});
+    return found == index_->sorted_list_sites.end() ? nullptr : found->second.get();
+}
+
+const typed::LinkedSortedList* ManagedCalls::sorted_list_view(const Image& source, uint32_t token) const {
+    if (!index_) return nullptr;
+    const auto found = index_->sorted_list_view_sites.find({&source, token});
+    return found == index_->sorted_list_view_sites.end() ? nullptr : found->second.get();
+}
+
+const typed::LinkedSortedList* ManagedCalls::bind_sorted_list(const typed::Module& source, uint32_t token) {
+    const auto& t = source.tables;
+    const auto rid = token & 0xffffffu;
+    if (token >> 24 != 10 || !rid || rid > t.count(10)) return nullptr;
+    const auto parent = t.get(10, rid, 0);
+    if ((parent & 7u) != 4 || !(parent >> 3) || (parent >> 3) > t.count(27)) return nullptr;
+    typed::Shape spec(source, t.blob(t.get(27, parent >> 3, 0)));
+    uint32_t ref = 0;
+    if (!spec.take({0x15, 0x12}) || !spec.type_ref(ref) || !typed::sorted_list_ref(source, ref)) return nullptr;
+    typed::SortedListVariant variant = typed::SortedListVariant::IntInt;
+    if (spec.end({2, 8, 8})) variant = typed::SortedListVariant::IntInt;
+    else if (spec.end({2, 8, 14})) variant = typed::SortedListVariant::IntString;
+    else if (spec.end({2, 14, 8})) variant = typed::SortedListVariant::StringInt;
+    else return nullptr;
+
+    if (const auto* cached = sorted_list(source.image, token)) return cached;
+
+    constexpr std::string_view col_id =
+        "System.Collections, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    size_t col_count = 0, core_count = 0, rt_count = 0;
+    for (const Image* img : images_) {
+        if (img->assembly_name == "System.Collections") ++col_count;
+        if (img->assembly_name == "System.Private.CoreLib") ++core_count;
+        if (img->assembly_name == "System.Runtime") ++rt_count;
+    }
+    // Preserve bare-load standalone SortedList<int, int> (Collections27Cases) when System.Collections is not loaded.
+    if (variant == typed::SortedListVariant::IntInt && !col_count) return nullptr;
+    // Fail closed if any required dependency is missing or duplicated.
+    if (col_count != 1 || core_count != 1 || rt_count != 1)
+        throw ParseError{5, 0, "SortedList requires exact System.Runtime, System.Collections, and CoreLib"};
+
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const auto& from = *index_->by_image.at(&source.image);
+    const auto request = metadata::read_linked_generic_ref(from.pe, from.tables, token);
+    const auto assembly = metadata::read_assembly_ref(from.pe, from.tables, request.assembly_ref);
+    if (assembly != col_id || request.type != "System.Collections.Generic.SortedList`2")
+        throw ParseError{4, 0, "invalid SortedList assembly reference"};
+
+    const Module* col_mod = nullptr;
+    const Module* core_mod = nullptr;
+    bool has_rt_exact = false;
+    for (const auto& mod : index_->modules) {
+        if (mod->identity == col_id) {
+            if (col_mod) throw ParseError{4, 0, "duplicate System.Collections identity"};
+            col_mod = mod.get();
+        } else if (mod->identity == core_identity) {
+            if (core_mod) throw ParseError{4, 0, "duplicate CoreLib identity"};
+            core_mod = mod.get();
+        } else if (mod->identity == runtime_identity) {
+            has_rt_exact = true;
+        }
+    }
+    if (!col_mod || !core_mod || !has_rt_exact || col_mod->module_init || core_mod->module_init)
+        throw ParseError{4, 0, "invalid SortedList dependency identities"};
+
+    const auto target = index_->catalog.resolve(assembly, request.type);
+    if (index_->modules.at(target.module).get() != col_mod)
+        throw ParseError{4, 0, "SortedList resolved outside System.Collections"};
+    const auto closed = metadata::close_instance_hierarchy(from.pe, from.tables, token,
+        col_mod->pe, col_mod->tables, {}, {}, index_->catalog);
+    const uint8_t ktag = variant == typed::SortedListVariant::StringInt ? 14u : 8u;
+    const uint8_t vtag = variant == typed::SortedListVariant::IntString ? 14u : 8u;
+    if (closed.origin.token != token || closed.origin.mvid != from.image.mvid ||
+        closed.target_mvid != col_mod->image.mvid || closed.target_assembly != col_mod->image.assembly_identity ||
+        closed.hierarchy.size() != 1 || closed.declaring_module != target.module ||
+        closed.declaring_type != (0x02000000u | target.type_rid) ||
+        closed.declaring_arguments.size() != 2 || !closed.arguments.empty() ||
+        !closed.declaring_arguments[0].children.empty() || !closed.declaring_arguments[1].children.empty() ||
+        static_cast<uint8_t>(closed.declaring_arguments[0].kind) != ktag ||
+        static_cast<uint8_t>(closed.declaring_arguments[1].kind) != vtag)
+        throw ParseError{4, 0, "invalid closed SortedList identity"};
+
+    auto plan = std::make_unique<typed::LinkedSortedList>(
+        col_mod->view(), core_mod->view(), variant, closed.method_token);
+    return index_->sorted_list_sites.emplace(std::make_pair(&source.image, token), std::move(plan)).first->second.get();
+}
+
+const typed::LinkedSortedList* ManagedCalls::bind_sorted_list_view(const typed::Module& source, uint32_t token) {
+    const auto& t = source.tables;
+    const auto rid = token & 0xffffffu;
+    if (token >> 24 != 10 || !rid || rid > t.count(10)) return nullptr;
+    const auto parent = t.get(10, rid, 0);
+    if ((parent & 7u) != 4 || !(parent >> 3) || (parent >> 3) > t.count(27)) return nullptr;
+    typed::Shape spec(source, t.blob(t.get(27, parent >> 3, 0)));
+    uint32_t ref = 0;
+    if (!spec.take({0x15, 0x12}) || !spec.type_ref(ref) || (ref >> 24) != 1) return nullptr;
+    const auto tr = ref & 0xffffffu;
+    const bool is_ilist = typed::runtime_type(source, tr, "IList`1", "System.Collections.Generic");
+    const bool is_icoll = typed::runtime_type(source, tr, "ICollection`1", "System.Collections.Generic");
+    if (!is_ilist && !is_icoll) return nullptr;
+    uint8_t elem = 0;
+    if (spec.end({1, 8})) elem = 8;
+    else if (spec.end({1, 14})) elem = 14;
+    else return nullptr;
+
+    const auto name = t.string(t.get(10, rid, 1));
+    const auto sig_blob = t.blob(t.get(10, rid, 2));
+    uint32_t arity = 0;
+    bool match = false;
+    if (is_icoll) {
+        if (name == "get_Count" && typed::Shape(source, sig_blob).end({0x20, 0, 8})) { match = true; arity = 0; }
+        else if (name == "get_IsReadOnly" && typed::Shape(source, sig_blob).end({0x20, 0, 2})) { match = true; arity = 0; }
+        else if (name == "Add" && typed::Shape(source, sig_blob).end({0x20, 1, 1, 0x13, 0})) { match = true; arity = 1; }
+        else if (name == "Clear" && typed::Shape(source, sig_blob).end({0x20, 0, 1})) { match = true; arity = 0; }
+        else if (name == "Contains" && typed::Shape(source, sig_blob).end({0x20, 1, 2, 0x13, 0})) { match = true; arity = 1; }
+        else if (name == "CopyTo" && typed::Shape(source, sig_blob).end({0x20, 2, 1, 0x1d, 0x13, 0, 8})) { match = true; arity = 2; }
+        else if (name == "Remove" && typed::Shape(source, sig_blob).end({0x20, 1, 2, 0x13, 0})) { match = true; arity = 1; }
+    } else {
+        if (name == "get_Item" && typed::Shape(source, sig_blob).end({0x20, 1, 0x13, 0, 8})) { match = true; arity = 1; }
+        else if (name == "set_Item" && typed::Shape(source, sig_blob).end({0x20, 2, 1, 8, 0x13, 0})) { match = true; arity = 2; }
+        else if (name == "IndexOf" && typed::Shape(source, sig_blob).end({0x20, 1, 8, 0x13, 0})) { match = true; arity = 1; }
+        else if (name == "Insert" && typed::Shape(source, sig_blob).end({0x20, 2, 1, 8, 0x13, 0})) { match = true; arity = 2; }
+        else if (name == "RemoveAt" && typed::Shape(source, sig_blob).end({0x20, 1, 1, 8})) { match = true; arity = 1; }
+    }
+    if (!match) return nullptr;
+    if (const auto* cached = sorted_list_view(source.image, token)) return cached;
+
+    constexpr std::string_view col_id =
+        "System.Collections, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Flags=0";
+    size_t col_count = 0, core_count = 0, rt_count = 0;
+    for (const Image* img : images_) {
+        if (img->assembly_name == "System.Collections") ++col_count;
+        if (img->assembly_name == "System.Private.CoreLib") ++core_count;
+        if (img->assembly_name == "System.Runtime") ++rt_count;
+    }
+    if (!col_count) return nullptr;
+    if (col_count != 1 || core_count != 1 || rt_count != 1) return nullptr;
+    if (!index_) index_ = std::make_unique<Index>(images_);
+    const Module* col_mod = nullptr;
+    const Module* core_mod = nullptr;
+    bool has_rt_exact = false;
+    for (const auto& mod : index_->modules) {
+        if (mod->identity == col_id) col_mod = mod.get();
+        else if (mod->identity == core_identity) core_mod = mod.get();
+        else if (mod->identity == runtime_identity) has_rt_exact = true;
+    }
+    if (!col_mod || !core_mod || !has_rt_exact || col_mod->module_init || core_mod->module_init) return nullptr;
+
+    auto plan = std::make_unique<typed::LinkedSortedList>(
+        col_mod->view(), core_mod->view(), elem, name, arity);
+    return index_->sorted_list_view_sites.emplace(std::make_pair(&source.image, token), std::move(plan)).first->second.get();
 }
 
 const typed::LinkedListAdd* ManagedCalls::bind_list_collection_add(const typed::Module& source, uint32_t token) {
@@ -5902,6 +7021,22 @@ WideBridge ManagedCalls::compile_float_graph(const Image& image, const Method& e
     return compile_wide_graph(image, entry, dependencies, optimization, ir::IntegerScope::FloatGraph);
 }
 
+WideBridge ManagedCalls::compile_static_graph(const Image& image, const Method& entry,
+                                              const std::vector<const Image*>& dependencies,
+                                              ir::Optimization optimization) {
+    if (dependencies.size() < 2)
+        throw ir::Error{5, entry.token, 0, "expected multiple static dependencies", &image};
+    return compile_wide_graph(image, entry, dependencies, optimization, ir::IntegerScope::StaticGraph);
+}
+
+WideBridge ManagedCalls::compile_byref_graph(const Image& image, const Method& entry,
+                                             const std::vector<const Image*>& dependencies,
+                                             ir::Optimization optimization) {
+    if (dependencies.size() < 2)
+        throw ir::Error{5, entry.token, 0, "expected multiple byref dependencies", &image};
+    return compile_wide_graph(image, entry, dependencies, optimization, ir::IntegerScope::ByRefGraph);
+}
+
 WideBridge ManagedCalls::compile_wide_graph(const Image& image, const Method& entry,
                                             const std::vector<const Image*>& dependencies,
                                             ir::Optimization optimization, ir::IntegerScope scope) {
@@ -5947,7 +7082,8 @@ WideBridge ManagedCalls::compile_wide_graph(const Image& image, const Method& en
         const std::map<std::string_view, const Module*>& identities;
         const std::map<const Image*, std::shared_ptr<Module>>& targets;
         bool chain;
-    } session{catalog, *source, identities, targets, chain};
+        bool byref;
+    } session{catalog, *source, identities, targets, chain, scope == ir::IntegerScope::ByRefGraph};
     linker.user = &session;
     linker.resolve = [](void* user, const Image& caller, uint32_t token, const MemberIdentity& ref,
                         const Image*& owner, const Method*& method) -> int32_t {
@@ -5959,9 +7095,12 @@ WideBridge ManagedCalls::compile_wide_graph(const Image& image, const Method& en
             from = module->second.get();
         }
         const auto found = context.identities.find(ref.assembly);
-        if (found == context.identities.end() || from == found->second ||
-            ref.signature.size() < 3 || ref.signature[0] || ref.signature[1] > 32 ||
-            ref.signature.size() != 3u + ref.signature[1]) return 5;
+        const bool sig_size_ok = context.byref
+            ? (ref.signature.size() >= 3 && !ref.signature[0] && ref.signature[1] <= 32 &&
+               ref.signature.size() <= 3u + 2u * ref.signature[1])
+            : (ref.signature.size() >= 3 && !ref.signature[0] && ref.signature[1] <= 32 &&
+               ref.signature.size() == 3u + ref.signature[1]);
+        if (found == context.identities.end() || from == found->second || !sig_size_ok) return 5;
         try {
             const auto& module = *found->second;
             const auto& reader = module.signatures();
@@ -5990,6 +7129,434 @@ WideBridge ManagedCalls::compile_wide_graph(const Image& image, const Method& en
             return error.status == 4 ? 5 : error.status;
         }
     };
+    if (scope == ir::IntegerScope::StaticGraph || scope == ir::IntegerScope::ByRefGraph) {
+        const bool byref_graph = scope == ir::IntegerScope::ByRefGraph;
+        const auto supported_elem = [](uint8_t elem) noexcept {
+            using metadata::ElementType;
+            switch (static_cast<ElementType>(elem)) {
+            case ElementType::Boolean: case ElementType::Char:
+            case ElementType::I1: case ElementType::U1:
+            case ElementType::I2: case ElementType::U2:
+            case ElementType::I4: case ElementType::U4:
+            case ElementType::I8: case ElementType::U8:
+            case ElementType::R4: case ElementType::R8:
+            case ElementType::NativeInt: case ElementType::NativeUInt:
+                return true;
+            default:
+                return false;
+            }
+        };
+        const auto paired_elem = [](uint8_t elem) noexcept {
+            using metadata::ElementType;
+            switch (static_cast<ElementType>(elem)) {
+            case ElementType::I8: case ElementType::U8:
+            case ElementType::R8: case ElementType::NativeInt: case ElementType::NativeUInt:
+                return true;
+            default:
+                return false;
+            }
+        };
+        const auto valid_cctor = [](const Image& img, const Method& m) noexcept {
+            return m.name == ".cctor" && (m.flags == 0x1891u || m.flags == 0x1811u) && !m.impl_flags &&
+                   m.parameter_count == 0 && m.il_size && m.il_size <= 4096 && m.signature_size == 3 &&
+                   m.signature_offset <= img.bytes.size() && img.bytes.size() - m.signature_offset >= 3 &&
+                   !img.bytes[m.signature_offset] && !img.bytes[m.signature_offset + 1] &&
+                   img.bytes[m.signature_offset + 2] == 1;
+        };
+        struct StaticFieldInfo {
+            uint32_t token = 0;
+            uint32_t word_offset = 0;
+            uint32_t flags = 0;
+            uint8_t element_type = 0;
+            std::string_view name;
+        };
+        struct StaticTypeInfo {
+            bool checked = false;
+            bool valid = false;
+            bool before_field_init = false;
+            uint32_t word_count = 0;
+            const Method* cctor = nullptr;
+            std::map<uint32_t, StaticFieldInfo> fields;
+        };
+        struct StaticModule {
+            const Module* mod = nullptr;
+            std::vector<uint32_t> method_starts;
+            std::vector<uint32_t> field_starts;
+            std::set<uint32_t> attributed_fields;
+            std::set<uint32_t> readonly_params;
+            std::set<uint32_t> bad_params;
+            std::set<uint32_t> generic_types;
+            std::map<uint32_t, StaticTypeInfo> types;
+
+            explicit StaticModule(const Module& m) : mod(&m) {
+                const uint32_t count = m.tables.count(2);
+                method_starts.reserve(count + 1);
+                field_starts.reserve(count + 1);
+                for (uint32_t rid = 1; rid <= count; ++rid) {
+                    method_starts.push_back(m.tables.get(2, rid, 5));
+                    field_starts.push_back(m.tables.get(2, rid, 4));
+                }
+                method_starts.push_back(m.tables.count(6) + 1);
+                field_starts.push_back(m.tables.count(4) + 1);
+                for (uint32_t rid = 1; rid <= m.tables.count(12); ++rid) {
+                    const auto parent = m.tables.get(12, rid, 0);
+                    const uint32_t tag = parent & 31u;
+                    const uint32_t target_rid = parent >> 5;
+                    if (tag == 1u) {
+                        attributed_fields.insert(target_rid);
+                    } else if (tag == 4u) {
+                        const auto ca_type = m.tables.get(12, rid, 1);
+                        const uint32_t ctag = ca_type & 7u;
+                        const uint32_t crid = ca_type >> 3;
+                        bool known_ro = false;
+                        bool allowed_other = false;
+                        if (ctag == 3u && crid >= 1 && crid <= m.tables.count(10)) {
+                            const auto mr_class = m.tables.get(10, crid, 0);
+                            const uint32_t mtag = mr_class & 7u;
+                            const uint32_t mrid = mr_class >> 3;
+                            if (mtag == 1u && mrid >= 1 && mrid <= m.tables.count(1)) {
+                                const auto tr_scope = m.tables.get(1, mrid, 0);
+                                const auto tr_name = m.tables.string(m.tables.get(1, mrid, 1));
+                                const auto tr_ns = m.tables.string(m.tables.get(1, mrid, 2));
+                                if ((tr_scope & 3u) == 2u) {
+                                    const auto asm_id = metadata::read_assembly_ref(m.pe, m.tables, tr_scope >> 2);
+                                    if (asm_id == runtime_identity || asm_id == core_identity) {
+                                        if (tr_ns == "System.Runtime.CompilerServices" &&
+                                            tr_name == "IsReadOnlyAttribute") {
+                                            known_ro = true;
+                                        } else if (tr_ns == "System.Runtime.InteropServices" &&
+                                                   (tr_name == "InAttribute" || tr_name == "OutAttribute")) {
+                                            allowed_other = true;
+                                        }
+                                    }
+                                }
+                            } else if (mtag == 0u && mrid >= 1 && mrid <= m.tables.count(2)) {
+                                const auto td_name = m.tables.string(m.tables.get(2, mrid, 1));
+                                const auto td_ns = m.tables.string(m.tables.get(2, mrid, 2));
+                                if (td_ns == "System.Runtime.CompilerServices" &&
+                                    td_name == "IsReadOnlyAttribute") {
+                                    known_ro = true;
+                                }
+                            }
+                        } else if (ctag == 2u && crid >= 1 && crid <= m.image.methods.size()) {
+                            const uint32_t td_rid = owner_of_method(m.image.methods.at(crid - 1));
+                            if (td_rid >= 1 && td_rid <= m.tables.count(2)) {
+                                const auto td_name = m.tables.string(m.tables.get(2, td_rid, 1));
+                                const auto td_ns = m.tables.string(m.tables.get(2, td_rid, 2));
+                                if (td_ns == "System.Runtime.CompilerServices" &&
+                                    td_name == "IsReadOnlyAttribute") {
+                                    known_ro = true;
+                                }
+                            }
+                        }
+                        if (known_ro) readonly_params.insert(target_rid);
+                        else if (!allowed_other) bad_params.insert(target_rid);
+                    }
+                }
+                for (uint32_t rid = 1; rid <= m.tables.count(42); ++rid) {
+                    const auto parent = m.tables.get(42, rid, 2);
+                    if (!(parent & 1u)) generic_types.insert(parent >> 1);
+                }
+            }
+
+            uint32_t owner_of_method(const Method& m) const noexcept {
+                const uint32_t row = m.token & 0xffffffu;
+                const auto it = std::upper_bound(method_starts.begin(), method_starts.end(), row);
+                return it == method_starts.begin() ? 0u : static_cast<uint32_t>(it - method_starts.begin());
+            }
+
+            uint32_t owner_of_field(uint32_t field_rid) const noexcept {
+                const auto it = std::upper_bound(field_starts.begin(), field_starts.end(), field_rid);
+                return it == field_starts.begin() ? 0u : static_cast<uint32_t>(it - field_starts.begin());
+            }
+
+            bool has_cctor(uint32_t type_rid) const noexcept {
+                if (!type_rid || type_rid >= method_starts.size()) return false;
+                for (uint32_t row = method_starts[type_rid - 1]; row < method_starts[type_rid]; ++row) {
+                    if (mod->image.methods.at(row - 1).name == ".cctor") return true;
+                }
+                return false;
+            }
+        };
+        auto inspect_type = [&](StaticModule& sm, uint32_t type_rid) -> const StaticTypeInfo* {
+            if (!type_rid || type_rid > sm.mod->tables.count(2)) return nullptr;
+            auto& info = sm.types[type_rid];
+            if (info.checked) return info.valid ? &info : nullptr;
+            info.checked = true;
+            if (type_rid > 1 && sm.generic_types.count(type_rid)) return nullptr;
+            const auto& tables = sm.mod->tables;
+            const auto& img = sm.mod->image;
+            for (uint32_t row = sm.method_starts[type_rid - 1]; row < sm.method_starts[type_rid]; ++row) {
+                const auto& m = img.methods.at(row - 1);
+                if (m.name == ".cctor") {
+                    if (info.cctor || !valid_cctor(img, m)) return nullptr;
+                    info.cctor = &m;
+                }
+            }
+            const uint32_t first = sm.field_starts[type_rid - 1];
+            const uint32_t end = sm.field_starts[type_rid];
+            if (!first || end < first || end - first > 65536) return nullptr;
+            for (uint32_t rid = first; rid < end; ++rid) {
+                const auto flags = tables.get(4, rid, 0);
+                if (flags & 0x0040u) continue;  // Literal const has no runtime storage.
+                if (!(flags & 0x0010u) || (flags & ~0x0037u) != 0 || sm.attributed_fields.count(rid)) {
+                    return nullptr;
+                }
+                const auto sig = tables.blob(tables.get(4, rid, 2));
+                if (sig.size != 2 || img.bytes[sig.offset] != 6 || !supported_elem(img.bytes[sig.offset + 1])) {
+                    return nullptr;
+                }
+                const uint8_t elem = img.bytes[sig.offset + 1];
+                const auto fname = tables.string(tables.get(4, rid, 1));
+                info.fields.emplace(rid, StaticFieldInfo{0x04000000u | rid, info.word_count, flags, elem, fname});
+                info.word_count += paired_elem(elem) ? 2u : 1u;
+            }
+            if (type_rid == 1 && info.word_count != 0) return nullptr;
+            info.before_field_init = type_rid != 1 && (tables.get(2, type_rid, 0) & 0x00100000u) != 0;
+            info.valid = true;
+            return &info;
+        };
+
+        std::map<const Image*, StaticModule> static_modules;
+        static_modules.emplace(&image, StaticModule(*source));
+        for (const auto& [img, mod] : targets) {
+            static_modules.emplace(img, StaticModule(*mod));
+        }
+
+        struct StaticSession {
+            const Session& calls;
+            std::map<const Image*, StaticModule>& modules;
+            decltype(inspect_type)& inspect;
+            decltype(supported_elem)& supported;
+        } static_session{session, static_modules, inspect_type, supported_elem};
+
+        ir::StaticLinker static_linker;
+        static_linker.user = &static_session;
+        static_linker.resolve_owner = [](void* user, const Image& img, const Method& method,
+                                         ir::ResolvedStaticOwner& out) -> int32_t {
+            auto& ctx = *static_cast<StaticSession*>(user);
+            const auto it = ctx.modules.find(&img);
+            if (it == ctx.modules.end()) return 5;
+            auto& sm = it->second;
+            const uint32_t type_rid = sm.owner_of_method(method);
+            if (!type_rid || type_rid > sm.mod->tables.count(2)) return 5;
+            out = {};
+            out.type_token = 0x02000000u | type_rid;
+            try {
+                if (sm.has_cctor(1)) {
+                    const auto* mod_info = ctx.inspect(sm, 1);
+                    if (!mod_info || !mod_info->cctor) return 5;
+                    out.module_cctor = mod_info->cctor;
+                }
+                if (type_rid == 1) {
+                    out.type_cctor = out.module_cctor;
+                    out.before_field_init = false;
+                    out.type_word_count = 0;
+                } else if (sm.has_cctor(type_rid)) {
+                    const auto* info = ctx.inspect(sm, type_rid);
+                    if (!info || !info->cctor) return 5;
+                    out.type_cctor = info->cctor;
+                    out.before_field_init = info->before_field_init;
+                    out.type_word_count = info->word_count;
+                }
+                return 0;
+            } catch (const ParseError& error) {
+                return error.status == 4 ? 5 : error.status;
+            }
+        };
+        static_linker.resolve_field = [](void* user, const Image& caller_img, const Method& caller_method,
+                                         uint32_t token, bool write, ir::ResolvedStaticField& out) -> int32_t {
+            auto& ctx = *static_cast<StaticSession*>(user);
+            const auto from_it = ctx.modules.find(&caller_img);
+            if (from_it == ctx.modules.end()) return 5;
+            auto& from = from_it->second;
+            const uint32_t caller_type = from.owner_of_method(caller_method);
+            if (!caller_type) return 5;
+            const uint32_t table = token >> 24;
+            const uint32_t rid = token & 0xffffffu;
+            if (!rid) return 3;
+            try {
+                if (table == 4) {
+                    if (rid > from.mod->tables.count(4)) return 3;
+                    const uint32_t type_rid = from.owner_of_field(rid);
+                    if (type_rid <= 1 || type_rid > from.mod->tables.count(2) ||
+                        from.generic_types.count(type_rid)) return 5;
+                    const auto* info = ctx.inspect(from, type_rid);
+                    if (!info) return 5;
+                    const auto fit = info->fields.find(rid);
+                    if (fit == info->fields.end()) return 5;
+                    const auto& fi = fit->second;
+                    const uint32_t access = fi.flags & 7u;
+                    if (type_rid == caller_type) {
+                        if (access == 7u) return 5;
+                    } else {
+                        const uint32_t tflags = from.mod->tables.get(2, type_rid, 0);
+                        if ((access != 3u && access != 5u && access != 6u) ||
+                            ((tflags & 7u) != 0 && !from.mod->access.visible(type_rid)))
+                            return 5;
+                    }
+                    const bool init_only = (fi.flags & 0x0020u) != 0;
+                    if (write && init_only &&
+                        !(caller_method.name == ".cctor" && caller_type == type_rid)) {
+                        return 5;
+                    }
+                    const Method* mod_cctor = nullptr;
+                    if (from.has_cctor(1)) {
+                        const auto* mod_info = ctx.inspect(from, 1);
+                        if (!mod_info || !mod_info->cctor) return 5;
+                        mod_cctor = mod_info->cctor;
+                    }
+                    out = {&from.mod->image, 0x02000000u | type_rid, fi.token, fi.word_offset,
+                           info->word_count, fi.element_type, init_only, info->before_field_init,
+                           info->cctor, mod_cctor};
+                    return 0;
+                }
+                if (table == 10) {
+                    metadata::MemberIdentity ref;
+                    if (const auto st = metadata::read_linked_member_identity(from.mod->pe, from.mod->tables,
+                                                                              token, ref)) {
+                        return st;
+                    }
+                    if (ref.signature.size() != 2 || ref.signature[0] != 6 ||
+                        !ctx.supported(ref.signature[1])) return 5;
+                    const auto target_it = ctx.calls.identities.find(ref.assembly);
+                    if (target_it == ctx.calls.identities.end() || target_it->second == from.mod) return 5;
+                    const auto& target_mod = *target_it->second;
+                    auto& target_sm = ctx.modules.at(&target_mod.image);
+                    const auto resolved = ctx.calls.catalog.resolve(ref.assembly, ref.type);
+                    if (resolved.module != target_mod.index || resolved.type_rid <= 1 ||
+                        resolved.type_rid > target_mod.tables.count(2) ||
+                        !target_mod.access.public_class(resolved.type_rid) ||
+                        target_mod.signatures().type_arity(0x02000000u | resolved.type_rid))
+                        return 5;
+                    const auto* info = ctx.inspect(target_sm, resolved.type_rid);
+                    if (!info) return 5;
+                    const StaticFieldInfo* matched = nullptr;
+                    for (const auto& [frid, fi] : info->fields) {
+                        if (fi.name != ref.name || fi.element_type != ref.signature[1]) continue;
+                        if (matched) return 4;
+                        matched = &fi;
+                    }
+                    if (!matched || (matched->flags & 7u) != 6u) return 5;
+                    const bool init_only = (matched->flags & 0x0020u) != 0;
+                    if (write && init_only) return 5;
+                    const Method* mod_cctor = nullptr;
+                    if (target_sm.has_cctor(1)) {
+                        const auto* mod_info = ctx.inspect(target_sm, 1);
+                        if (!mod_info || !mod_info->cctor) return 5;
+                        mod_cctor = mod_info->cctor;
+                    }
+                    out = {&target_mod.image, 0x02000000u | resolved.type_rid, matched->token,
+                           matched->word_offset, info->word_count, matched->element_type, init_only,
+                           info->before_field_init, info->cctor, mod_cctor};
+                    return 0;
+                }
+                return 5;
+            } catch (const ParseError& error) {
+                return error.status == 4 ? 5 : error.status;
+            }
+        };
+
+        ir::StaticLayout layout;
+        ir::ByRefLayout byref_layout;
+        ir::Program graph;
+        if (byref_graph) {
+            ir::ByRefLinker byref_linker;
+            byref_linker.user = &static_session;
+            byref_linker.resolve_params = [](void* user, const Image& img, const Method& method,
+                                             std::vector<ir::ByRefSlot>& slots) -> int32_t {
+                auto& ctx = *static_cast<StaticSession*>(user);
+                const auto it = ctx.modules.find(&img);
+                if (it == ctx.modules.end()) return 5;
+                const auto& sm = it->second;
+                const auto& tables = sm.mod->tables;
+                const uint32_t mrow = method.token & 0xffffffu;
+                if (method.token >> 24 != 6 || !mrow || mrow > tables.count(6)) return 3;
+                if (slots.size() != 1u + method.parameter_count) return 5;
+                try {
+                    const uint32_t pfirst = tables.get(6, mrow, 5);
+                    const uint32_t pend = mrow < tables.count(6) ? tables.get(6, mrow + 1, 5) : tables.count(8) + 1;
+                    if (!pfirst || pend < pfirst || pend > tables.count(8) + 1) return 3;
+                    for (uint32_t pid = pfirst; pid < pend; ++pid) {
+                        const uint32_t pflags = tables.get(8, pid, 0);
+                        const uint32_t pseq = tables.get(8, pid, 1);
+                        if ((pflags & ~0x0003u) != 0 || sm.bad_params.count(pid)) return 5;
+                        const bool is_ro = sm.readonly_params.count(pid) != 0;
+                        const bool is_in = (pflags & 0x0001u) != 0;
+                        const bool is_out = (pflags & 0x0002u) != 0;
+                        if (pseq == 0) {
+                            if (is_ro || is_out || is_in) return 5;
+                            continue;
+                        }
+                        if (pseq > method.parameter_count) return 3;
+                        auto& slot = slots[pseq];
+                        if (is_ro) {
+                            if (!slot.byref || is_out) return 5;
+                            slot.read_only = true;
+                        } else if (is_out) {
+                            if (!slot.byref || is_in) return 5;
+                            slot.out_param = true;
+                        }
+                    }
+                    return 0;
+                } catch (const ParseError& error) {
+                    return error.status == 4 ? 5 : error.status;
+                }
+            };
+            graph = ir::compile_byref_graph(image, entry, dependencies, linker, static_linker,
+                                            byref_linker, layout, byref_layout, optimization);
+        } else {
+            graph = ir::compile_static_graph(image, entry, dependencies, linker, static_linker,
+                                             layout, optimization);
+        }
+        std::set<const Image*> reached;
+        for (const auto& fn : graph.functions) {
+            const auto& module = fn.image == &image ? *source : *targets.at(fn.image);
+            const auto& method = *fn.method;
+            const bool body_ok = fn.initializer_body
+                ? valid_cctor(*fn.image, method)
+                : (typed::linked_static_body(method) && method.il_size <= 4096);
+            if (!body_ok || bcl::net10::requires_vm_layout(module.identity, method))
+                throw ir::Error{5, method.token, 0, "invalid static graph body", fn.image};
+            for (const auto& ins : fn.code) {
+                if (ins.op == ir::Op::Intrinsic)
+                    throw ir::Error{5, method.token, ins.il_offset, "invalid static graph operation", fn.image};
+                if (!byref_graph && (ins.op == ir::Op::LoadLocalAddr || ins.op == ir::Op::LoadStaticAddr ||
+                                     ins.op == ir::Op::LoadIndirect || ins.op == ir::Op::StoreIndirect))
+                    throw ir::Error{5, method.token, ins.il_offset, "invalid static graph operation", fn.image};
+                if (ins.op == ir::Op::LoadStatic || ins.op == ir::Op::StoreStatic ||
+                    ins.op == ir::Op::LoadStaticAddr) {
+                    const auto* owner = layout.types.at(layout.fields.at(ins.target).type_index).image;
+                    if (owner != fn.image) {
+                        if (!targets.count(owner) || ins.immediate >> 24 != 10)
+                            throw ir::Error{5, method.token, ins.il_offset, "inaccessible static field", fn.image};
+                        reached.insert(owner);
+                    }
+                    continue;
+                }
+                if (ins.op != ir::Op::Call) continue;
+                const auto& to = graph.functions.at(ins.target);
+                const bool local = to.image == fn.image;
+                if (local) {
+                    const bool bootstrap_call = fn.initializer_body && method.type == "<Module>" && to.bootstrap;
+                    if ((to.image != &image && !targets.count(to.image)) ||
+                        (!bootstrap_call && !typed::linked_module_access(*to.method, to.method->type == method.type)))
+                        throw ir::Error{5, method.token, ins.il_offset, "inaccessible static graph call", fn.image};
+                } else {
+                    if (!targets.count(to.image) || ins.immediate >> 24 != 10)
+                        throw ir::Error{5, method.token, ins.il_offset, "inaccessible static graph call", fn.image};
+                    reached.insert(to.image);
+                }
+            }
+        }
+        if (reached.size() != targets.size())
+            throw ir::Error{5, entry.token, 0, "unused wide bridge dependency", &image};
+        if (byref_graph) {
+            return WideBridge(std::move(graph), std::move(layout), std::move(byref_layout));
+        }
+        return WideBridge(std::move(graph), std::move(layout));
+    }
+
     auto graph = ir::compile_wide_graph(image, entry, dependencies, linker, optimization, scope);
     std::set<const Image*> reached;
     bool indirect = false;
@@ -6064,6 +7631,10 @@ ir::Program ManagedCalls::compile(const Image& image, const Method& entry) {
 }
 
 #include "vm/typed/string_writer_bind.inc"
+
+#include "vm/typed/linked_hash_code.inc"
+
+#include "vm/typed/linked_timespan_text_bind.inc"
 
 }  // namespace novaclr::vm
 

@@ -1,0 +1,331 @@
+using System;
+using System.Linq;
+using System.Reflection;
+
+public static class Entry
+{
+    static int Hash(string? s)
+    {
+        if (s is null) return -1;
+        unchecked
+        {
+            int h = 17 + s.Length * 31;
+            for (int i = 0; i < s.Length; i++) h = h * 131 + s[i];
+            return h;
+        }
+    }
+
+    static int HashArray(string[] arr)
+    {
+        unchecked
+        {
+            int h = 23 + arr.Length * 97;
+            for (int i = 0; i < arr.Length; i++) h = h * 257 + Hash(arr[i]);
+            return h;
+        }
+    }
+
+    // --- 1. String.Split (all 11 overloads) ---
+
+    public static int SplitCharNone(int x)
+    {
+        int score = 0;
+        string s = x < 0 ? ",a,,b," : "alpha,beta,gamma";
+        string[] parts = s.Split(',', StringSplitOptions.None);
+        string noMatch = "no-delim-\uD83D\uDE00-\0-end";
+        string[] sole = noMatch.Split(',', StringSplitOptions.None);
+        if (sole.Length == 1 && object.ReferenceEquals(sole[0], noMatch)) score |= 1;
+        string[] empty = "".Split(',', StringSplitOptions.None);
+        if (empty.Length == 1 && empty[0].Length == 0) score |= 2;
+        string[] nul = "a\0b\0\0c".Split('\0', StringSplitOptions.None);
+        if (nul.Length == 4 && nul[2].Length == 0) score |= 4;
+        string[] unicode = "hi\u4E2Dworld\u4E2D".Split('\u4E2D', StringSplitOptions.None);
+        if (unicode.Length == 3 && unicode[2].Length == 0) score |= 8;
+        return unchecked(HashArray(parts) ^ (score * 1009) ^ HashArray(nul) ^ HashArray(unicode));
+    }
+
+    public static int SplitCharCount(int x)
+    {
+        string s = "a,b,c,d,e";
+        int count = (x & 3); // 0, 1, 2, 3
+        string[] p0 = s.Split(',', count, StringSplitOptions.None);
+        string[] pMax = s.Split(',', int.MaxValue, StringSplitOptions.None);
+        string[] pEmpty = "".Split(',', count, StringSplitOptions.None);
+        int flags = 0;
+        if (count == 0 && p0.Length == 0) flags |= 1;
+        if (count == 1 && p0.Length == 1 && object.ReferenceEquals(p0[0], s)) flags |= 2;
+        return unchecked(HashArray(p0) ^ (HashArray(pMax) * 3) ^ (HashArray(pEmpty) * 7) ^ flags);
+    }
+
+    public static int SplitCharOptions(int x)
+    {
+        string s = (x & 1) == 0
+            ? "  , \ta\u00A0 , \u2003\u3000 , \u1680b\u2028 ,  c  , "
+            : ", \u0085 , \u202F\u205F , d , ";
+        string[] rem = s.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        string[] trim = s.Split(',', StringSplitOptions.TrimEntries);
+        string[] both = s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] limBoth = s.Split(',', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] soleTrim = " \u3000ok\u00A0 ".Split(',', 1, StringSplitOptions.TrimEntries);
+        string[] soleBlank = " \t\u2003\u3000 ".Split(',', 1, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] limTrim = " a , b , c ".Split(',', 2, StringSplitOptions.TrimEntries);
+        int ok = soleBlank.Length == 0 ? 1 : 0;
+        return unchecked(HashArray(rem) ^ (HashArray(trim) * 3) ^ (HashArray(both) * 5) ^
+                         (HashArray(limBoth) * 11) ^ (HashArray(soleTrim) * 13) ^ (HashArray(limTrim) * 17) ^ ok);
+    }
+
+    public static int SplitCharArray(int x)
+    {
+        string s = "a,b;c:d|e!f?g\u3000h\ti";
+        string[] a1 = s.Split(new char[] { ',', ';', ':' }); // <=3 seps (scalar loop)
+        string[] a2 = s.Split(new char[] { ',', ';', ':', '|', '!', '?', '\0', '\u3000' }); // >3 seps (ProbabilisticMap!)
+        string[] aNull = "  foo\tbar\u2003baz\u3000qux  ".Split((char[]?)null); // whitespace split!
+        string[] aEmpty = "  foo\tbar\u2003baz  ".Split(Array.Empty<char>(), StringSplitOptions.RemoveEmptyEntries);
+        string[] aCount = s.Split(new char[] { ',', ';' }, 2);
+        string[] aOpts = " a , ; b ; ".Split(new char[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] aCountOpts = " , , a , b , c ".Split(new char[] { ',' }, 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] aNullCountTrim = " a \t b \u3000 c ".Split((char[]?)null, 2, StringSplitOptions.TrimEntries);
+        return unchecked(HashArray(a1) ^ (HashArray(a2) * 3) ^ (HashArray(aNull) * 5) ^
+                         (HashArray(aEmpty) * 7) ^ (HashArray(aCount) * 11) ^ (HashArray(aOpts) * 13) ^
+                         (HashArray(aCountOpts) * 17) ^ (HashArray(aNullCountTrim) * 19) ^ (x & 1));
+    }
+
+    public static int SplitCharArrayGrow(int x)
+    {
+        // >128 separators forces ValueListBuilder<int>.Grow + ArrayPool<int> Rent/Return!
+        char[] buf = new char[300];
+        for (int i = 0; i < buf.Length; i++) buf[i] = (i & 1) == 0 ? ',' : (char)('a' + (i % 26));
+        string big = new string(buf);
+        string[] all = big.Split(',');
+        string[] noEmpty = big.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        string[] capped = big.Split(',', 5, StringSplitOptions.RemoveEmptyEntries);
+        return unchecked(HashArray(all) ^ (HashArray(noEmpty) * 3) ^ (HashArray(capped) * 7) ^ (x & 1));
+    }
+
+    public static int SplitReadOnlySpan(int x)
+    {
+        string s = "one,two;three:four|five\u3000six";
+        ReadOnlySpan<char> empty = ReadOnlySpan<char>.Empty;
+        ReadOnlySpan<char> two = ",;".AsSpan();
+        ReadOnlySpan<char> five = ",;:|!".AsSpan();
+        string[] r0 = s.Split(empty);
+        string[] r2 = s.Split(two);
+        string[] r5 = s.Split(five);
+        return unchecked(HashArray(r0) ^ (HashArray(r2) * 3) ^ (HashArray(r5) * 7) ^ (x & 1));
+    }
+
+    public static int SplitString(int x)
+    {
+        string s = x < 0 ? "::a::::b::" : "  x--y----z  ";
+        string[] r1 = s.Split(x < 0 ? "::" : "--", StringSplitOptions.None);
+        string[] r2 = s.Split(x < 0 ? "::" : "--", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] r3 = "aaaa".Split("aa", StringSplitOptions.None);
+        string[] r4 = "a--b--c--d".Split("--", 2, StringSplitOptions.None);
+        string[] rNull = " a b ".Split((string?)null, StringSplitOptions.TrimEntries);
+        string[] rEmpty = " a b ".Split("", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] rSurr = "p\uD83D\uDE00q\uD83D\uDE00\uD83D\uDE00r".Split("\uD83D\uDE00", StringSplitOptions.None);
+        return unchecked(HashArray(r1) ^ (HashArray(r2) * 3) ^ (HashArray(r3) * 5) ^
+                         (HashArray(r4) * 7) ^ (HashArray(rNull) * 11) ^ (HashArray(rEmpty) * 13) ^ (HashArray(rSurr) * 17));
+    }
+
+    public static int SplitStringArray(int x)
+    {
+        string s = "xabcyabz";
+        string[] rOrder1 = s.Split(new[] { "ab", "abc" }, StringSplitOptions.None);
+        string[] rOrder2 = s.Split(new[] { "abc", "ab" }, StringSplitOptions.None);
+        string[] rSkipNullEmpty = "a::b--c".Split(new string[] { null!, "", "::", "--" }, StringSplitOptions.None);
+        string[] rNullArr = "  foo\u2003bar  ".Split((string[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        string[] rEmptyArr = "  foo\tbar  ".Split(Array.Empty<string>(), 2, StringSplitOptions.TrimEntries);
+        string[] rOpts = " :: a -- :: b -- ".Split(new[] { "::", "--" }, 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // >128 multi-string matches grows both index and length ValueListBuilder<int>!
+        char[] buf = new char[420];
+        for (int i = 0; i < 140; i++) { buf[i * 3] = ':'; buf[i * 3 + 1] = ':'; buf[i * 3 + 2] = 'x'; }
+        string[] rGrow = new string(buf).Split(new[] { "::", "--" }, StringSplitOptions.RemoveEmptyEntries);
+        return unchecked(HashArray(rOrder1) ^ (HashArray(rOrder2) * 3) ^ (HashArray(rSkipNullEmpty) * 5) ^
+                         (HashArray(rNullArr) * 7) ^ (HashArray(rEmptyArr) * 11) ^ (HashArray(rOpts) * 13) ^
+                         (HashArray(rGrow) * 17) ^ (x & 1));
+    }
+
+    public static int SplitExceptions(int x)
+    {
+        int score = 0;
+        string? ns = null;
+        try { _ = ns!.Split(','); }
+        catch (NullReferenceException) { score |= 1; }
+
+        try { _ = "a,b".Split(',', -1, StringSplitOptions.None); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName == "count" && ex.ActualValue is int v && v == -1) score |= 2;
+        }
+
+        try { _ = "a,b".Split(new[] { ',' }, -5); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName == "count" && ex.ActualValue is int v && v == -5) score |= 4;
+        }
+
+        try { _ = "a,b".Split(',', (StringSplitOptions)4); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == "options") score |= 8;
+        }
+
+        try { _ = "a,b".Split("x", -2, (StringSplitOptions)99); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            // count checked BEFORE options!
+            if (ex.ParamName == "count" && ex.ActualValue is int v && v == -2) score |= 16;
+        }
+
+        try { _ = "a,b".Split(new[] { "x" }, (StringSplitOptions)(-1)); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName == "options") score |= 32;
+        }
+        return score;
+    }
+
+    // --- 2. String.Join (all 6 string-sequence overloads) ---
+
+    public static int JoinCharOverloads(int x)
+    {
+        int flags = 0;
+        string single = "keep-identity";
+        string j1 = string.Join(',', new[] { single });
+        if (object.ReferenceEquals(j1, single)) flags |= 1;
+        string jNull1 = string.Join(',', new string?[] { null });
+        if (jNull1.Length == 0) flags |= 2;
+        string jEmpty = string.Join(',', Array.Empty<string>());
+        if (jEmpty.Length == 0) flags |= 4;
+        string jMulti = string.Join('\u4E2D', new string?[] { "a", null, "", "b\0c", "\uD83D\uDE00" });
+        string[] arr = { "p", null!, "q", "r", "s" };
+        ReadOnlySpan<string?> sp = new ReadOnlySpan<string?>(arr, 1, 3);
+        string jSpan = string.Join('|', sp);
+        string jSpan0 = string.Join('|', ReadOnlySpan<string?>.Empty);
+        string jSlice = string.Join('-', arr, 1, 3);
+        string jSlice0 = string.Join('-', arr, 5, 0);
+        return unchecked(flags ^ (Hash(jMulti) * 3) ^ (Hash(jSpan) * 5) ^ (Hash(jSpan0) * 7) ^
+                         (Hash(jSlice) * 11) ^ (Hash(jSlice0) * 13) ^ (x & 1));
+    }
+
+    public static int JoinStringOverloads(int x)
+    {
+        string[] arr = { "alpha", null!, "", "beta\uD83D\uDE00", "gamma" };
+        string jNullSep = string.Join((string?)null, arr);
+        string jEmptySep = string.Join("", arr);
+        string jOneChar = string.Join(",", arr);       // len==1 fast path in JoinCore
+        string jMultiChar = string.Join("::\0::", arr); // CopyTo path in JoinCore
+        string jAllNull = string.Join("", new string?[] { null, "", null });
+        string jSpan = string.Join("->", new ReadOnlySpan<string?>(arr, 0, 4));
+        string jSlice = string.Join("<>", arr, 2, 3);
+        string jSlice1 = string.Join("<>", arr, 3, 1);
+        int flags = 0;
+        if (jAllNull.Length == 0) flags |= 1;
+        if (object.ReferenceEquals(jSlice1, arr[3])) flags |= 2;
+        return unchecked(flags ^ Hash(jNullSep) ^ (Hash(jEmptySep) * 3) ^ (Hash(jOneChar) * 5) ^
+                         (Hash(jMultiChar) * 7) ^ (Hash(jSpan) * 11) ^ (Hash(jSlice) * 13) ^ (x & 1));
+    }
+
+    public static int JoinExceptions(int x)
+    {
+        int score = 0;
+        try { _ = string.Join(',', (string[]?)null!); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "value") score |= 1; }
+
+        try { _ = string.Join(",", (string[]?)null!); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "value") score |= 2; }
+
+        try { _ = string.Join(',', (string[]?)null!, 0, 0); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "value") score |= 4; }
+
+        string[] a = { "a", "b" };
+        try { _ = string.Join(",", a, -1, 1); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName == "startIndex" && ex.ActualValue is int v && v == -1) score |= 8;
+        }
+
+        try { _ = string.Join(',', a, 0, -2); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName == "count" && ex.ActualValue is int v && v == -2) score |= 16;
+        }
+
+        try { _ = string.Join(",", a, 2, 1); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName == "startIndex" && ex.ActualValue is int v && v == 2) score |= 32;
+        }
+        return score;
+    }
+
+    // --- 3. String.Concat (5 span/array overloads) ---
+
+    public static int ConcatCharSpans(int x)
+    {
+        string s = "hello\0world\uD83D\uDE00!";
+        ReadOnlySpan<char> e = ReadOnlySpan<char>.Empty;
+        string c2Empty = string.Concat(e, e);
+        string c2 = string.Concat(s.AsSpan(0, 6), s.AsSpan(6));
+        string c3 = string.Concat(s.AsSpan(0, 5), e, s.AsSpan(6, 5));
+        string c4 = string.Concat("A".AsSpan(), "\0".AsSpan(), "\u4E2D".AsSpan(), "\uD83D\uDE00".AsSpan());
+        int ok = c2Empty.Length == 0 ? 1 : 0;
+        return unchecked(ok ^ Hash(c2) ^ (Hash(c3) * 3) ^ (Hash(c4) * 7) ^ (x & 1));
+    }
+
+    public static int ConcatStringArrayAndSpan(int x)
+    {
+        int flags = 0;
+        string solo = "solo-ref";
+        string c1 = string.Concat(new[] { solo });
+        if (object.ReferenceEquals(c1, solo)) flags |= 1;
+        string cNull1 = string.Concat(new string?[] { null });
+        if (cNull1.Length == 0) flags |= 2;
+        string cEmpty = string.Concat(Array.Empty<string>());
+        if (cEmpty.Length == 0) flags |= 4;
+        string cAllEmpty = string.Concat(new string?[] { null, "", null });
+        if (cAllEmpty.Length == 0) flags |= 8;
+        string[] arr = { "ab", null!, "", "cd\0", "\uD83D\uDE00ef" };
+        string cArr = string.Concat(arr);
+        string cSpan = string.Concat(new ReadOnlySpan<string?>(arr, 1, 4));
+        string cSpanEmpty = string.Concat(ReadOnlySpan<string?>.Empty);
+        if (cSpanEmpty.Length == 0) flags |= 16;
+        try { _ = string.Concat((string[]?)null!); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "values") flags |= 32; }
+        return unchecked(flags ^ (Hash(cArr) * 3) ^ (Hash(cSpan) * 7) ^ (x & 1));
+    }
+
+    // --- 4. GC roots across Split / Join / Concat ---
+
+    public static int GcSplitJoinConcat(int x)
+    {
+        string seed = x < 0 ? "  one , two , \uD83D\uDE00 , four  " : "a::b::c::d";
+        string[] parts = x < 0
+            ? seed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : seed.Split("::", StringSplitOptions.None);
+        GC.Collect();
+        string joined = string.Join('|', parts);
+        GC.Collect();
+        string catArr = string.Concat(parts);
+        string catSpan = string.Concat(joined.AsSpan(0, 2), "-".AsSpan(), catArr.AsSpan());
+        GC.Collect();
+        return unchecked(HashArray(parts) ^ (Hash(joined) * 3) ^ (Hash(catArr) * 5) ^ (Hash(catSpan) * 7));
+    }
+
+    public static void Main(string[] args)
+    {
+        if (Environment.Version.ToString() != "10.0.14")
+            throw new InvalidOperationException("wrong runtime");
+        var methods = typeof(Entry).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(m => m.Name != "Main")
+            .OrderBy(m => m.MetadataToken)
+            .ToArray();
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        foreach (var m in methods)
+        {
+            var fn = (Converter<int, int>)Delegate.CreateDelegate(typeof(Converter<int, int>), m);
+            Console.WriteLine("Entry\t" + m.Name + "\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+    }
+}

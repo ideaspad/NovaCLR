@@ -209,6 +209,66 @@ struct FloatGraphPackage {
 
 const FloatGraphPackage& generated_float_graph();
 
+// Opt-in cross-assembly static field & type/module .cctor graph protocol.
+// Owner slot equals dependencies.size() for the caller (root) image.
+constexpr uint32_t static_graph_version = 5;
+struct StaticFieldEdge {
+    uint32_t source;
+    uint32_t pc;
+    uint32_t member;
+    uint32_t owner;
+    uint32_t declaring_type;
+    uint32_t field_token;
+    uint8_t element_type;
+    bool write;
+    bool init_only;
+};
+
+struct StaticInitEdge {
+    uint32_t function;
+    uint32_t initializer;
+    uint32_t module_initializer;
+    bool before_field_init;
+};
+
+struct StaticTypeEdge {
+    uint32_t owner;
+    uint32_t type_token;
+    uint32_t cctor_function;
+    uint32_t module_cctor_type;
+    bool before_field_init;
+    uint32_t word_count;
+};
+
+struct StaticGraphPackage {
+    WideGroupPackage group;
+    std::vector<std::vector<WideEdge>> edges;
+    std::vector<std::vector<StaticFieldEdge>> fields;
+    std::vector<std::vector<StaticInitEdge>> inits;
+    std::vector<std::vector<StaticTypeEdge>> types;
+};
+
+const StaticGraphPackage& generated_static_graph();
+
+// Opt-in cross-assembly managed reference (byref) graph protocol extending
+// StaticGraph with checked ref/in/out parameters, ldloca/ldarga/ldsflda and
+// ldind/stind operations.
+constexpr uint32_t byref_graph_version = 6;
+struct ByRefParamTag {
+    uint8_t element_type;
+    bool byref;
+    bool read_only;
+    bool out_param;
+};
+
+struct ByRefGraphPackage {
+    StaticGraphPackage statics;
+    std::vector<std::vector<ByRefParamTag>> helper_params;
+    std::vector<std::vector<std::vector<ByRefParamTag>>> function_params;
+};
+
+const ByRefGraphPackage& generated_byref_graph();
+
 // Borrows the same immutable graph and images as WidePlan. Root tokens and
 // helper tokens belong to different images, even if the numbers coincide.
 class MixedWidePlan : public Trace {
@@ -233,18 +293,33 @@ public:
                   const std::vector<const metadata::Method*>& interpret_helpers = {});
     MixedWidePlan(vm::WideBridge&&, const FloatGraphPackage&, bool = false,
                   const std::vector<const metadata::Method*>& = {}) = delete;
+    MixedWidePlan(const vm::WideBridge& bridge, const StaticGraphPackage& package, bool interpret_root = false,
+                  const std::vector<const metadata::Method*>& interpret_helpers = {});
+    MixedWidePlan(vm::WideBridge&&, const StaticGraphPackage&, bool = false,
+                  const std::vector<const metadata::Method*>& = {}) = delete;
+    MixedWidePlan(const vm::WideBridge& bridge, const ByRefGraphPackage& package, bool interpret_root = false,
+                  const std::vector<const metadata::Method*>& interpret_helpers = {});
+    MixedWidePlan(vm::WideBridge&&, const ByRefGraphPackage&, bool = false,
+                  const std::vector<const metadata::Method*>& = {}) = delete;
     const Slot& root() const noexcept { return root_; }
     Reason helper_reason(size_t index) const { return reasons_.at(index); }
     // Invoked only by the generated helper itself, never by dispatch.
     void (*on_helper_aot)(MixedWidePlan*, uint32_t token) noexcept = nullptr;
     [[nodiscard]] interp::Result execute(const int32_t* args, uint32_t count,
                                           interp::Options options = {}) noexcept;
+    [[nodiscard]] interp::Result execute(const int32_t* args, uint32_t count,
+                                          interp::StaticStore& store,
+                                          interp::Options options = {}) noexcept;
 private:
     friend class MixedWideTable;
     MixedWidePlan(const vm::WideBridge& bridge, const WideGroupPackage& package, ir::IntegerScope scope,
                   const std::vector<std::vector<WideEdge>>* edges,
-                  bool interpret_root, const std::vector<const metadata::Method*>& interpret_helpers);
+                  bool interpret_root, const std::vector<const metadata::Method*>& interpret_helpers,
+                  const StaticGraphPackage* static_package = nullptr,
+                  const ByRefGraphPackage* byref_package = nullptr);
     const ir::Program* program_;
+    const ir::StaticLayout* static_layout_ = nullptr;
+    const ir::ByRefLayout* byref_layout_ = nullptr;
     Slot root_{nullptr, Reason::Incompatible};
     std::vector<interp::WideEntry> helpers_;
     std::vector<Reason> reasons_;
@@ -276,6 +351,7 @@ public:
                                    const std::vector<const metadata::Image*>& dependencies,
                                    const int32_t* args, uint32_t count, uint64_t budget = interp::Options{}.budget,
                                    uint32_t max_depth = interp::depth_limit) noexcept;
+    void reset_static() noexcept { static_store_.reset(); }
 
 private:
     struct Route : MixedWidePlan {
@@ -287,6 +363,7 @@ private:
                      const metadata::Image* const* dependencies, size_t size,
                      const int32_t* args, uint32_t count, uint64_t budget, uint32_t max_depth) noexcept;
     std::vector<Route> routes_;
+    interp::StaticStore static_store_;
 };
 
 }  // namespace novaclr::aot

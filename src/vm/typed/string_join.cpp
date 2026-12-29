@@ -32,3 +32,5 @@ bool bind_string_join(const BindingRequest& request, Call& result) {
 }
 
 }  // namespace novaclr::vm::typed
+
+#include "vm/typed/linked_string_ops.inc"

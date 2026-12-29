@@ -1,5 +1,6 @@
 #include "aot/bridge.h"
 #include "base/sha256.h"
+#include "metadata/type_spec.h"
 #include "vm/managed_calls.h"
 
 #include <algorithm>
@@ -129,7 +130,21 @@ std::string statement(const ir::Function& function, size_t pc) {
     }
     case Op::Call: return "if (auto s = f.call(" + std::to_string(pc) + ")) return s;";
     case Op::Intrinsic: return "if (auto s = f.intrinsic(" + std::to_string(pc) + ")) return s;";
+    case Op::LoadStatic:
+    case Op::StoreStatic:
+        return "if (auto s = f.static_field(" + std::to_string(pc) + ")) return s;";
+    case Op::LoadLocalAddr:
+        return "if (auto s = f.addr_local(" + std::to_string(pc) + ")) return s;";
+    case Op::LoadStaticAddr:
+        return "if (auto s = f.addr_static(" + std::to_string(pc) + ")) return s;";
+    case Op::LoadIndirect:
+        return "if (auto s = f.load_ind(" + std::to_string(pc) + ")) return s;";
+    case Op::StoreIndirect:
+        return "if (auto s = f.store_ind(" + std::to_string(pc) + ")) return s;";
     case Op::Ret:
+        if (function.frame.returns_void()) {
+            return "return 0;";
+        }
         if (function.returns_pair()) {
             return "high = " + reg(ins.a + function.frame.stack_capacity) +
                    "; f.value = " + a + ";\n    return 0;";
@@ -148,7 +163,7 @@ void emit_entry(std::ostream& out, const ir::Function& function, bool helper = f
     const uint32_t token = function.method->token;
     if (helper) {
         out << "static int32_t helper_" << token << suffix << "(interp::Frame& f, int32_t&"
-            << (function.wide_signature().wide(0) ? " high" : "") << ") {\n"
+            << (function.returns_pair() ? " high" : "") << ") {\n"
             << "    auto* trace = static_cast<MixedWidePlan*>(static_cast<Trace*>(f.user));\n"
             << "    if (trace && trace->on_helper_aot) trace->on_helper_aot(trace, " << token << ");\n";
     } else {
@@ -187,7 +202,10 @@ void emit_method(std::ostream& out, const ir::Function& function, bool helper = 
         << quote(method.name) << ", " << quote(method.signature) << ", "
         << function.frame.argument_count << ", " << function.frame.register_count() << ", {\n";
     for (const auto& ins : function.code) {
-        const auto target_val = helper && ins.op == Op::Call ? ins.immediate : ins.target;
+        const bool transient = helper &&
+            (ins.op == Op::Call || ins.op == Op::LoadStatic || ins.op == Op::StoreStatic ||
+             ins.op == Op::LoadStaticAddr);
+        const auto target_val = transient ? ins.immediate : ins.target;
         out << "            {static_cast<ir::Op>(" << static_cast<unsigned>(ins.op)
             << "), " << ins.il_offset << ", " << ins.dst << ", " << ins.a << ", "
             << ins.b << ", " << target_val << (target_val > 0x7fffffffu ? "u, " : ", ")
@@ -211,14 +229,17 @@ void emit_method(std::ostream& out, const ir::Function& function, bool helper = 
 }
 
 void verify_frames(const metadata::Image& image, const ir::Program& program, size_t roots,
-                   const std::vector<const metadata::Image*>& dependencies = {}) {
+                   const std::vector<const metadata::Image*>& dependencies = {},
+                   bool static_graph = false) {
     // Validate all reachable frames, including callees that will interpret.
     // An incompatible graph must not truncate an existing generated file.
     for (size_t i = 0; i < program.functions.size(); ++i) {
         const auto& function = program.functions[i];
         if (!dependencies.empty() && i >= roots) {
-            if (!program.linked || !program.owns_frame(i) || !ir::is_valid_frame(function) ||
-                std::find(dependencies.begin(), dependencies.end(), function.image) == dependencies.end())
+            const bool valid_owner =
+                std::find(dependencies.begin(), dependencies.end(), function.image) != dependencies.end() ||
+                (static_graph && function.image == &image);
+            if (!program.linked || !program.owns_frame(i) || !ir::is_valid_frame(function) || !valid_owner)
                 throw ir::Error{5, 0, 0, "invalid wide dependency frame"};
             continue;
         }
@@ -228,7 +249,12 @@ void verify_frames(const metadata::Image& image, const ir::Program& program, siz
         const bool interpreted = i >= roots && !program.linked && function.image == &image &&
             program.owns_frame(i) && function.wide_signature() && ir::is_valid_frame(function) &&
             function.initializer == UINT32_MAX && function.module_initializer == UINT32_MAX;
-        if (!interpreted && !aot::supports_frame(function)) {
+        const bool static_root_ok = static_graph && i < roots && program.linked &&
+            program.owns_frame(i) && ir::is_valid_frame(function) && function.method->supported &&
+            function.frame.uniform.kind == ir::stack::Kind::I32 &&
+            function.frame.result.kind == ir::stack::Kind::I32 &&
+            !function.generic_arity && !function.initializer_body && !function.bootstrap;
+        if (!interpreted && !static_root_ok && !aot::supports_frame(function)) {
             throw ir::Error{5, function.method ? function.method->token : 0u, 0,
                             "unsupported AOT frame"};
         }
@@ -239,13 +265,17 @@ void emit(const metadata::Image& image, const std::vector<const ir::Function*>& 
           const char* path, bool wasm, const std::vector<vm::WideBridge>& bridges = {},
           const std::vector<const ir::Function*>& helpers = {},
           const std::vector<const metadata::Image*>& dependencies = {},
-          ir::IntegerScope scope = ir::IntegerScope::DirectWide) {
+          ir::IntegerScope scope = ir::IntegerScope::DirectWide,
+          const std::vector<const ir::ByRefFunctionSig*>& helper_sigs = {}) {
+    const bool byref_graph = scope == ir::IntegerScope::ByRefGraph;
+    const bool static_graph = byref_graph || scope == ir::IntegerScope::StaticGraph;
     const bool float_graph = scope == ir::IntegerScope::FloatGraph;
-    const bool integer_graph = float_graph || scope == ir::IntegerScope::MixedInteger;
+    const bool integer_graph = static_graph || float_graph || scope == ir::IntegerScope::MixedInteger;
     const bool chain = scope != ir::IntegerScope::DirectWide;
     const bool linked = !bridges.empty();
     const bool group = dependencies.size() > 1;
     const auto slot = [&](const metadata::Image* owner) {
+        if (static_graph && owner == &image) return static_cast<ptrdiff_t>(dependencies.size());
         return std::find(dependencies.begin(), dependencies.end(), owner) - dependencies.begin();
     };
     const auto suffix = [&](const metadata::Image* owner) {
@@ -282,8 +312,12 @@ void emit(const metadata::Image& image, const std::vector<const ir::Function*>& 
     // One aggregate initializer for every root keeps the entire method
     // table and all temporary instruction arrays on the stack at once.
     // Complete each insertion before constructing the following method.
-    out << (float_graph ? "const FloatGraphPackage& generated_float_graph() {\n"
-                          "    static const FloatGraphPackage package = [] {\n"
+    out << (byref_graph ? "const ByRefGraphPackage& generated_byref_graph() {\n"
+                          "    static const ByRefGraphPackage package = [] {\n"
+                  : static_graph ? "const StaticGraphPackage& generated_static_graph() {\n"
+                                   "    static const StaticGraphPackage package = [] {\n"
+                  : float_graph ? "const FloatGraphPackage& generated_float_graph() {\n"
+                                  "    static const FloatGraphPackage package = [] {\n"
                   : integer_graph ? "const IntegerGraphPackage& generated_integer_graph() {\n"
                                     "    static const IntegerGraphPackage package = [] {\n"
                   : chain ? "const WideChainPackage& generated_chain() {\n    static const WideChainPackage package = [] {\n"
@@ -307,7 +341,9 @@ void emit(const metadata::Image& image, const std::vector<const ir::Function*>& 
     }
     if (group) {
         out << "        WideGroupPackage mixed{std::move(result), "
-            << (float_graph ? aot::float_graph_version : integer_graph ? aot::integer_graph_version
+            << (byref_graph ? aot::byref_graph_version
+                : static_graph ? aot::static_graph_version : float_graph ? aot::float_graph_version
+                : integer_graph ? aot::integer_graph_version
                 : chain ? aot::wide_chain_version : aot::wide_group_version)
             << ", {";
         for (size_t i = 0; i < digests.size(); ++i) out << "dependency_" << i << ", ";
@@ -336,23 +372,38 @@ void emit(const metadata::Image& image, const std::vector<const ir::Function*>& 
         if (!group)
             out << "        MixedWidePackage mixed{std::move(bound), " << aot::wide_helper_version << ", {}};\n";
         out << "        mixed.helpers.reserve(" << helpers.size() << ");\n";
-        for (const auto* helper : helpers) {
+        for (size_t h = 0; h < helpers.size(); ++h) {
+            const auto* helper = helpers[h];
             const auto name = std::to_string(helper->method->token) + suffix(helper->image);
             out << "        mixed.helpers.push_back({";
             if (group) out << slot(helper->image) << "u, &code_" << name << ", {";
             out << "\n";
             emit_method(out, *helper, true);
-            const auto sig = helper->integer_signature();
-            out << "        " << helper->frame.stack_capacity << "u, " << helper->high_words() << "u, {";
-            for (uint32_t i = 0; i <= sig.parameter_count; ++i) out << static_cast<unsigned>(sig.slots[i]) << ", ";
-            out << "}, &code_" << name << (group ? ".method}});\n" : "});\n");
+            if (byref_graph) {
+                const auto& bsig = *helper_sigs.at(h);
+                out << "        " << helper->frame.stack_capacity << "u, " << helper->high_words() << "u, {";
+                for (const auto& s : bsig.slots) out << static_cast<unsigned>(s.element_type) << ", ";
+                out << "}, &code_" << name << ".method}});\n";
+            } else if (static_graph && (helper->initializer_body || helper->bootstrap)) {
+                out << "        " << helper->frame.stack_capacity << "u, " << helper->high_words() << "u, {"
+                    << static_cast<unsigned>(metadata::ElementType::Void)
+                    << ", }, &code_" << name << ".method}});\n";
+            } else {
+                const auto sig = helper->integer_signature();
+                out << "        " << helper->frame.stack_capacity << "u, " << helper->high_words() << "u, {";
+                for (uint32_t i = 0; i <= sig.parameter_count; ++i) out << static_cast<unsigned>(sig.slots[i]) << ", ";
+                out << "}, &code_" << name << (group ? ".method}});\n" : "});\n");
+            }
         }
     }
     if (chain) {
         // An emitted helper may be shared by roots with different graph
         // indices. Store every cross-image edge in the owning root's row.
-        out << "        " << (float_graph ? "FloatGraphPackage" : integer_graph ? "IntegerGraphPackage" : "WideChainPackage")
-            << " chain{std::move(mixed), {}};\n";
+        out << "        "
+            << (static_graph ? "StaticGraphPackage" : float_graph ? "FloatGraphPackage"
+                : integer_graph ? "IntegerGraphPackage" : "WideChainPackage")
+            << " chain{std::move(mixed), {}"
+            << (static_graph ? ", {}, {}, {}" : "") << "};\n";
         for (const auto& bridge : bridges) {
             const auto& functions = bridge.program().functions;
             out << "        chain.edges.push_back({\n";
@@ -368,9 +419,76 @@ void emit(const metadata::Image& image, const std::vector<const ir::Function*>& 
                 }
             }
             out << "        });\n";
+            if (static_graph) {
+                const auto& layout = *bridge.static_layout();
+                out << "        chain.fields.push_back({\n";
+                for (size_t i = 0; i < functions.size(); ++i) {
+                    const auto& fn = functions[i];
+                    for (size_t pc = 0; pc < fn.code.size(); ++pc) {
+                        const auto& ins = fn.code[pc];
+                        if (ins.op != Op::LoadStatic && ins.op != Op::StoreStatic &&
+                            ins.op != Op::LoadStaticAddr) continue;
+                        const auto& f = layout.fields.at(ins.target);
+                        const auto& t = layout.types.at(f.type_index);
+                        out << "            {" << i << "u, " << pc << "u, " << ins.immediate << "u, "
+                            << slot(t.image) << "u, " << t.type_token << "u, " << f.field_token << "u, "
+                            << static_cast<unsigned>(f.element_type) << ", "
+                            << (ins.op == Op::StoreStatic ? "true" : "false") << ", "
+                            << (f.init_only ? "true" : "false") << "},\n";
+                    }
+                }
+                out << "        });\n";
+                out << "        chain.inits.push_back({\n";
+                for (size_t i = 0; i < functions.size(); ++i) {
+                    const auto& fn = functions[i];
+                    if (fn.initializer == UINT32_MAX && fn.module_initializer == UINT32_MAX) continue;
+                    const bool bfi = fn.initializer != UINT32_MAX &&
+                        layout.types.at(layout.function_type.at(i)).before_field_init;
+                    out << "            {" << i << "u, " << fn.initializer << "u, "
+                        << fn.module_initializer << "u, " << (bfi ? "true" : "false") << "},\n";
+                }
+                out << "        });\n";
+                out << "        chain.types.push_back({\n";
+                for (const auto& t : layout.types) {
+                    out << "            {" << slot(t.image) << "u, " << t.type_token << "u, "
+                        << t.cctor_function << "u, " << t.module_cctor_type << "u, "
+                        << (t.before_field_init ? "true" : "false") << ", " << t.word_count << "u},\n";
+                }
+                out << "        });\n";
+            }
+        }
+        if (byref_graph) {
+            out << "        ByRefGraphPackage byref{std::move(chain), {}, {}};\n";
+            out << "        byref.helper_params.reserve(" << helper_sigs.size() << ");\n";
+            for (const auto* bsig : helper_sigs) {
+                out << "        byref.helper_params.push_back({";
+                for (const auto& s : bsig->slots) {
+                    out << "{" << static_cast<unsigned>(s.element_type) << ", "
+                        << (s.byref ? "true" : "false") << ", "
+                        << (s.read_only ? "true" : "false") << ", "
+                        << (s.out_param ? "true" : "false") << "}, ";
+                }
+                out << "});\n";
+            }
+            for (const auto& bridge : bridges) {
+                const auto& blayout = *bridge.byref_layout();
+                out << "        byref.function_params.push_back({\n";
+                for (const auto& fsig : blayout.functions) {
+                    out << "            {";
+                    for (const auto& s : fsig.slots) {
+                        out << "{" << static_cast<unsigned>(s.element_type) << ", "
+                            << (s.byref ? "true" : "false") << ", "
+                            << (s.read_only ? "true" : "false") << ", "
+                            << (s.out_param ? "true" : "false") << "}, ";
+                    }
+                    out << "},\n";
+                }
+                out << "        });\n";
+            }
         }
     }
-    out << "        return " << (chain ? "chain" : group || !helpers.empty() ? "mixed" : linked ? "bound" : "result")
+    out << "        return "
+        << (byref_graph ? "byref" : chain ? "chain" : group || !helpers.empty() ? "mixed" : linked ? "bound" : "result")
         << ";\n    }();\n    return package;\n}\n\n}  // namespace novaclr::aot\n";
     out.close();
 }
@@ -429,8 +547,10 @@ std::vector<DependencyInput> read_group(int argc, char* argv[], int split) {
 
 int main(int argc, char* argv[]) try {
     const bool chain = argc > 4 && std::string_view(argv[4]) == "--wide-chain";
+    const bool byref_graph = argc > 4 && std::string_view(argv[4]) == "--byref-graph";
+    const bool static_graph = byref_graph || (argc > 4 && std::string_view(argv[4]) == "--static-graph");
     const bool float_graph = argc > 4 && std::string_view(argv[4]) == "--float-graph";
-    const bool integer_graph = float_graph || (argc > 4 && std::string_view(argv[4]) == "--integer-graph");
+    const bool integer_graph = static_graph || float_graph || (argc > 4 && std::string_view(argv[4]) == "--integer-graph");
     const bool group = integer_graph || chain || (argc > 4 && std::string_view(argv[4]) == "--wide-group");
     const bool linked = group || (argc > 4 && std::string_view(argv[4]) == "--wide-bridge");
     const int first = group ? 5 : linked ? 6 : 4;
@@ -453,7 +573,8 @@ int main(int argc, char* argv[]) try {
                      "--wide-callbacks 06000003 [...]\n"
                   << "   or: novaclr_aotc input.dll output.cpp native|wasm32 "
                      "--wide-bridge dependency.dll 06000001 [...] [--wide-helpers 06000003 ...]\n"
-                  << "   or: novaclr_aotc input.dll output.cpp native|wasm32 --wide-group|--wide-chain|--integer-graph|--float-graph 06000001 [...] "
+                  << "   or: novaclr_aotc input.dll output.cpp native|wasm32 "
+                     "--wide-group|--wide-chain|--integer-graph|--float-graph|--static-graph|--byref-graph 06000001 [...] "
                      "--dependency a.dll [06000003 ...] --dependency b.dll [06000003 ...] [...]\n";
         return 2;
     }
@@ -493,13 +614,15 @@ int main(int argc, char* argv[]) try {
         size_t remaining = 1024 * 1024;
         bridges.reserve(entries.size());
         for (const auto* entry : entries) {
-            bridges.push_back(float_graph ? calls.compile_float_graph(image, *entry, dependencies)
+            bridges.push_back(byref_graph ? calls.compile_byref_graph(image, *entry, dependencies)
+                            : static_graph ? calls.compile_static_graph(image, *entry, dependencies)
+                            : float_graph ? calls.compile_float_graph(image, *entry, dependencies)
                             : integer_graph ? calls.compile_integer_graph(image, *entry, dependencies)
                             : chain ? calls.compile_wide_chain(image, *entry, dependencies)
                             : group ? calls.compile_wide_group(image, *entry, dependencies)
                                     : calls.compile_wide_bridge(image, *entry));
             const auto& graph = bridges.back().program();
-            verify_frames(image, graph, 1, dependencies);
+            verify_frames(image, graph, 1, dependencies, static_graph);
             for (const auto& fn : graph.functions) {
                 if (fn.method->il_size > remaining)
                     throw ir::Error{7, entry->token, 0, "wide bridge package IL limit"};
@@ -507,6 +630,7 @@ int main(int argc, char* argv[]) try {
             }
             roots.push_back(&graph.functions.front());
         }
+        std::vector<const ir::ByRefFunctionSig*> helper_sigs;
         for (auto& input : inputs) {
             // Equal tokens from another dependency cannot authorize this
             // body. An explicit token also cannot create a new graph root.
@@ -516,18 +640,27 @@ int main(int argc, char* argv[]) try {
                 const auto& graph = bridge.program();
                 for (size_t i = 1; i < graph.functions.size(); ++i) {
                     const auto& fn = graph.functions[i];
-                    if (fn.image == &input.image && (integer_graph ? fn.integer_signature() : fn.wide_signature()) &&
-                        selected.erase(fn.method->token))
+                    const bool eligible = byref_graph
+                        ? (bridge.byref_layout() && !bridge.byref_layout()->functions.at(i).slots.empty())
+                        : static_graph
+                        ? (fn.integer_signature() || fn.initializer_body || fn.bootstrap)
+                        : (integer_graph ? static_cast<bool>(fn.integer_signature())
+                                         : static_cast<bool>(fn.wide_signature()));
+                    if (fn.image == &input.image && eligible && selected.erase(fn.method->token)) {
                         native_helpers.push_back(&fn);
+                        if (byref_graph) helper_sigs.push_back(&bridge.byref_layout()->functions.at(i));
+                    }
                 }
             }
             if (!selected.empty())
                 throw ir::Error{5, *selected.begin(), 0, "expected reachable wide dependency helpers"};
         }
-        const auto policy = float_graph ? ir::IntegerScope::FloatGraph
+        const auto policy = byref_graph ? ir::IntegerScope::ByRefGraph
+                         : static_graph ? ir::IntegerScope::StaticGraph
+                         : float_graph ? ir::IntegerScope::FloatGraph
                          : integer_graph ? ir::IntegerScope::MixedInteger
                          : chain ? ir::IntegerScope::ChainedWide : ir::IntegerScope::DirectWide;
-        emit(image, roots, argv[2], wasm, bridges, native_helpers, dependencies, policy);
+        emit(image, roots, argv[2], wasm, bridges, native_helpers, dependencies, policy, helper_sigs);
     } else {
         const auto program = ir::compile(image, entries, ir::Optimization::None);
         verify_frames(image, program, entries.size());
@@ -543,12 +676,16 @@ int main(int argc, char* argv[]) try {
         emit(image, roots, argv[2], wasm);
     }
     std::cout << "AOT generated " << roots.size()
-              << (float_graph ? " verified float roots\n"
+              << (byref_graph ? " verified byref roots\n"
+                  : static_graph ? " verified static roots\n"
+                  : float_graph ? " verified float roots\n"
                   : integer_graph ? " verified integer roots\n"
                   : linked ? " verified wide bridge roots\n" : " verified scalar entries\n");
     if (helpers || group)
         std::cout << "AOT generated " << native_helpers.size()
-                  << (float_graph ? " verified float helpers\n"
+                  << (byref_graph ? " verified byref helpers\n"
+                      : static_graph ? " verified static helpers\n"
+                      : float_graph ? " verified float helpers\n"
                       : integer_graph ? " verified integer helpers\n" : " verified wide helpers\n");
     return 0;
 } catch (const metadata::ParseError& error) {

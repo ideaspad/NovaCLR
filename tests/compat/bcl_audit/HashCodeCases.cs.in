@@ -1,0 +1,683 @@
+using System;
+using System.Runtime.CompilerServices;
+
+public enum SByteEnum : sbyte { A = -7, B = 42 }
+public enum ByteEnum : byte { A = 1, B = 200 }
+public enum ShortEnum : short { A = -1234, B = 5678 }
+public enum UShortEnum : ushort { A = 10, B = 60000 }
+public enum IntEnum : int { A = -100000, B = 200000 }
+public enum UIntEnum : uint { A = 10u, B = 0x90000000u }
+public enum LongEnum : long { A = -0x123456789ABCL, B = 0x0FEDCBA987654321L }
+public enum ULongEnum : ulong { A = 1UL, B = 0xFEDCBA9876543210UL }
+
+public struct CustomPoint
+{
+    public int X;
+    public int Y;
+    public CustomPoint(int x, int y) { X = x; Y = y; }
+    public override int GetHashCode() => HashCode.Combine(X, Y);
+}
+
+public struct RefHolder
+{
+    public string Name;
+    public int Tag;
+    public RefHolder(string name, int tag) { Name = name; Tag = tag; }
+    public override int GetHashCode() => HashCode.Combine(Name, Tag);
+}
+
+public struct ThrowingStruct
+{
+    public int Value;
+    public override int GetHashCode()
+    {
+        int v = Value;
+        throw new InvalidOperationException("boom:" + v);
+    }
+}
+
+public struct GcTriggerStruct
+{
+    public string Payload;
+    public int Code;
+    public GcTriggerStruct(string payload, int code) { Payload = payload; Code = code; }
+    public override int GetHashCode()
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            _ = new byte[128];
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        return HashCode.Combine(Payload, Code);
+    }
+}
+
+public class BaseItem
+{
+    public int Id;
+    public BaseItem(int id) { Id = id; }
+    public override int GetHashCode() => Id * 31 + 7;
+}
+
+public sealed class DerivedItem : BaseItem
+{
+    public string Label;
+    public DerivedItem(int id, string label) : base(id) { Label = label; }
+    public override int GetHashCode() => HashCode.Combine(Id, Label);
+}
+
+public sealed class PlainItem
+{
+    public int Tag;
+    public PlainItem(int tag) { Tag = tag; }
+}
+
+public static class Entry
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void FeedRef(ref HashCode hc, int v)
+    {
+        hc.Add(v);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static HashCode MakeSeeded(int v)
+    {
+        HashCode hc = default;
+        hc.Add(v);
+        hc.Add("seeded");
+        return hc;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int HashSpan(ReadOnlySpan<byte> data, int preCount, int seed)
+    {
+        HashCode hc = default;
+        for (int i = 0; i < preCount; i++)
+        {
+            hc.Add(seed + i * 17);
+        }
+        hc.AddBytes(data);
+        return hc.ToHashCode();
+    }
+
+    public static int InstanceAddPrimitives(int x)
+    {
+        int bits = 0;
+
+        // Empty HashCode consistency
+        HashCode e1 = default;
+        HashCode e2 = new HashCode();
+        if (e1.ToHashCode() == e2.ToHashCode()) bits |= 1 << 0;
+
+        // Idempotent ToHashCode + all 14 primitive types
+        HashCode hc = default;
+        hc.Add(x != 0);
+        hc.Add((char)('A' + ((uint)x % 26)));
+        hc.Add((sbyte)(x & 0x7f));
+        hc.Add((byte)(x & 0xff));
+        hc.Add((short)(x & 0x7fff));
+        hc.Add((ushort)(x & 0xffff));
+        hc.Add(x);
+        hc.Add(unchecked((uint)x));
+        hc.Add(((long)x << 32) | 0x12345678L);
+        hc.Add(0xFEDCBA9876543210UL ^ (ulong)(uint)x);
+        hc.Add(1.5f + (x & 7));
+        hc.Add(-3.25 + (x & 7));
+        hc.Add((nint)x);
+        hc.Add((nuint)(uint)x);
+        int h1 = hc.ToHashCode();
+        int h2 = hc.ToHashCode();
+        if (h1 == h2) bits |= 1 << 1;
+
+        // -0.0f == +0.0f and all NaN payloads hash identically (Single)
+        HashCode fPos = default; fPos.Add(0.0f);
+        HashCode fNeg = default; fNeg.Add(-0.0f);
+        if (fPos.ToHashCode() == fNeg.ToHashCode()) bits |= 1 << 2;
+
+        HashCode fNan1 = default; fNan1.Add(float.NaN);
+        HashCode fNan2 = default; fNan2.Add(BitConverter.Int32BitsToSingle(unchecked((int)0xFFC00001)));
+        if (fNan1.ToHashCode() == fNan2.ToHashCode()) bits |= 1 << 3;
+
+        HashCode fPInf = default; fPInf.Add(float.PositiveInfinity);
+        HashCode fNInf = default; fNInf.Add(float.NegativeInfinity);
+        if (fPInf.ToHashCode() != fNInf.ToHashCode()) bits |= 1 << 4;
+
+        // -0.0 == +0.0 and all NaN payloads hash identically (Double)
+        HashCode dPos = default; dPos.Add(0.0);
+        HashCode dNeg = default; dNeg.Add(-0.0);
+        if (dPos.ToHashCode() == dNeg.ToHashCode()) bits |= 1 << 5;
+
+        HashCode dNan1 = default; dNan1.Add(double.NaN);
+        HashCode dNan2 = default; dNan2.Add(BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000001L)));
+        if (dNan1.ToHashCode() == dNan2.ToHashCode()) bits |= 1 << 6;
+
+        HashCode dPInf = default; dPInf.Add(double.PositiveInfinity);
+        HashCode dNInf = default; dNInf.Add(double.NegativeInfinity);
+        if (dPInf.ToHashCode() != dNInf.ToHashCode()) bits |= 1 << 7;
+
+        // Mutable struct value-copy isolation
+        HashCode a = default;
+        a.Add(x);
+        HashCode b = a;
+        a.Add(111);
+        b.Add(222);
+        if (a.ToHashCode() != b.ToHashCode()) bits |= 1 << 8;
+
+        // Order sensitivity
+        HashCode o1 = default; o1.Add(x); o1.Add(x ^ 0x5A5A5A5A);
+        HashCode o2 = default; o2.Add(x ^ 0x5A5A5A5A); o2.Add(x);
+        if (o1.ToHashCode() != o2.ToHashCode()) bits |= 1 << 9;
+
+        // nint/nuint match Int64/UInt64 on x64
+        HashCode ni = default; ni.Add((nint)x);
+        HashCode i64 = default; i64.Add((long)x);
+        if (ni.ToHashCode() == i64.ToHashCode()) bits |= 1 << 10;
+
+        HashCode nui = default; nui.Add((nuint)(uint)x);
+        HashCode u64 = default; u64.Add((ulong)(uint)x);
+        if (nui.ToHashCode() == u64.ToHashCode()) bits |= 1 << 11;
+
+        return bits ^ x;
+    }
+
+    public static int InstanceAddStringsAndNulls(int x)
+    {
+        int bits = 0;
+
+        // null string == int 0
+        HashCode nStr = default; nStr.Add<string>(null!);
+        HashCode zInt = default; zInt.Add(0);
+        if (nStr.ToHashCode() == zInt.ToHashCode()) bits |= 1 << 0;
+
+        // empty string != null string
+        HashCode eStr = default; eStr.Add("");
+        if (eStr.ToHashCode() != nStr.ToHashCode()) bits |= 1 << 1;
+
+        // dynamic string equals literal string across lengths (1, 2, 3, 4, 5, 8, 17, Unicode)
+        string dyn = new string(new[] { 'h', 'e', 'l', 'l', 'o', ' ', 'w', 'o', 'r', 'l', 'd', '!' });
+        HashCode sLit = default; sLit.Add("hello world!");
+        HashCode sDyn = default; sDyn.Add(dyn);
+        if (sLit.ToHashCode() == sDyn.ToHashCode()) bits |= 1 << 2;
+
+        // short & odd lengths + Unicode
+        HashCode sAll = default;
+        sAll.Add("");
+        sAll.Add("a");
+        sAll.Add("ab");
+        sAll.Add("abc");
+        sAll.Add("abcd");
+        sAll.Add("abcde");
+        sAll.Add("abcdefgh");
+        sAll.Add("你好\u0000中");
+        HashCode sAll2 = default;
+        sAll2.Add("");
+        sAll2.Add("a");
+        sAll2.Add("ab");
+        sAll2.Add("abc");
+        sAll2.Add("abcd");
+        sAll2.Add("abcde");
+        sAll2.Add("abcdefgh");
+        sAll2.Add("你好\u0000中");
+        if (sAll.ToHashCode() == sAll2.ToHashCode()) bits |= 1 << 3;
+
+        // string order sensitivity
+        HashCode ab = default; ab.Add("ab");
+        HashCode ba = default; ba.Add("ba");
+        if (ab.ToHashCode() != ba.ToHashCode()) bits |= 1 << 4;
+
+        // null arrays == 0; non-null arrays hash consistently by reference identity
+        HashCode nArr = default; nArr.Add<int[]>(null!);
+        if (nArr.ToHashCode() == zInt.ToHashCode()) bits |= 1 << 5;
+
+        int[] arr = new[] { x, x + 1 };
+        byte[] barr = new byte[] { 1, 2, 3 };
+        string[] sarr = new[] { "x", "y" };
+        HashCode a1 = default; a1.Add(arr); a1.Add(barr); a1.Add(sarr);
+        HashCode a2 = default; a2.Add(arr); a2.Add(barr); a2.Add(sarr);
+        if (a1.ToHashCode() == a2.ToHashCode()) bits |= 1 << 6;
+
+        return bits ^ x;
+    }
+
+    public static int InstanceAddEnumsAndNullables(int x)
+    {
+        int bits = 0;
+
+        // Every enum underlying width matches its primitive hash code
+        bool enumOk = true;
+        {
+            HashCode a = default; a.Add(SByteEnum.A);
+            HashCode b = default; b.Add((sbyte)-7);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(ByteEnum.B);
+            HashCode b = default; b.Add((byte)200);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(ShortEnum.A);
+            HashCode b = default; b.Add((short)-1234);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(UShortEnum.B);
+            HashCode b = default; b.Add((ushort)60000);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(IntEnum.A);
+            HashCode b = default; b.Add(-100000);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(UIntEnum.B);
+            HashCode b = default; b.Add(0x90000000u);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(LongEnum.B);
+            HashCode b = default; b.Add(0x0FEDCBA987654321L);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        {
+            HashCode a = default; a.Add(ULongEnum.B);
+            HashCode b = default; b.Add(0xFEDCBA9876543210UL);
+            enumOk &= a.ToHashCode() == b.ToHashCode();
+        }
+        if (enumOk) bits |= 1 << 0;
+
+        // Nullable<int> null & non-null
+        int? niNull = null;
+        int? niVal = x;
+        HashCode z = default; z.Add(0);
+        HashCode hNull = default; hNull.Add(niNull);
+        if (hNull.ToHashCode() == z.ToHashCode()) bits |= 1 << 1;
+
+        HashCode hVal = default; hVal.Add(niVal);
+        HashCode hDirect = default; hDirect.Add(x);
+        if (hVal.ToHashCode() == hDirect.ToHashCode()) bits |= 1 << 2;
+
+        // Nullable<bool> null, false, true
+        bool? nbNull = null;
+        bool? nbFalse = false;
+        bool? nbTrue = true;
+        HashCode hNb0 = default; hNb0.Add(nbNull);
+        HashCode hNbF = default; hNbF.Add(nbFalse);
+        HashCode hNbT = default; hNbT.Add(nbTrue);
+        HashCode hBF = default; hBF.Add(false);
+        HashCode hBT = default; hBT.Add(true);
+        if (hNb0.ToHashCode() == z.ToHashCode() &&
+            hNbF.ToHashCode() == hBF.ToHashCode() &&
+            hNbT.ToHashCode() == hBT.ToHashCode()) bits |= 1 << 3;
+
+        // Nullable<long>, Nullable<double>, Nullable<byte>, Nullable<IntEnum>, Nullable<LongEnum>
+        long? nlNull = null;
+        long? nlVal = ((long)x << 16) ^ 0x1122334455L;
+        double? ndVal = -0.0;
+        IntEnum? neNull = null;
+        IntEnum? neVal = IntEnum.B;
+        LongEnum? nleVal = LongEnum.A;
+        HashCode m1 = default; m1.Add(nlNull); m1.Add(nlVal); m1.Add(ndVal); m1.Add(neNull); m1.Add(neVal); m1.Add(nleVal);
+        HashCode m2 = default; m2.Add(0); m2.Add(nlVal.Value); m2.Add(0.0); m2.Add(0); m2.Add(IntEnum.B); m2.Add(LongEnum.A);
+        if (m1.ToHashCode() == m2.ToHashCode()) bits |= 1 << 4;
+
+        // Nullable<CustomPoint> null & non-null
+        CustomPoint? npNull = null;
+        CustomPoint pt = new CustomPoint(x, x ^ 0x1357);
+        CustomPoint? npVal = pt;
+        HashCode p1 = default; p1.Add(npNull); p1.Add(npVal);
+        HashCode p2 = default; p2.Add(0); p2.Add(pt);
+        if (p1.ToHashCode() == p2.ToHashCode()) bits |= 1 << 5;
+
+        return bits ^ x;
+    }
+
+    public static int CombineAllEightArities(int x)
+    {
+        int bits = 0;
+        string s1 = "alpha";
+        string? sNull = null;
+        long l1 = ((long)x << 20) ^ 0x7654321L;
+        double d1 = 2.5 + (x & 3);
+        float f1 = -0.0f;
+        CustomPoint pt = new CustomPoint(x, 42);
+        DerivedItem di = new DerivedItem(x & 0xff, "lbl");
+
+        // Arity 1
+        {
+            HashCode hc = default; hc.Add(x);
+            if (HashCode.Combine(x) == hc.ToHashCode()) bits |= 1 << 0;
+        }
+        // Arity 2
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1);
+            if (HashCode.Combine(x, s1) == hc.ToHashCode()) bits |= 1 << 1;
+        }
+        // Arity 3 (with null)
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(sNull); hc.Add(l1);
+            if (HashCode.Combine(x, sNull, l1) == hc.ToHashCode()) bits |= 1 << 2;
+        }
+        // Arity 4
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1); hc.Add(l1); hc.Add(d1);
+            if (HashCode.Combine(x, s1, l1, d1) == hc.ToHashCode()) bits |= 1 << 3;
+        }
+        // Arity 5
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1); hc.Add(l1); hc.Add(d1); hc.Add(f1);
+            if (HashCode.Combine(x, s1, l1, d1, f1) == hc.ToHashCode()) bits |= 1 << 4;
+        }
+        // Arity 6
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1); hc.Add(l1); hc.Add(d1); hc.Add(f1); hc.Add(IntEnum.B);
+            if (HashCode.Combine(x, s1, l1, d1, f1, IntEnum.B) == hc.ToHashCode()) bits |= 1 << 5;
+        }
+        // Arity 7
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1); hc.Add(l1); hc.Add(d1); hc.Add(f1); hc.Add(IntEnum.B); hc.Add(pt);
+            if (HashCode.Combine(x, s1, l1, d1, f1, IntEnum.B, pt) == hc.ToHashCode()) bits |= 1 << 6;
+        }
+        // Arity 8
+        {
+            HashCode hc = default; hc.Add(x); hc.Add(s1); hc.Add(l1); hc.Add(d1); hc.Add(f1); hc.Add(IntEnum.B); hc.Add(pt); hc.Add(di);
+            if (HashCode.Combine(x, s1, l1, d1, f1, IntEnum.B, pt, di) == hc.ToHashCode()) bits |= 1 << 7;
+        }
+        // Order sensitivity for Combine
+        if (HashCode.Combine(x, x ^ 7) != HashCode.Combine(x ^ 7, x)) bits |= 1 << 8;
+        if (HashCode.Combine(1, 2, 3, 4) != HashCode.Combine(1, 2, 4, 3)) bits |= 1 << 9;
+
+        return bits ^ x;
+    }
+
+    public static int AddBytesHeapAndStackalloc(int x)
+    {
+        int bits = 0;
+        int[] lengths = new[] { 0, 1, 3, 4, 7, 15, 16, 17, 31, 32, 33, 64 };
+        bool allMatch = true;
+        Span<byte> stackAll = stackalloc byte[70];
+        for (int i = 0; i < stackAll.Length; i++)
+        {
+            stackAll[i] = unchecked((byte)((x + i * 37 + 13) & 0xff));
+        }
+
+        for (int li = 0; li < lengths.Length; li++)
+        {
+            int len = lengths[li];
+            byte[] heap = new byte[len + 4];
+            for (int i = 0; i < len; i++)
+            {
+                heap[i + 2] = stackAll[i + 2];
+            }
+            ReadOnlySpan<byte> heapSpan = new ReadOnlySpan<byte>(heap, 2, len);
+            ReadOnlySpan<byte> stackSpan = stackAll.Slice(2, len);
+            if (HashSpan(heapSpan, 0, x) != HashSpan(stackSpan, 0, x)) allMatch = false;
+        }
+        if (allMatch) bits |= 1 << 0;
+
+        // Pre-populated queue alignment (_length % 4 == 0, 1, 2, 3) with >=16 bytes & <16 bytes
+        bool alignMatch = true;
+        byte[] buf20 = new byte[20];
+        Span<byte> sbuf20 = stackalloc byte[20];
+        for (int i = 0; i < 20; i++) { byte b = unchecked((byte)(x ^ (i * 29 + 5))); buf20[i] = b; sbuf20[i] = b; }
+        for (int pre = 0; pre < 4; pre++)
+        {
+            if (HashSpan(buf20, pre, x) != HashSpan(sbuf20, pre, x)) alignMatch = false;
+            if (HashSpan(buf20.AsSpan(0, 7), pre, x) != HashSpan(sbuf20.Slice(0, 7), pre, x)) alignMatch = false;
+        }
+        if (alignMatch) bits |= 1 << 1;
+
+        // Empty AddBytes leaves state unchanged
+        HashCode hPre = default; hPre.Add(x);
+        HashCode hEmp = hPre;
+        hEmp.AddBytes(ReadOnlySpan<byte>.Empty);
+        if (hPre.ToHashCode() == hEmp.ToHashCode()) bits |= 1 << 2;
+
+        // 4 bytes == Add(int32 LE)
+        byte[] four = new byte[] { 0x11, 0x22, 0x33, 0x44 };
+        HashCode h4b = default; h4b.AddBytes(four);
+        HashCode h4i = default; h4i.Add(0x44332211);
+        if (h4b.ToHashCode() == h4i.ToHashCode()) bits |= 1 << 3;
+
+        // 16 bytes on empty HashCode == Combine(w0, w1, w2, w3)
+        byte[] sixteen = new byte[16];
+        for (int i = 0; i < 16; i++) sixteen[i] = unchecked((byte)(i + 1 + (x & 0x3f)));
+        int w0 = sixteen[0] | (sixteen[1] << 8) | (sixteen[2] << 16) | (sixteen[3] << 24);
+        int w1 = sixteen[4] | (sixteen[5] << 8) | (sixteen[6] << 16) | (sixteen[7] << 24);
+        int w2 = sixteen[8] | (sixteen[9] << 8) | (sixteen[10] << 16) | (sixteen[11] << 24);
+        int w3 = sixteen[12] | (sixteen[13] << 8) | (sixteen[14] << 16) | (sixteen[15] << 24);
+        HashCode h16 = default; h16.AddBytes(sixteen);
+        if (h16.ToHashCode() == HashCode.Combine(w0, w1, w2, w3)) bits |= 1 << 4;
+
+        // Different bytes yield different hash
+        byte[] mod = new byte[16];
+        for (int i = 0; i < 16; i++) mod[i] = sixteen[i];
+        mod[15] ^= 1;
+        HashCode h16Mod = default; h16Mod.AddBytes(mod);
+        if (h16.ToHashCode() != h16Mod.ToHashCode()) bits |= 1 << 5;
+
+        return bits ^ x;
+    }
+
+    public static int UserStructAndClassOverrides(int x)
+    {
+        int bits = 0;
+
+        // Nested HashCode.Combine inside user struct GetHashCode
+        CustomPoint pt = new CustomPoint(x, x ^ 0x77);
+        int expectedPt = HashCode.Combine(x, x ^ 0x77);
+        if (HashCode.Combine(pt) == HashCode.Combine(expectedPt)) bits |= 1 << 0;
+
+        // Struct holding reference field
+        RefHolder rh = new RefHolder("holder-" + (x & 7), x);
+        int expectedRh = HashCode.Combine("holder-" + (x & 7), x);
+        if (HashCode.Combine(rh) == HashCode.Combine(expectedRh)) bits |= 1 << 1;
+
+        // Polymorphic class dispatch (BaseItem vs DerivedItem)
+        BaseItem bObj = new BaseItem(x);
+        BaseItem dAsBase = new DerivedItem(x, "poly");
+        BaseItem? nullBase = null;
+        if (HashCode.Combine(bObj) == HashCode.Combine(x * 31 + 7)) bits |= 1 << 2;
+        if (HashCode.Combine(dAsBase) == HashCode.Combine(HashCode.Combine(x, "poly"))) bits |= 1 << 3;
+        if (HashCode.Combine(nullBase) == HashCode.Combine(0)) bits |= 1 << 4;
+
+        // Class inheriting Object::GetHashCode
+        PlainItem plain = new PlainItem(x);
+        if (HashCode.Combine(plain) == HashCode.Combine<object>(plain)) bits |= 1 << 5;
+
+        // Dynamic object boxing across primitives, enum, string, struct, derived class, null
+        object oNull = null!;
+        object oStr = "dyn-str";
+        object oInt = x;
+        object oDbl = -0.0;
+        object oEnum = LongEnum.B;
+        object oStruct = pt;
+        object oClass = dAsBase;
+        int cDyn = HashCode.Combine(oNull, oStr, oInt, oDbl, oEnum, oStruct, oClass);
+        int cStatic = HashCode.Combine(0, "dyn-str", x, 0.0, LongEnum.B, pt, dAsBase);
+        if (cDyn == cStatic) bits |= 1 << 6;
+
+        return bits ^ x;
+    }
+
+    public static int NotSupportedAndExceptions(int x)
+    {
+        int bits = 0;
+        const string expectedHashMsg =
+            "HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.";
+        const string expectedEqMsg =
+            "HashCode is a mutable struct and should not be compared with other HashCodes.";
+
+        HashCode hc = default;
+        hc.Add(x);
+
+        // 1. Direct/constrained hc.GetHashCode()
+        try
+        {
+            _ = hc.GetHashCode();
+        }
+        catch (NotSupportedException ex)
+        {
+            if (ex.Message == expectedHashMsg) bits |= 1 << 0;
+        }
+
+        // 2. Direct/constrained hc.Equals(null)
+        try
+        {
+            _ = hc.Equals(null);
+        }
+        catch (NotSupportedException ex)
+        {
+            if (ex.Message == expectedEqMsg) bits |= 1 << 1;
+        }
+
+        // 3. Direct/constrained hc.Equals(new object())
+        try
+        {
+            _ = hc.Equals(new object());
+        }
+        catch (NotSupportedException ex)
+        {
+            if (ex.Message == expectedEqMsg) bits |= 1 << 2;
+        }
+
+        // 4. HashCode.Combine(hc)
+        try
+        {
+            _ = HashCode.Combine(hc);
+        }
+        catch (NotSupportedException ex)
+        {
+            if (ex.Message == expectedHashMsg) bits |= 1 << 3;
+        }
+
+        // 5. Boxed HashCode passed as object to HashCode.Combine<object>
+        try
+        {
+            object boxed = hc;
+            _ = HashCode.Combine(boxed);
+        }
+        catch (NotSupportedException ex)
+        {
+            if (ex.Message == expectedHashMsg) bits |= 1 << 4;
+        }
+
+        // 6. Exception thrown inside user struct GetHashCode propagates & recovers cleanly
+        try
+        {
+            ThrowingStruct ts = new ThrowingStruct { Value = x };
+            _ = HashCode.Combine(x, ts);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (ex.Message == "boom:" + x) bits |= 1 << 5;
+        }
+
+        // 7. Subsequent HashCode call succeeds cleanly after caught exceptions
+        if (HashCode.Combine(x, "after-ex") == HashCode.Combine(x, "after-ex")) bits |= 1 << 6;
+
+        return bits ^ x;
+    }
+
+    public static int GcRootingAcrossCollect(int x)
+    {
+        int bits = 0;
+
+        string liveStr = new string(new[] { 'g', 'c', '-', (char)('0' + ((uint)x % 10)) });
+        object liveObj = new object();
+        DerivedItem liveItem = new DerivedItem(x, liveStr);
+        GcTriggerStruct trigger = new GcTriggerStruct(liveStr, x);
+        WeakReference<object> liveWeak = new WeakReference<object>(liveObj);
+
+        int beforeObj = HashCode.Combine(liveObj);
+        int h1 = HashCode.Combine(trigger, liveStr, liveObj, liveItem);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        int afterObj = HashCode.Combine(liveObj);
+        int h2 = HashCode.Combine(trigger, liveStr, liveObj, liveItem);
+
+        if (h1 == h2) bits |= 1 << 0;
+        if (beforeObj == afterObj) bits |= 1 << 1;
+        if (liveWeak.TryGetTarget(out object? target) && ReferenceEquals(target, liveObj)) bits |= 1 << 2;
+        if (liveItem.Label == liveStr) bits |= 1 << 3;
+
+        // Boxed HashCode survives GC.Collect and unboxes with identical state
+        HashCode hc = default;
+        hc.Add(x);
+        hc.Add(liveStr);
+        int expected = hc.ToHashCode();
+        object boxed = hc;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        HashCode unboxed = (HashCode)boxed;
+        if (unboxed.ToHashCode() == expected) bits |= 1 << 4;
+
+        GC.KeepAlive(liveObj);
+        return bits ^ x;
+    }
+
+    public static int BoxUnboxAndRefHelper(int x)
+    {
+        int bits = 0;
+
+        HashCode hc = MakeSeeded(x);
+        HashCode copy = hc;
+        FeedRef(ref hc, 999);
+        if (hc.ToHashCode() != copy.ToHashCode()) bits |= 1 << 0;
+
+        // FeedRef matches direct Add
+        HashCode manual = default;
+        manual.Add(x);
+        manual.Add("seeded");
+        manual.Add(999);
+        if (hc.ToHashCode() == manual.ToHashCode()) bits |= 1 << 1;
+
+        // box / isinst / unbox.any
+        object boxed = copy;
+        if (boxed is HashCode) bits |= 1 << 2;
+        HashCode unboxed = (HashCode)boxed;
+        if (unboxed.ToHashCode() == copy.ToHashCode()) bits |= 1 << 3;
+
+        // InvalidCastException when unboxing wrong type
+        try
+        {
+            object wrong = 42;
+            _ = (HashCode)wrong;
+        }
+        catch (InvalidCastException)
+        {
+            bits |= 1 << 4;
+        }
+
+        // Mutating unboxed copy does not affect boxed instance
+        unboxed.Add(777);
+        HashCode unboxedAgain = (HashCode)boxed;
+        if (unboxedAgain.ToHashCode() == copy.ToHashCode() && unboxed.ToHashCode() != copy.ToHashCode())
+            bits |= 1 << 5;
+
+        return bits ^ x;
+    }
+
+    public static int SeedDeterminismAcrossCalls(int x)
+    {
+        int bits = 0;
+        string s = new string(new[] { 's', 'e', 'e', 'd', '-', 'k', 'e', 'y' });
+        int c1 = HashCode.Combine(x, "seed-key");
+        int c2 = HashCode.Combine(x, s);
+        HashCode hc = default; hc.Add(x); hc.Add(s);
+        int c3 = hc.ToHashCode();
+        if (c1 == c2 && c2 == c3) bits |= 1 << 0;
+        if (HashCode.Combine(x) != HashCode.Combine(x ^ 1)) bits |= 1 << 1;
+        if (HashCode.Combine("alpha") != HashCode.Combine("beta")) bits |= 1 << 2;
+        return bits ^ x;
+    }
+
+    // Raw hash value used ONLY by C ABI cross-invocation seed-stability probe (not oracle-compared across processes).
+    public static int RawSeedSample(int x)
+    {
+        return HashCode.Combine(x, "persistent-seed-token", (long)x * 13L);
+    }
+}

@@ -464,6 +464,8 @@ bool Module::assignable(Type expected, Type actual) const {
                expected.kind == Kind::IntSortedSet || expected.kind == Kind::IntHashSet ||
                expected.kind == Kind::IntArrayBuilder ||
                expected.kind == Kind::IntCollection || expected.kind == Kind::IntSortedList ||
+               expected.kind == Kind::LinkedPriorityQueue ||
+               expected.kind == Kind::IntStringSortedList || expected.kind == Kind::StringIntSortedList ||
                expected.kind == Kind::IntImmutableList || expected.kind == Kind::IntImmutableBuilder ||
                expected.kind == Kind::StringList || expected.kind == Kind::Uri || expected.kind == Kind::UriBuilder ||
                expected.kind == Kind::SerializationInfo || expected.kind == Kind::FormatterConverter ||
@@ -493,7 +495,8 @@ bool Module::assignable(Type expected, Type actual) const {
     }
     if (expected.kind == Kind::Object && expected.token == 0) {
         if (actual.kind == Kind::Array && actual.token) return false;
-        return is_reference(actual.kind) || actual.kind == Kind::Stopwatch;
+        return is_reference(actual.kind) || actual.kind == Kind::Stopwatch ||
+               actual.kind == Kind::LinkedPriorityQueue;
     }
     if (expected == Type{Kind::IntEnumerable}) {
         return actual == Type{Kind::Array} || actual == Type{Kind::IntList} || actual == Type{Kind::ReadOnlyArray} ||

@@ -3363,7 +3363,7 @@ struct LinkedTypeQuery::Graph {
     Graph(const Module& core, uint32_t declaration, Entry which) : entry(which) {
         if (LinkedTypeQuery::searches(which)) {
             search = std::make_unique<member_search::Graph>(core, declaration, bodies);
-            member_root.fn.method = search->functions.at(declaration).method;
+            member_root.fn.method = search->entry_method;
             member_root.fn.origin = &core.image;
             root = &member_root;
             bytes = search->bytes;
@@ -3460,6 +3460,8 @@ LinkedTypeQuery::Result LinkedTypeQuery::boxed(const Plan& plan, Runtime& state,
 }
 
 Type LinkedTypeQuery::result_type() const {
+    if (field_single()) return {Kind::FieldInfo};
+    if (field_list()) return {Kind::FieldInfoArray};
     if (property_search()) return member_query::property;
     if (searches()) return constructor() ? member_query::ctor : member_query::method;
     if (factory()) return {Kind::Delegate};
@@ -3481,7 +3483,8 @@ LinkedTypeQuery::Result LinkedTypeQuery::search(const Plan& plan, Runtime& state
     try {
         require(searches() && graph_->search, "unbound member search");
         member_search::Engine engine{*graph_->search, common, request, constructor()};
-        common.outcome.value = engine.execute(target(), entry());
+        if (field_list()) common.outcome.arguments = engine.execute_list(target(), search_flags());
+        else common.outcome.value = engine.execute(target(), entry());
         result.method = nullptr;
         result.il_offset = 0;
     } catch (const metadata::ParseError& error) {

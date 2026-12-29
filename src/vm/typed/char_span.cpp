@@ -8,6 +8,8 @@
 #include <bitset>
 #include <cstring>
 
+#include "vm/typed/linked_encoding_wide.inc"
+
 namespace novaclr::vm::typed {
 namespace {
 constexpr uint32_t string_tag = 0x80000000u;

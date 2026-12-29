@@ -519,7 +519,8 @@ inline bool default_event_type(const Module& module, uint32_t token) {
 }
 
 enum class FlagListOp : uint32_t {
-    Count, IsReadOnly, Item, SetItem, AddString, ContainsString, RemoveString, ClearStrings, CopyStrings
+    Count, IsReadOnly, Item, SetItem, AddString, ContainsString, RemoveString, ClearStrings, CopyStrings,
+    IndexOfString, InsertString, RemoveAtString
 };
 bool bind_attribute(const BindingRequest& request, Call& result);
 bool bind_attribute_field(const Module& module, uint32_t token, Call& result);

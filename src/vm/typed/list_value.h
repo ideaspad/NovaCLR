@@ -267,6 +267,10 @@ inline bool list_container(Kind kind) {
     return linear_container(kind) || kind == Kind::IntSortedList || persistent::container(kind);
 }
 
+inline bool sorted_list_kind(Kind kind) {
+    return kind == Kind::IntSortedList || kind == Kind::IntStringSortedList || kind == Kind::StringIntSortedList;
+}
+
 // Token zero retains List<int>.Enumerator. Other enumerators share its
 // storage layout, but are never assignable to one another.
 enum class IteratorFamily : uint32_t { List, Stack, Queue, Hash, Sorted,
@@ -328,6 +332,7 @@ enum class ListOp : uint32_t {
     LinkedItem, // Sealed List<Int32> item and mutation plans.
     LinkedStack, // Verified System.Collections.Generic.Stack<T> IL.
     LinkedQueue, // Sealed Queue<T> CoreLib IL plans, never a native operation.
+    LinkedSortedList, // Checked System.Collections + CoreLib SortedList<TKey, TValue> IL.
 };
 
 inline bool set_sequence_op(ListOp op) {
@@ -381,6 +386,17 @@ public:
     // Capacity and allocation charges are in physical 32-bit words. Count
     // is in logical T elements. Only verified IL can consume these buffers.
     uint32_t allocate_floating(uint8_t element);
+    struct SortedIntStorage {
+        std::vector<int32_t>& keys;
+        std::vector<int32_t>& values;
+        uint32_t& count;
+        uint32_t& capacity;
+        uint32_t& version;
+        uint32_t& allocated;
+        uint32_t item_limit;
+    };
+    uint32_t allocate_int_sorted_list();
+    SortedIntStorage sorted_int_storage(uint32_t id);
     ListAddStorage add_storage(uint32_t id, uint8_t element);
     uint32_t allocate_stack();
     ListAddStorage stack_storage(uint32_t id);

@@ -10,7 +10,7 @@ import struct
 import subprocess
 
 from check_pair import check, require
-from priority_framework import framework_files, prepare_framework, verify_framework
+from priority_framework import prepare_framework, verify_framework
 from priority_timers import (local_events, local_methods, report_counts, site_rows, timer_events,
                              timer_methods, web_flags, web_stdout)
 from wasm import COMPAT, Toolchain, digest, run
@@ -631,7 +631,7 @@ def build_clients(tools, install, wasm, out, inputs, embedded=()):
 def replay_pair(tools, install, wasm, out, inputs, lines, errors, target, lf_errors=None, framework=None):
     """Run both hosts, also requiring the precise diagnostics for the foreign reference."""
     narrow = verify_framework(out, framework) if framework else ()
-    wide = framework_files("win-x64") if narrow else ()
+    wide = tuple("win-x64/" + item.split("/", 1)[1] for item in narrow)
     hashes = build_clients(tools, install, wasm, out, inputs, narrow)
 
     def replay(name, command, cases, stdout, stderr, code):

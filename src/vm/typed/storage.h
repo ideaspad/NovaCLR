@@ -238,6 +238,14 @@ public:
         for (const auto offset : layout->second.references) edge(offset);
     }
 
+    uint32_t create_lazy_wrapper(uint32_t lazy_id);
+    void set_lazy_value_ref(uint32_t wrapper, uint32_t value_ref);
+    void set_lazy_state_ref(uint32_t wrapper, uint32_t state_ref);
+    uint32_t read_lazy_id(uint32_t wrapper) const;
+    bool is_lazy_wrapper(uint32_t ref) const;
+    void write_lazy_field(uint32_t owner, uint32_t field, uint32_t wrapper);
+    void write_lazy_element(uint32_t array, int32_t index, uint32_t wrapper);
+
     // Only objects that survived the sweep may keep a non-GC loader
     // handle alive. A dead publisher's delegate must not pin its image.
     template<class Visit>

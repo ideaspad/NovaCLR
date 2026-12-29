@@ -380,6 +380,33 @@ void check_extended_slots(const Module& module) {
     std::cout << "24 extended locals, 5 signatures, 4 type operands and 19 rejections OK\n";
 }
 
+// The fixture keeps its historical names. Reject an adjacent unsupported
+// signature at the exact byte while retaining the accepted parameter's tag.
+void check_parameter_boundary(const Module& module, const Method& method, bool instance) {
+    const auto token = method.token;
+    const auto range = module.tables.blob(module.tables.get(6, token & 0xffffffu, 4));
+    const auto signature = module.signature(token);
+    CHECK(signature.instance == instance && signature.result == Type{});
+    auto bytes = module.image.bytes;
+    Shape shape(module, range);
+    if (instance) {
+        CHECK((signature.parameters == std::vector<Type>{{Kind::ByRef, 2}}));
+        CHECK(shape.end({0x20, 1, 1, 0x10, 2}));
+        // void(ref bool) -> ref bool(bool). The instance parameter is legal,
+        // but an instance return cannot export this pointer.
+        bytes.at(range.offset + 2) = 0x10;
+        bytes.at(range.offset + 3) = 2;
+    } else {
+        CHECK((signature.parameters == std::vector<Type>{{Kind::NumericSpan, 7}}));
+        CHECK(shape.take({0, 1, 1, 0x15, 0x11}) && shape.runtime("Span`1") && shape.end({1, 7}));
+        bytes.at(range.offset + range.size - 1) = 0x19; // Span<nuint>, same signature length.
+    }
+    const auto changed = md::parse_image(bytes.data(), bytes.size());
+    const auto rejected_at = range.offset + (instance ? 3 : range.size - 1);
+    CHECK(rejects(5, [&] { Module(changed).signature(token); }, method.name) == rejected_at);
+    CHECK(module.signature(token).parameters == signature.parameters);
+}
+
 void check_buffers(const Module& module) {
     const auto owner = find(module, "BufferSlots");
     const std::vector<Type> buffers{{Kind::ObjectArray}, {Kind::StringArray}, {Kind::CharArray},
@@ -422,7 +449,11 @@ void check_buffers(const Module& module) {
         }
         const auto& method = module.image.methods.at((token & 0xffffffu) - 1);
         const auto& name = method.name;
-        if (name.find("Wrong") == 0) {
+        if (name == "WrongChar") {
+            check_parameter_boundary(module, method, false);
+            ++methods;
+            ++rejected;
+        } else if (name.find("Wrong") == 0) {
             rejects(5, [&] { module.signature(token); });
             ++rejected;
         } else if (name == "InvalidPair") {
@@ -547,8 +578,8 @@ void check_buffers(const Module& module) {
             ++methods;
         }
     }
-    CHECK(rejected == 12 && locals == 35 && methods == 12 && operands == 5);
-    std::cout << "35 buffer, event, numeric and scoped locals, 12 signatures, 5 type operands and 17 rejections OK\n";
+    CHECK(rejected == 12 && locals == 35 && methods == 13 && operands == 5);
+    std::cout << "35 buffer, event, numeric and scoped locals, 13 signatures, 5 type operands and 17 rejections OK\n";
 }
 
 void check_projection_slots(const Module& module) {
@@ -1071,6 +1102,12 @@ void check_framework_slots(const Module& module) {
         const auto& method = module.image.methods.at((token & 0xffffffu) - 1);
         const auto& name = method.name;
         if (name == ".ctor" || name == "Unpin" || name == "GetSpan") continue;
+        if (name == "BadDispose") {
+            check_parameter_boundary(module, method, true);
+            ++accepted;
+            ++rejected;
+            continue;
+        }
         if (name == "BadProvider") {
             CHECK(entry.second == owner);
             check_provider_slot(module, token);
@@ -1125,7 +1162,7 @@ void check_framework_slots(const Module& module) {
         }
         ++accepted;
     }
-    CHECK(accepted == 14 && rejected == 8);
+    CHECK(accepted == 15 && rejected == 8);
     unsigned owners = 0;
     for (uint32_t row = 1; row <= module.tables.count(1); ++row) {
         const auto name = module.tables.string(module.tables.get(1, row, 1));
@@ -1135,7 +1172,7 @@ void check_framework_slots(const Module& module) {
         ++owners;
     }
     CHECK(owners == 3);
-    std::cout << "11 framework locals, 12 signatures, 2 fields, 3 literal owners, "
+    std::cout << "11 framework locals, 13 signatures, 2 fields, 3 literal owners, "
                  "8 rejected declarations and 5 provider rejections OK\n";
 }
 
@@ -1199,6 +1236,12 @@ void check_task_slots(const Module& module) {
             ++rejected;
             continue;
         }
+        if (name == "BadInstanceRef") {
+            check_parameter_boundary(module, method, true);
+            ++methods;
+            ++rejected;
+            continue;
+        }
         // Keep the original BadRef regression input. A direct static MethodDef
         // preserves the Boolean pointee, unlike an ordinary Int32 address.
         if (name == "BadRef") {
@@ -1259,8 +1302,8 @@ void check_task_slots(const Module& module) {
         }
         ++methods;
     }
-    CHECK(locals == 25 && methods == 7 && fields == 1 && rejected == 15);
-    std::cout << "25 task and collection locals, 7 signatures, 1 static task field, "
+    CHECK(locals == 25 && methods == 8 && fields == 1 && rejected == 15);
+    std::cout << "25 task and collection locals, 8 signatures, 1 static task field, "
                  "15 rejected declarations and 2 field rejections OK\n";
 }
 

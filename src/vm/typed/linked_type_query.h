@@ -28,7 +28,8 @@ public:
                        ConstructMethod, MethodDefinition, MethodGeneric, MethodGenericDefinition, MethodConstructed,
                        ValueDisplay, ValueEquals, FindProperty, FindTypedProperty,
                        FindMethodCount, FindMethodCountModifiers, FindMethodCountFlags,
-                       FindMethodCountBinder, FindMethodCountConvention, ValueHash, TypeGetType };
+                       FindMethodCountBinder, FindMethodCountConvention, ValueHash, TypeGetType,
+                       FindField, FindFieldFlags, FindFields, FindFieldsFlags };
     struct Comparison {
         uint32_t type = 0, other = 0, size = 0;
         bool checked = false;
@@ -55,6 +56,8 @@ public:
         std::function<uint32_t(uint32_t)> element;
         std::function<bool(uint32_t, uint32_t)> can_cast;
         std::function<uint32_t(uint32_t)> publish;
+        std::function<uint32_t(uint32_t)> declaring_type;
+        std::function<uint32_t(uint32_t)> parent_type;
         uint32_t property_type = 0; // Optional return type requested by Type.GetProperty.
     };
     // Caller-owned MethodInfo and first argument remain in the current execution.
@@ -174,8 +177,17 @@ public:
     static bool search_count(Entry kind) {
         return kind >= Entry::FindMethodCount && kind <= Entry::FindMethodCountConvention;
     }
+    bool field_single() const {
+        return entry() == Entry::FindField || entry() == Entry::FindFieldFlags;
+    }
+    bool field_list() const {
+        return entry() == Entry::FindFields || entry() == Entry::FindFieldsFlags;
+    }
+    bool field_search() const {
+        return field_single() || field_list();
+    }
     bool allows_direct_call() const {
-        return property_search() || entry() == Entry::TypeGetType;
+        return field_search() || property_search() || entry() == Entry::TypeGetType;
     }
     static bool property_search(Entry kind) {
         return kind == Entry::FindProperty || kind == Entry::FindTypedProperty;
@@ -183,14 +195,16 @@ public:
     bool property_search() const { return property_search(entry()); }
     static bool searches(Entry kind) {
         return (kind >= Entry::FindMethod && kind <= Entry::FindConstructorFlags) ||
-               property_search(kind) || search_count(kind);
+               property_search(kind) || search_count(kind) ||
+               (kind >= Entry::FindField && kind <= Entry::FindFieldsFlags);
     }
     bool searches() const { return searches(entry()); }
     bool constructor() const { return entry() == Entry::FindConstructor || entry() == Entry::FindConstructorFlags; }
     static bool search_flags(Entry kind) {
         return kind == Entry::FindMethodFlags || kind == Entry::FindConstructorFlags ||
                kind == Entry::FindMethodCountFlags || kind == Entry::FindMethodCountBinder ||
-               kind == Entry::FindMethodCountConvention;
+               kind == Entry::FindMethodCountConvention || kind == Entry::FindFieldFlags ||
+               kind == Entry::FindFieldsFlags;
     }
     bool search_flags() const { return search_flags(entry()); }
     static bool search_binder(Entry kind) {
@@ -205,6 +219,11 @@ public:
     bool search_modifiers() const { return search_modifiers(entry()); }
     std::vector<Type> search_parameters() const {
         std::vector<Type> parameters;
+        if (field_search()) {
+            if (field_single()) parameters.push_back({Kind::String});
+            if (search_flags()) parameters.push_back({Kind::I32});
+            return parameters;
+        }
         if (!constructor()) parameters.push_back({Kind::String});
         if (search_count(entry())) parameters.push_back({Kind::I32});
         if (search_flags()) parameters.push_back({Kind::I32});

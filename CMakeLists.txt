@@ -111,10 +111,10 @@ function(novaclr_configure_target target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
         get_target_property(sources ${target} SOURCES)
-        # The typed executor can exceed the COFF section limit in Debug and
-        # in optimized builds with audit instrumentation (MSVC C1128).
+        # Both the typed executor and managed call binder can exceed
+        # the COFF section limit in optimized MSVC builds (C1128).
         foreach(source IN LISTS sources)
-            if(source MATCHES "(^|/)src/vm/typed/execute[.]cpp$")
+            if(source MATCHES "(^|/)src/vm/(typed/execute|managed_calls)[.]cpp$")
                 set_source_files_properties("${source}" PROPERTIES COMPILE_OPTIONS "/bigobj")
             endif()
         endforeach()

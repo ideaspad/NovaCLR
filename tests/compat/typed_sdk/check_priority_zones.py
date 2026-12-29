@@ -113,7 +113,7 @@ def link(tools, wasm, out, embedded):
 
 
 def capture(out, tag, command, target, table, lines, errors):
-    load = [arg for dep in framework_files(target) for arg in ("--load", dep)]
+    load = [arg for dep in framework_files(target, PINNED[target]) for arg in ("--load", dep)]
     result = subprocess.run([*command, *load, "Priority.dll", table], cwd=out,
                             capture_output=True, timeout=120)
     (out / (tag + ".txt")).write_bytes(result.stdout)
@@ -132,7 +132,7 @@ def verify(pair, natives, wasm, pin, packs, out):
     out.mkdir(parents=True)
     for target in PINNED:
         (out / target).mkdir()
-        for name in framework_files(target):
+        for name in framework_files(target, PINNED[target]):
             shutil.copyfile(pair / name, out / name)
     embedded = verify_framework(out, {"framework_sha256": PINNED})
     shutil.copyfile(pair / "Priority.dll", out / "Priority.dll")

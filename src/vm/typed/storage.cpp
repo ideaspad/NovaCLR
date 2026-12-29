@@ -32,6 +32,7 @@ constexpr std::size_t field_charge = 96;
 // Private storage identity for an opaque wrapper reached via an Object slot.
 // The actual WeakReference<T> type stays in the image-owned descriptor.
 constexpr uint32_t weak_wrapper_tag = 0xa5000000u;
+constexpr uint32_t lazy_wrapper_tag = 0xa6000000u;
 constexpr std::size_t class_charge = 160;
 constexpr std::size_t inheritance_limit = 64;  // Same bound as Module::validate_hierarchy.
 
@@ -48,8 +49,17 @@ bool reference(Kind kind) {
 // struct whose fields this method reaches. These layout witnesses and
 // their fields belong to ValuePool. They differ across plans of one image.
 bool closed_value_layout(uint32_t token, const Class& type) {
-    return (token >> 24) == (closed_tag >> 24) && (token & closed_rid_mask) &&
-           closed_argument((token >> 19) & 31u) && type.value_type && type.sealed && !type.instance_supported;
+    if ((token >> 24) != (closed_tag >> 24) || !type.value_type || !type.sealed || type.instance_supported)
+        return false;
+    if (closed_pair_value(token))
+        return closed_pair_arg0(token) && closed_pair_arg1(token) && (token & closed_pair_rid_mask);
+    return (token & closed_rid_mask) && closed_argument((token >> 19) & 31u);
+}
+
+bool imported_value_layout(uint32_t token, const Class& type) {
+    return (instance_projection(token) || imported_static_value::synthetic_nested(token)) &&
+           type.value_type && !type.instance_supported && !type.is_interface &&
+           !type.generic && !type.delegate && type.sealed;
 }
 
 bool bit_field(Kind kind) {
@@ -65,6 +75,7 @@ uint32_t field_width(Type type) {
     case Kind::LinkedList: case Kind::LinkedListNode:
     case Kind::Object: case Kind::Array: case Kind::ObjectArray: case Kind::WeakTarget:
     case Kind::Stopwatch:
+    case Kind::LazyRef:
         return sizeof(gc::RefSlot);
     case Kind::TaskSource:
         return 2 * sizeof(gc::RefSlot);
@@ -133,11 +144,9 @@ Storage::Storage(const Plan& plan) : image_(plan.image) {
     std::unique_ptr<Module> module;
     for (const auto& entry : plan.classes) {
         if (closed_value_layout(entry.first, entry.second)) continue;
+        if (imported_value_layout(entry.first, entry.second)) continue;
         if (instance_projection(entry.first) && plan.exception_bases.count(entry.first) &&
             !entry.second.instance_supported) continue;
-        if (instance_projection(entry.first) && entry.second.value_type && !entry.second.instance_supported &&
-            !entry.second.is_interface && !entry.second.generic && !entry.second.delegate &&
-            entry.second.sealed) continue;
         charge(class_charge);
         const auto count = entry.second.interfaces.size();
         if (count > remaining_ / sizeof(uint32_t)) {
@@ -184,9 +193,7 @@ void Storage::attach(const Plan& plan) {
             if (closed_value_layout(entry.first, type)) continue;
             const auto old = classes_.find(entry.first);
             // Imported value types live in ValuePool, never in heap class descriptors.
-            if (instance_projection(entry.first) && type.value_type && !type.instance_supported &&
-                !type.is_interface && !type.generic && !type.delegate && type.sealed &&
-                old == classes_.end()) continue;
+            if (imported_value_layout(entry.first, type) && old == classes_.end()) continue;
             // Exception identities belong to the dispatch plan. They have
             // no ordinary object descriptor or persistent field layout.
             if (instance_projection(entry.first) && plan.exception_bases.count(entry.first) &&
@@ -287,7 +294,9 @@ void Storage::attach(const Plan& plan) {
         const auto& field = entry.second;
         if (imported_static_value::member(entry.first)) {
             // Layout witnesses for ValuePool, never ordinary class fields.
-            if ((field.owner >> 24 != 1 && field.owner >> 24 != 0xe1) || field.is_static || field.owner_instance ||
+            if ((field.owner >> 24 != 1 && field.owner >> 24 != 0xe1 &&
+                 !imported_static_value::synthetic_nested(field.owner)) ||
+                field.is_static || field.owner_instance ||
                 !(entry.first & 0xff0000u) || !(entry.first & 0xffffu) ||
                 field.definition != (0x04000000u | (entry.first & 0xffffu)))
                 throw StorageError{3, "invalid imported value field layout"};
@@ -475,7 +484,8 @@ const Storage::Layout& Storage::layout(uint32_t token) {
             const uint32_t offset = (result.size + width - 1) & ~(width - 1);
             result.size = offset + width;
             result.slots.emplace(field, Slot{offset, member});
-            if (reference(member.kind) || member.kind == Kind::WeakTarget || member.kind == Kind::IntList) {
+            if (reference(member.kind) || member.kind == Kind::WeakTarget || member.kind == Kind::IntList ||
+                member.kind == Kind::LazyRef) {
                 result.references.push_back(offset);
             } else if (member.kind == Kind::TaskSource) {
                 result.references.push_back(offset + static_cast<uint32_t>(sizeof(gc::RefSlot)));
@@ -969,6 +979,7 @@ Storage::ObjectElement Storage::read_object_slot(uint32_t ref, std::size_t offse
     if (tag == boxed_kind_tag(Kind::Stopwatch)) return {id, Kind::Stopwatch};
     if (is_linked_list_gc_tag(tag)) return {id, Kind::LinkedList};
     if (is_linked_node_gc_tag(tag)) return {id, Kind::LinkedListNode};
+    if (tag == lazy_wrapper_tag) return {read_word(heap_, id, 2 * sizeof(gc::RefSlot)), Kind::LazyRef};
     return {id, is_array(id) ? Kind::Array : Kind::Object};
 }
 
@@ -1301,7 +1312,7 @@ void Storage::write_decimal(uint32_t ref, uint32_t field, const std::array<uint3
 uint32_t Storage::read(uint32_t ref, uint32_t field) const {
     const auto& member = slot(ref, field);
     if (member.type.kind == Kind::IntList) throw StorageError{3, "expected managed list read"};
-    if (reference(member.type.kind) || member.type.kind == Kind::WeakTarget) {
+    if (reference(member.type.kind) || member.type.kind == Kind::WeakTarget || member.type.kind == Kind::LazyRef) {
         gc::Ref target = 0;
         if (!heap_.read_ref(ref, member.offset, target)) {
             throw StorageError{3, "invalid reference field read"};
@@ -1309,6 +1320,7 @@ uint32_t Storage::read(uint32_t ref, uint32_t field) const {
         // An escaping weak wrapper is a normal heap edge. Its opaque
         // descriptor is never an edge to the target.
         if (target && member.type.kind == Kind::WeakTarget) return read_word(heap_, target, 0);
+        if (target && member.type.kind == Kind::LazyRef) return read_word(heap_, target, 2 * sizeof(gc::RefSlot));
         return static_cast<uint32_t>(target);
     }
     if (member.type.kind == Kind::Decimal || bit_field(member.type.kind)) {
@@ -1373,6 +1385,7 @@ void Storage::write(uint32_t ref, uint32_t field, uint32_t bits) {
     if (member.type.kind == Kind::IntList) throw StorageError{3, "expected managed list store"};
     if (member.type.kind == Kind::TaskSource) throw StorageError{3, "expected task source store"};
     if (member.type.kind == Kind::WeakTarget) throw StorageError{3, "expected weak wrapper store"};
+    if (member.type.kind == Kind::LazyRef) throw StorageError{3, "expected lazy wrapper store"};
     if (reference(member.type.kind)) {
         if ((bits && !accepts(member.type, bits)) ||
             !heap_.write_ref(ref, member.offset, bits)) {
@@ -1464,6 +1477,56 @@ void Storage::write_stopwatch_bool(uint32_t ref, bool value) {
         throw StorageError{3, "invalid stopwatch bool write"};
     }
     write_word(heap_, ref, 16u, value ? 1u : 0u);
+}
+
+uint32_t Storage::create_lazy_wrapper(uint32_t lazy_id) {
+    constexpr uint32_t slot = static_cast<uint32_t>(sizeof(gc::RefSlot));
+    constexpr uint32_t size = 2u * slot + static_cast<uint32_t>(sizeof(uint32_t));
+    charge(allocation_charge + size);
+    const auto ref = publish(heap_.allocate(size, {0u, slot}), lazy_wrapper_tag);
+    write_word(heap_, ref, 2u * slot, lazy_id);
+    return ref;
+}
+
+void Storage::set_lazy_value_ref(uint32_t wrapper, uint32_t value_ref) {
+    if (!wrapper || type(wrapper) != lazy_wrapper_tag) throw StorageError{3, "invalid lazy wrapper"};
+    if (!heap_.write_ref(wrapper, 0u, value_ref)) throw StorageError{3, "invalid lazy value ref write"};
+}
+
+void Storage::set_lazy_state_ref(uint32_t wrapper, uint32_t state_ref) {
+    if (!wrapper || type(wrapper) != lazy_wrapper_tag) throw StorageError{3, "invalid lazy wrapper"};
+    if (!heap_.write_ref(wrapper, static_cast<uint32_t>(sizeof(gc::RefSlot)), state_ref))
+        throw StorageError{3, "invalid lazy state ref write"};
+}
+
+uint32_t Storage::read_lazy_id(uint32_t wrapper) const {
+    if (!wrapper || type(wrapper) != lazy_wrapper_tag) throw StorageError{3, "invalid lazy wrapper"};
+    return read_word(heap_, wrapper, 2u * static_cast<uint32_t>(sizeof(gc::RefSlot)));
+}
+
+bool Storage::is_lazy_wrapper(uint32_t ref) const {
+    return ref != 0u && objects_.count(ref) != 0u && type(ref) == lazy_wrapper_tag;
+}
+
+void Storage::write_lazy_field(uint32_t owner, uint32_t field, uint32_t wrapper) {
+    const auto& member = slot(owner, field);
+    if (member.type != Type{Kind::Object} && member.type.kind != Kind::LazyRef)
+        throw StorageError{3, "invalid lazy field store"};
+    if (wrapper && type(wrapper) != lazy_wrapper_tag) throw StorageError{3, "invalid lazy wrapper"};
+    if (member.type == Type{Kind::Object} && erased_object_field(fields_.at(field))) {
+        set_object_field(owner, field, {wrapper, wrapper ? Kind::Object : Kind::Null});
+    } else if (!heap_.write_ref(owner, member.offset, wrapper)) {
+        throw StorageError{3, "invalid lazy reference store"};
+    }
+}
+
+void Storage::write_lazy_element(uint32_t array, int32_t index, uint32_t wrapper) {
+    const auto i = object_index(array, index);
+    if (type(array)) throw StorageError{6, "System.ArrayTypeMismatchException"};
+    if (wrapper && type(wrapper) != lazy_wrapper_tag) throw StorageError{3, "invalid lazy wrapper"};
+    if (!heap_.write_ref(array, i * sizeof(gc::RefSlot), wrapper))
+        throw StorageError{3, "invalid lazy array store"};
+    array_strings_.at(array)[i] = 0;
 }
 
 }  // namespace novaclr::vm::typed

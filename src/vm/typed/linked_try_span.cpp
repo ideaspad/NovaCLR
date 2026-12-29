@@ -172,8 +172,9 @@ LinkedTrySpan::LinkedTrySpan(const Module& linq, const Module& core, const Metho
                              uint32_t operand, const LinkedArguments& scope) {
     require(framework(metadata::token_identity(linq.pe, linq.tables), "System.Linq") &&
             linked_core_module(core), 0, "invalid TryGetSpan modules");
-    require(!scope.method.empty(), caller.il_offset, "missing TryGetSpan caller closure");
-    const auto element = static_cast<E>(scope.method.front());
+    const bool from_type = scope.method.empty() && scope.declaring.size() == 1;
+    require(!scope.method.empty() || from_type, caller.il_offset, "missing TryGetSpan caller closure");
+    const auto element = static_cast<E>(from_type ? scope.declaring.front() : scope.method.front());
     const auto closed = local_integer_spec(linq, caller, operand, element, scope);
     require(closed.arguments.method.size() == 1, caller.il_offset, "invalid TryGetSpan closure");
     Function parent;

@@ -119,7 +119,7 @@ def wasm_client(out, pair, wasm, packs, table):
     tools.env.setdefault("EMSDK_PYTHON", str(tools.cxx[0]))
     lib = wasm / "lib/libnovaclr.a"
     require(digest(wasm / "include/novaclr.h") == digest(ROOT / "docs/contracts/novaclr.h"), "Wasm ABI")
-    names = framework_files("win-x86")
+    names = framework_files("win-x86", PINNED["win-x86"])
     embed = []
     for file in (pair / "Priority.dll", table, *(pair / name for name in names)):
         shutil.copyfile(file, out / file.name)
@@ -164,7 +164,7 @@ def main():
     for arch in TOKENS:
         folder = out / arch
         folder.mkdir()
-        dependencies = [pair / name for name in framework_files(arch)]
+        dependencies = [pair / name for name in framework_files(arch, PINNED[arch])]
         invoke(folder, "plain", [args.plain.resolve()], dependencies, caller, table)
         invoke(folder, "audit", [args.audit.resolve()], dependencies, caller, table,
                ("audit.tsv", "managed.tsv"))

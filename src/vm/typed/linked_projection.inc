@@ -17,7 +17,7 @@ const Method& projection_method(const Module& module, uint32_t owner, std::strin
         if (method.name != name) continue;
         // ArrayWhereSelect has a static overload as well as the virtual
         // slot. Its shared static helper is bound by full MemberRef below.
-        if ((name == "TryGetFirst" || name == "TryGetLast") && (method.flags & 0x10u)) continue;
+        if ((name == "TryGetFirst" || name == "TryGetLast" || name == "Contains") && (method.flags & 0x10u)) continue;
         if (found || module.owners.at(method.token) != owner)
             throw ParseError{5, method.signature_offset, "ambiguous iterator method"};
         found = &method;
@@ -72,14 +72,18 @@ uint32_t projection_member(const Module& module, const Method& caller, uint32_t 
     const auto type = projection_type(module, owner);
     const bool pair = type == "ArraySelectIterator`2" || type == "SizeOptIListSelectIterator`2" ||
                       type == "ArrayWhereSelectIterator`2" || type == "ListSelectIterator`2" ||
-                      type == "ListWhereSelectIterator`2" || type == "IEnumerableWhereSelectIterator`2";
+                      type == "ListWhereSelectIterator`2" || type == "IEnumerableWhereSelectIterator`2" ||
+                      type == "IListSkipTakeSelectIterator`2";
     const bool enumerator = type == "Enumerator" && module.classes.at(owner).enclosing &&
                             projection_type(module, module.classes.at(owner).enclosing) == "List`1";
-    const bool span = (caller.type == "System.Span`1" || caller.type == "System.ReadOnlySpan`1") &&
-                      (caller.name == "op_Implicit" || caller.name == ".ctor") &&
-                      scope.type_arity == 1 && !scope.method_arity &&
-                      (type == "Span`1" || type == "ReadOnlySpan`1") &&
-                      tables.string(tables.get(2, owner & 0xffffffu, 2)) == "System";
+    const bool span = ((caller.type == "System.Span`1" || caller.type == "System.ReadOnlySpan`1") &&
+                       (caller.name == "op_Implicit" || caller.name == ".ctor" || caller.name == "Slice") &&
+                       scope.type_arity == 1 && !scope.method_arity &&
+                       (type == "Span`1" || type == "ReadOnlySpan`1") &&
+                       tables.string(tables.get(2, owner & 0xffffffu, 2)) == "System") ||
+                      (caller.type == "System.MemoryExtensions" && caller.name == "IndexOf" &&
+                       !scope.type_arity && scope.method_arity == 1 && type == "ReadOnlySpan`1" &&
+                       tables.string(tables.get(2, owner & 0xffffffu, 2)) == "System");
     if ((enumerator || span) != (parts[0].kind == E::ValueType))
         throw ParseError{5, signature.offset, "wrong iterator representation"};
     const bool display = projection_display(module, owner);
@@ -99,6 +103,7 @@ uint32_t projection_member(const Module& module, const Method& caller, uint32_t 
         if ((!pair && !enumerator && !queue && !span && type != "List`1" && type != "ListWhereIterator`1" &&
              type != "Iterator`1" && type != "EmptyArray`1" && type != "ArrayWhereIterator`1" &&
              type != "SizeOptIListWhereIterator`1" && !projection_wrapper(type) &&
+             type != "IListSkipTakeIterator`1" && type != "IEnumerableSkipTakeIterator`1" &&
              type != "RangeIterator`1" && type != "RepeatIterator`1" &&
              type != "IEnumerable`1" && type != "SZGenericArrayEnumerator`1") ||
             parts.size() != (pair ? 3u : 2u))
@@ -145,7 +150,9 @@ const Method& iterator_target(const Module& module, const Method& slot, std::str
         throw ParseError{5, slot.signature_offset, "wrong iterator virtual slot"};
     const bool inherited_last = slot.name == "TryGetLast" &&
         (receiver == "SizeOptIListWhereIterator`1" || receiver == "SizeOptIListSelectIterator`2");
-    if (inherited_last || (slot.name == "Where" && receiver.find("Select") != std::string_view::npos)) {
+    if (inherited_last || (slot.name == "Where" &&
+                           (receiver.find("Select") != std::string_view::npos ||
+                            receiver.find("SkipTake") != std::string_view::npos))) {
         const auto rid = owner & 0xffffffu;
         const auto end = rid == tables.count(2) ? tables.count(6) + 1 : tables.get(2, rid + 1, 5);
         for (auto row = tables.get(2, rid, 5); row < end; ++row) {
@@ -183,7 +190,12 @@ void LinkedSequence::Graph::bind_overrides(const Method& slot, Edge& edge, uint3
         attach_override(name);
     // The compact Where override combines predicates on its original IList.
     // Select uses a different receiver contract in size-optimized mode.
-    if (predicate) attach_override("SizeOptIListWhereIterator`1");
+    if (predicate) {
+        attach_override("SizeOptIListWhereIterator`1");
+        attach_override("IListSkipTakeIterator`1");
+        attach_override("IEnumerableSkipTakeIterator`1");
+        attach_override("IListSkipTakeSelectIterator`2");
+    }
     edge.op = Op::IteratorOverride;
     edge.method = &slot;
 }
@@ -578,7 +590,7 @@ const Body& LinkedSequence::Graph::build_projection(const Module& module, const 
         if (prior.complete) return prior;
         throw ParseError{5, method.il_offset, "cyclic iterator dependency"};
     }
-    if (bodies.size() >= (&module == &core ? 12u : combinator ? 20u : 32u))
+    if (bodies.size() >= (&module == &core ? 32u : combinator ? 20u : 32u))
         throw ParseError{7, method.il_offset, "iterator dependency limit"};
     auto& node = bodies.emplace_back();
     auto& fn = node.fn;

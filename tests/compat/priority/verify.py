@@ -78,15 +78,29 @@ def traces(work, entries, application, frameworks):
                 print(group[key] if group is points else group[key] + "\t" + key[0], file=stream)
 
 
-def verify(work, traced, plain, verifier=None, dependency=None):
-    count = prepare(work)
+def framework_inputs(dependency=None):
+    """Use the same ordered win-x64 images as the paired SDK capture."""
+    sys.path.insert(0, str(HERE.parent / "typed_sdk"))
+    try:
+        from priority_framework import PRIORITY
+    finally:
+        sys.path.pop(0)
     if dependency is None:
         dotnet = Path(shutil.which("dotnet")).resolve()
         dependency = dotnet.parent / "shared/Microsoft.NETCore.App/10.0.14/Microsoft.VisualBasic.Core.dll"
     dependency = dependency.resolve(strict=True)
-    dependencies = [dependency, *(dependency.with_name(name).resolve(strict=True) for name in (
-        "System.Runtime.dll", "System.Private.CoreLib.dll", "System.Memory.dll",
-        "System.Text.Encodings.Web.dll", "System.Text.Json.dll"))]
+    dependencies = []
+    for name, expected in PRIORITY["win-x64"].items():
+        path = dependency if not dependencies else dependency.with_name(name).resolve(strict=True)
+        if image_digest(path) != expected:
+            raise ValueError("framework input win-x64/" + name)
+        dependencies.append(path)
+    return dependencies
+
+
+def verify(work, traced, plain, verifier=None, dependency=None):
+    count = prepare(work)
+    dependencies = framework_inputs(dependency)
     images = {path: image_digest(path) for path in (work / "Priority.dll", *dependencies)}
     if len(set(images.values())) != len(dependencies) + 1:
         raise ValueError("duplicate caller image")

@@ -122,18 +122,34 @@ inline bool rectangular_ctor(const Call& call) {
     return call.builtin == Builtin::ArrayExtension && call.id == static_cast<uint32_t>(ArrayOp::MatrixCtor);
 }
 
-// Struct vectors carry the local TypeDef token. For a rectangular array
-// replace only its table byte with 0x80 | rank, preserving the entire RID.
-// This internal tag is never used for a metadata lookup or a GC handle.
+// Struct vectors carry their element token (0x02 local TypeDef, 0xc0 closed
+// generic struct, or 0x01 imported TypeRef). For rectangular arrays (rank 2..32):
+// - local non-generic 0x02xxxxxx -> 0x80 | rank (0x82..0xa0)
+// - local closed generic 0xc0xxxxxx -> 0xc0 + rank (0xc2..0xe0)
+// - imported cross-assembly 0x01xxxxxx -> 0x0f + rank (0x11..0x2f)
+// These internal tags are never used as metadata tokens or GC handles.
 inline uint32_t struct_matrix_rank(Type type) {
+    if (type.kind != Kind::StructArray) return 0;
     const auto tag = type.token >> 24;
-    return type.kind == Kind::StructArray && tag >= 0x82 && tag <= 0xa0 ? tag - 0x80 : 0;
+    if (tag >= 0x82 && tag <= 0xa0) return tag - 0x80;
+    if (tag >= 0xc2 && tag <= 0xe0) return tag - 0xc0;
+    if (tag >= 0x11 && tag <= 0x2f) return tag - 0x0f;
+    return 0;
 }
 inline Type struct_matrix_type(uint32_t element, uint32_t rank) {
+    if (rank < 2 || rank > 32) return {};
+    const auto table = element >> 24;
+    if (table == 0xc0) return {Kind::StructArray, ((0xc0u + rank) << 24) | (element & 0xffffffu)};
+    if (table == 0x01) return {Kind::StructArray, ((0x0fu + rank) << 24) | (element & 0xffffffu)};
     return {Kind::StructArray, ((0x80u | rank) << 24) | (element & 0xffffffu)};
 }
 inline uint32_t struct_element_token(Type type) {
-    return struct_matrix_rank(type) ? 0x02000000u | (type.token & 0xffffffu) : type.token;
+    if (type.kind != Kind::StructArray) return type.token;
+    const auto tag = type.token >> 24;
+    if (tag >= 0x82 && tag <= 0xa0) return 0x02000000u | (type.token & 0xffffffu);
+    if (tag >= 0xc2 && tag <= 0xe0) return 0xc0000000u | (type.token & 0xffffffu);
+    if (tag >= 0x11 && tag <= 0x2f) return 0x01000000u | (type.token & 0xffffffu);
+    return type.token;
 }
 inline bool matrix_dimension(ArrayOp op) {
     return op == ArrayOp::Length || op == ArrayOp::LongLength || op == ArrayOp::Rank ||

@@ -1,5 +1,9 @@
 # TASK-054 BCL 执行来源与共享依赖审计
 
+<!-- NY22 verification -->
+2026-12-29  [NY22 集成及 NY21 扩大复验](../evidence/runtime-joint.md)。在旧基线的 22 个失败入口之外，NY21 新增 20 个混合 JSON 写入和 2 个异步取消入口回归。NY22 隔离组合复跑这 22 项，普通与跟踪宿主分别通过 110 行。TASK-024 至 TASK-053 仍为 ACTIVE，未通过全量兼容及发布验收。 不按本次差分结果调整正式 IL 审计计数。
+<!-- end NY22 -->
+
 <!-- NY21 verification -->
 2026-12-29 · [NY21 联编复验](../evidence/runtime-joint.md)覆盖 31 个增量，Windows x64 原定 CTest 30/30 通过，扩展合计 41/42，历史归档检查 compat_priority_index 失败。双宿主冒烟 46 个入口和 230 个输入，以及 x64、Wasm32 浮点 AOT 图通过。TASK-024 至 TASK-053 保持 ACTIVE，发布预检未通过。 本批为组合回归，不累加正式清单中的方法声明或原版命中数。
 <!-- end NY21 -->

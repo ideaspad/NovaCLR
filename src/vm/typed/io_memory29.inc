@@ -313,6 +313,24 @@ public:
         s.capacity = requested;
     }
 
+    void store_open(uint32_t id, bool open) {
+        auto& s = get(id);
+        if (!is_memory_instance(id)) throw StorageError{3, "invalid linked stream state"};
+        s.open = open;
+    }
+
+    void store_writable(uint32_t id, bool writable) {
+        auto& s = get(id);
+        if (!is_memory_instance(id)) throw StorageError{3, "invalid linked stream state"};
+        s.writable = writable;
+    }
+
+    void store_expandable(uint32_t id, bool expandable) {
+        auto& s = get(id);
+        if (!is_memory_instance(id)) throw StorageError{3, "invalid linked stream state"};
+        s.expandable = expandable;
+    }
+
     void attach_assembly(uint32_t id, uint32_t assembly) { get(id).source_assembly = assembly; }
     uint32_t source_assembly(uint32_t id) const noexcept {
         const auto slot = stream_slot(id);

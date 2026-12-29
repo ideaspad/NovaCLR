@@ -2,6 +2,7 @@
 
 #include "vm/typed/char_bind.h"
 #include "vm/typed/storage.h"
+#include "vm/typed/strings.h"
 
 #include <algorithm>
 #include <set>
@@ -166,10 +167,46 @@ bool bind_enum(const BindingRequest& req, Call& result) {
         if (s.end({0x20, 0, 0xe})) return bind(Op::ToString, str, {}, true);
         if (s.end({0x20, 1, 0xe, 0xe})) return bind(Op::ToString, str, {str}, true);
         if (s.take({0x20, 1, 0xe}) && named(s, "IFormatProvider") && s.end())
-            return bind(Op::ToString, str, {{Kind::Null}}, true);
+            return bind(Op::ToString, str, {number_provider}, true);
         auto pair = req.shape;
         if (pair.take({0x20, 2, 0xe, 0xe}) && named(pair, "IFormatProvider") && pair.end())
-            return bind(Op::ToString, str, {str, {Kind::Null}}, true);
+            return bind(Op::ToString, str, {str, number_provider}, true);
+    }
+    return false;
+}
+
+bool bind_constrained_enum_format(const Module& module, uint32_t token, uint32_t constraint, Call& result) {
+    const auto tag = enum_storage_tag(module, constraint);
+    if (!tag || token >> 24 != 10) return false;
+    const auto row = token & 0xffffffu;
+    if (!row || row > module.tables.count(10)) return false;
+    const auto parent = module.tables.get(10, row, 0);
+    if ((parent & 7u) != 1) return false;
+    const auto owner_rid = parent >> 3;
+    const bool is_object = runtime_type(module, owner_rid, "Object");
+    const bool is_enum = runtime_type(module, owner_rid, "Enum");
+    const bool is_formattable = runtime_type(module, owner_rid, "IFormattable");
+    if (!is_object && !is_enum && !is_formattable) return false;
+    if (module.tables.string(module.tables.get(10, row, 1)) != "ToString") return false;
+    const Type owner{tag >= 10 ? Kind::I64 : Kind::I32, constraint};
+    auto finish = [&](std::vector<Type> args) {
+        result = {{str, std::move(args), true}, owner, token, Builtin::EnumOperation,
+                  static_cast<uint32_t>(Op::ToString)};
+        return true;
+    };
+    const auto blob = module.tables.blob(module.tables.get(10, row, 2));
+    auto s = Shape(module, blob);
+    if ((is_object || is_enum) && s.end({0x20, 0, 0xe})) return finish({});
+    if (is_enum) {
+        auto s1 = Shape(module, blob);
+        if (s1.end({0x20, 1, 0xe, 0xe})) return finish({str});
+        auto s2 = Shape(module, blob);
+        if (s2.take({0x20, 1, 0xe}) && named(s2, "IFormatProvider") && s2.end()) return finish({number_provider});
+    }
+    if (is_enum || is_formattable) {
+        auto s3 = Shape(module, blob);
+        if (s3.take({0x20, 2, 0xe, 0xe}) && named(s3, "IFormatProvider") && s3.end())
+            return finish({str, number_provider});
     }
     return false;
 }

@@ -1,0 +1,35 @@
+using System;
+using NovaClr.Tests.Compat.Cases;
+
+public static class ShaHashProbeMain
+{
+    public static int Main()
+    {
+        int[] inputs = new[] { 0, 1, -1, int.MinValue, int.MaxValue };
+        (string name, Func<int, int> fn)[] methods = new (string, Func<int, int>)[]
+        {
+            ("Sha256EmptyAndAbcArray", ShaHashCases.Sha256EmptyAndAbcArray),
+            ("Sha512EmptyAndAbcArray", ShaHashCases.Sha512EmptyAndAbcArray),
+            ("Sha256BlockBoundariesAndMultiKb", ShaHashCases.Sha256BlockBoundariesAndMultiKb),
+            ("Sha512BlockBoundariesAndMultiKb", ShaHashCases.Sha512BlockBoundariesAndMultiKb),
+            ("Sha256StackallocAndHeapSpans", ShaHashCases.Sha256StackallocAndHeapSpans),
+            ("Sha512StackallocAndHeapSpans", ShaHashCases.Sha512StackallocAndHeapSpans),
+            ("Sha256TryHashDataAndDestinationTooShort", ShaHashCases.Sha256TryHashDataAndDestinationTooShort),
+            ("Sha512TryHashDataAndDestinationTooShort", ShaHashCases.Sha512TryHashDataAndDestinationTooShort),
+            ("ShaNullArrayThrowsArgumentNull", ShaHashCases.ShaNullArrayThrowsArgumentNull),
+            ("ShaFipsKnownLongVectorsAndCrossCheck", ShaHashCases.ShaFipsKnownLongVectorsAndCrossCheck),
+        };
+        foreach (var (name, fn) in methods)
+        {
+            Console.Write("NovaClr.Tests.Compat.Cases.ShaHashCases\t");
+            Console.Write(name);
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                Console.Write('\t');
+                Console.Write(fn(inputs[i]));
+            }
+            Console.WriteLine();
+        }
+        return 0;
+    }
+}

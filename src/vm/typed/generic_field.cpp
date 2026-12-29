@@ -474,6 +474,33 @@ Type constructed_field(const Module& module, const TypeNode& shape,
 namespace imported_static_value {
 
 Identity identify(const Module& caller, uint32_t reference, ManagedCalls& images) {
+    if (synthetic_nested(reference)) {
+        const auto scope = (reference >> 16) & 0xffu;
+        const auto rid = reference & 0xffffu;
+        if (!scope || !rid) throw ParseError{3, 0, "invalid synthetic nested value"};
+        const auto coded_scope = (scope << 2) | 2u;
+        const Module* source = nullptr;
+        for (uint32_t row = 1; row <= caller.tables.count(1); ++row) {
+            if (caller.tables.get(1, row, 0) != coded_scope) continue;
+            uint32_t unused = 0;
+            try {
+                source = images.static_field_class(caller, 0x01000000u | row, unused);
+            } catch (const ParseError& e) {
+                if (e.status == 4 || e.status == 5) continue;
+                throw;
+            }
+            if (source) break;
+        }
+        if (!source) throw ParseError{5, 0, "unavailable imported static value"};
+        const auto def = type_def | rid;
+        const auto found = source->classes.find(def);
+        if (found == source->classes.end()) throw ParseError{3, 0, "invalid synthetic nested value"};
+        const auto& type = found->second;
+        if (!type.value_type || !type.sealed || type.generic || type.initializer || type.enclosing ||
+            source->type(def) != Type{Kind::Struct, def} || source->tables.count(4) > 65535)
+            throw ParseError{5, 0, "unsupported imported static value type"};
+        return {source, def, field_tag | (scope << 16)};
+    }
     uint32_t definition = 0;
     const auto* source = images.static_field_class(caller, reference, definition);
     if (!source) throw ParseError{5, 0, "unavailable imported static value"};
@@ -764,23 +791,39 @@ Field project(const Module& caller, uint32_t reference, Identity value, uint32_t
         // An embedded value has no class descriptor. Look up its exact
         // TypeRef in the same AssemblyRef scope, including copy-only uses.
         const auto local = find(field.type.token);
-        if (local >> 24 != 1) throw ParseError{5, blob.offset, "unbound imported value edge"};
-        if (caller.tables.get(1, local & rid_mask, 0) != caller.tables.get(1, reference & rid_mask, 0))
-            throw ParseError{3, blob.offset, "foreign imported value edge"};
-        if (nested) {
+        const auto ref_scope = synthetic_nested(reference)
+            ? (((reference >> 16) & 0xffu) << 2) | 2u
+            : caller.tables.get(1, reference & rid_mask, 0);
+        if (nested && synthetic_nested(local)) {
+            if (((local >> 16) & 0xffu) != (ref_scope >> 2))
+                throw ParseError{3, blob.offset, "foreign imported value edge"};
             const auto child = identify(caller, local, images);
             if (child.source != &source || child.definition != field.type.token)
                 throw ParseError{3, blob.offset, "incorrect imported nested value"};
+            field.type.token = local;
         } else {
-            TypeNode node{};
-            node.kind = ElementType::Class;
-            node.type_token = local;
-            if (static_class(caller, source, node, images) != field.type.token)
-                throw ParseError{3, blob.offset, "incorrect imported value edge"};
+            if (local >> 24 != 1) throw ParseError{5, blob.offset, "unbound imported value edge"};
+            if (caller.tables.get(1, local & rid_mask, 0) != ref_scope)
+                throw ParseError{3, blob.offset, "foreign imported value edge"};
+            if (nested) {
+                const auto child = identify(caller, local, images);
+                if (child.source != &source || child.definition != field.type.token)
+                    throw ParseError{3, blob.offset, "incorrect imported nested value"};
+            } else {
+                TypeNode node{};
+                node.kind = ElementType::Class;
+                node.type_token = local;
+                if (static_class(caller, source, node, images) != field.type.token)
+                    throw ParseError{3, blob.offset, "incorrect imported value edge"};
+            }
+            field.type.token = local;
         }
-        field.type.token = local;
-    } else if (blob.size != 2 || signature[0] != 6 || signature[1] < 8 || signature[1] > 14 ||
-               (!static_class_graph::scalar(field.type) && field.type != Type{Kind::String})) {
+    } else if (field.type == Type{Kind::Array} || field.type == Type{Kind::Object} ||
+               field.type == Type{Kind::StringArray} || field.type == Type{Kind::ObjectArray}) {
+        // Admitted managed reference slots inside cross-assembly value types.
+    } else if (blob.size != 2 || signature[0] != 6 || signature[1] < 2 || signature[1] > 14 ||
+               (!static_class_graph::scalar(field.type) && field.type != Type{Kind::String} &&
+                field.type.kind != Kind::I32 && field.type.kind != Kind::I64)) {
         throw ParseError{5, blob.offset, "unsupported imported value field"};
     }
     field.owner = reference;
@@ -818,7 +861,7 @@ void materialize(const Module& caller, Plan& plan, Type type,
         }
         const auto row = definition & rid_mask;
         const auto view = references.find({t.string(t.get(2, row, 2)), t.string(t.get(2, row, 1))});
-        if (view == references.end()) throw ParseError{5, 0, "unbound imported value edge"};
+        if (view == references.end()) return 0u;
         if (!view->second) throw ParseError{4, 0, "ambiguous imported value edge"};
         return view->second;
     };
@@ -828,7 +871,13 @@ void materialize(const Module& caller, Plan& plan, Type type,
         const auto reference = pending[i];
         const auto value = identify(caller, reference, *plan.dependencies);
         const auto& t = value.source->tables;
-        const auto scope = caller.tables.get(1, reference & rid_mask, 0);
+        const auto scope = synthetic_nested(reference)
+            ? (((reference >> 16) & 0xffu) << 2) | 2u
+            : caller.tables.get(1, reference & rid_mask, 0);
+        const bool allow_synthetic = [&] {
+            const auto cls = plan.classes.find(reference);
+            return cls != plan.classes.end() && cls->second.value_type && !cls->second.instance_supported;
+        }();
         const auto owner = value.definition & rid_mask;
         const auto begin = t.get(2, owner, 4);
         const auto end = owner == t.count(2) ? t.count(4) + 1 : t.get(2, owner + 1, 4);
@@ -836,12 +885,32 @@ void materialize(const Module& caller, Plan& plan, Type type,
         for (auto row = begin; row < end; ++row) {
             if (t.get(4, row, 0) & 0x10u) continue;
             const auto field = project(caller, reference, value, field_def | row, *plan.dependencies,
-                [&](uint32_t definition) { return find(t, scope, definition); });
+                [&](uint32_t definition) {
+                    const auto found = find(t, scope, definition);
+                    if (found) return found;
+                    const auto rid = definition & rid_mask;
+                    const auto scope_id = scope >> 2;
+                    if (allow_synthetic && (scope & 3u) == 2 && scope_id && scope_id <= 255 &&
+                        rid && rid <= 65535 && value.source->classes.count(definition) &&
+                        value.source->classes.at(definition).value_type) {
+                        return nested_tag | (scope_id << 16) | rid;
+                    }
+                    throw ParseError{5, 0, "unbound imported value edge"};
+                });
             const auto result = plan.fields.emplace(value.prefix | row, field);
             if (!result.second && result.first->second.owner != reference)
                 throw ParseError{3, 0, "ambiguous imported value projection"};
-            if (projected(field.type) && imported.insert(field.type.token).second)
+            if (projected(field.type) && imported.insert(field.type.token).second) {
+                if (synthetic_nested(field.type.token) && !plan.classes.count(field.type.token)) {
+                    auto info = value.source->classes.at(
+                        type_def | (field.type.token & 0xffffu));
+                    info.base = 0;
+                    info.instance_supported = false;
+                    info.interfaces.clear();
+                    plan.classes.emplace(field.type.token, std::move(info));
+                }
                 pending.push_back(field.type.token);
+            }
         }
     }
 }
@@ -885,6 +954,11 @@ namespace {
 // A nested address can be the only live operand. Its TypeRef must still
 // originate at an admitted static field in this generation of the image.
 void check_scope(const Module& caller, const Plan& plan, uint32_t reference) {
+    if (plan.image == &caller.image) {
+        const auto cls = plan.classes.find(reference);
+        if (cls != plan.classes.end() && cls->second.value_type && !cls->second.instance_supported)
+            return;
+    }
     if (!plan.reference_statics || plan.image != &caller.image)
         throw ParseError{3, 0, "missing imported value scope"};
     std::map<uint32_t, std::vector<uint32_t>> children;
@@ -916,9 +990,11 @@ void check_scope(const Module& caller, const Plan& plan, uint32_t reference) {
     throw ParseError{5, 0, "unbound imported value layout"};
 }
 
-ValueLayout projected_layout(const Module& caller, const Plan& plan, uint32_t reference, const Identity& value) {
+ValueLayout projected_layout(const Module& caller, const Plan& plan, uint32_t reference,
+                             const Identity& value, bool require_static) {
     const auto original = physical(*value.source, value.definition, *plan.dependencies);
-    if (!original.static_storage()) throw ParseError{5, 0, "unsupported imported value layout"};
+    if (require_static ? !original.static_storage() : !original.pool_storage())
+        throw ParseError{5, 0, "unsupported imported value layout"};
     std::map<uint32_t, uint32_t> nested;
     for (const auto& item : original.descriptor().fields) {
         const auto* slot = original.member(item.token);
@@ -943,7 +1019,7 @@ ValueLayout layout(const Module& caller, const Plan& plan, uint32_t reference) {
     if (!plan.dependencies) throw ParseError{3, 0, "missing imported value scope"};
     const auto value = identify(caller, reference, *plan.dependencies);
     check_scope(caller, plan, reference);
-    return projected_layout(caller, plan, reference, value);
+    return projected_layout(caller, plan, reference, value, false);
 }
 
 // Field identities are shared by sibling values of the same type, but their
@@ -952,7 +1028,7 @@ std::map<uint32_t, Type> roots(const Module& caller, const Plan& plan, uint32_t 
     if (!plan.dependencies) throw ParseError{3, 0, "missing imported value scope"};
     const auto value = identify(caller, reference, *plan.dependencies);
     check_scope(caller, plan, reference);
-    const auto top = projected_layout(caller, plan, reference, value);
+    const auto top = projected_layout(caller, plan, reference, value, true);
     struct Part {
         uint32_t reference, offset, size;
     };
@@ -965,7 +1041,7 @@ std::map<uint32_t, Type> roots(const Module& caller, const Plan& plan, uint32_t 
         const auto actual = identify(caller, part.reference, *plan.dependencies);
         auto found = layouts.find(part.reference);
         if (found == layouts.end()) {
-            const auto child = projected_layout(caller, plan, part.reference, actual);
+            const auto child = projected_layout(caller, plan, part.reference, actual, true);
             found = layouts.emplace(part.reference, child).first;
         }
         const auto& shape = found->second;
@@ -999,8 +1075,12 @@ std::map<uint32_t, Type> roots(const Module& caller, const Plan& plan, uint32_t 
                     throw ParseError{3, 0, "invalid imported value edge"};
             } else {
                 if (view.type != original.type) throw ParseError{3, 0, "incorrect imported value member"};
-                if (static_class_graph::scalar(view.type)) continue;
-                if (view.type != Type{Kind::String}) throw ParseError{5, 0, "unsupported imported value root"};
+                if (static_class_graph::scalar(view.type) ||
+                    view.type.kind == Kind::I32 || view.type.kind == Kind::I64) continue;
+                if (view.type != Type{Kind::String} && view.type != Type{Kind::Array} &&
+                    view.type != Type{Kind::Object} && view.type != Type{Kind::StringArray} &&
+                    view.type != Type{Kind::ObjectArray})
+                    throw ParseError{5, 0, "unsupported imported value root"};
             }
             if (!result.emplace(offset, view.type).second)
                 throw ParseError{3, 0, "duplicate imported value root"};
@@ -1245,22 +1325,25 @@ void validate_owner_arguments(const Module& module, uint32_t owner, const std::v
 }  // namespace
 
 Type closed_value_receiver(const Module& module, const ClosedField& field) {
-    if (field.declaring_arguments.size() != 1 || !value_definition(module, field.field.owner)) return {};
+    if ((field.declaring_arguments.size() != 1 && field.declaring_arguments.size() != 2) ||
+        !value_definition(module, field.field.owner)) return {};
     TypeNode node{};
     node.kind = ElementType::GenericInst;
     auto& head = node.children.emplace_back();
     head.kind = ElementType::ValueType;
     head.type_token = field.field.owner;
-    node.children.push_back(generic_argument_node(module, field.declaring_arguments.front()));
+    for (const auto arg : field.declaring_arguments)
+        node.children.push_back(generic_argument_node(module, arg));
     return generic_argument_type(module, node);
 }
 
 void validate_value_owner(const Module& module, Type value, ManagedCalls* dependencies) {
     const auto node = generic_argument_node(module, value);
-    if (node.kind != ElementType::GenericInst || node.children.size() != 2 ||
+    if (node.kind != ElementType::GenericInst || (node.children.size() != 2 && node.children.size() != 3) ||
         node.children.front().kind != ElementType::ValueType)
         throw ParseError{3, 0, "invalid closed value type"};
-    validate_owner_arguments(module, node.children.front().type_token, {node.children.back()}, dependencies);
+    std::vector<TypeNode> args(node.children.begin() + 1, node.children.end());
+    validate_owner_arguments(module, node.children.front().type_token, args, dependencies);
 }
 
 ClosedField close_instance_field(const Module& module, uint32_t token,

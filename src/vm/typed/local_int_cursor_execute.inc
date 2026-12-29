@@ -43,7 +43,7 @@
     // Dispose from the managed cleanup path, never during C++ unwinding.
     template<class Enumerator>
     std::unique_ptr<Enumerator> local_int_enumerate(
-        Value source, Location site, const SequenceServiceSite* trace = nullptr) {
+        Value source, Location site, const SequenceServiceSite* trace = nullptr, bool allow_null = false) {
         if (source.kind != Kind::Object) site.error(3, "invalid local enumerable receiver");
         site.nonnull(source);
         const auto type = storage_.type(source.bits);
@@ -61,9 +61,9 @@
             bool disposed = false;
 
             Cursor(Execution& execution, Location origin, const local_cursor::Targets& slots,
-                   Value input, uint32_t expected, const SequenceServiceSite* active)
+                   Value input, Value opened, uint32_t expected, const SequenceServiceSite* active)
                 : vm(execution), caller(origin), methods(slots), service(active),
-                  source_root(vm.storage_, input.bits), receiver(invoke(local_cursor::Open, input)),
+                  source_root(vm.storage_, input.bits), receiver(opened),
                   receiver_root(vm.storage_, receiver.bits) {
                 caller.nonnull(receiver);
                 if (receiver.kind != Kind::Object || vm.storage_.type(receiver.bits) != expected) {
@@ -90,12 +90,18 @@
             }
             void dispose() override {
                 if (disposed) return;
-                disposed = true;
                 invoke(local_cursor::Dispose, receiver);
+                disposed = true;
             }
         };
         const auto& open = plan_.methods.at(targets->at(local_cursor::Open));
         const auto result = open.signature.result;
         if (result.kind != Kind::Object || !result.token) site.error(3, "invalid iterator signature");
-        return std::make_unique<Cursor>(*this, site, *targets, source, result.token, trace);
+        Value opened;
+        {
+            Storage::CallbackRoot root(storage_, source.bits);
+            opened = sequence_callback(targets->at(local_cursor::Open), {source}, site, trace);
+        }
+        if (allow_null && !opened.bits) return nullptr;
+        return std::make_unique<Cursor>(*this, site, *targets, source, opened, result.token, trace);
     }

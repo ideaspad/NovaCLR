@@ -80,7 +80,7 @@
 
     Item display(const Method& caller, const Instruction& ins, Item receiver, uint32_t depth) {
         const bool type = receiver.tag == QTag::Type;
-        require(type ? receiver.word() == request.owner :
+        require(type ? (receiver.word() == request.owner || graph.field_mode) :
                 receiver.tag == QTag::MethodInfo && members.count(receiver.word()), "invalid reflection display");
         const auto& target = type ? *graph.type_display : *graph.member_display;
         Args args{};

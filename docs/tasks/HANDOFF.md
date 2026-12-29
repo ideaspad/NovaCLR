@@ -1,5 +1,11 @@
 # 开发交接 · 2026-12-28
 
+<!-- NY22 verification -->
+2026-12-29  [NY22 集成及 NY21 扩大复验](../evidence/runtime-joint.md)。在旧基线的 22 个失败入口之外，NY21 新增 20 个混合 JSON 写入和 2 个异步取消入口回归。NY22 隔离组合复跑这 22 项，普通与跟踪宿主分别通过 110 行。TASK-024 至 TASK-053 仍为 ACTIVE，未通过全量兼容及发布验收。
+
+先在 Windows x64 的 MSVC 开发环境下运行 [混用调用复验](../../tests/compat/priority/verify_mixed_calls.py) 的 --help，按联编记录使用空输出目录独立复跑。旧报告中下一批 NY22的叠加顺序现已执行。全量复采必须锁定同批框架、夹具和宿主。
+<!-- end NY22 -->
+
 <!-- NY21 verification -->
 2026-12-29 · [NY21 联编复验](../evidence/runtime-joint.md)覆盖 31 个增量，Windows x64 原定 CTest 30/30 通过，扩展合计 41/42，历史归档检查 compat_priority_index 失败。双宿主冒烟 46 个入口和 230 个输入，以及 x64、Wasm32 浮点 AOT 图通过。TASK-024 至 TASK-053 保持 ACTIVE，发布预检未通过。
 

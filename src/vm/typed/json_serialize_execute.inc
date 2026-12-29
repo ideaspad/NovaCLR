@@ -20,7 +20,7 @@
                 return {};
             }
             if (op == Op::Copy) {
-                const auto writer = args.at(0).bits;
+                const auto writer = borrow_json_writer(args.at(0).bits, site);
                 if (!writer) throw Error{"System.ArgumentNullException", u"writer"};
                 if (call.owner == json_tree::node) {
                     json_nodes_.check(json_documents_, receiver.bits, false);
@@ -33,6 +33,7 @@
                     const auto id = call.owner == json_dom::doc ? receiver.bits : slot(receiver, site).bits;
                     json_ser::transfer(json_writers_, writer, json_documents_, id, call.owner == json_dom::property);
                 }
+                publish_json_writer(args.at(0).bits, writer, json_write::Op::String, site);
                 return {};
             }
             const auto& arg = args.at(op == Op::Stream || op == Op::Writer ? 1 : 0);
@@ -81,11 +82,12 @@
                 if (op == Op::Text) return {strings_.create(text), Kind::String};
                 auto encoded = json_dom::utf8(text);
                 if (op == Op::Writer) {
-                    const auto writer = args[0].bits;
+                    const auto writer = borrow_json_writer(args[0].bits, site, true);
                     auto& target = json_writers_.get(writer);
                     const auto& settings = json_writers_.configurations.at(target.config);
                     target.append(json_write::Op::String, settings, false, {}, std::move(encoded), json_writers_.budget);
                     json_writers_.flush(writer, bytes_, memory_streams_, false);
+                    publish_json_writer(args[0].bits, writer, json_write::Op::String, site, true);
                     return {};
                 }
                 if (op == Op::Bytes || op == Op::Stream) {

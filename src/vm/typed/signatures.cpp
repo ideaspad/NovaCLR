@@ -60,6 +60,7 @@
 #include "vm/typed/data_container.h"
 #include "vm/typed/db_common.h"
 #include "vm/typed/sync_primitive.h"
+#include "vm/typed/linked_lazy.h"
 #include "vm/typed/network_option.h"
 #include "vm/typed/service_option.h"
 #include "vm/typed/xml_value.h"
@@ -88,6 +89,7 @@
 #include "vm/typed/enum_bind.h"
 #include "vm/typed/literal_catalog.h"
 #include "vm/typed/list_value.h"
+#include "vm/typed/linked_priority_queue.h"
 #include "vm/typed/int_map.h"
 #include "vm/typed/linked_kvp.h"
 #include "vm/typed/memory_manager.h"
@@ -344,6 +346,7 @@ Type framework(const Module& module, uint32_t token) {
     if (ambient_type.kind != Kind::Void) return ambient_type;
     if (runtime(module, token, "StringBuilder", "System.Text")) return {Kind::Builder};
     if (runtime(module, token, "Rune", "System.Text")) return {Kind::Rune};
+    if (runtime(module, token, "HashCode")) return {Kind::HashCode};
     if (runtime(module, token, "FieldInfo", "System.Reflection")) return {Kind::FieldInfo};
     if (runtime(module, token, "DefaultInterpolatedStringHandler", "System.Runtime.CompilerServices")) {
         return {Kind::Interpolated};
@@ -760,10 +763,11 @@ public:
             return named(tag, start, allow_void, definition && method_token && !function, closing && !function);
         case Element::ByRef: {
             const auto element = static_cast<Element>(read());
-            // Only local spills and parameters of direct static MethodDefs
-            // can borrow a verified reference field. The existing object return is separately verified.
+            // Only local spills, parameters of direct static MethodDefs, and checked
+            // local non-virtual instance methods or delegates can borrow a verified reference slot.
             if (!function && (!allow_void || element == Element::Object) && (local || (definition && method_token &&
-                    (module_.image.methods.at((method_token & rid_mask) - 1).flags & 0x10u)))) {
+                    ((module_.image.methods.at((method_token & rid_mask) - 1).flags & 0x10u) ||
+                     (!allow_void && integer_instance_method(module_, module_.image.methods.at((method_token & rid_mask) - 1))))))) {
                 Shape pointee(module_, {pos_ - 1, end_ - pos_ + 1});
                 if (const auto borrow = struct_field_borrow::read(pointee); borrow != Type{}) {
                     pos_ = end_ - pointee.remaining();
@@ -781,7 +785,7 @@ public:
                 if (definition && method_token) {
                     const auto& method = module_.image.methods.at((method_token & rid_mask) - 1);
                     if ((method.flags & 0x10u) || (element == Element::Boolean && method.name == ".ctor") ||
-                        ((element == Element::U4 || narrow_integer_reference(address)) &&
+                        ((element == Element::Boolean || element == Element::U4 || narrow_integer_reference(address)) &&
                          integer_instance_method(module_, method)))
                         return address;
                 }
@@ -857,6 +861,8 @@ public:
                     return {Kind::NativeAddress, static_cast<uint32_t>(element)};
             }
             if (element == Element::I8 || element == Element::U8) return {Kind::NativeAddress};
+            if (element == Element::NativeInt || element == Element::NativeUInt)
+                return {sizeof(void*) == 4 ? Kind::ByRef : Kind::NativeAddress};
             if (element == Element::R4 || element == Element::R8)
                 return {Kind::NativeAddress, static_cast<uint32_t>(element)};
             const auto target = element_type(element);
@@ -874,6 +880,7 @@ public:
                 if (boxed_address::supports(payload)) return boxed_address::address(payload);
             }
             if (target.kind == Kind::Rune) return {Kind::RuneAddress};
+            if (target.kind == Kind::HashCode) return {Kind::HashCodeAddress};
             if (target.kind == Kind::Struct) return {Kind::StructAddress, target.token};
             break;
         }
@@ -890,7 +897,11 @@ public:
                 element = item.token;
             } else if (array_element_tag == Element::ValueType) {
                 const auto item = named(array_element_tag, pos_ - 1);
-                if (item.kind != Kind::Struct || (item.token >> 24) != 2) break;
+                if (item.kind != Kind::Struct || ((item.token >> 24) != 2 && (item.token >> 24) != 1)) break;
+                element = item.token;
+            } else if (array_element_tag == Element::GenericInst) {
+                const auto item = closed_value();
+                if (item.kind != Kind::Struct) break;
                 element = item.token;
             } else if (array_element_tag != Element::I4 && array_element_tag != Element::I8 &&
                        array_element_tag != Element::U8 && array_element_tag != Element::Object) break;
@@ -1290,6 +1301,8 @@ public:
                 }
                 const auto primitive = integer_order_type(static_cast<uint8_t>(element));
                 if (primitive != Type{}) return order_interface_type(primitive);
+                const auto extra = pq_extra_comparer_interface(static_cast<uint8_t>(element));
+                if (extra != Type{}) return extra;
                 break;
             }
             if ((local || (definition && method_token && !function && !closing && !type_operand)) &&
@@ -1495,9 +1508,22 @@ public:
             }
             if ((local || type_operand || (definition && !allow_void && !function)) &&
                 tag_kind == Element::Class && arity == 2 && sorted_list_ref(module_, token)) {
-                if (static_cast<Element>(read()) != Element::I4 || static_cast<Element>(read()) != Element::I4)
-                    break;
-                return {Kind::IntSortedList};
+                const auto k = static_cast<Element>(read());
+                const auto v = static_cast<Element>(read());
+                if (k == Element::I4 && v == Element::I4) return {Kind::IntSortedList};
+                if (k == Element::I4 && v == Element::String) return {Kind::IntStringSortedList};
+                if (k == Element::String && v == Element::I4) return {Kind::StringIntSortedList};
+                break;
+            }
+            if ((local || type_operand || (definition && !function)) &&
+                tag_kind == Element::Class && arity == 2) {
+                uint8_t sub = 0;
+                if (pq_type_ref(module_, token, sub)) {
+                    const auto elem = pq_tag_from_cli(read());
+                    const auto prio = pq_tag_from_cli(read());
+                    if (elem == PqElemTag::None || !pq_is_supported_priority(prio)) break;
+                    return {Kind::LinkedPriorityQueue, pq_type_token(elem, prio, sub)};
+                }
             }
             if ((local || type_operand || (definition && !allow_void && !function)) &&
                 tag_kind == Element::Class && arity == 1) {
@@ -1585,6 +1611,28 @@ public:
                             return span ? Type{Kind::TaskSpan} : Type{Kind::TaskInline, token};
                         }
                     }
+                    if (inline_array_capacity(module_, token)) {
+                        const auto saved = pos_;
+                        const auto elem = static_cast<Element>(read());
+                        uint8_t inline_tag = 0;
+                        if (elem == Element::Var || elem == Element::MethodVar) {
+                            const auto resolved = argument(elem);
+                            if (resolved == Type{Kind::String}) inline_tag = 14;
+                            else if (resolved == Type{Kind::Object}) inline_tag = 28;
+                            else if (resolved == Type{Kind::I32}) inline_tag = 8;
+                            else if (resolved == Type{Kind::I64}) inline_tag = 10;
+                            else if (resolved == Type{Kind::F32}) inline_tag = 12;
+                            else if (resolved == Type{Kind::F64}) inline_tag = 13;
+                            else if (resolved.kind == Kind::I32 && resolved.token >= 2 && resolved.token <= 9)
+                                inline_tag = static_cast<uint8_t>(resolved.token);
+                            else if (resolved == Type{Kind::I64, 11}) inline_tag = 11;
+                        } else {
+                            inline_tag = static_cast<uint8_t>(elem);
+                        }
+                        const auto buffer = inline_buffer_type(module_, token, inline_tag);
+                        if (buffer != Type{}) return buffer;
+                        pos_ = saved;
+                    }
                 }
                 if (value) {
                     const auto iterator = iterator_ref(module_, token);
@@ -1619,11 +1667,16 @@ public:
                     return resolved;
                 }
             }
-            if (local && tag_kind == Element::Class && (arity == 1 || arity == 2) &&
+            if ((local || definition || type_operand) && tag_kind == Element::Class &&
+                (arity == 1 || arity == 2) &&
                 runtime(module_, token, arity == 1 ? "Lazy`1" : "Lazy`2")) {
-                if (static_cast<Element>(read()) != Element::I4 ||
-                    (arity == 2 && static_cast<Element>(read()) != Element::I4)) break;
-                return {Kind::SyncPrimitive, arity == 1 ? sync_primitive::LazyInt : sync_primitive::LazyMetadata};
+                Shape arg_shape(module_, {pos_, end_ - pos_});
+                Type lazy_type;
+                if (lazy_parse_argument(module_, arity, arg_shape, lazy_type)) {
+                    pos_ = end_ - arg_shape.remaining();
+                    return lazy_type;
+                }
+                break;
             }
             if (tag_kind == Element::Class && arity == 1) {
                 if (runtime(module_, token, "IObserver`1") || runtime(module_, token, "IObservable`1")) {
@@ -1794,9 +1847,15 @@ public:
                         // The application declaration below decides whether this
                         // argument supplies a Boolean result or an unsupported slot.
                         continue;
-                    } else if (family == DelegateFamily::Func && arity == 1 && i == 0 && arg == Element::Boolean) {
+                    } else if (family == DelegateFamily::Func && arity == 1 && i == 0 &&
+                               (arg == Element::Char ||
+                                arg == Element::I1 || arg == Element::U1 || arg == Element::I2 ||
+                                arg == Element::U2 || arg == Element::U4 || arg == Element::I8 ||
+                                arg == Element::U8 || arg == Element::R4 || arg == Element::R8)) {
                         continue;
-                    } else if (family == DelegateFamily::Func && arity == 2 && i == 1 && arg == Element::Boolean) {
+                    } else if (family == DelegateFamily::Func && arity == 1 && i == 0 && arg == Element::ValueType) {
+                        named_token();
+                    } else if (family == DelegateFamily::Func && i + 1 == arity && arg == Element::Boolean) {
                         continue;
                     } else if (arg != Element::I4 && arg != Element::String && arg != Element::Object) {
                         unsupported(start, "unsupported delegate argument");
@@ -1804,6 +1863,7 @@ public:
                 }
                 auto type = delegate_spec(module_, start, pos_);
                 if (!type.token) type = {Kind::Delegate, embedded_delegate_key(module_, start, pos_)};
+                if (!type.token) type = {Kind::Delegate, inline_delegate_key(module_, start, pos_)};
                 Signature invocation;
                 if (!declared_delegate_invocation(module_, type.token, invocation)) {
                     unsupported(start, "missing or unsupported delegate TypeSpec");
@@ -1857,6 +1917,10 @@ public:
                 if (scalar == Type{Kind::Object}) return {ro_span ? Kind::ReadOnlyObjectSpan : Kind::ObjectSpan};
                 if (scalar == scalar_argument(Element::Char))
                     return {ro_span ? Kind::ReadOnlyCharSpan : Kind::CharSpan};
+                if (scalar == scalar_argument(Element::Boolean))
+                    return {ro_span ? Kind::ReadOnlyNumericSpan : Kind::NumericSpan, 2};
+                if (scalar == Type{Kind::F32})
+                    return {ro_span ? Kind::ReadOnlySingleSpan : Kind::SingleSpan};
                 for (const auto& item : span_elements)
                     if (scalar == item.scalar) return item.span(ro_span);
                 unsupported(start, "unsupported closed span element");
@@ -1937,13 +2001,14 @@ public:
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlyByteSpan};
                 break;
             }
-            if ((local || type_operand) && numeric_span_array(static_cast<uint8_t>(element)) != Kind::Void) {
+            if ((local || type_operand || (definition && !function)) &&
+                numeric_span_array(static_cast<uint8_t>(element)) != Kind::Void) {
                 const auto span_tag = static_cast<uint8_t>(element);
                 if (runtime(module_, token, "Span`1")) return {Kind::NumericSpan, span_tag};
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlyNumericSpan, span_tag};
                 break;
             }
-            if ((local || type_operand) && element == Element::R4) {
+            if ((local || type_operand || (definition && !function)) && element == Element::R4) {
                 if (runtime(module_, token, "Span`1")) return {Kind::SingleSpan};
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlySingleSpan};
                 break;
@@ -1959,7 +2024,7 @@ public:
                     if (runtime(module_, owner, "ReadOnlySpan`1")) return {Kind::ReadOnlySpanEnumerator};
                 }
             }
-            if ((local || type_operand) && element == Element::U4) {
+            if ((local || type_operand || (definition && !function)) && element == Element::U4) {
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlySpan, 9};
                 if (runtime(module_, token, "Span`1")) return {Kind::Span, 9};
             }
@@ -2234,6 +2299,7 @@ private:
             json_scan::value_type(result) ||
             result.kind == Kind::JsonOptions || result.kind == Kind::JsonText ||
             result.kind == Kind::EmitCode || result.kind == Kind::GuidValue ||
+            result.kind == Kind::HashCode ||
             result.kind == Kind::ZoneTransition ||
             result.kind == Kind::DateOnly || result.kind == Kind::TimeOnly ||
             result.kind == Kind::AsyncBuilder ||
@@ -2366,7 +2432,8 @@ private:
                            result.kind == Kind::JsonNodeSettings ||
                            (result.kind != Kind::JsonReader && json_scan::value_type(result)) ||
                            result.kind == Kind::JsonOptions || result.kind == Kind::JsonText ||
-                           result.kind == Kind::EmitCode || result.kind == Kind::GuidValue || result.kind == Kind::Encoding ||
+                           result.kind == Kind::EmitCode || result.kind == Kind::GuidValue ||
+                           result.kind == Kind::HashCode || result.kind == Kind::Encoding ||
                            result.kind == Kind::EncoderFallback || result.kind == Kind::DecoderFallback ||
                            result.kind == Kind::UnicodeRange ||
                            result.kind == Kind::Uri || result.kind == Kind::RandomValue ||
@@ -2438,6 +2505,7 @@ private:
             result.kind == Kind::JsonOptions || result.kind == Kind::JsonText ||
             result.kind == Kind::EmitCode || result.kind == Kind::DateOnly ||
             result.kind == Kind::TimeOnly || result.kind == Kind::GuidValue ||
+            result.kind == Kind::HashCode ||
             endpoint_kind(result.kind) || result.kind == Kind::IPAddress || result.kind == Kind::HttpMethod ||
             result.kind == Kind::SocketAddress || result.kind == Kind::IPNetwork ||
             result.kind == Kind::PhysicalAddress ||
@@ -2513,17 +2581,35 @@ private:
         const auto saved = pos_;
         if (read() == static_cast<uint8_t>(Element::ValueType)) {
             const auto coded = compressed();
-            if (!(coded & 3u) && (coded >> 2) && (coded >> 2) <= closed_rid_mask && compressed() == 1) {
-                const auto item = projected_argument(false);
-                if (closed_argument(static_cast<uint32_t>(item.kind)) && item.children.empty()) {
-                    metadata::TypeNode node{};
-                    node.kind = Element::GenericInst;
-                    node.file_offset = saved;
-                    auto& head = node.children.emplace_back();
-                    head.kind = Element::ValueType;
-                    head.type_token = 0x02000000u | (coded >> 2);
-                    node.children.push_back(item);
-                    return generic_argument_type(module_, node);
+            if (!(coded & 3u) && (coded >> 2)) {
+                const auto rid = coded >> 2;
+                const auto arity = compressed();
+                if (arity == 1 && rid <= closed_rid_mask) {
+                    const auto item = projected_argument(false);
+                    if (closed_argument(static_cast<uint32_t>(item.kind)) && item.children.empty()) {
+                        metadata::TypeNode node{};
+                        node.kind = Element::GenericInst;
+                        node.file_offset = saved;
+                        auto& head = node.children.emplace_back();
+                        head.kind = Element::ValueType;
+                        head.type_token = 0x02000000u | rid;
+                        node.children.push_back(item);
+                        return generic_argument_type(module_, node);
+                    }
+                } else if (arity == 2 && rid <= closed_pair_rid_mask) {
+                    const auto a0 = projected_argument(true);
+                    const auto a1 = projected_argument(true);
+                    if (closed_pair_arg_code(a0) && closed_pair_arg_code(a1)) {
+                        metadata::TypeNode node{};
+                        node.kind = Element::GenericInst;
+                        node.file_offset = saved;
+                        auto& head = node.children.emplace_back();
+                        head.kind = Element::ValueType;
+                        head.type_token = 0x02000000u | rid;
+                        node.children.push_back(a0);
+                        node.children.push_back(a1);
+                        return generic_argument_type(module_, node);
+                    }
                 }
             }
         }
@@ -2666,6 +2752,7 @@ private:
         if (tag == Element::ValueType || tag == Element::Class) {
             const auto target = named(tag, pos_ - 1);
             if (target.kind == Kind::Struct || target.kind == Kind::Rune ||
+                target.kind == Kind::HashCode ||
                 (target.kind == Kind::I32 && target.token >> 24 == 2)) return target;
         }
         unsupported(pos_ - 1, "unsupported element type");
@@ -2816,9 +2903,7 @@ metadata::TypeNode generic_argument_node(const Module& module, Type argument) {
         result.lower_bounds.resize(result.rank);
         auto& element = result.children.emplace_back();
         if (rank) {
-            element.kind = Element::ValueType;
-            element.type_token = struct_element_token(argument);
-            if (module.type(element.type_token).kind != Kind::Struct) unsupported(0, "invalid array argument");
+            element = generic_argument_node(module, {Kind::Struct, struct_element_token(argument)});
         } else if (reference_matrix(argument)) {
             element.kind = Element::Class;
             element.type_token = reference_matrix_element(argument.token);
@@ -2853,7 +2938,8 @@ metadata::TypeNode generic_argument_node(const Module& module, Type argument) {
     } else if (argument.kind == Kind::StructArray && closed_static_receiver({Kind::Struct, argument.token})) {
         result.kind = Element::SzArray;
         result.children.push_back(generic_argument_node(module, {Kind::Struct, argument.token}));
-    } else if (argument.kind == Kind::StructArray && (argument.token >> 24) == 2 &&
+    } else if (argument.kind == Kind::StructArray &&
+             ((argument.token >> 24) == 2 || (argument.token >> 24) == 1) &&
              module.type(argument.token).kind == Kind::Struct) {
         result.kind = Element::SzArray;
         auto& element = result.children.emplace_back();
@@ -2864,7 +2950,12 @@ metadata::TypeNode generic_argument_node(const Module& module, Type argument) {
         auto& head = result.children.emplace_back();
         head.kind = Element::ValueType;
         head.type_token = closed_definition(argument.token);
-        result.children.emplace_back().kind = static_cast<Element>((argument.token >> 19) & 31u);
+        if (closed_pair_value(argument.token)) {
+            result.children.push_back(closed_pair_arg_node(closed_pair_arg0(argument.token)));
+            result.children.push_back(closed_pair_arg_node(closed_pair_arg1(argument.token)));
+        } else {
+            result.children.emplace_back().kind = static_cast<Element>((argument.token >> 19) & 31u);
+        }
         if (generic_argument_type(module, result) != argument)
             unsupported(0, "invalid closed static receiver");
     } else if (argument.kind == Kind::Object && closed_identity(argument.token) && !closed_rank(argument.token)) {
@@ -2899,7 +2990,9 @@ metadata::TypeNode generic_argument_node(const Module& module, Type argument) {
                                                   ImportedClosure::array_element(module, argument.token))) {
         result.kind = Element::Class;
         result.type_token = argument.token;
-    } else if ((argument.token >> 24) == 2 && module.type(argument.token) == argument) {
+    } else if (((argument.token >> 24) == 2 ||
+               ((argument.token >> 24) == 1 && argument.kind == Kind::Struct)) &&
+               module.type(argument.token) == argument) {
         result.kind = argument.kind == Kind::Struct ? Element::ValueType : Element::Class;
         result.type_token = argument.token;
     } else {
@@ -2941,7 +3034,7 @@ Type generic_argument_type(const Module& module, const metadata::TypeNode& node)
         if (node.children.front().kind == Element::ValueType) {
             const auto element = node.children.front().type_token;
             if (const auto* storage = enum_array_storage(module, element)) return {storage->kind, element};
-            if ((element >> 24) == 2 && module.type(element).kind == Kind::Struct) {
+            if (((element >> 24) == 2 || (element >> 24) == 1) && module.type(element).kind == Kind::Struct) {
                 return {Kind::StructArray, element};
             }
         }
@@ -2954,6 +3047,14 @@ Type generic_argument_type(const Module& module, const metadata::TypeNode& node)
             const auto pair = kvp_slot::pair_type(k, v);
             if (kvp_slot::valid_pair(module, pair)) return pair;
             break;
+        }
+        if (node.children.size() == 3 && node.children[0].kind == Element::ValueType) {
+            const auto owner = node.children[0].type_token;
+            const auto payload = closed_pair_payload(module, owner, node.children[1], node.children[2]);
+            if (!payload) break;
+            if (metadata::MethodSignatureReader(module.pe, module.tables).type_arity(owner) != 2)
+                throw ParseError{3, node.file_offset, "invalid closed pair receiver arity"};
+            return {Kind::Struct, closed_tag | payload};
         }
         if (node.children.size() != 2) break;
         const auto& head = node.children.front();
@@ -3129,13 +3230,14 @@ bool valid_closed_integer_signature(const Module& module, const Function& body) 
 ClosedMethod close_static_body(const Module& module, Type receiver, uint32_t token) {
     const auto type = generic_argument_node(module, receiver);
     const auto& method = module.image.methods.at((token & rid_mask) - 1);
-    if (!closed_static_receiver(receiver) || type.children.size() != 2 ||
+    if (!closed_static_receiver(receiver) || (type.children.size() != 2 && type.children.size() != 3) ||
         type.children.front().type_token != declaring_type(module, token) ||
         !(method.flags & 0x10u) || method.calling_convention)
         throw ParseError{3, method.signature_offset, "invalid closed static implementation"};
     ClosedMethod closed{};
     closed.method = token;
-    closed.declaring_arguments.push_back(generic_argument_type(module, type.children.back()));
+    for (size_t i = 1; i < type.children.size(); ++i)
+        closed.declaring_arguments.push_back(generic_argument_type(module, type.children[i]));
     return complete_closed_method(module, method, 0, std::move(closed));
 }
 
@@ -3243,12 +3345,16 @@ static ClosedMethod close_local_method(const Module& module, uint32_t token,
         const auto flags = method.flags & ~0x80u;
         const bool assembly = projected && (flags == 0x1803u || flags == 0x1805u);
         const bool family = projected && projected == direct_base && (flags == 0x1802u || flags == 0x1804u);
+        const bool valid_closed_args = args.size() == 1
+            ? closed_payload(module, spec.declaring_type, args.front()) != 0
+            : (value && args.size() == 2 &&
+               closed_pair_payload(module, spec.declaring_type, args[0], args[1]) != 0);
         if ((token >> 24) != 10 || !owner.generic ||
             (!projected && ((!owner.extends_object && !value) || !owner.sealed)) ||
             owner.abstract || owner.is_interface || (owner.attributes & 0x1038u) != (value ? 8u : 0u) ||
             (owner.attributes & 7u) > 2 ||
             !spec.arguments.empty() ||
-            (!projected && (args.size() != 1 || !closed_payload(module, spec.declaring_type, args.front()))) ||
+            (!projected && !valid_closed_args) ||
             (spec.declaring_type & rid_mask) > closed_rid_mask ||
             method.name != ".ctor" || method.calling_convention != convention ||
             (!assembly && !family && flags != 0x1806u) || (method.impl_flags & 0x27u))
@@ -3349,6 +3455,15 @@ bool valid_local_instance_body(const Module& module, const Method& method,
 
 Type closed_constructor_type(const Module& module, uint32_t owner, const std::vector<Type>& types) {
     if (const auto type = derived_type(module, owner, types); type != Type{}) return type;
+    if (types.size() == 2 && runtime(module, module.classes.at(owner).base, "ValueType")) {
+        const auto a0 = generic_argument_node(module, types[0]);
+        const auto a1 = generic_argument_node(module, types[1]);
+        const auto payload = closed_pair_payload(module, owner, a0, a1);
+        if (!payload) return {};
+        const Type value{Kind::Struct, closed_tag | payload};
+        generic_argument_node(module, value);
+        return value;
+    }
     if (types.size() != 1) return {};
     const auto argument = types.front();
     if (!runtime(module, module.classes.at(owner).base, "ValueType"))
@@ -3744,6 +3859,18 @@ Field Module::field(uint32_t token) const {
     } else if (weak_field && shape.kind == Element::GenericInst && weak_source.take({6}) &&
                root_bind::closed(weak_source, wrapper) && weak_source.end() && wrapper.kind == Kind::WeakTarget) {
         result = wrapper;
+    } else if (!is_static && plain_class && !declaring.generic && !declaring.value_type &&
+               shape.kind == Element::GenericInst) {
+        auto lazy_field = source;
+        Type lazy_type;
+        if (lazy_field.take({6}) && lazy_parse_type(*this, lazy_field, lazy_type) && lazy_field.end()) {
+            result = lazy_type;
+        } else if (scalar_field.kind != Kind::Void) {
+            result = scalar_field;
+        } else {
+            result = slots.slot();
+            slots.finish();
+        }
     } else if (!is_static && source.take({6, 0x12}) && source.runtime("TaskCompletionSource", "System.Threading.Tasks") &&
         source.end()) {
         result = {Kind::TaskSource, 1};
@@ -3816,6 +3943,7 @@ Field Module::field(uint32_t token) const {
         result.kind == Kind::StringComparer || result.kind == Kind::CharMemory ||
         result.kind == Kind::ReadOnlyCharMemory ||
         result.kind == Kind::Builder || result.kind == Kind::Rune || result.kind == Kind::RuneAddress ||
+        result.kind == Kind::HashCode || result.kind == Kind::HashCodeAddress ||
         result.kind == Kind::NullableInt || result.kind == Kind::Memory || result.kind == Kind::ReadOnlyMemory ||
         result.kind == Kind::I16Array || result.kind == Kind::U16Array ||
         result.kind == Kind::CharArray || result.kind == Kind::CharSpan || result.kind == Kind::ReadOnlyCharSpan ||

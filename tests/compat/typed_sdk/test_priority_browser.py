@@ -13,12 +13,16 @@ import unittest
 from unittest.mock import patch
 
 import priority_browser as web
+import priority_framework
 import replay_browser as archive
 from priority_wasm import CLOCK
 
 
 HISTORICAL = ("Microsoft.VisualBasic.Core.dll", "System.Runtime.dll", "System.Private.CoreLib.dll")
-NAMES = (*HISTORICAL, "System.Memory.dll", "System.Text.Encodings.Web.dll", "System.Text.Json.dll")
+JSON_SET = (*HISTORICAL, "System.Memory.dll", "System.Text.Encodings.Web.dll", "System.Text.Json.dll")
+NAMES = (*JSON_SET,
+         "System.Collections.dll",
+         )
 X86 = tuple("win-x86/" + name for name in NAMES)
 MODULE = b"mock web module"
 PAGE_STUB = r"""
@@ -99,18 +103,18 @@ class BrowserFrameworkTests(unittest.TestCase):
         self.assertEqual(embedded, [f"{name}@/{name}" for name in (*web.FILES, *framework)])
         return framework
 
-    def synthetic_framework(self, historical=False):
-        # Exercise both complete framework sets with tiny temporary byte strings.
+    def synthetic_framework(self, names=NAMES):
+        # Exercise each complete framework set with tiny temporary byte strings.
         # Only this test's private in-memory digest constants are replaced.
         pins = {}
-        names = HISTORICAL if historical else NAMES
         for arch in ("win-x64", "win-x86"):
             folder = self.pair / arch
             folder.mkdir()
             for name in names:
                 (folder / name).write_text(f"{arch}/{name}", encoding="ascii")
             pins[arch] = {name: web.digest(folder / name) for name in names}
-        scoped = patch("priority_framework.PINNED" if historical else "priority_framework.PRIORITY", pins)
+        label = {HISTORICAL: "PINNED", JSON_SET: "JSON_PRIORITY", NAMES: "PRIORITY"}[names]
+        scoped = patch("priority_framework." + label, pins)
         scoped.start()
         self.addCleanup(scoped.stop)
         self.record["framework_sha256"] = deepcopy(pins)
@@ -137,6 +141,13 @@ class BrowserFrameworkTests(unittest.TestCase):
         with patch.object(archive, "expected", return_value=(["TOTAL 5"], [], [])), \
                 patch.object(archive, "expected_runs", return_value=self.runs), redirect_stdout(io.StringIO()):
             archive.replay(self.out, pin, self.pair, summary["priority_sha256"])
+
+    def test_capture_and_archive_load_order(self):
+        for pins, expected in ((priority_framework.PINNED, HISTORICAL),
+                               (priority_framework.JSON_PRIORITY, JSON_SET),
+                               (priority_framework.PRIORITY, NAMES)):
+            for arch in ("win-x64", "win-x86"):
+                self.assertEqual(tuple(pins[arch]), expected)
 
     def test_legacy_page_and_replay(self):
         framework = self.build()
@@ -179,13 +190,20 @@ class BrowserFrameworkTests(unittest.TestCase):
             self.replay(summary)
 
     def test_historical_framework_page_and_replay(self):
-        self.synthetic_framework(historical=True)
+        self.synthetic_framework(HISTORICAL)
         historical = tuple("win-x86/" + name for name in HISTORICAL)
         framework = self.build()
         self.assertEqual(tuple(framework), historical)
         self.replay(self.summarize(self.render(framework, historical), framework))
 
-    def test_incomplete_json_registration(self):
+    def test_json_framework_page_and_replay(self):
+        self.synthetic_framework(JSON_SET)
+        expected = tuple("win-x86/" + name for name in JSON_SET)
+        framework = self.build()
+        self.assertEqual(tuple(framework), expected)
+        self.replay(self.summarize(self.render(framework, expected), framework))
+
+    def test_incomplete_registration(self):
         self.synthetic_framework()
         for name in NAMES[len(HISTORICAL):]:
             changed = deepcopy(self.record)

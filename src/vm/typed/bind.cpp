@@ -179,6 +179,13 @@ Call span_call(const Module& module, uint32_t token, bool int_method_argument, u
     if (!readonly && !runtime_type(module, rid, span_name)) {
         fail(token, 0, 5, "unknown span identity");
     }
+    if (readonly && name == ".ctor" &&
+        (parts[1].kind == Element::I1 || parts[1].kind == Element::Boolean) &&
+        shape.end({0x20, 2, 1, 0x0f, 1, 8})) {
+        const auto elem = static_cast<uint32_t>(parts[1].kind);
+        return {{{}, {{Kind::RvaBytes}, i32}, true}, {Kind::ReadOnlyNumericSpan, elem}, token,
+                Builtin::RvaSpanCtor, elem};
+    }
     const auto tag = static_cast<uint8_t>(parts[1].kind);
     Type cells{numeric_span_array(tag)};
     const bool numeric = cells.kind != Kind::Void;
@@ -666,6 +673,17 @@ Call external_call(const Module& module, uint32_t token, uint32_t caller, uint32
             (method_arity == 1 || (method_arity == 2 && (name == "Sort" || name == "BinarySearch"))) &&
             bind_spans(request, result)) return result;
         if (method_arity == 1) {
+            if (name == "CreateSpan" && element != Element::U4 && (parent & 7) == 1 &&
+                runtime_type(module, parent >> 3, "RuntimeHelpers", "System.Runtime.CompilerServices")) {
+                auto create_shape = shape;
+                if (create_shape.take({0x10, 1, 1, 0x15, 0x11}) && create_shape.runtime("ReadOnlySpan`1") &&
+                    create_shape.take({1, 0x1e, 0, 0x11}) && create_shape.runtime("RuntimeFieldHandle") &&
+                    create_shape.end()) {
+                    const auto span_result = inline_buffer_span(argument_tag, true);
+                    if (span_result != Type{} && argument_tag != 14 && argument_tag != 28)
+                        return {{span_result, {{Kind::FieldHandle}}, false}, {}, token, Builtin::CreateSpan, argument_tag};
+                }
+            }
             if (element >= Element::Char && element <= Element::R8 && bind_decimal(request, result)) return result;
             if (element == Element::GenericInst && bind_grouping(request, result)) return result;
             if (element == Element::GenericInst &&
@@ -1479,11 +1497,12 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
             Call projected;
             if (bind_async_call(module, token, projected)) return projected;
         }
-        if (!external && method_arity == 2 && first.kind == Element::GenericInst &&
-            (spec.arguments[1].kind == Element::GenericInst || spec.arguments[1].kind == Element::Class)) {
+        if (!external && method_arity == 2 && first.kind == Element::GenericInst) {
             Call projected;
-            if (bind_task_inline(module, token, projected)) return projected;
-            fail(token, 0, 5, "unsupported inline task array");
+            if (bind_task_inline(module, token, projected) || bind_inline_array(module, token, projected))
+                return projected;
+            if (spec.arguments[1].kind == Element::GenericInst || spec.arguments[1].kind == Element::Class)
+                fail(token, 0, 5, "unsupported inline task array");
         }
         if (external && method_arity == 1 && (first.kind == Element::I4 || first.kind == Element::String ||
             first.kind == Element::Object || first.kind == Element::Class) &&

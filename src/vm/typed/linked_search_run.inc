@@ -16,6 +16,7 @@ struct LinkedListItem::Search::Execution {
     const LinkedListItem* exception = nullptr;
     const ArrayStores* stores = nullptr;
     const std::vector<int32_t>* vector_i32 = nullptr;
+    const std::vector<int32_t>* raw_ints = nullptr;
 
     struct Frame {
         Arguments args{};
@@ -577,6 +578,70 @@ interp::Result LinkedListItem::execute_search(IntLists& lists, Storage& arrays, 
     args[3].value = static_cast<uint32_t>(length);
     const auto returned = execution.run(search_->root, args, 1);
     if (fault) *fault = execution.exception;
+    if (!execution.result.status) execution.result.value = Search::Execution::number(returned);
+    return execution.result;
+}
+
+const Method* LinkedListItem::span_index_method() const {
+    return search_ && search_->nodes[Search::Span].sealed ? search_->nodes[Search::Span].body.method : nullptr;
+}
+
+interp::Result LinkedListItem::execute_span_index_of(IntLists* lists, Storage* arrays, uint32_t receiver,
+                                                     uint32_t offset, uint64_t value, int32_t length,
+                                                     const interp::Options& options, Trace* trace) const {
+    if (trace) trace->used = 0;
+    if (!search_ || predicate() || !search_->nodes[Search::Span].sealed || search_->element != E::I4 ||
+        (lists == nullptr) == (arrays == nullptr))
+        return {3, 0, &target(), 0, "expected Int32 span search plan", 0, nullptr, false, &image()};
+    Search::Execution execution{*search_, nullptr, options, {}, trace, lists, arrays, receiver};
+    try {
+        execution.array = arrays != nullptr;
+        if (execution.array) {
+            execution.extent = execution.array_extent();
+        } else {
+            const auto& data = lists->items(receiver, static_cast<uint8_t>(search_->element));
+            execution.extent = static_cast<uint32_t>(data.size());
+        }
+    } catch (const StorageError&) {
+        execution.fail(3, target(), 0, "invalid span search projection");
+        return execution.result;
+    }
+    if (!options.max_depth) {
+        execution.fail(7, target(), 0, "search call depth");
+        return execution.result;
+    }
+    if (length < 0 || offset > execution.extent || static_cast<uint32_t>(length) > execution.extent - offset) {
+        execution.fail(3, target(), 0, "invalid span search bounds");
+        return execution.result;
+    }
+    auto args = search_->parameters(Search::Span);
+    args[0].value = offset;
+    args[1].value = static_cast<uint32_t>(value);
+    args[2].value = static_cast<uint32_t>(length);
+    const auto returned = execution.run(Search::Span, args, 1);
+    if (!execution.result.status) execution.result.value = Search::Execution::number(returned);
+    return execution.result;
+}
+
+interp::Result LinkedListItem::execute_raw_int_search(const std::vector<int32_t>& items, int32_t value,
+                                                      int32_t start, int32_t length,
+                                                      const interp::Options& options, Trace* trace,
+                                                      uint32_t depth) const {
+    if (trace) trace->used = 0;
+    if (!search_ || !array_search() || search_->element != E::I4)
+        return {3, 0, &target(), 0, "expected int array search plan", 0, nullptr, false, &image()};
+    if (depth >= options.max_depth)
+        return {7, 0, &target(), 0, "search call depth", 0, nullptr, false, &image()};
+    Search::Execution execution{*search_, nullptr, options, {}, trace, nullptr, nullptr, 1};
+    execution.array = true;
+    execution.raw_ints = &items;
+    execution.extent = static_cast<uint32_t>(items.size());
+    auto args = search_->parameters(search_->root);
+    args[0].value = 1;
+    args[1].value = static_cast<uint32_t>(value);
+    args[2].value = static_cast<uint32_t>(start);
+    args[3].value = static_cast<uint32_t>(length);
+    const auto returned = execution.run(search_->root, args, depth);
     if (!execution.result.status) execution.result.value = Search::Execution::number(returned);
     return execution.result;
 }

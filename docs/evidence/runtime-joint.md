@@ -1,5 +1,50 @@
 # 联合构建与原版执行复验
 
+<!-- NY22 verification -->
+## NY22 集成及 NY21 扩大复验  2026-12-29
+
+### 冻结后发现的回归
+
+Windows x64，MSVC 19.44，Ninja Release，.NET SDK 10.0.403 和 Microsoft.NETCore.App 10.0.14。微软宿主编译和计算独立期望值，NovaCLR 普通、跟踪及审计宿主执行被测 IL。工作目录 F:/nclr-build/cx32a。NY21 冻结后的 Priority 重采集见 ny21_work/coverage-check/RECOLLECT.md。NY21 记录中的 41/42 是 CTest 选集，不含此项新采集。
+
+| 复验对象 | 输入及观察 |
+| --- | --- |
+| NY21 跟踪宿主 | 7,213 个方法共 36,065 行，7,169 个方法全部通过，44 个方法出现 218 行失败。采集程序提前退出，未生成合格归档。 |
+| NY20 与 NY21 普通宿主 | 固定同一 DLL、原六个框架程序集和加载顺序，对失败的 44 项共 220 行复验。NY20 有 108 行失败，NY21 有 218 行失败。两者相差 22 个方法的 110 行。 |
+| NY22 修复前 | 同一组 44 项仍有 218 行失败，见 ny21_work/coverage-check/rechecks/base22。 |
+| NY22 联合候选 | 普通与跟踪各通过新增回归 110 行，重新编译的参照程序集和原采集 DLL 字节一致。39 个 JSON 入口双宿主通过 195 行，1,005 次直接 JSON IL 调用成对返回或展开。见 ny22_work/fixed 的 prior-plain.log、prior-trace.log、mixed.log、json.log。其余旧缺口需在后续批次分别复验。 |
+
+参照 Priority.dll 的 SHA-256 为 f6ef724684347081d07592de492faaa00864bb0d098e4df3a1f8f11b272562be。仓库入口为 [混用调用复验](../../tests/compat/priority/verify_mixed_calls.py)。原六件依次为 Microsoft.VisualBasic.Core、System.Runtime、System.Private.CoreLib、System.Memory、System.Text.Encodings.Web、System.Text.Json。以工作区为当前目录，使用已生成的 Release 宿主和全新输出目录。
+
+~~~powershell
+$hosts = 'F:/nclr-build/cx32a/relNY22/tests/compat/priority'
+$out = Join-Path $env:TEMP ('novaclr-' + [guid]::NewGuid().ToString('N'))
+python -B tests/compat/priority/verify_mixed_calls.py --hosts $hosts --output $out
+if ($LASTEXITCODE -ne 0) { throw 'mixed priority check failed' }
+$runtime = 'C:/Program Files/dotnet/shared/Microsoft.NETCore.App/10.0.14'
+python -B tests/compat/bcl_audit/json_writer_mixed.py --hosts $hosts --runtime $runtime --raw $out --out "$out-json"
+~~~
+
+### 集成内容与限制
+
+本批 25 个任务为 z743, z792, z793, z794, z795, z796, z798, z800, z802, z807, z808, z810, z813, z814, z816, z817, z819, z820, z821, z822, z824, z825, z831, z834, z843。在 NY21 上保留 z793 后接 z831 的顺序。Windows 构建使用 /W4 /WX，脚本入口见 [增量复验](../../tests/compat/verify_runtime_extensions.py)。该入口列出 25 项，实际联编另用工作目录中的 ny21_work/suite.py 和 ny22_work 各分组复验，历史对照与相邻回归另行保留。
+
+- Task 订阅和原版取消回调按同一登记次序调度。聚合异常保留基础消息，交给原版 getter 组合。隔离自检另覆盖两组相邻类型的 125 行输入。
+- 已迁移的写入操作保留托管执行。尚未迁移的重载与序列化路径共用流缓冲和写入状态。此组合仅验证默认编码的流，不支持自定义编码器、其他输出载体和要求扩展位栈的深层混用调用。只载入应用 DLL 时 Json32 仍有 5 项缺少外部绑定。
+- 多维结构数组优先复用已经登记的值类型投影。字符串路径通过原版 GetTypeFromHandle 读取句柄字段。内存移动按逻辑区域和真实偏移计算对齐，避免宿主分配位置影响正反序轨迹。新增虚派发必须与 CoreLib 元数据匹配，保留缺件、篡改、非法形状及同上下文恢复断言。
+- MSVC 对大型执行单元和 managed_calls.cpp 使用 /bigobj。Wasm32 的受限链接图需要显式初始化集合并在头文件处默认定义只持有共享状态的析构函数。该配置不提供完整 Web 运行时验收。
+
+NY21 与 NY22 的公开头文件摘要均为 c220a94bf93c400f0fb1a7d88bc4a66a3a9bcd8222d2cf7754b2bd98b03aea68。离线 Priority 索引、dynamic_strings 回放和 SDK 输入与历史归档存在漂移。全量复采须包含同批主组、探针、回放和已安装及打包 SDK，不能通过修改旧摘要代替运行。
+
+### 增量提交及复验边界
+
+本次 Git 提交保留开发中的集成结果，未作发布验收。隔离目录 ny22_work/joint22b 的八组新增专项均通过。BCL 与 multicast 等相邻检查中，环境测试的微软参照进程曾被 DOTNET_PROCESSOR_COUNT=2 限制，宿主实际读到 32。去除覆盖后原测试和拒绝、恢复断言全部通过，见 real804.log。CTest 选集 41/42，compat_priority_index 的 10 条错误信息与 NY21 一致。旧覆盖率预检仍有 6 项失败及 1 项错误。x64 和 Node Wasm32 的浮点、静态字段、按引用图已在该轮通过。这些记录均只对应当轮输入。
+
+继续以同一份 Priority.dll 普通宿主复跑 7,213 个方法，六件依赖下有 39 个方法共 190 行差异。和 NY20 已知失败输入逐行比较，新增 82 行。BitArray 的 55 行需 System.Collections.dll，另 27 行来自枚举常量、框架字段或基类解析和 UTF-8 格式化。后续版本增加第七件依赖，保留三件与六件旧归档的完整校验，并修复 TypeRef、FieldInfo 和 Rune 异常传递。六件复验脚本仍使用原清单，新增六个方法，普通与跟踪宿主均通过 28 个方法、140 个输入，见 ny22_work/fresh-joint22c.log。另行增加的严格异常审计探针尚在隔离目录，未将普通宿主的通过当作异常轨迹已验收。
+
+本轮候选另见 ny22_work/joint22c-driver.log 和 joint22c-full。扩展依赖后 Grouping32 的三个 ToHashSet 入口出现调用栈错误，列入下一轮联合修复。禁止将局部通过外推至全量 Priority、BCL 或 C# 14 支持。
+<!-- end NY22 -->
+
 <!-- NY21 verification -->
 ## NY21 联编复验 · 2026-12-29
 

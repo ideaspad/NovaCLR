@@ -1,5 +1,7 @@
 #include "vm/typed/linked_interpolation.h"
 #include "vm/typed/integer_try_format.h"
+#include "vm/typed/enum_bind.h"
+#include "vm/typed/linked_resource.h"
 
 #include "metadata/field_data.h"
 #include "metadata/user_string.h"
@@ -142,11 +144,26 @@ using Args = std::array<Cell, 4>;
 }  // namespace
 
 bool LinkedInterpolation::candidate(const Call& binding) {
-    return root(binding) != 0;
+    return enum_format_member(binding) || enum_constrained_format(binding) || root(binding) != 0;
 }
 
 LinkedInterpolation::LinkedInterpolation(const Module& core, const Method& entry, const Call& binding)
     : image_(core.image), entry_(entry) {
+    if (enum_format_member(binding) || enum_constrained_format(binding) ||
+        (binding.builtin == Builtin::StringToString && entry.token == 0x06000501)) {
+        // The registry resolved the exact forwarded MemberRef and any override.
+        // Verify the exact entry MethodDef on the pinned CoreLib image.
+        const bool valid_root =
+            (entry.token == 0x06000501 && entry.name == "ToString" && entry.flags == 0xc6 && entry.parameter_count == 0) ||
+            (entry.token == 0x06000502 && entry.name == "ToString" && entry.flags == 0x86 && entry.parameter_count == 1) ||
+            (entry.token == 0x06000503 && entry.name == "ToString" && entry.flags == 0x1e6 && entry.parameter_count == 1) ||
+            (entry.token == 0x06000504 && entry.name == "ToString" && entry.flags == 0x1e6 && entry.parameter_count == 2) ||
+            (entry.token == 0x0600050b && entry.name == "Format" && entry.flags == 0x96 && entry.parameter_count == 3);
+        check(sizeof(uintptr_t) == 8 && known_image(image_) && entry.type == "System.Enum" && valid_root,
+              "unsupported enum formatter");
+        prepare_numeric(core, entry);
+        return;
+    }
     if (integer_try_format::candidate(binding)) {
         const bool returns_text = integer_try_format::text(binding);
         check(known_image(image_) && entry.name == (returns_text ? "ToString" : "TryFormat") &&

@@ -265,7 +265,7 @@ enum class LinkedKind {
     StringPointer, StringPoolCall, SkipInitialization, ReinterpretUnsigned, StreamMemory, StringSlice,
     ThreadHandle, GetCurrentThread,
     ThreadStateQuery, JsonSpanCall, JsonEscapedText, JsonCopyValue,
-    ThreadYield, ThreadSleep, ThreadSpin, RangeComparer, StreamWork, JsonStringValue, StreamApm
+    ThreadYield, ThreadSleep, ThreadSpin, RangeComparer, StreamWork, JsonStringValue, StreamApm, GCCollect
 };
 
 inline bool linked_monitor_service(LinkedKind kind) {
@@ -293,7 +293,7 @@ enum class LinkedField {
     StreamExposable, ExceptionMessage, ExceptionCode, ExceptionResult,
     OffsetMinutes, OffsetDate, OffsetDateData, WideLower, WideUpper, TimeSpanMaximum, DecimalStatic,
     Int128Low, Int128High, ManagedThreadId, StringHandlePointer, SynchronizedStream, CurrentThread,
-    ThreadIdentity, ThreadHandleValue, NativeZero
+    ThreadIdentity, ThreadHandleValue, NativeZero, ExceptionInner
 };
 
 inline bool linked_wide_integer(Kind kind) {
@@ -387,10 +387,31 @@ struct LinkedSpanBorrow {
     const char* ns = nullptr;
 
     Type element_address() const {
+        if (tag == 2 && (view == Type{Kind::NumericSpan, 2} || view == Type{Kind::ReadOnlyNumericSpan, 2}))
+            return {Kind::ByRef, 2};
+        if (tag == 3 && (view == Type{Kind::CharSpan} || view == Type{Kind::ReadOnlyCharSpan}))
+            return {Kind::CharAddress};
+        if (tag == 4 && (view == Type{Kind::NumericSpan, 4} || view == Type{Kind::ReadOnlyNumericSpan, 4}))
+            return {Kind::ByRef, 4};
         if (tag == 5 && (view == Type{Kind::ByteSpan} || view == Type{Kind::ReadOnlyByteSpan}))
             return {Kind::ByteAddress};
+        if (tag == 6 && (view == Type{Kind::NumericSpan, 6} || view == Type{Kind::ReadOnlyNumericSpan, 6}))
+            return {Kind::ByRef, 6};
+        if (tag == 7 && (view == Type{Kind::NumericSpan, 7} || view == Type{Kind::ReadOnlyNumericSpan, 7}))
+            return {Kind::ByRef, 7};
         if (tag == 8 && (view == Type{Kind::Span} || view == Type{Kind::ReadOnlySpan}))
             return {Kind::ByRef};
+        if (tag == 9 && (view == Type{Kind::Span, 9} || view == Type{Kind::ReadOnlySpan, 9}))
+            return {Kind::ByRef, 9};
+        if ((tag == 10 || tag == 11 || tag == 13) &&
+            (view == Type{Kind::NumericSpan, tag} || view == Type{Kind::ReadOnlyNumericSpan, tag}))
+            return {Kind::NativeAddress, tag};
+        if (tag == 12 && (view == Type{Kind::SingleSpan} || view == Type{Kind::ReadOnlySingleSpan}))
+            return {Kind::NativeAddress, 12};
+        if (tag == 14 && view == Type{Kind::ReadOnlyStringSpan})
+            return {Kind::ReferenceAddress};
+        if (tag == 28 && view == Type{Kind::ReadOnlyObjectSpan})
+            return {Kind::ReferenceAddress, static_cast<uint32_t>(Kind::Object)};
         return {};
     }
 
@@ -1818,6 +1839,7 @@ bool linked_leaf_request(const metadata::MemberIdentity& ref);
 bool linked_scalar_leaf(const Module& module, const Method& method);
 bool linked_leaf_target(const LinkedModules& modules, const LinkedTarget& target);
 bool linked_exception_call(const LinkedFunction& body, const Instruction& ins, Call& call);
+bool linked_gc_collect_call(const LinkedFunction& body, const Instruction& ins);
 // A linked user helper may pass an EDI handle by value in either direction.
 // The caller and callee each resolve their own TypeRefs for dispatch
 // handles and System.Exception before a handle crosses a frame.

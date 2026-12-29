@@ -4,6 +4,7 @@
 #include "vm/typed/enum_bind.h"
 #include "vm/typed/literal_catalog.h"
 #include "vm/typed/storage.h"
+#include "vm/typed/type_identity.h"
 
 namespace novaclr::vm::typed {
 namespace {
@@ -150,7 +151,18 @@ void prepare_constants(const Module& module, Plan& plan, size_t& remaining) {
         uint32_t enum_type_token = 0;
         const auto value = constant_value(module, field, row, &text, enum_type_token, remaining);
         plan.field_constants.emplace(token, value);
-        if (enum_type_token) plan.field_enum_types.emplace(token, enum_type_token);
+        if (enum_type_token) {
+            plan.field_enum_types.emplace(token, enum_type_token);
+            // A local literal may be the only use of its framework enum. In
+            // that case no ldtoken registered the TypeRef for FieldInfo.
+            // constant_value already checked the catalog identity and width.
+            if ((enum_type_token >> 24) == 1u) {
+                if (!plan.literal_type_names.count(enum_type_token)) {
+                    plan.literal_type_names.emplace(enum_type_token, literal_type_identity(module, enum_type_token));
+                }
+                plan.enum_underlying.emplace(enum_type_token, value.first);
+            }
+        }
         if (value.first == Kind::String) plan.field_strings.emplace(token, std::move(text));
     }
     uint32_t next = 0xf9000000u; // disjoint from FieldDef tokens
@@ -296,11 +308,23 @@ void prepare_field_refs(const Module& module, Plan& plan) {
         if ((token >> 24) != 4) continue;
         const uint32_t row = token & 0xffffffu;
         // Reflection can expose non-public fields and fields on constructed
-        // owners. Attributes do not grant access to a physical field slot.
-        if (module.classes.at(owner).generic || (module.tables.get(4, row, 0) & 7u) != 6u) {
+        // owners. Keep field_names public-only for TypedReference/FieldRefs,
+        // while projecting non-public non-literal local slots for FieldInfo.
+        const auto flags = module.tables.get(4, row, 0);
+        if (module.classes.at(owner).generic || (flags & 7u) != 6u) {
             if (remaining < 64) throw metadata::ParseError{7, 0, "field attribute budget"};
             remaining -= 64;
-            plan.field_attributes.emplace(token, module.tables.get(4, row, 0));
+            plan.field_attributes.emplace(token, flags);
+            if (!module.classes.at(owner).generic && !(flags & 0x40u)) {
+                try {
+                    const auto field = module.field(token);
+                    if (field.type.kind != Kind::Struct || module.classes.at(owner).value_type) {
+                        plan.fields.emplace(token, field);
+                    }
+                } catch (const metadata::ParseError& error) {
+                    if (error.status != 5) throw;
+                }
+            }
             continue;
         }
         const auto name = module.tables.string(module.tables.get(4, row, 1));

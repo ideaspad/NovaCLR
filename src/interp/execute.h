@@ -4,6 +4,7 @@
 #include "ir/program.h"
 
 #include <cstdint>
+#include <map>
 
 namespace novaclr::aot { class WidePlan; class MixedWidePlan; class MixedWideTable; }
 
@@ -33,6 +34,34 @@ struct Initialization {
     bool before_field_init = false;
     std::vector<int32_t> fields;
     Result failure;
+};
+
+// Context-local static state shared across all roots and generated/interpreted
+// helpers bound to the same loaded image instances. Never shared across loads.
+struct StaticStore {
+    struct Key {
+        const metadata::Image* image;
+        uint32_t type_token;
+        bool operator<(const Key& other) const noexcept {
+            return image < other.image || (image == other.image && type_token < other.type_token);
+        }
+    };
+    std::map<Key, Initialization> cells;
+
+    Initialization* cell(const ir::StaticTypeDesc& desc) {
+        auto [it, inserted] = cells.try_emplace(Key{desc.image, desc.type_token});
+        auto& state = it->second;
+        if (inserted) {
+            state.before_field_init = desc.before_field_init;
+            state.fields.resize(desc.word_count, 0);
+        } else if (state.before_field_init != desc.before_field_init ||
+                   state.fields.size() != desc.word_count) {
+            return nullptr;
+        }
+        return &state;
+    }
+
+    void reset() noexcept { cells.clear(); }
 };
 
 class Frame;
@@ -100,6 +129,13 @@ public:
     // callee frame. Preserve the first exception before writing the result.
     [[nodiscard]] int32_t intrinsic(uint32_t pc) noexcept;
     [[nodiscard]] int32_t field(const ir::Instruction& ins) noexcept;
+    // Checked cross-assembly static field boundary shared by both backends.
+    [[nodiscard]] int32_t static_field(uint32_t pc) noexcept;
+    // Checked managed reference (byref) boundary shared by both backends.
+    [[nodiscard]] int32_t addr_local(uint32_t pc) noexcept;
+    [[nodiscard]] int32_t addr_static(uint32_t pc) noexcept;
+    [[nodiscard]] int32_t load_ind(uint32_t pc) noexcept;
+    [[nodiscard]] int32_t store_ind(uint32_t pc) noexcept;
     // Both backends poll immediately before a taken jump to pc or earlier.
     // For switch the selector must remain in its original register until poll.
     [[nodiscard]] int32_t backedge(uint32_t pc) noexcept;
@@ -132,6 +168,13 @@ private:
 // this check. All callbacks and input storage must remain valid until return.
 [[nodiscard]] Result execute(const ir::Program& program, const int32_t* args,
                              uint32_t count, const Options& options = {}) noexcept;
+[[nodiscard]] Result execute(const ir::Program& program, const ir::StaticLayout& layout,
+                             StaticStore& store, const int32_t* args, uint32_t count,
+                             const Options& options = {}) noexcept;
+[[nodiscard]] Result execute(const ir::Program& program, const ir::StaticLayout& static_layout,
+                             const ir::ByRefLayout& byref_layout, StaticStore& store,
+                             const int32_t* args, uint32_t count,
+                             const Options& options = {}) noexcept;
 
 // The ordinary linked interpreter never calls Options::select. Only an
 // independently bound two-image package may provide its I4 root and
@@ -144,7 +187,10 @@ class WideDispatch {
                           const Options& options, Entry root) noexcept;
     static Result execute(const ir::Program& program, const int32_t* args, uint32_t count,
                           const Options& options, Entry root, const std::vector<WideEntry>& helpers,
-                          void (*on_interpret)(void*, uint32_t) noexcept = nullptr) noexcept;
+                          void (*on_interpret)(void*, uint32_t) noexcept = nullptr,
+                          const ir::StaticLayout* layout = nullptr,
+                          StaticStore* store = nullptr,
+                          const ir::ByRefLayout* byref_layout = nullptr) noexcept;
 };
 
 }  // namespace novaclr::interp

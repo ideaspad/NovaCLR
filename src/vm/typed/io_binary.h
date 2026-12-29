@@ -23,12 +23,18 @@ class BinaryStreams {
     static constexpr uint32_t text_limit = 1024 * 1024;
 
     struct State {
-        uint32_t stream;
-        uint32_t encoding;
-        bool output;
-        bool leave_open;
+        uint32_t stream = 0;
+        uint32_t encoding = 0;
+        bool output = false;
+        bool leave_open = false;
         bool closed = false;
         std::vector<uint8_t> pending;
+        uint32_t decoder = 0;
+        uint32_t char_buffer = 0;
+        int32_t max_chars_size = 0;
+        bool two_bytes_per_char = false;
+        bool is_memory_stream = false;
+        bool use_fast_utf8 = false;
     };
     std::vector<State> states_;
     uint32_t empty_chars_ = 0;
@@ -47,7 +53,14 @@ class BinaryStreams {
         const auto& s = streams.get(stream);
         if (!s.open || (output ? !s.writable : !s.readable)) throw BadArgument{"System.ArgumentException", {}};
         if (states_.size() == 4096) throw StorageError{7, "binary I/O object limit"};
-        states_.push_back({stream, encoding, output, leave_open, false, {}});
+        State state;
+        state.stream = stream;
+        state.encoding = encoding;
+        state.output = output;
+        state.leave_open = leave_open;
+        state.is_memory_stream = !s.discard && s.memory_instance;
+        state.use_fast_utf8 = output && codec_format(encoding) == CodecFormat::Utf8;
+        states_.push_back(std::move(state));
         return binary_tag | static_cast<uint32_t>(states_.size());
     }
 
@@ -188,6 +201,59 @@ class BinaryStreams {
 public:
     static bool is_binary(uint32_t handle) { return (handle & 0xffff0000u) == binary_tag; }
     uint32_t source_stream(uint32_t id) { return get(id).stream; }
+
+    struct LinkedFields {
+        uint32_t stream = 0;
+        uint32_t encoding = 0;
+        uint32_t decoder = 0;
+        uint32_t char_buffer = 0;
+        int32_t max_chars_size = 0;
+        bool output = false;
+        bool two_bytes_per_char = false;
+        bool is_memory_stream = false;
+        bool leave_open = false;
+        bool disposed = false;
+        bool use_fast_utf8 = false;
+    };
+
+    uint32_t allocate_linked(bool output) {
+        if (states_.size() >= 4096) throw StorageError{7, "binary I/O object limit"};
+        State state;
+        state.output = output;
+        states_.push_back(std::move(state));
+        return binary_tag | static_cast<uint32_t>(states_.size());
+    }
+
+    void rollback_linked(uint32_t handle) {
+        const auto id = handle ^ binary_tag;
+        if (id && id == states_.size()) states_.pop_back();
+    }
+
+    bool is_writer(uint32_t handle) { return get(handle).output; }
+
+    LinkedFields read_linked(uint32_t handle) {
+        const auto& s = get(handle);
+        return {s.stream, s.encoding, s.decoder, s.char_buffer, s.max_chars_size,
+                s.output, s.two_bytes_per_char, s.is_memory_stream, s.leave_open,
+                s.closed, s.use_fast_utf8};
+    }
+
+    void write_linked(uint32_t handle, const LinkedFields& f) {
+        auto& s = get(handle);
+        if (s.output != f.output) throw StorageError{3, "wrong binary I/O receiver"};
+        s.stream = f.stream;
+        s.encoding = f.encoding;
+        s.decoder = f.decoder;
+        s.char_buffer = f.char_buffer;
+        s.max_chars_size = f.max_chars_size;
+        s.two_bytes_per_char = f.two_bytes_per_char;
+        s.is_memory_stream = f.is_memory_stream;
+        s.leave_open = f.leave_open;
+        s.closed = f.disposed;
+        s.use_fast_utf8 = f.use_fast_utf8;
+    }
+
+    std::vector<uint8_t>& decoder_pending(uint32_t handle) { return get(handle).pending; }
 
     uint32_t null_writer(MemoryStreams& streams) {
         if (!null_) null_ = create(streams, true, streams.null_stream(), shared_utf8_encoding(), true);

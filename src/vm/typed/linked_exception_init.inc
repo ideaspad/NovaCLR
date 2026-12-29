@@ -14,6 +14,11 @@ const ExceptionConstructor* application_exception(std::string_view type) {
         {"InvalidOperationException", "SystemException", "get_Arg_InvalidOperationException"},
         {"ArithmeticException", "SystemException", "get_Arg_ArithmeticException"},
         {"OverflowException", "ArithmeticException", "get_Arg_OverflowException"},
+        {"DivideByZeroException", "ArithmeticException", "get_Arg_DivideByZero"},
+        {"FormatException", "SystemException", "get_Arg_FormatException"},
+        {"ArgumentException", "SystemException", "get_Arg_ArgumentException"},
+        {"NullReferenceException", "SystemException", "get_Arg_NullReferenceException"},
+        {"NotSupportedException", "SystemException", "get_Arg_NotSupportedException"},
     };
     if (type.substr(0, 7) != "System.") return nullptr;
     for (const auto& constructor : constructors)
@@ -51,11 +56,20 @@ bool exception_init_signature(const Module& module, const Method& method, Linked
         if (!root || method.parameter_count != 1 || sig != Bytes{0x20, 1, 1, 8}) return false;
         result = {{{}, {{Kind::I32}}, true}, 1, {8}};
     } else if (method.parameter_count == 0) {
-        if ((!object && !root && !application) || sig != Bytes{0x20, 0, 1}) return false;
+        if ((!object && !root && !system && !application) || sig != Bytes{0x20, 0, 1}) return false;
         result = {{{}, {}, true}, 1, {}};
-    } else {
-        if (object || method.parameter_count != 1 || sig != Bytes{0x20, 1, 1, 14}) return false;
+    } else if (method.parameter_count == 1) {
+        if (object || sig != Bytes{0x20, 1, 1, 14}) return false;
         result = {{{}, {{Kind::String}}, true}, 1, {14}};
+    } else if (method.parameter_count == 2) {
+        if (!root && !system && !application) return false;
+        Shape shape(module, {method.signature_offset, method.signature_size});
+        uint32_t ex_token = 0;
+        if (!shape.take({0x20, 2, 1, 14, 0x12}) || !shape.type_def(ex_token) || !shape.end() ||
+            !local_system_type(module, ex_token, "Exception")) return false;
+        result = {{{}, {{Kind::String}, {Kind::Exception, ex_token}}, true}, 1, {14, 0x12}};
+    } else {
+        return false;
     }
     return true;
 }
@@ -83,11 +97,13 @@ bool exception_init_owner(const LinkedFunction& body, const Method& callee, uint
                                    module.classes.at(parent).base == owner);
     }
     if (callee.name != ".ctor") return false;
-    if (caller.type == "System.Exception" && caller.parameter_count == 1)
+    if (caller.type == "System.Exception" && (caller.parameter_count == 1 || caller.parameter_count == 2))
         return owner == body.function.owner && callee.parameter_count == 0;
-    // Both overloads pass a string to the immediate base. In particular,
-    // OverflowException() must enter ArithmeticException(string) first.
-    if (application) return owner == base && callee.parameter_count == 1;
+    if (caller.type == "System.SystemException" && caller.parameter_count == 0)
+        return owner == base && callee.parameter_count == 1;
+    // Parameterless overloads pass a default SR string to the immediate base.
+    // 1-arg and 2-arg overloads forward the exact same arity to the immediate base.
+    if (application) return owner == base && callee.parameter_count == (caller.parameter_count ? caller.parameter_count : 1u);
     return owner == base && caller.parameter_count == callee.parameter_count;
 }
 
@@ -103,12 +119,21 @@ bool application_exception_reference(const LinkedFunction& caller, const Instruc
         ins.is_volatile || ins.read_only || ins.alignment) return false;
     const auto& source = *caller.module;
     if (metadata::read_member_identity(source.pe, source.tables, ins.operand, reference) ||
-        reference.name != ".ctor" ||
-        (reference.signature != Bytes{0x20, 0, 1} && reference.signature != Bytes{0x20, 1, 1, 14}))
-        return false;
+        reference.name != ".ctor") return false;
+    const bool zero_or_one = reference.signature == Bytes{0x20, 0, 1} ||
+                             reference.signature == Bytes{0x20, 1, 1, 14};
+    bool two_arg = false;
+    if (!zero_or_one) {
+        Shape s(source, source.tables.blob(source.tables.get(10, ins.operand & 0xffffffu, 2)));
+        two_arg = s.take({0x20, 2, 1, 14, 0x12}) && s.runtime("Exception", "System") && s.end();
+    }
+    if (!zero_or_one && !two_arg) return false;
     const auto* application = application_exception(reference.type);
+    const std::string_view short_name = application ? application->name :
+        reference.type == "System.Exception" ? std::string_view("Exception") :
+        reference.type == "System.SystemException" ? std::string_view("SystemException") : std::string_view{};
     const auto parent = source.tables.get(10, ins.operand & 0xffffffu, 0);
-    return application && (parent & 7u) == 1 && runtime_type(source, parent >> 3, application->name);
+    return !short_name.empty() && (parent & 7u) == 1 && runtime_type(source, parent >> 3, short_name);
 }
 
 LinkedTarget application_exception_target(const LinkedFunction& caller, const Instruction& ins) {
@@ -119,9 +144,13 @@ LinkedTarget application_exception_target(const LinkedFunction& caller, const In
     uint32_t owner = 0;
     const auto* core = caller.bindings->runtime_definition(source, 0x01000000u | (parent >> 3), owner);
     const auto* application = application_exception(reference.type);
-    if (!core || core == &source || !linked_core_module(*core) || !application ||
-        !local_system_type(*core, owner, application->name))
+    const std::string_view short_name = application ? application->name :
+        reference.type == "System.Exception" ? std::string_view("Exception") :
+        reference.type == "System.SystemException" ? std::string_view("SystemException") : std::string_view{};
+    if (!core || core == &source || !linked_core_module(*core) || short_name.empty() ||
+        !local_system_type(*core, owner, short_name))
         throw ParseError{4, 0, "invalid exception constructor owner"};
+    const uint32_t want_params = reference.signature.size() >= 2 ? reference.signature[1] : 0u;
     const auto& t = core->tables;
     const auto row = owner & 0xffffffu;
     const auto first = t.get(2, row, 5);
@@ -131,10 +160,12 @@ LinkedTarget application_exception_target(const LinkedFunction& caller, const In
     const Method* method = nullptr;
     for (auto i = first; i < end; ++i) {
         const auto& candidate = definition(core->image, 0x06000000u | i);
-        if (candidate.name != reference.name || signature(core->image, candidate) != reference.signature) continue;
+        if (candidate.name != reference.name || candidate.parameter_count != want_params) continue;
         LinkedSignature slots;
+        if (candidate.parameter_count != 2 && signature(core->image, candidate) != reference.signature) continue;
+        if (!exception_init_signature(*core, candidate, slots)) continue;
         if (method || candidate.token != (0x06000000u | i) || candidate.type != reference.type ||
-            core->owners.at(candidate.token) != owner || !exception_init_signature(*core, candidate, slots))
+            core->owners.at(candidate.token) != owner)
             throw ParseError{4, candidate.signature_offset, "ambiguous or invalid exception constructor"};
         method = &candidate;
     }
@@ -155,17 +186,29 @@ bool exception_init_field(const LinkedFunction& body, const Instruction& ins, Li
     if (!first || row < first || row >= last || last > t.count(4) + 1) return false;
     const auto field = t.string(t.get(4, row, 1));
     const bool setter = method.name == "set_HResult";
-    const bool message = !setter && method.parameter_count == 1 && field == "_message";
+    const bool message = !setter && (method.parameter_count == 1 || method.parameter_count == 2) && field == "_message";
+    const bool inner = !setter && method.parameter_count == 2 && field == "_innerException";
     const bool code = !setter && method.parameter_count == 0 && field == "_xcode";
     const bool result = (setter || !method.parameter_count) && field == "_HResult";
-    if ((!message && !code && !result) || t.get(4, row, 0) != (message ? 3u : code ? 0x21u : 1u) ||
-        blob(module, 4, row, 2) != (message ? Bytes{6, 14} : Bytes{6, 8})) return false;
+    if (!message && !inner && !code && !result) return false;
+    const uint32_t expected_flags = message ? 3u : (code || inner) ? 0x21u : 1u;
+    if (t.get(4, row, 0) != expected_flags) return false;
+    if (inner) {
+        Shape fs(module, t.blob(t.get(4, row, 2)));
+        uint32_t ex_tok = 0;
+        if (!fs.take({6, 0x12}) || !fs.type_def(ex_tok) || !fs.end() || ex_tok != body.function.owner) return false;
+    } else if (blob(module, 4, row, 2) != (message ? Bytes{6, 14} : Bytes{6, 8})) {
+        return false;
+    }
     for (auto i = first; i < last; ++i) {
         if (i != row && t.string(t.get(4, i, 1)) == field) return false;
     }
     edge.kind = LinkedKind::StoreField;
     edge.field = message ? LinkedField::ExceptionMessage :
+        inner ? LinkedField::ExceptionInner :
         code ? LinkedField::ExceptionCode : LinkedField::ExceptionResult;
-    edge.signature = {{}, {body.receiver, {message ? Kind::String : Kind::I32}}, false};
+    const Type val_type = message ? Type{Kind::String} :
+        inner ? body.function.signature.parameters.at(1) : Type{Kind::I32};
+    edge.signature = {{}, {body.receiver, val_type}, false};
     return true;
 }

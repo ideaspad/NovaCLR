@@ -2795,7 +2795,15 @@ private:
                     if (!linked_exception_call(body, ins, *edge.target))
                         unsupported("invalid application exception constructor");
                     edge.kind = LinkedKind::ExceptionCtor;
-                    edge.signature = {{Kind::Exception}, edge.target->function.signature.parameters, false};
+                    auto params = edge.target->function.signature.parameters;
+                    if (params.size() == 2 && params[1].kind == Kind::Exception) {
+                        uint32_t caller_ex = 0;
+                        Shape s(module, module.tables.blob(module.tables.get(10, ins.operand & 0xffffffu, 2)));
+                        if (!s.take({0x20, 2, 1, 14, 0x12}) || !s.runtime("Exception", "System", &caller_ex) ||
+                            !s.end()) unsupported("invalid application exception constructor signature");
+                        params[1] = {Kind::Exception, caller_ex};
+                    }
+                    edge.signature = {{Kind::Exception}, std::move(params), false};
                     return edge;
                 }
             }
@@ -2901,6 +2909,7 @@ private:
                             body.exposes_buffer() ? "get_UnauthorizedAccess_MemStreamBuffer" :
                             caller.type == "System.IO.EndOfStreamException" ? "get_Arg_EndOfStreamException" :
                             caller.type == "System.UnauthorizedAccessException" ? "get_Arg_UnauthorizedAccessException" :
+                            caller.type == "System.SystemException" ? "get_Arg_SystemException" :
                             application ? application->resource : std::string_view{};
                         if (getter.empty() || ins.op != 0x28 || method.name != getter ||
                             signature(image, method) != Bytes{0, 0, 14} || !args.empty())
@@ -3325,6 +3334,11 @@ private:
                     edge.kind = LinkedKind::UnsupportedBranch;
                     break;
                 }
+                if (ordinary && linked_gc_collect_call(body, ins)) {
+                    edge.kind = LinkedKind::GCCollect;
+                    edge.signature = {{}, {}, false};
+                    break;
+                }
                 if (ordinary && linked_exception_call(body, ins, service)) {
                     edge.kind = LinkedKind::ExceptionService;
                     edge.signature = service.signature;
@@ -3341,6 +3355,9 @@ private:
                     break;
                 }
                 edge = call(body, ins, site, ordinary);
+                if (edge.kind == LinkedKind::ExceptionCtor && edge.signature.parameters.size() == 2 &&
+                    edge.signature.parameters[1].kind == Kind::Exception)
+                    project_exception(body, edge.signature.parameters[1].token);
                 if (body.borrowed_element_ctor() && edge.kind != LinkedKind::AsElementReference)
                     unsupported("unsupported span constructor call");
                 if (edge.kind == LinkedKind::Capability) fold_capability(fn, pc);
@@ -3361,8 +3378,16 @@ private:
                 if (!is_core(module) && !body.json_depth_setter() && !body.json_error_helper() &&
                     !xml_literal_result(module, *fn.method) && !xml_literal_reader(module, *fn.method)) {
                     MemberIdentity ctor;
-                    if (pc + 1 >= fn.code.size() || !application_exception_reference(body, fn.code[pc + 1], ctor) ||
-                        ctor.signature != Bytes{0x20, 1, 1, 14}) unsupported("unsupported foreign literal");
+                    const bool one_arg = pc + 1 < fn.code.size() &&
+                        application_exception_reference(body, fn.code[pc + 1], ctor) &&
+                        ctor.signature == Bytes{0x20, 1, 1, 14};
+                    const auto next_op = pc + 1 < fn.code.size() ? fn.code[pc + 1].op : 0u;
+                    const bool push_inner = (next_op >= 0x02 && next_op <= 0x09) || next_op == 0x0e ||
+                                            next_op == 0x11 || next_op == 0x14;
+                    const bool two_arg = !one_arg && push_inner && pc + 2 < fn.code.size() &&
+                        application_exception_reference(body, fn.code[pc + 2], ctor) &&
+                        ctor.signature.size() >= 2 && ctor.signature[1] == 2;
+                    if (!one_arg && !two_arg) unsupported("unsupported foreign literal");
                 }
                 edge.kind = LinkedKind::Literal;
                 edge.signature.result = {Kind::String};
@@ -4764,6 +4789,20 @@ LinkedCalendarMember linked_calendar_member(const MemberIdentity& ref) {
     return {receiver, clock ? 0u : rid, clock ? rid : 0u};
 }
 
+bool linked_gc_collect_call(const LinkedFunction& body, const Instruction& ins) {
+    if (ins.op != 0x28 || (ins.operand >> 24) != 10 || ins.constraint ||
+        !body.module || !body.function.method || body.function.origin != &body.module->image ||
+        !body.arguments.empty()) return false;
+    const auto& module = *body.module;
+    if (linked_core_module(module)) return false;
+    const auto row = ins.operand & 0xffffffu;
+    if (!row || row > module.tables.count(10)) return false;
+    const auto parent = module.tables.get(10, row, 0);
+    if ((parent & 7u) != 1 || !runtime_type(module, parent >> 3, "GC")) return false;
+    if (module.tables.string(module.tables.get(10, row, 1)) != "Collect") return false;
+    return Shape(module, module.tables.blob(module.tables.get(10, row, 2))).end({0, 0, 1});
+}
+
 // Reuse the ordinary metadata binder for already-supported exception services.
 // Check the receiver in the caller's actual module, including assembly identity.
 bool linked_exception_call(const LinkedFunction& body, const Instruction& ins, Call& call) {
@@ -4779,13 +4818,19 @@ bool linked_exception_call(const LinkedFunction& body, const Instruction& ins, C
         return false;
     if (linked_core_module(module)) return false;
     call = bind_call(module, ins.operand, body.function.method->token);
-    if (call.builtin != Builtin::ExceptionExtra || call.method != ins.operand || call.specialization ||
+    if (call.method != ins.operand || call.specialization ||
         call.signature.instance != (ins.op == 0x6f)) return false;
+    if (call.builtin == Builtin::ExceptionMessage || call.builtin == Builtin::ExceptionInner ||
+        call.builtin == Builtin::ExceptionBase || call.builtin == Builtin::ExceptionHResult) {
+        return ins.op == 0x6f && call.signature.parameters.empty();
+    }
+    if (call.builtin != Builtin::ExceptionExtra) return false;
     switch (static_cast<ExceptionOp>(call.id)) {
     case ExceptionOp::Capture: case ExceptionOp::SourceException:
     case ExceptionOp::DispatchThrow: case ExceptionOp::StaticThrow:
     case ExceptionOp::SetCurrent: case ExceptionOp::SetRemote:
     case ExceptionOp::GetSource: case ExceptionOp::TargetSite:
+    case ExceptionOp::StackTrace:
     case ExceptionOp::MethodEqual: case ExceptionOp::MethodUnequal:
         return true;
     case ExceptionOp::SetSource:

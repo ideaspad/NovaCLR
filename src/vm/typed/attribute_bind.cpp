@@ -841,6 +841,12 @@ bool bind_attribute(const BindingRequest& request, Call& result) {
                 return bind_names(FlagListOp::Item, text, {integer});
             if (request.name == "set_Item" && request.shape.end({0x20, 2, 1, 8, 0x13, 0}))
                 return bind_names(FlagListOp::SetItem, {}, {integer, text});
+            if (request.name == "IndexOf" && request.shape.end({0x20, 1, 8, 0x13, 0}))
+                return bind_names(FlagListOp::IndexOfString, integer, {text});
+            if (request.name == "Insert" && request.shape.end({0x20, 2, 1, 8, 0x13, 0}))
+                return bind_names(FlagListOp::InsertString, {}, {integer, text});
+            if (request.name == "RemoveAt" && request.shape.end({0x20, 1, 1, 8}))
+                return bind_names(FlagListOp::RemoveAtString, {}, {integer});
         }
         if (collection.runtime("ICollection`1", "System.Collections.Generic") && collection.end({1, 0x0e})) {
             if (request.name == "Add" && request.shape.end({0x20, 1, 1, 0x13, 0}))

@@ -18,7 +18,11 @@
 #include "vm/typed/linked_nullable.h"
 #include "vm/typed/linked_kvp.h"
 #include "vm/typed/linked_array_segment.h"
+#include "vm/typed/linked_lazy.h"
+#include "vm/typed/linked_hash_code.h"
+#include "vm/typed/linked_timespan_text.h"
 #include "vm/typed/linked_time_comparer.h"
+#include "vm/typed/linked_time_format.h"
 #include "metadata/generic_constraints.h"
 #include "metadata/linked_generic.h"
 #include "vm/typed/frame_map.h"
@@ -34,17 +38,22 @@
 #include "vm/typed/linked_queue.h"
 #include "vm/typed/linked_list_span.h"
 #include "vm/typed/linked_list_item.h"
+#include "vm/typed/linked_sorted_list.h"
 #include "vm/typed/linked_array_fill.h"
 #include "vm/typed/linked_string_reader.h"
+#include "vm/typed/linked_priority_queue.h"
 #include "vm/typed/linked_type_test.h"
 #include "vm/typed/linked_decimal_calc.h"
 #include "vm/typed/property_invoke.h"
 #include "vm/typed/parameter_invoke.h"
+#include "vm/typed/field_invoke.h"
 #include "vm/typed/linked_type_query.h"
 #include "vm/typed/linked_manifest.h"
 #include "vm/typed/linked_thread_pool.h"
 #include "vm/typed/linked_json_writer.h"
 #include "vm/typed/linked_string_slice.h"
+#include "vm/typed/linked_bit_array.h"
+#include "vm/typed/linked_convert_base64.h"
 #include "vm/typed/linked_path.h"
 #include "vm/typed/linked_encoding.h"
 #include "vm/typed/linked_cancellation.h"
@@ -52,12 +61,19 @@
 #include "vm/typed/linked_crypto.h"
 #include "vm/typed/linked_string_edit.h"
 #include "vm/typed/linked_uri.h"
+#include "vm/typed/linked_string_ops.h"
+#include "vm/typed/linked_sha_hash.h"
+#include "vm/typed/linked_hmac_hash.h"
 #include "vm/typed/linked_vector_io.h"
 #include "vm/typed/linked_binary.h"
 #include "vm/typed/linked_record.h"
 #include "vm/typed/linked_stopwatch.h"
 #include "vm/typed/linked_random.h"
 #include "vm/typed/linked_environment.h"
+#include "vm/typed/linked_version.h"
+#include "vm/typed/linked_binary_io.h"
+#include "vm/typed/linked_os.h"
+#include "vm/typed/linked_encoding_wide.h"
 #include "vm/typed/linked_span_transfer.h"
 #include "vm/typed/numeric_query.h"
 #include "vm/typed/linked_sequence.h"
@@ -351,29 +367,67 @@ public:
             // A nested callvirt in a dependency may discover a caller-side
             // override, whose body in turn reaches another imported method.
             if (index == queue_.size()) {
-                if (!imports_) break;
-                for (const auto token : imports_->expand(plan_, remaining_il_, data_remaining_,
-                                                         rebind_delegates_, add_sites_)) enqueue(token);
-                // A retained listener may be the first use of this local
-                // implementation. Its full closure fixes a durable key.
-                for (const auto& item : imports_->take_generic_overrides()) {
-                    const auto& method = module_.image.methods.at((item.token & 0xffffffu) - 1);
-                    // A covariant body has its own result type. Its caller
-                    // continues to use the signature of the original slot.
-                    const auto& types = item.declaring;
-                    uint32_t instance = 0;
-                    uint32_t retained = 0;
-                    if (!types.empty()) {
-                        instance = owner_instance(module_.owners.at(item.token), types);
-                        retained = derived_method_key(item.token, item.declaring, item.arguments);
-                    } else {
-                        retained = constructed_override_key(item.token, item.arguments);
+                if (hash_code_dynamic_overrides_) {
+                    auto enqueue_hash_override = [&](uint32_t cls_tok) {
+                        if ((cls_tok >> 24) != 2) return;
+                        const auto cit = module_.classes.find(cls_tok);
+                        if (cit == module_.classes.end() || cit->second.generic ||
+                            cit->second.is_interface || cit->second.delegate) return;
+                        for (uint32_t cur = cls_tok, d = 0; d < 32 && (cur >> 24) == 2; ++d) {
+                            const uint32_t rid = cur & 0xffffffu;
+                            const uint32_t begin = module_.tables.get(2, rid, 5);
+                            const uint32_t end = rid == module_.tables.count(2)
+                                ? module_.tables.count(6) + 1 : module_.tables.get(2, rid + 1, 5);
+                            for (uint32_t m = begin; m < end; ++m) {
+                                if (module_.tables.string(module_.tables.get(6, m, 3)) != "GetHashCode") continue;
+                                const uint16_t flags = static_cast<uint16_t>(module_.tables.get(6, m, 2));
+                                const uint16_t impl = static_cast<uint16_t>(module_.tables.get(6, m, 1));
+                                if ((flags & 0x0550u) != 0x0040u || (impl & 3u) != 0u) continue;
+                                const auto sig = module_.tables.blob(module_.tables.get(6, m, 4));
+                                if (sig.size == 3 && module_.image.bytes[sig.offset] == 0x20u &&
+                                    module_.image.bytes[sig.offset + 1] == 0u &&
+                                    module_.image.bytes[sig.offset + 2] == 8u &&
+                                    m <= module_.image.methods.size() && module_.image.methods[m - 1].il_size > 0) {
+                                    enqueue(0x06000000u | m);
+                                    return;
+                                }
+                            }
+                            const auto bc = module_.classes.find(cur);
+                            if (bc == module_.classes.end() || !bc->second.base) break;
+                            cur = bc->second.base;
+                        }
+                    };
+                    for (uint32_t cls_tok : constructed_) enqueue_hash_override(cls_tok);
+                    for (uint32_t cls_tok : allocated_) enqueue_hash_override(cls_tok);
+                    for (const auto& [tok, tp] : plan_.types) {
+                        if ((tp.kind == Kind::Struct || tp.kind == Kind::Object) && (tp.token >> 24) == 2)
+                            enqueue_hash_override(tp.token);
                     }
-                    if (!retained) fail(entry.token, 0, 7, "projected override RID limit");
-                    ClosedMethod body{item.token, item.arguments, types, item.signature,
-                                      closed_locals(module_, method, item.arguments, types)};
-                    const auto key = specialize(std::move(body), instance, retained);
-                    if (item.operand) plan_.overrides.at(item.operand).emplace(item.receiver, key);
+                }
+                if (imports_) {
+                    for (const auto token : imports_->expand(plan_, remaining_il_, data_remaining_,
+                                                             rebind_delegates_, add_sites_)) enqueue(token);
+                    // A retained listener may be the first use of this local
+                    // implementation. Its full closure fixes a durable key.
+                    for (const auto& item : imports_->take_generic_overrides()) {
+                        const auto& method = module_.image.methods.at((item.token & 0xffffffu) - 1);
+                        // A covariant body has its own result type. Its caller
+                        // continues to use the signature of the original slot.
+                        const auto& types = item.declaring;
+                        uint32_t instance = 0;
+                        uint32_t retained = 0;
+                        if (!types.empty()) {
+                            instance = owner_instance(module_.owners.at(item.token), types);
+                            retained = derived_method_key(item.token, item.declaring, item.arguments);
+                        } else {
+                            retained = constructed_override_key(item.token, item.arguments);
+                        }
+                        if (!retained) fail(entry.token, 0, 7, "projected override RID limit");
+                        ClosedMethod body{item.token, item.arguments, types, item.signature,
+                                          closed_locals(module_, method, item.arguments, types)};
+                        const auto key = specialize(std::move(body), instance, retained);
+                        if (item.operand) plan_.overrides.at(item.operand).emplace(item.receiver, key);
+                    }
                 }
                 if (index == queue_.size()) break;
             }
@@ -459,6 +513,7 @@ public:
                 fn.frame_map = imports_ ? verify_instance_frame(module_, plan_, fn, imports_->bindings(), 0)
                                         : verify_frame(module_, plan_, fn);
                 bind_builder_overrides(fn);
+                bind_version_overrides(fn);
                 if (static_faults_.count(item.first)) mark_dispatch_arguments(fn, plan_, debug_calls);
                 const auto bytes = fn.frame_map->storage_bytes();
                 if (bytes > remaining_maps_) fail(fn.method->token, 0, 7, "typed frame map limit");
@@ -472,10 +527,106 @@ public:
         if (requires_object_heap && !static_class_graph::local_initializer(plan_))
             fail(entry.token, 0, 5, "imported initializer needs persistent reference storage");
         if (resources_) io_record::resources::manifest(module_, plan_, data_remaining_, entry.token);
+        bind_boxed_time_formats();
+        bind_boxed_timespan_texts();
         return std::move(plan_);
     }
 
 private:
+    void bind_boxed_time_formats() {
+        if (!plan_.dependencies) return;
+        bool boxes_time_only = false;
+        for (const auto& item : plan_.methods) {
+            if (imports_ && imports_->bindings().method(item.first)) continue;
+            for (const auto& ins : item.second.code) {
+                if (ins.op == 0x8c) {
+                    const auto t = plan_.types.find(ins.operand);
+                    if (t != plan_.types.end() && t->second == Type{Kind::TimeOnly}) {
+                        boxes_time_only = true;
+                        break;
+                    }
+                }
+            }
+            if (boxes_time_only) break;
+        }
+        if (!boxes_time_only) return;
+        for (const auto& item : plan_.methods) {
+            if (imports_ && imports_->bindings().method(item.first)) continue;
+            for (const auto& ins : item.second.code) {
+                if (ins.op != 0x6f || ins.constraint || ins.tail) continue;
+                const auto found = plan_.calls.find(ins.operand);
+                if (found == plan_.calls.end()) continue;
+                const auto& bound = found->second;
+                uint8_t slot = 255;
+                if (bound.builtin == Builtin::StringToString && bound.signature.parameters.empty()) {
+                    slot = 0;
+                } else if (bound.builtin == Builtin::Composite) {
+                    const auto op = static_cast<CompositeOp>(bound.id);
+                    if (op == CompositeOp::FormatScalar) slot = 1;
+                    else if (op == CompositeOp::TryFormatChars) slot = 2;
+                    else if (op == CompositeOp::TryFormatBytes) slot = 3;
+                }
+                if (slot == 255) continue;
+                if (plan_.dependencies->boxed_time_format(module_.image, ins.operand)) continue;
+                try {
+                    const auto* graph = plan_.dependencies->bind_boxed_time_format(module_, ins.operand, slot);
+                    if (!graph) continue;
+                    if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                        fail(item.first, ins.il, 7, "external call limit");
+                    if (graph->bytes() > remaining_il_) fail(item.first, ins.il, 7, "external IL limit");
+                    remaining_il_ -= graph->bytes();
+                    ++add_sites_;
+                } catch (const metadata::ParseError& e) {
+                    fail(item.first, ins.il, e.status == 4 ? 5 : e.status, e.reason);
+                }
+            }
+        }
+    }
+    void bind_boxed_timespan_texts() {
+        if (!plan_.dependencies) return;
+        bool boxes_timespan = false;
+        for (const auto& item : plan_.methods) {
+            for (const auto& ins : item.second.code) {
+                if (ins.op != 0x8c) continue;
+                const auto found = plan_.types.find(ins.operand);
+                if (found != plan_.types.end() && found->second == Type{Kind::TimeSpan}) {
+                    boxes_timespan = true;
+                    break;
+                }
+            }
+            if (boxes_timespan) break;
+        }
+        if (!boxes_timespan) return;
+        for (const auto& item : plan_.methods) {
+            const auto& fn = item.second;
+            for (const auto& ins : fn.code) {
+                if (ins.op != 0x6f || ins.constraint || ins.tail) continue;
+                const auto found = plan_.calls.find(ins.operand);
+                if (found == plan_.calls.end()) continue;
+                const auto& call = found->second;
+                uint8_t slot = 255;
+                if (call.builtin == Builtin::StringToString && call.signature.parameters.empty()) {
+                    slot = 0;
+                } else if (call.builtin == Builtin::Composite) {
+                    if (call.id == static_cast<uint32_t>(CompositeOp::FormatScalar)) slot = 1;
+                    else if (call.id == static_cast<uint32_t>(CompositeOp::TryFormatChars)) slot = 2;
+                    else if (call.id == static_cast<uint32_t>(CompositeOp::TryFormatBytes)) slot = 3;
+                }
+                if (slot == 255 || plan_.dependencies->boxed_timespan_text(module_.image, ins.operand)) continue;
+                try {
+                    const auto* graph = plan_.dependencies->bind_boxed_timespan_text(module_, ins.operand, slot);
+                    if (!graph) continue;
+                    if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                        fail(fn.method->token, ins.il, 7, "external call limit");
+                    if (graph->bytes() > remaining_il_) fail(fn.method->token, ins.il, 7, "external IL limit");
+                    remaining_il_ -= graph->bytes();
+                    ++add_sites_;
+                } catch (const metadata::ParseError& e) {
+                    fail(fn.method->token, ins.il, e.status == 4 ? 5 : e.status, e.reason);
+                }
+            }
+        }
+    }
     // Roslyn shares Object.ToString between many receiver types. Only
     // reachable calls whose verified receiver is a builder need this graph.
     // Preserve the original MemberRef for the other virtual dispatches.
@@ -485,7 +636,33 @@ private:
             const auto& ins = fn.code[pc];
             if (ins.op != 0x6f || ins.constraint || ins.tail || !object_text_slots_.count(ins.operand)) continue;
             const auto* point = fn.frame_map->point(pc);
-            if (!point || point->slots.empty() || point->slots.back().type != Type{Kind::Builder}) continue;
+            if (!point || point->slots.empty()) continue;
+            if (point->slots.back().type == Type{Kind::Object}) {
+                // Boxed enums may dispatch virtually through Object.ToString.
+                // Link Enum.ToString() only when the plan actually touches an enum.
+                const bool has_enum = !plan_.enums.empty() || std::any_of(
+                    plan_.types.begin(), plan_.types.end(),
+                    [](const auto& entry) { return enum_box_storage(entry.second) != 0; });
+                if (!has_enum) continue;
+                try {
+                    if (!plan_.dependencies->interpolation(module_.image, ins.operand, 0, enum_object_tostring_spec)) {
+                        Call target = plan_.calls.at(ins.operand);
+                        if (const auto bytes = plan_.dependencies->bind_interpolation(
+                                module_, ins.operand, target, enum_object_tostring_spec)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() +
+                                plan_.sequences.size() + add_sites_ >= 128)
+                                fail(fn.method->token, ins.il, 7, "external call limit");
+                            if (bytes > remaining_il_) fail(fn.method->token, ins.il, 7, "external IL limit");
+                            remaining_il_ -= bytes;
+                            ++add_sites_;
+                        }
+                    }
+                } catch (const metadata::ParseError& e) {
+                    fail(fn.method->token, ins.il, e.status == 4 ? 5 : e.status, e.reason);
+                }
+                continue;
+            }
+            if (point->slots.back().type != Type{Kind::Builder}) continue;
             object_text_slots_.erase(ins.operand);
             try {
                 const auto* graph = plan_.dependencies->bind_builder_override(module_, ins.operand);
@@ -495,6 +672,39 @@ private:
                 if (graph->bytes() > remaining_il_) fail(fn.method->token, ins.il, 7, "external IL limit");
                 remaining_il_ -= graph->bytes();
                 ++add_sites_;
+            } catch (const metadata::ParseError& e) {
+                fail(fn.method->token, ins.il, e.status == 4 ? 5 : e.status, e.reason);
+            }
+        }
+    }
+
+    void bind_version_overrides(const Function& fn) {
+        if (object_version_slots_.empty()) return;
+        for (uint32_t pc = 0; pc < fn.code.size(); ++pc) {
+            const auto& ins = fn.code[pc];
+            if (ins.op != 0x6f || ins.constraint || ins.tail || !object_version_slots_.count(ins.operand)) continue;
+            const auto* point = fn.frame_map->point(pc);
+            const auto& call = plan_.calls.at(ins.operand);
+            if (!point || point->slots.size() <= call.signature.parameters.size()) continue;
+            const auto recv = point->slots[point->slots.size() - 1 - call.signature.parameters.size()].type;
+            bool is_ver = false;
+            if (recv.kind == Kind::AppDomain && (recv.token >> 24) == 1u) {
+                const uint32_t row = recv.token & 0xffffffu;
+                is_ver = row && row <= module_.tables.count(1) &&
+                         module_.tables.string(module_.tables.get(1, row, 1)) == "Version" &&
+                         module_.tables.string(module_.tables.get(1, row, 2)) == "System";
+            }
+            if (!is_ver && !(version_charged_ && recv == Type{Kind::Object})) continue;
+            object_version_slots_.erase(ins.operand);
+            try {
+                const auto* ver = plan_.dependencies->bind_version_override(module_, ins.operand);
+                if (!ver) continue;
+                if (!version_charged_) {
+                    if (ver->program_bytes() > remaining_il_) fail(fn.method->token, ins.il, 7, "external IL limit");
+                    remaining_il_ -= ver->program_bytes();
+                    version_charged_ = true;
+                }
+                plan_.reference_statics = true;
             } catch (const metadata::ParseError& e) {
                 fail(fn.method->token, ins.il, e.status == 4 ? 5 : e.status, e.reason);
             }
@@ -1089,6 +1299,9 @@ private:
     bool json_writer_charged_ = false;
     bool string_writer_charged_ = false;
     bool random_charged_ = false;
+    bool version_charged_ = false;
+    bool pq_charged_ = false;
+    bool bit_array_charged_ = false;
     void attach_dictionary_lookup() {
         if (lookup_charged_ || !plan_.dependencies) return;
         try {
@@ -1141,6 +1354,7 @@ private:
         data_remaining_ -= graph.literal_units * 2;
         charged = true;
     }
+    bool encoding_wide_charged_ = false;
     void attach_dictionary_cursor(const Call& binding) {
         if (!plan_.dependencies || DictionaryCursor::entry(binding) == DictionaryCursor::Size) return;
         auto& charged = cursor_charged_[DictionaryCursor::select(binding)];
@@ -1403,6 +1617,18 @@ private:
                     return true;
                 }
             }
+            if (owner == "OperatingSystem" && ins.op == 0x28) {
+                if (const auto* os = plan_.dependencies->bind_os(module_, token)) {
+                    if (!plan_.calls.count(token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                            add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(os->bytes());
+                        plan_.calls.emplace(token, Call{os->signature(), {}, token, Builtin::LinkedOs});
+                    }
+                    return true;
+                }
+            }
             if (owner == "Version" || ((owner == "ICloneable" || owner == "String") &&
                 module_.tables.string(module_.tables.get(10, token & 0xffffffu, 1)) == "Clone")) {
                 if (const auto* record = plan_.dependencies->bind_record(module_, token)) {
@@ -1419,6 +1645,25 @@ private:
                     }
                     plan_.reference_statics = true;
                     return true;
+                }
+                if (owner == "Version") {
+                    if (const auto* ver = plan_.dependencies->bind_version(module_, token)) {
+                        if (ver->constructs() != construct || (!ver->signature().instance && instance))
+                            fail(current_, il_, 3, "invalid version call opcode");
+                        if (!plan_.calls.count(token)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                                add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
+                            ++add_sites_;
+                            if (!version_charged_) {
+                                charge_external(ver->program_bytes());
+                                version_charged_ = true;
+                            }
+                            plan_.calls.emplace(token, Call{ver->signature(), ver->receiver(), token,
+                                                            Builtin::LinkedVersion});
+                        }
+                        plan_.reference_statics = true;
+                        return true;
+                    }
                 }
             }
             if (owner == "Utf8JsonWriter" || owner == "JsonWriterOptions") {
@@ -1454,6 +1699,21 @@ private:
                         }
                         plan_.calls.emplace(token, Call{random->signature(), {Kind::RandomValue}, token,
                                                         Builtin::LinkedRandom});
+                    }
+                    return true;
+                }
+            }
+            if (owner == "BinaryReader" || owner == "BinaryWriter") {
+                if (const auto* bio = plan_.dependencies->bind_binary_io(module_, token)) {
+                    if (bio->constructs() != construct)
+                        fail(current_, il_, 3, "invalid binary I/O call opcode");
+                    if (!plan_.calls.count(token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                            add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(bio->bytes());
+                        plan_.calls.emplace(token, Call{bio->signature(), bio->receiver(), token,
+                                                        Builtin::LinkedBinaryIO});
                     }
                     return true;
                 }
@@ -1497,6 +1757,23 @@ private:
                     charge_external(list_add->bytes());
                 }
             }
+            if (const auto* sl_view = plan_.dependencies->bind_sorted_list_view(module_, token)) {
+                if (!plan_.calls.count(token)) {
+                    charge_external(sl_view->bytes());
+                }
+            }
+        }
+        if (const auto* sl = plan_.dependencies->bind_sorted_list(module_, token)) {
+            if (sl->constructs() != construct) fail(current_, il_, 3, "invalid SortedList call opcode");
+            if (!plan_.calls.count(token)) {
+                if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                    fail(current_, il_, 7, "external call limit");
+                ++add_sites_;
+                charge_external(sl->bytes());
+                plan_.calls.emplace(token, Call{sl->signature(), sl->receiver(), token,
+                                               Builtin::IntList, static_cast<uint32_t>(ListOp::LinkedSortedList)});
+            }
+            return true;
         }
         if ((token >> 24) == 10 && (module_.tables.get(10, token & 0xffffffu, 0) & 7u) == 1) {
             const auto name = module_.tables.string(module_.tables.get(10, token & 0xffffffu, 1));
@@ -1548,6 +1825,34 @@ private:
                     }
                 }
             }
+        }
+        if (pq_is_member_call(module_, token)) {
+            const LinkedPriorityQueueSite* pq_site = nullptr;
+            try {
+                pq_site = plan_.dependencies->bind_priority_queue(module_, token, plan_.methods.at(key_));
+            } catch (const metadata::ParseError& e) {
+                fail(current_, il_, e.status == 4 ? 5 : e.status, e.reason);
+            }
+            if (!pq_site) return false;
+            if (pq_site->is_ctor != construct) fail(current_, il_, 3, "invalid PriorityQueue call opcode");
+            if (!pq_charged_) {
+                if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                    fail(current_, il_, 7, "external call limit");
+                ++add_sites_;
+                charge_external(pq_site->graph->total_il_bytes);
+                pq_charged_ = true;
+            }
+            if (!plan_.calls.count(token)) {
+                plan_.calls.emplace(token, Call{pq_site->signature, pq_site->owner, token,
+                                                Builtin::LinkedPriorityQueue, pq_site->id});
+                if (const auto base = integer_order_type(pq_cli_from_tag(pq_site->prio)); base != Type{}) {
+                    order_slots_.emplace(token, base);
+                    plan_.overrides.try_emplace(token);
+                    for (const auto owner : constructed_) prepare_order(token, base, owner);
+                }
+            }
+            plan_.reference_statics = true;
+            return true;
         }
         SpanTransferRequest memory_ctor;
         const bool memory_new = construct &&
@@ -1655,6 +1960,26 @@ private:
                     }
                     return true;
                 }
+                if (const auto* graph = plan_.dependencies->bind_sha_hash(module_, token)) {
+                    if (!plan_.calls.count(token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                            add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(graph->bytes());
+                        plan_.calls.emplace(token, Call{graph->signature(), {}, token, Builtin::LinkedShaHash});
+                    }
+                    return true;
+                }
+                if (const auto* graph = plan_.dependencies->bind_hmac_hash(module_, token)) {
+                    if (!plan_.calls.count(token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                            add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(graph->bytes());
+                        plan_.calls.emplace(token, Call{graph->signature(), {}, token, Builtin::LinkedHmacHash});
+                    }
+                    return true;
+                }
             }
             if (const auto* graph = plan_.dependencies->bind_binary_primitive(module_, token)) {
                 if (!plan_.calls.count(token)) {
@@ -1670,6 +1995,7 @@ private:
         if (!constructed) {
             const auto name = module_.tables.string(module_.tables.get(10, token & 0xffffffu, 1));
             if (name == "GetType" || name == "GetMethod" || name == "GetConstructor" || name == "GetProperty" ||
+                name == "GetField" || name == "GetFields" ||
                 name == "GetUnderlyingType" || name == "get_IsGenericType" ||
                 name == "get_IsGenericTypeDefinition" || name == "GetGenericTypeDefinition" ||
                 name == "GetGenericArguments" || name == "get_GenericTypeArguments" ||
@@ -1682,8 +2008,11 @@ private:
                 name == "get_IsGenericParameter" || name == "get_GenericParameterPosition" ||
                 name == "get_ContainsGenericParameters" || name == "get_DeclaringType" ||
                 name == "get_MetadataToken" || name == "get_Namespace") {
-                const bool receiver = instance || (ins.op == 0x28 && (name == "GetProperty" || name == "GetType"));
+                const bool receiver = instance ||
+                    (ins.op == 0x28 && (name == "GetProperty" || name == "GetType" ||
+                                       name == "GetField" || name == "GetFields"));
                 if (const auto* query = plan_.dependencies->bind_type_query(module_, token, receiver)) {
+                    if (query->field_search()) needs_fields_ = true;
                     if (!plan_.calls.count(token)) {
                         if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
                             add_sites_ >= 128) fail(current_, il_, 7, "external call limit");
@@ -1917,6 +2246,7 @@ private:
             break;
         case 0x1b:
         case embedded_delegate_tag >> 24:
+        case inline_delegate_tag >> 24:
             if (!reflective_delegate_signature(module_, type.token, invoke))
                 fail(current_, il_, 5, "unsupported generic delegate");
             break;
@@ -2214,6 +2544,31 @@ private:
                     fail(current_, il_, error.status == 4 ? 5 : error.status, error.reason);
                 }
             }
+            if (plan_.dependencies && ins.op == 0x6f && !ins.tail && ins.constraint >> 24 == 1 &&
+                token >> 24 == 10) {
+                const std::array<uint32_t, 3> site{key_, token, ins.constraint};
+                const auto found = hash_code_calls_.find(site);
+                if (found != hash_code_calls_.end()) {
+                    ins.operand = found->second;
+                    return;
+                }
+                try {
+                    const auto& scope = plan_.methods.at(key_);
+                    if (const auto* graph = plan_.dependencies->bind_hash_code(module_, token, scope, ins.constraint)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() +
+                            add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(graph->bytes());
+                        ins.operand = 0xfd000000u + static_cast<uint32_t>(plan_.calls.size());
+                        hash_code_calls_.emplace(site, ins.operand);
+                        plan_.calls.emplace(ins.operand, graph->call());
+                        return;
+                    }
+                } catch (const metadata::ParseError& error) {
+                    fail(current_, il_, error.status == 4 ? 5 : error.status, error.reason);
+                }
+            }
             if (plan_.dependencies && ins.constraint >> 24 == 1) {
                 try {
                     auto linked = plan_.dependencies->bind_time_override(module_, plan_.methods.at(key_), ins);
@@ -2270,12 +2625,18 @@ private:
                 array_handle::constrained(module_, token, ins.constraint, specialized) ||
                 bind_constrained_memory(module_, token, ins.constraint, specialized) ||
                 bind_constrained_interpolated(module_, token, ins.constraint, specialized) ||
+                bind_constrained_enum_format(module_, token, ins.constraint, specialized) ||
                 bind_constrained_nullable(module_, token, ins.constraint, specialized)) {
                 attach_list_cursor(ins, specialized);
                 attach_dictionary_cursor(specialized);
                 if (LinkedHashSet::entry(specialized) != LinkedHashSet::Size)
                     attach_hash_set(LinkedHashSet::is_string_call(specialized));
-                if ((specialized.builtin == Builtin::Interpolated || integer_try_format::linked(specialized)) &&
+                if (enum_constrained_format(specialized)) {
+                    validate_enum_once(ins.constraint);
+                    if (enum_type(module_, ins.constraint)) prepare_enum(module_, plan_, ins.constraint);
+                }
+                if ((specialized.builtin == Builtin::Interpolated || integer_try_format::linked(specialized) ||
+                     enum_constrained_format(specialized)) &&
                     plan_.dependencies && !ins.tail) {
                     const auto bytes = plan_.dependencies->bind_interpolation(module_, token, specialized, ins.constraint);
                     if (!bytes && integer_try_format::linked(specialized) && integer_try_format::text(specialized)) {
@@ -2319,6 +2680,40 @@ private:
                         fail(current_, il_, e.status == 4 ? 5 : e.status, e.reason);
                     }
                 }
+                if (plan_.dependencies && !ins.tail && LinkedTimeFormat::candidate(specialized)) {
+                    try {
+                        if (const auto bytes = plan_.dependencies->bind_time_format(module_, token, specialized, ins.constraint)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                                fail(current_, il_, 7, "external call limit");
+                            ++add_sites_;
+                            charge_external(bytes);
+                        }
+                    } catch (const metadata::ParseError& e) {
+                        fail(current_, il_, e.status == 4 ? 5 : e.status, e.reason);
+                    }
+                }
+                if (plan_.dependencies && !ins.tail && dto_format_call(specialized)) {
+                    try {
+                        if (const auto bytes = plan_.dependencies->bind_dto_format(module_, token, specialized,
+                                                                                   ins.constraint)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() +
+                                plan_.sequences.size() + add_sites_ >= 128)
+                                fail(current_, il_, 7, "external call limit");
+                            ++add_sites_;
+                            charge_external(bytes);
+                        }
+                    } catch (const metadata::ParseError& error) {
+                        fail(current_, il_, error.status == 4 ? 5 : error.status, error.reason);
+                    }
+                }
+                if (plan_.dependencies && !ins.tail && LinkedTimeSpanText::candidate(specialized)) {
+                    if (const auto bytes = plan_.dependencies->bind_timespan_text(module_, token, specialized, ins.constraint)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(bytes);
+                    }
+                }
                 ins.operand = 0xfd000000u + static_cast<uint32_t>(plan_.calls.size());
                 plan_.calls.emplace(ins.operand, std::move(specialized));
                 return;
@@ -2356,7 +2751,8 @@ private:
                 return;
             }
             Call inline_call;
-            if (bind_task_inline(module_, token, inline_call)) {
+            if (bind_task_inline(module_, token, inline_call) ||
+                bind_inline_array(module_, token, inline_call)) {
                 plan_.calls.emplace(ins.operand, std::move(inline_call));
                 return;
             }
@@ -2483,6 +2879,56 @@ private:
         }
         if (sites_.insert(key).second) {
             try {
+                if (token >> 24 == 10 &&
+                    (module_.tables.get(10, token & 0xffffffu, 0) & 7u) == 4 &&
+                    (ins.op == 0x28 || ins.op == 0x6f || ins.op == 0x73) && !ins.constraint && !ins.tail) {
+                    const auto lazy_cand = LinkedLazy::candidate(module_, token);
+                    if (lazy_cand.builtin == Builtin::LinkedLazy) {
+                        if (!plan_.dependencies)
+                            fail(current_, il_, 5, "missing System.Private.CoreLib for System.Lazy<T>");
+                        const auto* body = plan_.dependencies->bind_lazy(module_, token);
+                        if (!body) fail(current_, il_, 5, "unsupported System.Lazy<T> binding");
+                        if (!plan_.calls.count(token)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() +
+                                plan_.sequences.size() + add_sites_ >= 128)
+                                fail(current_, il_, 7, "external call limit");
+                            ++add_sites_;
+                            charge_external(body->bytes());
+                            if (body->default_ctor()) enqueue(body->default_ctor());
+                            for (const auto& [rt, ov] : body->tostring_overrides()) enqueue(ov);
+                            for (const auto param : body->call().signature.parameters) {
+                                if (param.kind == Kind::Delegate && param.token) prepare_delegate(param);
+                            }
+                            if (const auto* ts = plan_.dependencies->bind_lazy_tostring(module_, body->call().owner)) {
+                                for (const auto& [rt, ov] : ts->tostring_overrides()) enqueue(ov);
+                            }
+                            plan_.calls.emplace(token, body->call());
+                        }
+                        return;
+                    }
+                }
+                const bool hash_code_candidate = ins.op == 0x28 && !ins.constraint && !ins.tail &&
+                    ((token >> 24 == 10 && (module_.tables.get(10, token & 0xffffffu, 0) & 7u) == 1) ||
+                     token >> 24 == 43);
+                if (plan_.dependencies && hash_code_candidate) {
+                    const auto& scope = plan_.methods.at(key_);
+                    if (const auto* body = plan_.dependencies->bind_hash_code(module_, token, scope)) {
+                        if (!scope.method_arguments.empty() || !scope.declaring_arguments.empty()) {
+                            ins.operand = 0xfd000000u + static_cast<uint32_t>(plan_.calls.size());
+                            projected_calls_.emplace(key, ins.operand);
+                        }
+                        if (plan_.calls.count(ins.operand)) return;
+                        if (plan_.external.size() + plan_.linked_calls.size() +
+                            plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(body->bytes());
+                        for (const uint32_t cb : body->callbacks()) enqueue(cb);
+                        if (body->dynamic_overrides()) hash_code_dynamic_overrides_ = true;
+                        plan_.calls.emplace(ins.operand, body->call());
+                        return;
+                    }
+                }
                 const bool nullable_member = token >> 24 == 10 &&
                     (module_.tables.get(10, token & 0xffffffu, 0) & 7u) == 4 &&
                     (ins.op == 0x28 || ins.op == 0x73);
@@ -2576,9 +3022,10 @@ private:
                         return;
                     }
                 }
-                if (plan_.dependencies && ins.op == 0x6f && !ins.constraint && !ins.tail && token >> 24 == 10) {
+                if (plan_.dependencies && (ins.op == 0x6f || ins.op == 0x28) &&
+                    !ins.constraint && !ins.tail && token >> 24 == 10) {
                     const auto name = module_.tables.string(module_.tables.get(10, token & 0xffffffu, 1));
-                    if (name == "GetValue" || name == "SetValue") {
+                    if (ins.op == 0x6f && (name == "GetValue" || name == "SetValue")) {
                         if (const auto* property = plan_.dependencies->bind_property(module_, token)) {
                             if (!imports_) throw ProjectAccessors{};
                             // PropertyInfo and MethodInfo share the accessor's
@@ -2589,7 +3036,40 @@ private:
                             plan_.calls.emplace(token, property->call(token));
                             return;
                         }
-                    } else if (ParameterInvocation::candidate(name)) {
+                    }
+                    if (FieldInvocation::field_candidate(name)) {
+                        if (const auto* field_edge = plan_.dependencies->bind_field(module_, token)) {
+                            needs_fields_ = true;
+                            if (field_edge->needs_storage()) {
+                                if (!imports_) throw ProjectAccessors{};
+                                plan_.reference_statics = true;
+                                if (!requests_initializer_) {
+                                    requests_initializer_ = true;
+                                    const auto init_chain = [&](uint32_t cur) {
+                                        while ((cur >> 24) == 2 && module_.classes.count(cur)) {
+                                            initialize(cur);
+                                            cur = module_.classes.at(cur).base;
+                                        }
+                                    };
+                                    for (const auto target : type_handles_) init_chain(target);
+                                    for (const auto target : allocated_) init_chain(target);
+                                    for (const auto& handle : pending_handles_)
+                                        prepare_initializer(handle.first, handle.second);
+                                    pending_handles_.clear();
+                                }
+                                imports_->reflected_fields(plan_);
+                            }
+                            charge_external(field_edge->bytes());
+                            plan_.calls.emplace(token, field_edge->call(token));
+                            return;
+                        }
+                    }
+                    if (ins.op == 0x6f && FieldInvocation::member_candidate(name)) {
+                        if (const auto* fmem = plan_.dependencies->bind_field_member(module_, token)) {
+                            charge_external(fmem->bytes());
+                        }
+                    }
+                    if (ins.op == 0x6f && ParameterInvocation::candidate(name)) {
                         if (const auto* parameters = plan_.dependencies->bind_parameter(module_, token)) {
                             charge_external(parameters->bytes());
                             plan_.calls.emplace(token, parameters->call(token));
@@ -2785,6 +3265,20 @@ private:
                         charge_external(bytes);
                     }
                 }
+                if (plan_.dependencies && !plan_.calls.count(token) && !ins.constraint && !ins.tail &&
+                    dto_format_call(binding)) {
+                    try {
+                        if (const auto bytes = plan_.dependencies->bind_dto_format(module_, token, binding, 0)) {
+                            if (plan_.external.size() + plan_.linked_calls.size() +
+                                plan_.sequences.size() + add_sites_ >= 128)
+                                fail(current_, il_, 7, "external call limit");
+                            ++add_sites_;
+                            charge_external(bytes);
+                        }
+                    } catch (const metadata::ParseError& error) {
+                        fail(current_, il_, error.status == 4 ? 5 : error.status, error.reason);
+                    }
+                }
                 const bool dimension_query = array_dimension_method(binding) != nullptr;
                 if (plan_.dependencies && !plan_.calls.count(token) && !ins.constraint && !ins.tail &&
                     token >> 24 == 10 && (((dimension_query || array_copy_to(binding)) &&
@@ -2807,6 +3301,19 @@ private:
                             fail(current_, il_, 7, "external call limit");
                         ++add_sites_;
                         charge_external(graph->bytes());
+                    }
+                }
+                if (plan_.dependencies && !plan_.calls.count(token) && LinkedBitArray::candidate(binding)) {
+                    if (ins.constraint || ins.tail || (ins.op != 0x28 && ins.op != 0x6f && ins.op != 0x73))
+                        fail(current_, il_, 5, "invalid BitArray call");
+                    if (const auto* graph = plan_.dependencies->bind_bit_array(module_, token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        if (!bit_array_charged_) {
+                            charge_external(graph->program_bytes());
+                            bit_array_charged_ = true;
+                        }
                     }
                 }
                 if (plan_.dependencies && !plan_.calls.count(token) && LinkedEncoding::candidate(binding)) {
@@ -2864,8 +3371,33 @@ private:
                         charge_external(graph->bytes());
                     }
                 }
+                if (plan_.dependencies && !plan_.calls.count(token) && LinkedStringOps::candidate(binding)) {
+                    if (ins.constraint || ins.tail || (ins.op != 0x28 && ins.op != 0x6f))
+                        fail(current_, il_, 5, "invalid string op call");
+                    if (const auto* graph = plan_.dependencies->bind_string_ops(module_, token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(graph->bytes());
+                    }
+                }
+                if (plan_.dependencies && !plan_.calls.count(token) && LinkedConvertBase64::candidate(binding)) {
+                    if (ins.constraint || ins.tail || ins.op != 0x28)
+                        fail(current_, il_, 5, "invalid convert base64 call");
+                    if (const auto* graph = plan_.dependencies->bind_convert_base64(module_, token, binding)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(graph->size_bytes());
+                    }
+                }
                 if (plan_.dependencies && binding.builtin == Builtin::StringToString)
                     object_text_slots_.insert(token);
+                if (plan_.dependencies &&
+                    (binding.builtin == Builtin::StringToString ||
+                     binding.builtin == Builtin::ObjectEquals ||
+                     binding.builtin == Builtin::DelegateHashCode))
+                    object_version_slots_.insert(token);
                 if (!plan_.calls.count(token)) attach_list_cursor(ins, binding);
                 const bool view = LinkedBuilderAppend::reads_view(binding);
                 const bool cursor = binding.builtin == Builtin::Builder &&
@@ -2899,14 +3431,47 @@ private:
                 if (DictionaryMutation::entry(binding) != DictionaryMutation::Size) attach_dictionary_mutation();
                 if (LinkedHashSet::entry(binding) != LinkedHashSet::Size)
                     attach_hash_set(LinkedHashSet::is_string_call(binding));
+                if (plan_.dependencies && !plan_.calls.count(token) && LinkedEncodingWide::candidate(binding)) {
+                    if (ins.constraint || ins.tail || (ins.op != 0x28 && ins.op != 0x6f))
+                        fail(current_, il_, 5, "invalid wide encoding call");
+                    if (const auto* graph = plan_.dependencies->bind_encoding_wide(module_, token)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() +
+                            plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        if (!encoding_wide_charged_) {
+                            charge_external(graph->bytes());
+                            encoding_wide_charged_ = true;
+                        }
+                    }
+                }
                 const bool format = ins.op == 0x28 && integer_try_format::candidate(binding);
-                if (plan_.dependencies && (binding.builtin == Builtin::Interpolated || format) &&
+                if (plan_.dependencies && (binding.builtin == Builtin::Interpolated || format ||
+                                           enum_format_member(binding)) &&
                     !plan_.calls.count(token) && !ins.constraint && !ins.tail &&
                     (ins.op == 0x28 || ins.op == 0x6f ||
                      (ins.op == 0x73 && (binding.owner.kind == Kind::WriteHandler ||
                                          binding.owner.kind == Kind::Interpolated)))) {
                     if (const auto bytes = plan_.dependencies->bind_interpolation(module_, token, binding)) {
                         if (format) integer_try_format::close(binding);
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(bytes);
+                    }
+                }
+                if (plan_.dependencies && LinkedTimeSpanText::candidate(binding) &&
+                    !plan_.calls.count(token) && !ins.constraint && !ins.tail && ins.op == 0x28) {
+                    if (const auto bytes = plan_.dependencies->bind_timespan_text(module_, token, binding)) {
+                        if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
+                            fail(current_, il_, 7, "external call limit");
+                        ++add_sites_;
+                        charge_external(bytes);
+                    }
+                }
+                if (plan_.dependencies && !plan_.calls.count(token) && !ins.constraint && !ins.tail &&
+                    ins.op == 0x28 && LinkedTimeFormat::candidate(binding)) {
+                    if (const auto bytes = plan_.dependencies->bind_time_format(module_, token, binding)) {
                         if (plan_.external.size() + plan_.linked_calls.size() + plan_.sequences.size() + add_sites_ >= 128)
                             fail(current_, il_, 7, "external call limit");
                         ++add_sites_;
@@ -2948,7 +3513,20 @@ private:
         if (plan_.external.count(token) || plan_.linked_calls.count(token)) return;
         const auto& bound = plan_.calls.at(token);
         if (bound.builtin == Builtin::LinkedRecord || bound.builtin == Builtin::LinkedStopwatch ||
-            bound.builtin == Builtin::LinkedRandom || bound.builtin == Builtin::LinkedEnvironment) return;
+            bound.builtin == Builtin::LinkedRandom || bound.builtin == Builtin::LinkedEnvironment ||
+            bound.builtin == Builtin::LinkedBinaryIO || bound.builtin == Builtin::LinkedOs) return;
+        if (plan_.sequences.count(token) && local_cursor::producer(bound) &&
+            local_cursor::slice_producer(bound.id) && !slice_sources_) {
+            slice_sources_ = true;
+            for (const auto owner : allocated_) prepare_slice_source(owner);
+        }
+        if (bound.builtin == Builtin::LinkedVersion) {
+            const auto* ver = plan_.dependencies ? plan_.dependencies->version(module_.image, token) : nullptr;
+            if (!ver) fail(current_, il_, 5, "missing linked version");
+            if (ver->constructs() && ins.op != 0x73) fail(current_, il_, 5, "constructor requires newobj");
+            if (!ver->constructs() && ins.op == 0x73) fail(current_, il_, 3, "newobj requires a constructor");
+            return;
+        }
         if (plan_.sequences.count(token) && local_cursor::consumer(bound) &&
             bound.signature.parameters.front().kind != Kind::QueryNumbers) {
             if (local_cursor::element_terminal(bound.id) && !element_collections_) {
@@ -2959,7 +3537,12 @@ private:
                 list_sources_ = true;
                 for (const auto owner : allocated_) prepare_list_source(owner);
             }
-            if (local_cursor::count_terminal(bound.id)) {
+            if (local_cursor::contains_terminal(bound.id)) {
+                if (!contains_sources_) {
+                    contains_sources_ = true;
+                    for (const auto owner : allocated_) prepare_contains_source(owner);
+                }
+            } else if (local_cursor::count_terminal(bound.id)) {
                 if (!count_sources_) {
                     count_sources_ = true;
                     for (const auto owner : allocated_) prepare_count_source(owner);
@@ -3012,6 +3595,11 @@ private:
         }
         if (bound.builtin == Builtin::Observer || async_dispose_slot(bound)) {
             if (ins.op != 0x6f || ins.constraint) fail(current_, il_, 5, "unsupported observer dispatch");
+            if (bound.builtin == Builtin::Observer && bound.owner == subscription && plan_.dependencies) {
+                size_t dispose_bytes = 0;
+                if (plan_.dependencies->bind_binary_io_dispose(module_, token, dispose_bytes) && dispose_bytes)
+                    charge_external(dispose_bytes);
+            }
             if ((bound.builtin == Builtin::Observer || async_disposals_) && !plan_.overrides.count(token)) {
                 auto targets = observer_targets(module_, bound);
                 for (const auto& target : targets) enqueue(target.second);
@@ -3147,6 +3735,8 @@ private:
               (bound.signature.parameters.size() == 1 || bound.signature.parameters.size() == 3)) &&
             !(bound.builtin == Builtin::LinkedLinkedList &&
               LinkedLinkedList::is_constructor(static_cast<LinkedLinkedList::Target>(bound.id))) &&
+            !(bound.builtin == Builtin::LinkedLazy && bound.signature.instance &&
+              bound.signature.result == Type{}) &&
             bound.builtin != Builtin::TaskValueCtor && bound.builtin != Builtin::IntList &&
             bound.builtin != Builtin::BitCollections &&
             bound.builtin != Builtin::IntMap &&
@@ -3200,7 +3790,8 @@ private:
             bound.builtin != Builtin::Rune && bound.builtin != Builtin::Segment &&
             !(bound.builtin == Builtin::SpanOperation &&
               (bound.owner.kind == Kind::IndexValue || bound.owner.kind == Kind::RangeValue)) &&
-            bound.builtin != Builtin::NativeIntegerCtor && bound.builtin != Builtin::ExceptionCtor) {
+            bound.builtin != Builtin::NativeIntegerCtor && bound.builtin != Builtin::ExceptionCtor &&
+            bound.builtin != Builtin::LinkedPriorityQueue) {
             if (bound.builtin != Builtin::None || (bound.method >> 24) != 6 ||
                 module_.image.methods[(bound.method & 0xffffffu) - 1].name != ".ctor") {
                 fail(current_, il_, 3, "newobj requires a constructor");
@@ -3223,6 +3814,8 @@ private:
                     if (element_collections_) prepare_element_collection(type);
                     if (list_sources_) prepare_list_source(type);
                     if (count_sources_) prepare_count_source(type);
+                    if (contains_sources_) prepare_contains_source(type);
+                    if (slice_sources_) prepare_slice_source(type);
                     if (enumeration_sources_) prepare_enumeration(type);
                     for (const auto tag : cursor_consumers_) prepare_cursor(type, tag);
                     for (const auto target : memory_manager_targets(module_, type)) enqueue(target);
@@ -3546,6 +4139,14 @@ private:
         else prepare_cursor_slots(owner, local_cursor::count_slots(module_, owner));
     }
 
+    void prepare_contains_source(uint32_t owner) {
+        prepare_cursor_slots(owner, local_cursor::contains_slots(module_, owner));
+    }
+
+    void prepare_slice_source(uint32_t owner) {
+        prepare_cursor_slots(owner, local_cursor::slice_slots(module_, owner));
+    }
+
     void prepare_cursor_slots(uint32_t owner, const local_cursor::Targets& targets) {
         if (targets.empty()) return;
         // Existing consumers can have requested the four ordinary slots
@@ -3666,13 +4267,59 @@ private:
         };
         materialize_struct(fn.signature.result);
         for (const auto type : fn.signature.parameters) materialize_struct(type);
+        const auto register_struct_type = [&](Type type) {
+            if (type.kind != Kind::Struct && type.kind != Kind::StructAddress && type.kind != Kind::StructArray) return;
+            const auto elem = type.kind == Kind::StructArray ? struct_element_token(type) : type.token;
+            if (closed_static_receiver({Kind::Struct, elem})) {
+                auto& layout = plan_.classes[elem];
+                layout.value_type = true;
+                layout.sealed = true;
+                return;
+            }
+            if (imported_static_value::projected({Kind::Struct, elem})) {
+                // Use the element's registered instance projection for all ranks.
+                // A second static projection would assign a different identity to
+                // nested values without a caller TypeRef, but reuse their field keys.
+                if (imports_ && imports_->materialize_value(plan_, elem)) return;
+                const auto found = module_.classes.find(elem);
+                if (found != module_.classes.end() && found->second.value_type) {
+                    plan_.classes.emplace(elem, found->second);
+                    if (imported_values_.insert(elem).second) {
+                        imported_static_value::materialize(module_, plan_, {Kind::Struct, elem}, imported_values_);
+                    }
+                    for (const auto nested_token : imported_values_) {
+                        if (!plan_.classes.count(nested_token)) {
+                            const auto nested = module_.classes.find(nested_token);
+                            if (nested != module_.classes.end() && nested->second.value_type)
+                                plan_.classes.emplace(nested_token, nested->second);
+                        }
+                    }
+                }
+            }
+        };
+        register_struct_type(fn.signature.result);
+        for (const auto type : fn.signature.parameters) register_struct_type(type);
         for (const auto type : fn.method_arguments) {
             if (local_enum_array(type) || enum_slot_storage(module_, type)) validate_enum_once(type.token);
             materialize_struct(type);
         }
+        auto prepare_lazy_slot = [&](Type type) {
+            if (type.kind != Kind::LazyRef || !plan_.dependencies) return;
+            try {
+                if (const auto* ts = plan_.dependencies->bind_lazy_tostring(module_, type)) {
+                    for (const auto& [rt, ov] : ts->tostring_overrides()) enqueue(ov);
+                }
+            } catch (const metadata::ParseError& error) {
+                fail(current_, il_, error.status == 4 ? 5 : error.status, error.reason);
+            }
+        };
+        prepare_lazy_slot(fn.signature.result);
+        for (const auto type : fn.signature.parameters) prepare_lazy_slot(type);
         for (const auto type : fn.locals) {
+            register_struct_type(type);
             if (local_enum_array(type) || local_nullable_enum(type)) validate_enum_once(type.token);
             materialize_struct(type);
+            prepare_lazy_slot(type);
         }
         if (!fn.owner_instance) initialize(fn.owner);
         decode(module_, fn);
@@ -3706,6 +4353,11 @@ private:
             }
             case 0x28: case 0x6f: case 0x73: case 0xfe06: case 0xfe07:
                 call(ins);
+                if (const auto bound_it = plan_.calls.find(ins.operand); bound_it != plan_.calls.end()) {
+                    register_struct_type(bound_it->second.owner);
+                    register_struct_type(bound_it->second.signature.result);
+                    for (const auto p : bound_it->second.signature.parameters) register_struct_type(p);
+                }
                 if (ins.op == 0xfe06 && (token >> 24) == 6 &&
                     delegate_needs_dispatch(module_.image.methods.at((token & 0xffffffu) - 1).flags)) {
                     virtual_addresses.push_back(token);
@@ -3893,6 +4545,11 @@ private:
             case 0xc2: case 0xc6:
             case 0x70: case 0x71: case 0x74: case 0x75: case 0x8d: case 0x8f:
             case 0x79: case 0x81: case 0x8c: case 0xa3: case 0xa4: case 0xa5: case 0xfe15: case 0xfe1c: {
+                if ((token >> 24) == 1 && module_.classes.count(token) && module_.classes.at(token).value_type) {
+                    register_struct_type({Kind::Struct, token});
+                    plan_.types[token] = {Kind::Struct, token};
+                    break;
+                }
                 if ((ins.op == 0xfe15 || ins.op == 0x71 || ins.op == 0x81 || ins.op == 0x70) &&
                     imported_values_.count(token)) {
                     plan_.types[token] = {Kind::Struct, token};
@@ -3901,16 +4558,24 @@ private:
                 const bool box = ins.op == 0x74 || ins.op == 0x75 || ins.op == 0x8c || ins.op == 0xa5 ||
                                  ins.op == 0x79 || ins.op == 0x71 || ins.op == 0x81;
                 if ((token >> 24) == 0x1b && (ins.op == 0x74 || ins.op == 0x75)) {
+                    const auto live_matrix = matrix_cast_spec(module_, token, arguments(), declaring_arguments());
+                    if (struct_matrix_rank(live_matrix)) {
+                        if (arguments_.count(key_) || plan_.types.count(token) ||
+                            (struct_element_token(live_matrix) >> 24) == 1 || closed_identity(live_matrix.token))
+                            ins.operand = 0xff000000u + static_cast<uint32_t>(plan_.types.size());
+                        plan_.types[ins.operand] = live_matrix;
+                        register_struct_type(live_matrix);
+                        break;
+                    }
                     const auto other = registered_spec(module_, plan_, token);
                     if (other.handle) {
                         other.publish(plan_, token);
                         break;
                     }
-                    const auto type = matrix_cast_spec(module_, token, arguments(), declaring_arguments());
-                    if (type != Type{}) {
+                    if (live_matrix != Type{}) {
                         if (arguments_.count(key_))
                             ins.operand = 0xff000000u + static_cast<uint32_t>(plan_.types.size());
-                        plan_.types[ins.operand] = type;
+                        plan_.types[ins.operand] = live_matrix;
                         break;
                     }
                 }
@@ -3935,6 +4600,17 @@ private:
                 if ((token >> 24) == 2 && (ins.op == 0x8c || ins.op == 0xa5 || ins.op == 0x74 || ins.op == 0x75)) {
                     if (const auto boxed = enum_box_type(token); boxed != Type{}) {
                         plan_.types[token] = boxed;
+                        break;
+                    }
+                }
+                if (ins.op == 0x8c && (token >> 24) == 2 && plan_.dependencies) {
+                    // A transient box retains both the local TypeDef and the exact
+                    // primitive storage kind. Do not overwrite the ldtoken projection.
+                    const auto* storage = enum_array_storage(module_, token);
+                    if (storage && storage->element != 8) {
+                        validate_enum_once(token);
+                        ins.operand = 0xff000000u + static_cast<uint32_t>(plan_.types.size());
+                        plan_.types.emplace(ins.operand, Type{storage->element_kind, token});
                         break;
                     }
                 }
@@ -3990,6 +4666,8 @@ private:
                                 plan_.dependencies->check_private_token(module_, token);
                             throw;
                         }
+                        if (type.kind == Kind::Delegate && type.token && (ins.op == 0x74 || ins.op == 0x75))
+                            prepare_delegate(type);
                         // ldtoken and sizeof can reference the very same TypeRef.
                         // A closed delegate's ldtoken keeps its registered
                         // reflection handle even when a cast uses the same TypeSpec.
@@ -4046,10 +4724,13 @@ private:
                         break;
                     }
                 }
-                // A type handle may flow to RunClassConstructor in another
-                // method. Queue the body for validation, never run it here.
+                // A type handle may flow to RunClassConstructor or FieldInfo.GetValue/SetValue
+                // in another method. Queue the body (and local bases) for validation, never run it here.
                 if (token >> 24 == 2 && type_handles_.insert(token).second && requests_initializer_) {
-                    initialize(token);
+                    for (auto cur = token; (cur >> 24) == 2 && module_.classes.count(cur);
+                         cur = module_.classes.at(cur).base) {
+                        initialize(cur);
+                    }
                 }
                 if (token >> 24 == 1 && runtime_type(module_, token & 0xffffffu, "Nullable`1")) {
                     plan_.types[token] = {Kind::TypeHandle, nullable_definition_id};
@@ -4165,6 +4846,13 @@ private:
                         break;
                     }
                 }
+                if (token >> 24 == 2 && plan_.dependencies) {
+                    if (const auto* storage = enum_array_storage(module_, token); storage && storage->element != 8) {
+                        validate_enum_once(token);
+                        plan_.types[token] = {storage->element_kind, token};
+                        break;
+                    }
+                }
                 if (token >> 24 == 1 || token >> 24 == 0x1b) {
                     if (member_query::registered_handle(module_, plan_, token)) {
                         plan_.types[token] = {Kind::TypeHandle, token};
@@ -4204,6 +4892,7 @@ private:
                                type != Type{Kind::DateFormatInfo} && type != Type{Kind::DateTime} &&
                                type != Type{Kind::DateTimeOffset} && type != Type{Kind::DateOnly} &&
                                type != Type{Kind::TimeOnly} && type != Type{Kind::GuidValue} &&
+                               type != Type{Kind::HashCode} &&
                                type != Type{Kind::Decimal} && type != Type{Kind::RuntimeType} &&
                                type != Type{Kind::Builder} && type != Type{Kind::IntList} &&
                                type != Type{Kind::Boolean} && type != Type{Kind::String} && type != Type{Kind::Object} &&
@@ -4248,6 +4937,24 @@ private:
                             prepare_bytes(token);
                             break;
                         }
+                    } else if (next.op == 0x28 && (next.operand >> 24) == 0x2b) {
+                        const auto spec_rid = next.operand & 0xffffffu;
+                        if (spec_rid && spec_rid <= module_.tables.count(43)) {
+                            const auto coded = module_.tables.get(43, spec_rid, 0);
+                            const auto ref_rid = coded >> 1;
+                            if ((coded & 1u) && ref_rid && ref_rid <= module_.tables.count(10) &&
+                                module_.tables.string(module_.tables.get(10, ref_rid, 1)) == "CreateSpan") {
+                                Call span_call;
+                                if (!(plan_.dependencies &&
+                                      plan_.dependencies->bind_span_data(module_, next.operand, span_call))) {
+                                    const auto bound = bind_call(module_, next.operand, current_);
+                                    if (bound.builtin == Builtin::CreateSpan && bound.id != 0) {
+                                        prepare_bytes(token);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (!plan_.data.count(token)) {
@@ -4280,6 +4987,7 @@ private:
     std::set<uint32_t> enum_signatures_;
     std::set<uint32_t> static_faults_;
     std::set<uint32_t> object_text_slots_;
+    std::set<uint32_t> object_version_slots_;
     std::map<uint32_t, uint32_t> finalizer_cache_;
     std::map<uint32_t, Type> order_slots_;
     std::set<uint32_t> constructed_; // exact newobj types, excluding inherited layouts
@@ -4290,6 +4998,8 @@ private:
     bool element_collections_ = false;
     bool list_sources_ = false;
     bool count_sources_ = false;
+    bool contains_sources_ = false;
+    bool slice_sources_ = false;
     bool enumeration_sources_ = false;
     const Module& module_;
     InstanceImports* imports_;
@@ -4300,6 +5010,8 @@ private:
     std::map<std::array<uint32_t, 3>, uint32_t> time_calls_;
     std::map<std::array<uint32_t, 3>, uint32_t> nullable_calls_;
     std::map<std::array<uint32_t, 3>, uint32_t> array_segment_calls_;
+    std::map<std::array<uint32_t, 3>, uint32_t> hash_code_calls_;
+    bool hash_code_dynamic_overrides_ = false;
     std::set<std::pair<uint32_t, uint32_t>> sites_;
     std::set<uint32_t> imported_values_;
     std::map<std::vector<uint64_t>, uint32_t> owners_;
@@ -4344,8 +5056,17 @@ Plan build_graph(const Module& module, const std::shared_ptr<ManagedCalls>& imag
     } catch (const ProjectAccessors&) {
         return project(true);
     } catch (const ir::Error& error) {
-        if (!images || error.status != 5 || error.image) throw;
-        return project(false);
+        if (!images || error.status != 5) throw;
+        if (!error.image) return project(false);
+        if (initializer_arguments || !images->contains_image(*error.image)) throw;
+        try {
+            return project(false);
+        } catch (const ir::Error& projected) {
+            if (projected.status != 5) throw;
+            throw error;
+        } catch (...) {
+            throw error;
+        }
     }
 }
 

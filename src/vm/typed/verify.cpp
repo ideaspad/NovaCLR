@@ -5,6 +5,7 @@
 #include "vm/typed/initializer_handle.h"
 #include "vm/typed/property_invoke.h"
 #include "vm/typed/parameter_invoke.h"
+#include "vm/typed/field_invoke.h"
 #include "vm/typed/member_base.h"
 #include "vm/typed/member_registry.h"
 #include "vm/typed/activity_tags.h"
@@ -22,6 +23,7 @@
 #include "vm/typed/linked_stack.h"
 #include "vm/typed/linked_queue.h"
 #include "vm/typed/linked_list_item.h"
+#include "vm/typed/linked_sorted_list.h"
 #include "vm/typed/linked_array_fill.h"
 #include "vm/typed/linked_string_reader.h"
 #include "vm/typed/list_interface.h"
@@ -29,6 +31,7 @@
 #include "vm/typed/linked_hash_set.h"
 #include "vm/typed/pair_collection.h"
 #include "vm/typed/linked_linked_list.h"
+#include "vm/typed/linked_priority_queue.h"
 #include "vm/typed/linked_type_query.h"
 #include "vm/typed/linked_decimal_calc.h"
 #include "bcl/net10/corelib.h"
@@ -38,6 +41,9 @@
 #include "vm/typed/linked_stopwatch.h"
 #include "vm/typed/linked_environment.h"
 #include "vm/typed/linked_random.h"
+#include "vm/typed/linked_version.h"
+#include "vm/typed/linked_binary_io.h"
+#include "vm/typed/linked_os.h"
 #include "vm/typed/linked_tuple_read.h"
 #include "vm/typed/linked_weak_ref.h"
 #include "vm/typed/linked_manifest.h"
@@ -47,13 +53,17 @@
 #include "vm/typed/linked_uri.h"
 #include "vm/typed/linked_crypto.h"
 #include "vm/typed/linked_json_writer.h"
+#include "vm/typed/linked_sha_hash.h"
+#include "vm/typed/linked_hmac_hash.h"
 #include "vm/typed/linked_span_transfer.h"
 #include "vm/typed/linked_span.h"
 #include "vm/typed/linked_bit_converter.h"
+#include "vm/typed/reference_span.h"
 #include "vm/typed/linked_sequence.h"
 #include "vm/typed/linq.h"
 #include "vm/typed/frame_map.h"
 #include "vm/typed/instance_imports.h"
+#include "vm/typed/delegate_variance.h"
 #include "vm/typed/imported_derived.h"
 #include "vm/typed/plan.h"
 #include "vm/typed/thread_static.h"
@@ -67,6 +77,8 @@
 #include "vm/typed/linked_nullable.h"
 #include "vm/typed/linked_kvp.h"
 #include "vm/typed/linked_array_segment.h"
+#include "vm/typed/linked_lazy.h"
+#include "vm/typed/linked_hash_code.h"
 #include "vm/typed/linked_time_comparer.h"
 #include "vm/typed/ambient.h"
 #include "vm/typed/array_handle.h"
@@ -420,7 +432,8 @@ bool bit_reference(Type type) {
 }
 
 bool comparer_slot(Type type) {
-    return type == int_order_slot || comparer_reference(type) || order_interface_receiver(type) != Type{};
+    return type == int_order_slot || comparer_reference(type) || order_interface_receiver(type) != Type{} ||
+           pq_extra_comparer_cli(type) != 0;
 }
 
 bool exact_reference(Type type) {
@@ -445,6 +458,8 @@ bool exact_reference(Type type) {
            type == Type{Kind::IntSortedSet} || type == Type{Kind::IntHashSet} || type == Type{Kind::IntCollection} ||
            type == Type{Kind::IntArrayBuilder} ||
            type == Type{Kind::IntSortedList} ||
+           pq_valid_type(type) ||
+           type == Type{Kind::IntStringSortedList} || type == Type{Kind::StringIntSortedList} ||
            type == Type{Kind::IntImmutableList} || type == Type{Kind::IntImmutableBuilder} ||
            type == PairCollection::contract ||
            (type.kind == Kind::IntMap && type.token && type.token <= map_immutable_interface) ||
@@ -484,6 +499,7 @@ bool exact_reference(Type type) {
            type == Type{Kind::DateZoneInfo} ||
            type == Type{Kind::ZoneRule} ||
            (type.kind == Kind::SyncPrimitive && sync_primitive::valid(type.token)) ||
+           type.kind == Kind::LazyRef ||
            (type.kind == Kind::XmlSettings && type.token < xml_settings_count) ||
            type == Type{Kind::SqlByteBuffer} || type == Type{Kind::SqlCharBuffer} ||
            managed_stack::supported(type) ||
@@ -616,11 +632,13 @@ Type value_address(Type type) {
     case Kind::ConfiguredAwaiter: return {Kind::ConfiguredAwaiterAddress, type.token};
     case Kind::AsyncMachine: return {Kind::AsyncMachineAddress, type.token};
     case Kind::TaskInline: return {Kind::TaskInlineAddress, type.token};
+    case Kind::InlineBuffer: return {Kind::InlineBufferAddress, type.token};
     case Kind::ValueTaskInt: return {Kind::ValueTaskAddress, type.token};
     case Kind::IntListEnumerator: return {Kind::IntListEnumeratorAddress, type.token};
     case Kind::LinkedListEnumerator: return {Kind::LinkedListEnumeratorAddress, type.token};
     case Kind::IntPair: return {Kind::IntPairAddress, type.token};
     case Kind::ClosedPair: return {Kind::ClosedPairAddress, type.token};
+    case Kind::HashCode: return {Kind::HashCodeAddress};
     case Kind::MapCursor: return {Kind::MapCursorAddress, type.token};
     case Kind::Memory: return {Kind::MemoryAddress};
     case Kind::ReadOnlyMemory: return {Kind::ReadOnlyMemoryAddress};
@@ -760,6 +778,7 @@ bool local_value(Type type) {
         type.kind == Kind::ConfiguredTask || type.kind == Kind::ConfiguredAwaiter ||
         type.kind == Kind::AsyncBuilder) return true;
     if (type.kind == Kind::TaskInline || type.kind == Kind::TaskSpan) return true;
+    if (type.kind == Kind::InlineBuffer) return true;
     if (type == Type{Kind::StringInfo} || type == Type{Kind::TextElementEnumerator} ||
         type == Type{Kind::IdnMapping}) return true;
     if (type.kind == Kind::WebEncoder || type == Type{Kind::UnicodeRangeArray}) return true;
@@ -844,10 +863,12 @@ bool transient(Type type) {
     if (type.kind == Kind::LiteralOwner || type.kind == Kind::DecimalAddress || type.kind == Kind::DateTimeAddress ||
         type.kind == Kind::TaskAwaiterAddress || type.kind == Kind::ValueTaskAddress ||
         type.kind == Kind::TaskInlineAddress || type.kind == Kind::TaskElementAddress ||
+        type.kind == Kind::InlineBufferAddress ||
         type.kind == Kind::TaskSpanAddress ||
         type.kind == Kind::IntListEnumeratorAddress ||
            type.kind == Kind::LinkedListEnumeratorAddress ||
-           type.kind == Kind::IntPairAddress || type.kind == Kind::ClosedPairAddress || type.kind == Kind::MapCursorAddress ||
+           type.kind == Kind::IntPairAddress || type.kind == Kind::ClosedPairAddress ||
+           type.kind == Kind::HashCodeAddress || type.kind == Kind::MapCursorAddress ||
         type.kind == Kind::TimeSpanAddress || type.kind == Kind::NullableBoolAddress) return true;
     if (type.kind == Kind::BufferCursorAddress) return true;
     if (type.kind == Kind::VoidType || type.kind == Kind::PinPointer ||
@@ -936,9 +957,11 @@ struct Slot {
     bool slot_address = false; // Direct ldarga/ldloca, not a field or array element.
     uint32_t boxed_enum = 0; // Retain identity only while every incoming path proves it.
     uint32_t linked_box = 0; // Exact CoreLib TypeDef of a private interface receiver.
-    // Primitive IConvertible sources use the low bits. Rune participates
-    // only in the span formatting interfaces.
+    // Primitive IConvertible sources use the low bits. TimeOnly and TimeSpan
+    // support formatting. Rune supports formatting and comparison.
+    static constexpr uint16_t time_only_box = 1u << 14;
     static constexpr uint16_t rune_box = 1u << 15;
+    static constexpr uint16_t time_span_box = 1u << 13;
     uint16_t box_sources = 0; // Proven application receiver kinds. Zero includes unknown or null.
     bool zero = false; // Proven ldc.i4.0 or its native conversion.
     bool writable_rest = false; // Only a projected tuple field of a writable slot.
@@ -957,6 +980,7 @@ struct Slot {
     uint8_t numeric_argument = 0; // Exact local declaration for forwarding a numeric reference.
     bool default_order = false; // Unaddressed IComparer<int> local proven to hold the singleton or null.
     JsonSlice json_slice = JsonSlice::Whole;
+    uint32_t enum_conflict = UINT32_MAX; // Unreadable until the next direct store.
 };
 
 Slot exception_slot(Type type) {
@@ -1620,7 +1644,8 @@ public:
                 !sig.instance && !declaring.generic && plan_.entry != method_.token &&
                 (closed_kickoff || indirect::equal(sig, module_.signature(method_.token)));
             if ((parameter && !linked_this && !tuple_parameter && !task_parameter && local_value(type) &&
-                 !list_container(type.kind) && !ref_queue(type) && type != Type{Kind::TaskValue} &&
+                 !list_container(type.kind) && !ref_queue(type) && !sorted_list_kind(type.kind) &&
+                 type != Type{Kind::TaskValue} &&
                  !(list_method && type == list_type) && !vector_slot(type) && !local_static_slot(type) &&
                  !(sequence_slot && (type == Type{Kind::IntEnumerable} || type == Type{Kind::SystemArray} ||
                                     (type == Type{Kind::IntList} && !method_.calling_convention &&
@@ -1661,7 +1686,8 @@ public:
                  type.kind != Kind::GeometryValue &&
                  type.kind != Kind::BufferCursor && type.kind != Kind::NullableNumeric &&
                  type.kind != Kind::NullableStruct && type.kind != Kind::InteropValue &&
-                 type.kind != Kind::TaskAwaiter && type.kind != Kind::TaskInline && type.kind != Kind::AsyncMachine &&
+                 type.kind != Kind::TaskAwaiter && type.kind != Kind::TaskInline && type.kind != Kind::InlineBuffer &&
+                 type.kind != Kind::AsyncMachine &&
                  type.kind != Kind::ValueTaskInt &&
                  type.kind != Kind::AmbientValue &&
                  type.kind != Kind::SpinValue &&
@@ -1693,8 +1719,9 @@ public:
                  (linked_ && method_.type == "System.Type" && valid_linked_internal(*linked_)));
             const bool machine_this = move_next && initial.variables.empty();
             const bool field_parameter = parameter && struct_field_borrow::projected(type) && !linked_ &&
-                plan_.entry != method_.token && !sig.instance && !method_.calling_convention &&
-                method_.signature_size && (method_.flags & 0x10u);
+                plan_.entry != method_.token && method_.signature_size &&
+                ((!sig.instance && !method_.calling_convention && (method_.flags & 0x10u)) ||
+                 (sig.instance && integer_instance_method(module_, method_)));
             // Only a direct, nongeneric static MethodDef can receive a
             // writable handler borrow. directions() checked the exact
             // signature, Param flags and custom attributes of this method.
@@ -1706,7 +1733,7 @@ public:
             const bool kvp_ref_param = parameter && !linked_ && !function_.origin &&
                 plan_.entry != method_.token && !sig.instance && (method_.flags & 0x10u) &&
                 (type.kind == Kind::ClosedPairAddress || type.kind == Kind::IntPairAddress ||
-                 type.kind == Kind::ReferenceAddress);
+                 type.kind == Kind::HashCodeAddress || type.kind == Kind::ReferenceAddress);
             if (type.kind == Kind::Function || type.kind == Kind::SpanAddress ||
                 (transient(type) && !wide_reference(type) && !typed_local && !type_local && !machine_this &&
                  !field_parameter && !handler_parameter && !kvp_ref_param)) {
@@ -1733,9 +1760,11 @@ public:
                                              read_only ? Access::ReadOnly : Access::Writable});
                 auto& ref = initial.variables.back();
                 if (out) ref.out_argument = static_cast<uint8_t>(index + 1);
-                if (tagged_reference(type)) ref.address_element = static_cast<uint8_t>(type.token);
-                const bool local_float = linked_float_address(type) && !sig.instance && !method_.calling_convention &&
-                    method_.signature_size && !function_.origin && !function_.owner_instance;
+                if (tagged_reference(type) || floating_reference(type)) ref.address_element = static_cast<uint8_t>(type.token);
+                const bool local_float = linked_float_address(type) && method_.signature_size &&
+                    !function_.origin && !function_.owner_instance &&
+                    ((!sig.instance && !method_.calling_convention) ||
+                     (sig.instance && integer_instance_method(module_, method_)));
                 if (parameter && index < 255 && (tagged_reference(type) || type == linked_u4_address ||
                                                  narrow_integer_reference(type) || local_float))
                     ref.numeric_argument = static_cast<uint8_t>(index + 1);
@@ -1871,7 +1900,7 @@ private:
 
     static bool kvp_reference_param(Type type) {
         return type.kind == Kind::ClosedPairAddress || type.kind == Kind::IntPairAddress ||
-               type.kind == Kind::ReferenceAddress;
+               type.kind == Kind::HashCodeAddress || type.kind == Kind::ReferenceAddress;
     }
 
     static bool directional_reference(Type type) {
@@ -1916,10 +1945,10 @@ private:
 
         const bool boolean_ctor = sig.instance && method.name == ".ctor" &&
             std::find(sig.parameters.begin(), sig.parameters.end(), boolean_address) != sig.parameters.end();
-        const bool integer_instance = sig.instance && tagged_integer_parameters(sig) && integer_instance_method(module_, method);
+        const bool integer_instance = sig.instance && delegate_borrow_parameters(sig) && integer_instance_method(module_, method);
         const bool has_directional = std::any_of(sig.parameters.begin(), sig.parameters.end(), [&](Type type) {
             return directional_reference(type) ||
-                   (!sig.instance && !method.calling_convention && linked_float_address(type));
+                   (((!sig.instance && !method.calling_convention) || integer_instance) && linked_float_address(type));
         });
         const bool has_kvp_ref = !sig.instance && (method.flags & 0x10u) &&
             std::any_of(sig.parameters.begin(), sig.parameters.end(), kvp_reference_param);
@@ -2192,8 +2221,6 @@ private:
             return id;
         }
         switch (type.kind) {
-        case Kind::IntListEnumerator:
-            return type == string_hash_iterator ? (0x80000000u | static_cast<uint32_t>(type.kind)) : 0u;
         case Kind::Span: case Kind::ReadOnlySpan: case Kind::ReadOnlyObjectSpan: case Kind::ObjectSpan:
         case Kind::Segment: case Kind::SegmentEnumerator: case Kind::StringSegment:
         case Kind::SingleSpan: case Kind::ReadOnlySingleSpan:
@@ -2201,10 +2228,12 @@ private:
         case Kind::Memory: case Kind::ReadOnlyMemory: case Kind::MemoryHandle:
         case Kind::AsyncMachine: case Kind::AsyncBuilder: case Kind::ConfiguredTask:
         case Kind::ConfiguredAwaiter: case Kind::TaskAwaiter: case Kind::ValueTaskInt:
-        case Kind::TaskInline: case Kind::TaskSpan: case Kind::InteropValue:
+        case Kind::TaskInline: case Kind::InlineBuffer: case Kind::TaskSpan: case Kind::InteropValue:
         case Kind::Function: case Kind::DelegateEnumerator: case Kind::VbCursor:
         case Kind::ReflectionScope: case Kind::LinkedListEnumerator:
             return 0x80000000u | static_cast<uint32_t>(type.kind);
+        case Kind::IntListEnumerator:
+            return type == string_hash_iterator ? (0x80000000u | static_cast<uint32_t>(type.kind)) : 0u;
         default:
             return 0;
         }
@@ -2543,6 +2572,7 @@ private:
             reject("invalid async slot");
         }
         if ((type.kind == Kind::TaskInline && !task_inline_type(module_, type.token)) ||
+            (type.kind == Kind::InlineBuffer && !inline_buffer_valid(type.token)) ||
             (type.kind == Kind::TaskSpan && type.token > 1)) {
             reject("invalid task storage type");
         }
@@ -2577,6 +2607,7 @@ private:
         if ((type.kind == Kind::ZoneRule || type.kind == Kind::ZoneRuleArray ||
              type.kind == Kind::ZoneTransition) && type.token) reject("invalid time zone rule type");
         if (type.kind == Kind::SyncPrimitive && !sync_primitive::valid(type.token)) reject("invalid synchronization type");
+        if (type.kind == Kind::LazyRef && !lazy_ref_valid(module_, type.token)) reject("invalid lazy type");
         if (type.kind == Kind::SpinValue && (type.token != 1 && type.token != 2)) reject("invalid spin type");
         if (type.kind == Kind::XmlSettings && type.token >= xml_settings_count) {
             reject("invalid XML settings type");
@@ -2610,6 +2641,7 @@ private:
               type.kind == Kind::ReadOnlyBuilder ||
               (type.kind == Kind::IntList && !list_interface::view(type)) ||
               (list_container(type.kind) && !set_interface::view(type) && !stack_value_type(type)) ||
+              sorted_list_kind(type.kind) ||
               (type.kind == Kind::IntListEnumerator && type.token > static_cast<uint32_t>(IteratorFamily::StringHash)) ||
               (type.kind == Kind::StringList && type.token > 1) || closed_list({type.kind}) ||
               type.kind == Kind::StringQueue || type.kind == Kind::ObjectQueue ||
@@ -2660,6 +2692,13 @@ private:
         }
         const auto element_token = struct_element_token(type);
         if (closed_static_receiver({Kind::Struct, element_token})) {
+            root_layout({Kind::Struct, element_token});
+            return;
+        }
+        if (imported_static_value::projected({Kind::Struct, element_token})) {
+            const auto& element = lookup(module_.classes, element_token);
+            if (!element.value_type || element.generic || element.is_interface)
+                reject("invalid imported struct array element");
             root_layout({Kind::Struct, element_token});
             return;
         }
@@ -2731,7 +2770,8 @@ private:
     }
 
     static bool gc_object_argument(const Call& target, Type value) {
-        const bool wrapper = value.kind == Kind::WeakTarget && root_bind::reference(value);
+        const bool wrapper = (value.kind == Kind::WeakTarget && root_bind::reference(value)) ||
+                             value.kind == Kind::LazyRef;
         const bool builder = value == Type{Kind::Builder};
         const bool writer = value == io_record::string_writer || value == io_record::writer;
         const bool random = value == Type{Kind::RandomValue};
@@ -2764,6 +2804,11 @@ private:
                    (receiver == Type{Kind::IntComparer} && actual == int_order_slot) ||
                    (!linked_ && actual.kind == Kind::Object && order_implementation(module_, receiver, actual.token));
         }
+        if (const auto extra_cli = pq_extra_comparer_cli(expected)) {
+            return actual == expected || actual.kind == Kind::Null ||
+                   (extra_cli == 0x0e && actual == Type{Kind::StringComparer});
+        }
+        if (expected == root_object && pq_valid_type(actual)) return true;
         if (clone_contract(expected)) {
             if (actual.kind == Kind::Object)
                 return expected == actual || imported_interface_match(module_, expected.token, actual.token);
@@ -2822,6 +2867,9 @@ private:
             actual == Type{Kind::LegacyCollection})) return true;
         if (expected.kind == Kind::SyncPrimitive && actual.kind == Kind::SyncPrimitive)
             return sync_primitive::accepts(expected.token, actual.token);
+        if (expected.kind == Kind::LazyRef && actual.kind == Kind::LazyRef)
+            return lazy_ref_accepts(expected, actual);
+        if (expected == root_object && actual.kind == Kind::LazyRef) return true;
         if (expected == Type{Kind::IoRecord, network_option::header_values} &&
             (actual == Type{Kind::StringArray} || actual == Type{Kind::LinkedList, 14}))
             return true;
@@ -2858,6 +2906,8 @@ private:
         // Only erase to System.Array. A concrete vector or matrix must still
         // pass a checked cast before a typed element access or return.
         if (expected == Type{Kind::SystemArray} && concrete_array(actual)) return true;
+        if (expected == root_object && (actual.kind == Kind::StructArray || actual.kind == Kind::SystemArray))
+            return true;
         if (reference_matrix(expected) && reference_matrix(actual)) return module_.assignable(expected, actual);
         if ((expected == Type{Kind::IntEnumerable} || expected == queryable::sequence ||
              expected == queryable::untyped) &&
@@ -2883,6 +2933,11 @@ private:
             return module_.assignable(expected, actual);
         if (expected == Type{Kind::ExceptionList, 1}) {
             return module_.assignable(expected, actual);
+        }
+        if (expected.kind == Kind::Delegate && actual.kind == Kind::Delegate &&
+            expected.token && actual.token) {
+            return expected.token == actual.token ||
+                   delegate_variant_assignable(module_, expected.token, actual.token);
         }
         if (exact_reference(expected) || exact_reference(actual)) {
             return exact_reference(expected) && (actual == expected || actual.kind == Kind::Null);
@@ -2940,7 +2995,7 @@ private:
         return join(slot, other, target);
     }
 
-    bool join(Slot& slot, const Slot& other, uint32_t target) {
+    bool join(Slot& slot, const Slot& other, uint32_t target, size_t variable = SIZE_MAX) {
         if (slot.type.kind == Kind::Void) {
             return false;
         }
@@ -3092,6 +3147,29 @@ private:
                 changed = true;
             }
         }
+        if (slot.enum_conflict == UINT32_MAX && other.enum_conflict != UINT32_MAX) {
+            slot.enum_conflict = other.enum_conflict;
+            changed = true;
+        }
+        if (slot.boxed_enum != other.boxed_enum &&
+            (format_box(slot) || format_box(other))) {
+            // A loop temporary may meet its initial object slot on a back edge.
+            // Defer only for an unaliased local with a verified storage shape.
+            // The declared GC root stays live, but only a store can restore a readable value.
+            if (variable == SIZE_MAX || variable < arguments_ || linked_ || declared_[variable] != root_object ||
+                slot.type != root_object || other.type != root_object || (slot.boxed_enum && other.boxed_enum) ||
+                !plan_.enum_underlying.count(slot.boxed_enum ? slot.boxed_enum : other.boxed_enum))
+                fail(method_.token, target, 5, "ambiguous boxed enum storage at join");
+            if (slot.enum_conflict == UINT32_MAX) {
+                charge(function_.code.size());
+                for (const auto& ins : function_.code) {
+                    if ((ins.op == 0x12 || ins.op == 0xfe0d) && ins.operand == variable - arguments_)
+                        fail(method_.token, target, 5, "ambiguous boxed enum storage at join");
+                }
+                slot.enum_conflict = target;
+                changed = true;
+            }
+        }
         if (slot.boxed_enum && slot.boxed_enum != other.boxed_enum) {
             slot.boxed_enum = 0;
             changed = true;
@@ -3180,7 +3258,7 @@ private:
                 changed |= join_operand(saved, incoming, i, target);
             }
             for (size_t i = 0; i < saved.variables.size(); ++i) {
-                changed |= join(saved.variables[i], incoming.variables[i], target);
+                changed |= join(saved.variables[i], incoming.variables[i], target, i);
             }
         }
         if (changed && !entry.queued) {
@@ -3337,13 +3415,21 @@ private:
         state_.stack.push_back(slot);
     }
 
-    enum class Use { Value, ConstructorReceiver, ClearReference, Discard, RvaSpan };
+    // Non-Int32 enums use the linked formatter. A normal box validated
+    // against the plan also supports typed casts, equality and unboxing.
+    bool format_box(const Slot& slot) const {
+        return slot.boxed_enum && !enum_type(module_, slot.boxed_enum);
+    }
+
+    enum class Use { Value, ConstructorReceiver, ClearReference, Discard, RvaSpan, EnumText };
 
     Slot pop(Use use = Use::Value) {
         if (state_.stack.empty()) {
             reject("stack underflow");
         }
         const auto value = state_.stack.back();
+        if (use != Use::EnumText && format_box(value) && !plan_.enum_underlying.count(value.boxed_enum))
+            reject("unsupported use of boxed enum storage", 5);
         if (value.type.kind == Kind::RvaBytes && use != Use::RvaSpan) {
             reject("unsupported use of static data address", 5);
         }
@@ -3384,6 +3470,18 @@ private:
     }
 
     Slot take_declared(Type expected, bool destination = false) {
+        if (!linked_ && struct_field_borrow::projected(expected) && !state_.stack.empty() &&
+            state_.stack.back().type.kind == Kind::ReferenceAddress) {
+            auto ref = pop(Use::ClearReference);
+            const auto pointee = struct_field_borrow::pointee(expected);
+            if (!ref.origin || ref.origin > declared_.size() || declared_[ref.origin - 1] != pointee ||
+                ref.lifetime == Lifetime::None || ref.access == Access::Direct)
+                reject("invalid reference slot argument");
+            if (!destination && state_.variables.at(ref.origin - 1).type.kind == Kind::Void)
+                reject("read through uninitialized address");
+            ref.type = expected;
+            return ref;
+        }
         // A Single[] element keeps its distinct GC root kind at run time.
         // Project only an exact ldelema into a scoped float& declaration.
         if (!linked_ && expected == Type{Kind::NativeAddress, 12} && !state_.stack.empty() &&
@@ -3544,7 +3642,8 @@ private:
             reject("unsupported decimal interface box", 5);
         const auto self = take(root_object);
         if (self.type != root_object || !self.box_sources ||
-            (comparable ? self.box_sources != Slot::rune_box : !format && (self.box_sources & Slot::rune_box)))
+            (comparable ? self.box_sources != Slot::rune_box :
+             !format && (self.box_sources & (Slot::rune_box | Slot::time_only_box | Slot::time_span_box))))
             reject("unproven boxed interface receiver", 5);
         if (format) {
             for (const auto& primitive : linked_convertible::types) {
@@ -3570,6 +3669,8 @@ private:
             reject("invalid variable index");
         }
         const auto position = arg ? index : arguments_ + index;
+        if (!store && state_.variables[position].enum_conflict != UINT32_MAX)
+            fail(method_.token, state_.variables[position].enum_conflict, 5, "ambiguous boxed enum storage at join");
         if (linked_ && arg && !index && store && linked_->rune_last_utf8()) {
             state_.variables[0] = rune_suffix();
             return;
@@ -3691,6 +3792,9 @@ private:
         if (declared_[position].kind == Kind::TaskInline && !address) {
             reject("inline task storage cannot be copied", 5);
         }
+        if (declared_[position].kind == Kind::InlineBuffer && !address) {
+            reject("inline buffer storage cannot be copied", 5);
+        }
         auto& variable = state_.variables[position];
         if (linked_ && address) {
             linked_address(function_.code[pc], arg, position);
@@ -3716,6 +3820,32 @@ private:
             return;
         }
         if (address && projected) {
+            if (const auto enum_tag = enum_slot_storage(module_, declared_[position])) {
+                bool format_consumer = false;
+                for (size_t next = pc + 1; next < function_.code.size() && next <= pc + 4; ++next) {
+                    const auto& cand = function_.code[next];
+                    if (cand.op == 0x6f && cand.constraint == declared_[position].token) {
+                        const auto found = plan_.calls.find(cand.operand);
+                        format_consumer = found != plan_.calls.end() &&
+                            enum_constrained_format(found->second) &&
+                            found->second.owner.token == declared_[position].token;
+                        break;
+                    }
+                    const auto opcode = cand.op;
+                    if ((opcode >= 0x02 && opcode <= 0x09) || opcode == 0x0e || opcode == 0x11 ||
+                        (opcode >= 0x14 && opcode <= 0x20) || opcode == 0x72 || opcode == 0x7e ||
+                        opcode == 0x28 || opcode == 0xfe09 || opcode == 0xfe0c) continue;
+                    break;
+                }
+                if (format_consumer) {
+                    const Type pointer{enum_tag >= 10 ? Kind::NativeAddress : Kind::ByRef, declared_[position].token};
+                    push({pointer, Lifetime::Frame, Access::Writable, false, position + 1});
+                    state_.stack.back().slot_address = true;
+                    return;
+                }
+                if (arg) reject("unsupported enum parameter address", 5);
+                if (enum_tag != 8) reject("unsupported enum local address", 5);
+            }
             if (arg && declared_[position].token == 9) reject("unsupported UInt32 parameter address", 5);
             if (arg && enum_slot_storage(module_, declared_[position])) reject("unsupported enum parameter address", 5);
             if (arg && declared_[position].token == 2) reject("unsupported Boolean parameter address", 5);
@@ -3724,7 +3854,10 @@ private:
             const bool closed_init = pc + 1 < function_.code.size() && !function_.method_arguments.empty() &&
                 function_.code[pc + 1].op == 0xfe15 && (function_.code[pc + 1].operand >> 24) == 0xff &&
                 lookup(plan_.types, function_.code[pc + 1].operand) == declared_[position];
-            if ((tag == 0x04 || tag == 0x05) && !closed_init &&
+            const bool linked_span_ctor = pc + 1 < function_.code.size() && function_.code[pc + 1].op == 0x73 &&
+                plan_.linked_calls.count(function_.code[pc + 1].operand) &&
+                plan_.linked_calls.at(function_.code[pc + 1].operand)->root().borrowed_element_ctor();
+            if ((tag == 0x04 || tag == 0x05) && !closed_init && !linked_span_ctor &&
                 (plan_.linked_calls.empty() || !linked_byte_consumer(pc, tag))) {
                 // Narrow addresses can only reach a direct typed consumer.
                 // Only allow simple loads while preparing its arguments.
@@ -4125,7 +4258,7 @@ private:
         uint32_t local_method = 0;
         const auto sig = invocation(ctor.owner.token, local_method);
         const auto& parameters = target.signature.parameters;
-        if (tagged_integer_parameters(target.signature) && !tagged_integer_parameters(sig))
+        if (delegate_borrow_parameters(target.signature) && !delegate_borrow_parameters(sig))
             reject("integer delegate requires a matching reference parameter", 5);
         if ((ctor.owner.token >> 24) == 0x1b && ctor.id != sig.parameters.size() + 1) {
             reject("invalid delegate arity tag");
@@ -4174,7 +4307,7 @@ private:
                 reject("generic delegate requires exact return type");
             }
         }
-        if (tagged_integer_parameters(sig)) {
+        if (delegate_borrow_parameters(sig)) {
             // Invoke carries direction flags of its own. Accept only exact
             // local targets whose verified body honours those same borrows.
             if (!local_method || imported || target.specialization || target.method != pointer.token ||
@@ -4212,11 +4345,26 @@ private:
             return;
         }
         const bool closed_static = !target.signature.instance && parameters.size() == sig.parameters.size() + 1;
+        // Method-group delegate conversion allows reference-type return
+        // covariance and parameter contravariance; value types stay exact.
+        const auto compatible_result = [&](Type delegate_result, Type method_result) {
+            return delegate_result == method_result ||
+                   (variant_reference_type(delegate_result) && variant_reference_type(method_result) &&
+                    accepts(delegate_result, method_result));
+        };
+        const auto compatible_parameter = [&](Type delegate_param, Type method_param) {
+            return delegate_param == method_param ||
+                   (variant_reference_type(delegate_param) && variant_reference_type(method_param) &&
+                    accepts(method_param, delegate_param));
+        };
+        const size_t offset = closed_static ? 1 : 0;
+        bool params_match = parameters.size() == sig.parameters.size() + offset;
+        for (size_t i = 0; params_match && i < sig.parameters.size(); ++i) {
+            params_match = compatible_parameter(sig.parameters[i], parameters[offset + i]);
+        }
         // A closed static delegate supplies the first formal parameter
         // itself. Null is a valid bound value and does not imply open form.
-        if (!sig.instance || sig.result != target.signature.result ||
-            !std::equal(sig.parameters.begin(), sig.parameters.end(),
-                        parameters.begin() + (closed_static ? 1 : 0), parameters.end())) {
+        if (!sig.instance || !compatible_result(sig.result, target.signature.result) || !params_match) {
             reject("delegate target signature mismatch");
         }
         if (target.signature.instance) {
@@ -4486,6 +4634,21 @@ private:
                     ll->call.id != target.id || ll->call.owner != target.owner ||
                     !indirect::equal(ll->call.signature, target.signature))
                     reject("invalid constrained LinkedList enumerator call");
+                return;
+            }
+            if (enum_constrained_format(target)) {
+                if (linked_ || ins.op != 0x6f || ins.implementation || ins.operand >> 24 != 0xfd ||
+                    plan_.image != &module_.image ||
+                    !bind_constrained_enum_format(module_, target.method, ins.constraint, original) ||
+                    !same_binding(original, target))
+                    reject("invalid constrained enum formatter");
+                if (plan_.dependencies) {
+                    linked_operand(ins, 0x6f, target.method, ins.constraint);
+                    if (!plan_.dependencies->interpolation(module_.image, target.method, ins.constraint, 0))
+                        reject("missing constrained enum formatter", 5);
+                } else if (!enum_type(module_, ins.constraint)) {
+                    reject("missing constrained enum formatter", 5);
+                }
                 return;
             }
             if (target.builtin == Builtin::MathScalar &&
@@ -4941,6 +5104,10 @@ private:
         case Builtin::MathScalar: return permits({Kind::NativeAddress}, {});
         case Builtin::Decimal: return permits({Kind::DecimalAddress}, {});
         case Builtin::TaskSpan: return permits({Kind::TaskInlineAddress}, {Kind::TaskElementAddress});
+        case Builtin::InlineArray:
+            return permits({Kind::InlineBufferAddress},
+                           {Kind::NarrowElementAddress, Kind::ByteAddress, Kind::SingleAddress,
+                            Kind::NativeAddress, Kind::StructReferenceAddress});
         case Builtin::RuntimeHelper:
             if (checked_reference::matches(target))
                 return permits({Kind::ByteAddress, Kind::ByRef, Kind::RuntimeType}, {Kind::ByteAddress, Kind::ByRef});
@@ -4973,7 +5140,7 @@ private:
         case Builtin::Dynamic:
             return permits({Kind::RuntimeType, Kind::ReferenceAddress}, {Kind::RuntimeType});
         case Builtin::EnumOperation:
-            return permits({Kind::RuntimeType, Kind::ReferenceAddress}, {Kind::RuntimeType});
+            return permits({Kind::RuntimeType, Kind::ReferenceAddress, Kind::InvariantCulture}, {Kind::RuntimeType});
         case Builtin::ImageQuery:
         case Builtin::TypeProperty:
             return permits({Kind::RuntimeType}, {Kind::RuntimeType});
@@ -5309,6 +5476,7 @@ private:
         case Builtin::ProcessStart:
         case Builtin::TaskValueCtor:
         case Builtin::TaskSpan:
+        case Builtin::InlineArray:
         case Builtin::IntImmutableArray:
         case Builtin::DbNullValue:
         case Builtin::IntList:
@@ -5580,11 +5748,13 @@ private:
                 type == db_common::project(db_common::TableMap)) break;
             if (type == Type{Kind::DateZoneInfo}) break;
             if (type.kind == Kind::SyncPrimitive && sync_primitive::lazy(type.token)) break;
+            if (type.kind == Kind::LazyRef) break;
             if (type == Type{Kind::IoRecord, network_option::CookieValue}) break;
             if (type.kind == Kind::IoRecord && network_option::header_text(type.token)) break;
             if (type.kind == Kind::BoxedStruct) break;
             if (type == root_object && (state_.stack.back().boxed_geometry || state_.stack.back().database_value ||
-                                        state_.stack.back().may_be_boxed)) break;
+                                        state_.stack.back().may_be_boxed ||
+                                        (state_.stack.back().box_sources & (Slot::time_only_box | Slot::time_span_box)))) break;
             if (type == Type{Kind::MaskedText}) break;
             if (json_tree::valid(type)) break;
             if (!tuple_handle(type) && !io_record::tar::entry(type) && type != io_record::zip_entry && type != io_record::string_writer &&
@@ -5618,6 +5788,8 @@ private:
                 type != Type{Kind::SocketAddress} &&
                 type != Type{Kind::IPAddress} && type != Type{Kind::HttpMethod} &&
                 type != Type{Kind::DesignCommand} && !endpoint_kind(type.kind) &&
+                !(type.kind == Kind::AppDomain && valid_handle(type) &&
+                  runtime_type(module_, type.token & 0xffffffu, "Version")) &&
                 type != dynamic_detail::call_info && !default_event(type)) return false;
             break;
         case Builtin::ObjectEquals:
@@ -5633,6 +5805,8 @@ private:
                 type != Type{Kind::SocketAddress} &&
                 type != Type{Kind::IPAddress} && type != Type{Kind::HttpMethod} &&
                 type != Type{Kind::DesignCommand} && !endpoint_kind(type.kind) &&
+                !(type.kind == Kind::AppDomain && valid_handle(type) &&
+                  runtime_type(module_, type.token & 0xffffffu, "Version")) &&
                 type != dynamic_detail::call_info && !default_event(type)) return false;
             break;
         default: return false;
@@ -5768,7 +5942,9 @@ private:
             const bool comparer = opcode == 0x6f && linked_ && linked_->time_comparer() &&
                 (original >> 24 == 10 || original >> 24 == 6);
             const bool concrete = !linked_ && opcode == 0x6f && original >> 24 == 10 &&
-                                  ins.operand >> 24 == 0xfd && constraint >> 24 == 1;
+                                  ins.operand >> 24 == 0xfd &&
+                                  (constraint >> 24 == 1 ||
+                                   (constraint >> 24 == 2 && enum_storage_tag(module_, constraint)));
             if ((!concrete && ((!variable && !comparer && opcode != 0x28) || constraint >> 24 != 27)) ||
                 (!comparer && original >> 24 != 43 && original >> 24 != 10) ||
                 method_.il_size - ins.il < 11 || reader.read8(at) != 0xfe || reader.read8(at + 1) != 0x16 ||
@@ -6780,7 +6956,8 @@ private:
             if (!self.current_this || self.type != linked_->receiver ||
                 self.uninitialized_this != early || state_.needs_ctor != early)
                 reject("invalid exception field receiver");
-            const auto bit = early ? 1u : binding.field == LinkedField::ExceptionResult ? 2u : 4u;
+            const auto bit = early ? 1u : binding.field == LinkedField::ExceptionResult ? 2u :
+                             binding.field == LinkedField::ExceptionMessage ? 4u : 8u;
             if (state_.initialized_fields & bit) reject("repeated exception field");
             state_.initialized_fields |= static_cast<uint8_t>(bit);
             return;
@@ -7689,6 +7866,12 @@ private:
             if (create) {
                 expected.instance = false;
                 expected.result = {Kind::Exception};
+                if (linked_->module != target->module && expected.parameters.size() == 2 &&
+                    sig.parameters.size() == 2 && sig.parameters[1].kind == Kind::Exception) {
+                    const auto* name = framework_exception_name(module_, sig.parameters[1].token);
+                    if (name && std::string_view(name) == "System.Exception")
+                        expected.parameters[1] = sig.parameters[1];
+                }
             }
             if (!indirect::equal(sig, expected)) reject("invalid exception initializer signature");
             for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
@@ -7723,6 +7906,14 @@ private:
         if (linked_->json_ctor()) return json_write_field(ins, binding);
         if (linked_->json_capture() && binding.target) return json_snapshot_call(ins, binding);
         switch (kind) {
+        case LinkedKind::GCCollect: {
+            linked_operand(ins, 0x28);
+            if (binding.target || binding.service || binding.field != LinkedField::None ||
+                binding.element || binding.exception || !binding.text.empty() ||
+                !linked_gc_collect_call(*linked_, ins) || !indirect::equal(sig, Signature{{}, {}, false}))
+                reject("invalid linked GC.Collect");
+            return;
+        }
         case LinkedKind::ExceptionService: {
             linked_operand(ins, sig.instance ? 0x6f : 0x28);
             Call expected;
@@ -7902,6 +8093,14 @@ private:
         const auto& target = lookup(plan_.calls, ins.operand);
         const auto& sig = target.signature;
         charge(sig.parameters.size());
+        // The legacy System.Enum operations still project Int32. Reject
+        // non-Int32 boxed receivers and arguments before losing their tag.
+        if (target.builtin == Builtin::EnumOperation && !enum_format_member(target)) {
+            const auto count = sig.parameters.size() + (sig.instance ? 1u : 0u);
+            if (state_.stack.size() < count) reject("stack underflow");
+            for (size_t i = state_.stack.size() - count; i < state_.stack.size(); ++i)
+                if (format_box(state_.stack[i])) reject("unsupported use of boxed enum storage", 5);
+        }
         if (target.builtin == Builtin::LinkedLinkedList) {
             const auto* ll = plan_.dependencies && !linked_ && !function_.origin
                 ? plan_.dependencies->linked_list(module_.image, target.method, ins.constraint) : nullptr;
@@ -7929,6 +8128,26 @@ private:
             } else if (LinkedLinkedList::is_enumerator_entry(ll->entry)) {
                 value_receiver(target.owner, false, true);
                 if (sig.result.kind != Kind::Void) push({sig.result});
+            } else {
+                take(target.owner);
+                if (sig.result.kind != Kind::Void) push({sig.result});
+            }
+            return;
+        }
+        if (target.builtin == Builtin::LinkedLazy) {
+            const auto* graph = plan_.dependencies && !linked_ && !function_.origin
+                ? plan_.dependencies->lazy(module_.image, target.method) : nullptr;
+            const bool construct = ins.op == 0x73;
+            if (!graph || !graph->matches(target) || construct != graph->is_constructor() ||
+                ins.constraint || ins.tail || ins.operand != target.method ||
+                plan_.image != &module_.image || plan_.external.count(ins.operand) ||
+                plan_.linked_calls.count(ins.operand) || plan_.sequences.count(ins.operand))
+                reject("invalid linked lazy call");
+            if (!construct && ins.op != 0x28 && ins.op != 0x6f)
+                reject("invalid linked lazy call opcode");
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
+            if (construct) {
+                push({target.owner});
             } else {
                 take(target.owner);
                 if (sig.result.kind != Kind::Void) push({sig.result});
@@ -8024,6 +8243,50 @@ private:
                 value_receiver(target.owner, graph->constructor(), true);
                 if (!graph->constructor()) push({sig.result});
             }
+            return;
+        }
+        if (target.builtin == Builtin::LinkedHashCode) {
+            const auto* graph = plan_.dependencies && !linked_ && !function_.origin
+                ? plan_.dependencies->hash_code(module_.image, target.method, function_, ins.constraint) : nullptr;
+            const bool projected = ins.constraint != 0 || !function_.method_arguments.empty() ||
+                                   !function_.declaring_arguments.empty();
+            if (!graph || !graph->matches(target) || ins.tail ||
+                ins.op != (ins.constraint ? 0x6fu : 0x28u) ||
+                (projected ? (ins.operand >> 24) != 0xfd : ins.operand != target.method) ||
+                plan_.image != &module_.image || plan_.external.count(ins.operand) ||
+                plan_.linked_calls.count(ins.operand) || plan_.sequences.count(ins.operand))
+                reject("invalid linked HashCode call");
+            linked_operand(ins, ins.constraint ? 0x6fu : 0x28u, target.method, ins.constraint, ins.constraint != 0);
+            for (const uint32_t cb : graph->callbacks()) {
+                const auto& fn = lookup(plan_.methods, cb);
+                if (fn.origin || !fn.method || fn.method->token != cb ||
+                    !fn.signature.instance || !fn.signature.parameters.empty() ||
+                    fn.signature.result != Type{Kind::I32})
+                    reject("invalid HashCode user override callback");
+            }
+            const auto& specs = graph->arg_specs();
+            for (size_t i = sig.parameters.size(); i-- > 0;) {
+                const Type expected = sig.parameters[i];
+                if (expected.kind == Kind::Struct || expected.kind == Kind::NullableStruct) {
+                    root_layout(expected);
+                }
+                if (i < specs.size() && specs[i].kind == LinkedHashCode::ArgKind::Enum) {
+                    const auto slot = pop();
+                    if (slot.type.kind != expected.kind ||
+                        (slot.type.token != 0 && slot.type.token != specs[i].owner_token))
+                        reject("HashCode enum argument type mismatch");
+                } else {
+                    take(expected);
+                }
+            }
+            if (sig.instance) {
+                const bool mutates = graph->op() == LinkedHashCode::Op::Add ||
+                                     graph->op() == LinkedHashCode::Op::AddBytes;
+                const auto recv = take({Kind::HashCodeAddress}, mutates);
+                if (recv.lifetime == Lifetime::None || (mutates && recv.access != Access::Writable))
+                    reject("invalid HashCode receiver");
+            }
+            if (sig.result != Type{}) push({sig.result});
             return;
         }
         if (target.builtin == Builtin::LinkedKeyValuePair) {
@@ -8211,6 +8474,23 @@ private:
                 target.id != original.id || target.builtin != original.builtin || target.owner != original.owner ||
                 list_interface::receiver(module_, ins.operand) != list_interface::collection)
                 reject("invalid shared list collection binding");
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
+            take(list_interface::collection);
+            if (sig.result != Type{}) push({sig.result});
+            return;
+        }
+        const auto* sorted_view = !linked_ && plan_.dependencies && (ins.operand >> 24) == 10
+            ? plan_.dependencies->sorted_list_view(module_.image, ins.operand) : nullptr;
+        if (sorted_view && target.builtin == Builtin::IntMap &&
+            target.owner == Type{Kind::IntMap, map_collection} &&
+            state_.stack.size() > sig.parameters.size() &&
+            list_interface::view(state_.stack[state_.stack.size() - sig.parameters.size() - 1].type)) {
+            linked_operand(ins, 0x6f);
+            if (target.method != ins.operand || target.specialization || plan_.image != &module_.image ||
+                plan_.external.count(ins.operand) || plan_.sequences.count(ins.operand) ||
+                plan_.linked_calls.count(ins.operand) || !indirect::equal(sig, sorted_view->signature()) ||
+                list_interface::receiver(module_, ins.operand) != list_interface::collection)
+                reject("invalid sorted list collection view binding");
             for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
             take(list_interface::collection);
             if (sig.result != Type{}) push({sig.result});
@@ -8539,6 +8819,92 @@ private:
             else if (sig.result.kind != Kind::Void) push({sig.result});
             return;
         }
+        if (target.builtin == Builtin::LinkedVersion) {
+            const auto* ver = plan_.dependencies ? plan_.dependencies->version(module_.image, ins.operand) : nullptr;
+            if (!ver || plan_.image != &module_.image || target.method != ins.operand || target.id ||
+                target.specialization || plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                plan_.sequences.count(ins.operand) || target.owner != ver->receiver() ||
+                !indirect::equal(ver->signature(), sig))
+                reject("invalid linked version site");
+            const uint32_t expected_op = ver->constructs() ? 0x73u :
+                !sig.instance ? 0x28u : (ins.op == 0x28u ? 0x28u : 0x6fu);
+            linked_operand(ins, expected_op);
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) {
+                if (it->kind == Kind::ReferenceAddress) {
+                    const Type version{Kind::AppDomain, it->token};
+                    const auto address = pop(Use::ClearReference);
+                    if (sig.instance || sig.result != integer || it != sig.parameters.rbegin() ||
+                        !valid_handle(version) || !runtime_type(module_, it->token & 0xffffffu, "Version") ||
+                        address.type != *it || address.access != Access::Writable || address.origin <= arguments_ ||
+                        address.origin > declared_.size() || declared_[address.origin - 1] != version) {
+                        reject("expected writable Version output");
+                    }
+                    state_.variables.at(address.origin - 1) = {version};
+                    continue;
+                }
+                const auto slot_val = take(*it);
+                if (it->kind == Kind::ByRef && slot_val.access != Access::Writable)
+                    reject("version out parameter must be writable");
+            }
+            if (sig.instance && !ver->constructs()) take(target.owner);
+            if (ver->constructs()) push({target.owner});
+            else if (sig.result.kind != Kind::Void) push({sig.result});
+            return;
+        }
+        if (target.builtin == Builtin::LinkedBinaryIO) {
+            const auto* bio = plan_.dependencies ? plan_.dependencies->binary_io(module_.image, ins.operand) : nullptr;
+            if (!bio || plan_.image != &module_.image || !bio->matches(target, ins.operand) || target.id ||
+                target.specialization || plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                plan_.sequences.count(ins.operand))
+                reject("invalid linked binary I/O site");
+            linked_operand(ins, bio->constructs() ? 0x73 : ins.op == 0x28 ? 0x28 : 0x6f);
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
+            if (!bio->constructs()) take(target.owner);
+            if (bio->constructs() || sig.result.kind != Kind::Void)
+                push({bio->constructs() ? target.owner : sig.result});
+            return;
+        }
+        if (target.builtin == Builtin::LinkedPriorityQueue) {
+            const auto* pq = plan_.dependencies
+                ? plan_.dependencies->priority_queue_site(module_.image, ins.operand) : nullptr;
+            if (linked_ || !pq || !pq->graph || plan_.image != &module_.image ||
+                target.method != ins.operand || target.id != pq->id || target.specialization ||
+                target.owner != pq->owner || !pq_valid_type(target.owner) ||
+                plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                plan_.sequences.count(ins.operand) || !indirect::equal(pq->signature, sig))
+                reject("invalid PriorityQueue call site");
+            linked_operand(ins, pq->is_ctor ? 0x73 : ins.op == 0x28 ? 0x28 : 0x6f);
+            if (pq->has_out_params) {
+                if (sig.parameters.size() != 2) reject("invalid PriorityQueue out parameters");
+                const auto take_out = [&](Type expected) -> Slot {
+                    const auto slot = expected.kind == Kind::ReferenceAddress ? pop(Use::ClearReference) : pop();
+                    if (!accepts(expected, slot.type)) reject("PriorityQueue out operand type mismatch");
+                    if (slot.access != Access::Writable) reject("readonly PriorityQueue out slot");
+                    return slot;
+                };
+                const auto p1 = take_out(sig.parameters[1]);
+                const auto p0 = take_out(sig.parameters[0]);
+                assign_pointee(p0, pq_stack_type(pq->elem));
+                assign_pointee(p1, pq_stack_type(pq->prio));
+            } else {
+                for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
+            }
+            if (!pq->is_ctor) take(target.owner);
+            if (sig.result != Type{}) push({sig.result});
+            return;
+        }
+        if (target.builtin == Builtin::LinkedOs) {
+            const auto* os = plan_.dependencies ? plan_.dependencies->os(module_.image, ins.operand) : nullptr;
+            if (!os || plan_.image != &module_.image || target.method != ins.operand || target.id ||
+                target.specialization || plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                plan_.sequences.count(ins.operand) || target.owner != Type{} || sig.instance ||
+                !indirect::equal(os->signature(), sig))
+                reject("invalid linked OperatingSystem site");
+            linked_operand(ins, 0x28);
+            if (os->takes_platform()) take(text);
+            push({Kind::I32});
+            return;
+        }
         if (target.builtin == Builtin::LinkedTypeQuery) {
             const auto* query = plan_.dependencies ? plan_.dependencies->type_query(module_.image, ins.operand) : nullptr;
             if (!query || plan_.image != &module_.image || target.method != ins.operand || target.id ||
@@ -8548,7 +8914,7 @@ private:
             const auto type = query->operand_type();
             // Roslyn emits call for the nonvirtual overload on typeof(T)
             // and callvirt for an ordinary Type variable.
-            const bool direct = query->allows_direct_call() && ins.op == 0x28;
+            const bool direct = (query->allows_direct_call() || query->field_search()) && ins.op == 0x28;
             linked_operand(ins, instance && !direct ? 0x6f : 0x28);
             if (query->factory()) {
                 std::vector<Type> parameters;
@@ -8629,6 +8995,24 @@ private:
             if (!edge->write()) push({sig.result});
             return;
         }
+        if (target.builtin == Builtin::ImageQuery && target.id == FieldInvocation::operation) {
+            const auto* edge = plan_.dependencies ? plan_.dependencies->field_site(module_.image, ins.operand) : nullptr;
+            if (!edge || linked_ || plan_.image != &module_.image || target.method != ins.operand ||
+                plan_.sequences.count(ins.operand) || plan_.linked_calls.count(ins.operand) ||
+                plan_.external.count(ins.operand) || target.specialization)
+                reject("invalid reflected field invocation");
+            const uint32_t expected_op = edge->is_static() ? 0x28u :
+                                         edge->is_virtual() ? 0x6fu :
+                                         (ins.op == 0x28u ? 0x28u : 0x6fu);
+            linked_operand(ins, expected_op);
+            const auto expected = edge->call(ins.operand);
+            if (target.owner != expected.owner || !indirect::equal(sig, expected.signature))
+                reject("invalid reflected field signature");
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
+            if (!edge->is_static()) take(target.owner);
+            if (sig.result.kind != Kind::Void) push({sig.result});
+            return;
+        }
         if (target.builtin == Builtin::LinkedManifest) {
             linked_operand(ins, 0x6f);
             const auto row = module_.tables.get(10, ins.operand & 0xffffffu, 0);
@@ -8682,6 +9066,50 @@ private:
                 reject("invalid linked crypto call");
             for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) take(*it);
             if (sig.result != Type{}) push({sig.result});
+            return;
+        }
+        if (target.builtin == Builtin::LinkedShaHash) {
+            linked_operand(ins, 0x28);
+            const auto* graph = plan_.dependencies ? plan_.dependencies->sha_hash(module_.image, ins.operand) : nullptr;
+            if (plan_.image != &module_.image || !plan_.dependencies || target.method != ins.operand ||
+                !graph || plan_.sequences.count(ins.operand) ||
+                plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                target.owner != Type{} || target.specialization || target.id ||
+                !indirect::equal(graph->signature(), sig))
+                reject("invalid linked sha hash call");
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) {
+                if (it->kind == Kind::ByRef) {
+                    const auto address = take(*it, true);
+                    if (address.access != Access::Writable) reject("readonly output parameter", 5);
+                    if (address.out_argument) state_.variables.at(address.out_argument - 1).out_written = true;
+                    else if (address.origin) state_.variables.at(address.origin - 1) = {integer};
+                    continue;
+                }
+                take(*it);
+            }
+            push({sig.result});
+            return;
+        }
+        if (target.builtin == Builtin::LinkedHmacHash) {
+            linked_operand(ins, 0x28);
+            const auto* graph = plan_.dependencies ? plan_.dependencies->hmac_hash(module_.image, ins.operand) : nullptr;
+            if (plan_.image != &module_.image || !plan_.dependencies || target.method != ins.operand ||
+                !graph || plan_.sequences.count(ins.operand) ||
+                plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                target.owner != Type{} || target.specialization || target.id ||
+                !indirect::equal(graph->signature(), sig))
+                reject("invalid linked hmac hash call");
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) {
+                if (it->kind == Kind::ByRef) {
+                    const auto address = take(*it, true);
+                    if (address.access != Access::Writable) reject("readonly output parameter", 5);
+                    if (address.out_argument) state_.variables.at(address.out_argument - 1).out_written = true;
+                    else if (address.origin) state_.variables.at(address.origin - 1) = {integer};
+                    continue;
+                }
+                take(*it);
+            }
+            push({sig.result});
             return;
         }
         if (target.builtin == Builtin::LinkedTypeTest) {
@@ -8822,6 +9250,46 @@ private:
                 }
                 push(res);
             }
+            return;
+        }
+        if (target.builtin == Builtin::IntList && target.id == static_cast<uint32_t>(ListOp::LinkedSortedList)) {
+            const auto* sl = plan_.dependencies ? plan_.dependencies->sorted_list(module_.image, ins.operand) : nullptr;
+            const bool construct = sl && sl->constructs();
+            linked_operand(ins, construct ? 0x73 : ins.op == 0x28 ? 0x28 : 0x6f);
+            if (!sl || plan_.image != &module_.image || target.method != ins.operand ||
+                plan_.linked_calls.count(ins.operand) || plan_.external.count(ins.operand) ||
+                target.owner != sl->receiver() || target.specialization || !sig.instance ||
+                !indirect::equal(sl->signature(), sig))
+                reject("invalid linked SortedList binding");
+            struct PendingOut {
+                Slot ref;
+                Type type;
+                bool active = false;
+            } pending_out;
+            for (auto it = sig.parameters.rbegin(); it != sig.parameters.rend(); ++it) {
+                if (*it == Type{Kind::ReferenceAddress}) {
+                    const auto dest = pop(Use::ClearReference);
+                    if (dest.type != *it || dest.access != Access::Writable || dest.lifetime == Lifetime::None)
+                        reject("invalid SortedList reference output");
+                    if (dest.origin && (dest.origin > declared_.size() || declared_[dest.origin - 1] != Type{Kind::String}))
+                        reject("SortedList reference output type mismatch");
+                    pending_out = {dest, {Kind::String}, true};
+                } else if (*it == Type{Kind::ByRef}) {
+                    const auto dest = take(*it, true);
+                    if (dest.access != Access::Writable || dest.lifetime == Lifetime::None)
+                        reject("invalid SortedList scalar output");
+                    pending_out = {dest, {Kind::I32}, true};
+                } else {
+                    take(*it);
+                }
+            }
+            if (construct) {
+                push({sl->receiver()});
+                return;
+            }
+            take(sl->receiver());
+            if (pending_out.active) assign_pointee(pending_out.ref, pending_out.type);
+            if (sig.result != Type{}) push({sig.result});
             return;
         }
         const bool sealed_item = target.id == static_cast<uint32_t>(ListOp::LinkedItem);
@@ -8968,9 +9436,14 @@ private:
                 sequence->second->has_selector() != (sig.parameters.size() >= 2 &&
                                                       !local_cursor::value_terminal(target.id) &&
                                                       !local_cursor::element_terminal(target.id) &&
-                                                      !local_cursor::count_terminal(target.id)) ||
+                                                      !local_cursor::count_terminal(target.id) &&
+                                                      !local_cursor::contains_terminal(target.id) &&
+                                                      !local_cursor::slice_producer(target.id)) ||
                 sequence->second->counts() != local_cursor::count_terminal(target.id) ||
                 sequence->second->checks_presence() != (target.id == static_cast<uint32_t>(LinqOp::Any)) ||
+                sequence->second->is_contains() != local_cursor::contains_terminal(target.id) ||
+                sequence->second->is_skip() != (target.id == static_cast<uint32_t>(LinqOp::Skip)) ||
+                sequence->second->is_take() != (target.id == static_cast<uint32_t>(LinqOp::Take)) ||
                 sequence->second->long_count() != local_cursor::long_count_terminal(target.id) ||
                 sequence->second->writes_count() !=
                     (target.id == static_cast<uint32_t>(LinqOp::TryGetNonEnumeratedCount)) ||
@@ -9061,7 +9534,10 @@ private:
                     !body->matches(plan_.dependencies.get(), module_.image, target.method, function_) ||
                     !valid_linked_internal(root) || !indirect::equal(sig, root.function.signature))
                     reject("invalid linked Rune format interface");
-                take({Kind::InvariantCulture});
+                if (!state_.stack.empty() && state_.stack.back().type == Type{Kind::DateFormatInfo})
+                    take({Kind::DateFormatInfo});
+                else
+                    take({Kind::InvariantCulture});
                 take({Kind::ReadOnlyCharSpan});
                 const auto written = take_integer_address({Kind::ByRef}, true, true);
                 if (take({root.rune_span_kind()}).access == Access::ReadOnly)
@@ -9327,11 +9803,32 @@ private:
                 const auto& root = body->root();
                 if (!valid_span_ctor(root)) reject("invalid linked element constructor");
                 const auto& borrow = *root.borrow;
-                const auto address = take(borrow.element_address());
+                const auto expected_addr = borrow.element_address();
+                Slot address;
+                if (expected_addr.kind == Kind::ReferenceAddress) {
+                    const auto pointee = borrow.tag == 14 ? text : root_object;
+                    if (!state_.stack.empty() && state_.stack.back().type.kind == Kind::ReferenceAddress) {
+                        address = pop(Use::ClearReference);
+                        if (!address.origin || address.origin > declared_.size() ||
+                            declared_[address.origin - 1] != pointee || address.lifetime == Lifetime::None)
+                            reject("invalid reference span element address");
+                        if (state_.variables.at(address.origin - 1).type.kind == Kind::Void)
+                            reject("read through uninitialized address");
+                    } else if (!state_.stack.empty() &&
+                               state_.stack.back().type == (borrow.tag == 14 ? struct_field_borrow::text : struct_field_borrow::object)) {
+                        address = pop();
+                    } else {
+                        address = take({borrow.tag == 14 ? Kind::ReadOnlyStringAddress : Kind::ReadOnlyObjectAddress});
+                    }
+                } else if (borrow.tag == 5 && !state_.stack.empty() && state_.stack.back().type == Type{Kind::ByRef, 5}) {
+                    address = take({Kind::ByRef, 5});
+                } else if (borrow.tag == 10 || borrow.tag == 11 || borrow.tag == 12 || borrow.tag == 13) {
+                    address = take_declared(expected_addr);
+                } else {
+                    address = take(expected_addr);
+                }
                 if (borrow.writable() && address.access != Access::Writable)
                     reject("writable span requires a writable element address", 5);
-                if (address.type.kind == Kind::ByRef && address.lifetime != Lifetime::External)
-                    reject("span requires an external element address", 5);
                 const auto life = address.lifetime == Lifetime::Frame ? Lifetime::Frame : Lifetime::External;
                 if (construct) push({borrow.view, life});
                 else span_receiver(borrow.view, true, life);
@@ -9559,6 +10056,7 @@ private:
             const auto source = pop(Use::RvaSpan);
             const bool frame = source.type == Type{Kind::StackPtr} && source.lifetime == Lifetime::Frame;
             if (!frame && source.type != Type{Kind::RvaBytes}) reject("invalid readonly byte span source");
+            if (frame && target.owner != Type{Kind::ReadOnlyByteSpan}) reject("invalid readonly numeric span source");
             const auto backing = frame ? Lifetime::Frame : Lifetime::External;
             if (ins.op == 0x73) push({target.owner, backing});
             else span_receiver(target.owner, true, backing);
@@ -9716,7 +10214,11 @@ private:
         const bool matrix_slot = target.builtin == Builtin::ArrayExtension && object_matrix(target.owner) &&
             target.id == static_cast<uint32_t>(ArrayOp::MatrixAddress) && ins.op == 0x28 &&
             target.method == ins.operand && !ins.constraint && !ins.tail;
-        if (sig.result == object_field_address && !matrix_slot &&
+        const bool inline_object_slot = target.builtin == Builtin::InlineArray &&
+            (static_cast<InlineArrayOp>(target.id & 0xffu) == InlineArrayOp::ElementRef ||
+             static_cast<InlineArrayOp>(target.id & 0xffu) == InlineArrayOp::FirstElementRef) &&
+            ((target.id >> 8) & 0xffu) == 28 && ins.op == 0x28 && !ins.constraint && !ins.tail;
+        if (sig.result == object_field_address && !matrix_slot && !inline_object_slot &&
             (!direct_call || !indirect::equal(sig, module_.signature(target.method))))
             reject("invalid object field return target");
         const bool wide_pointer = ins.op == 0xfe06 && target.builtin == Builtin::None &&
@@ -9724,15 +10226,17 @@ private:
             std::any_of(sig.parameters.begin(), sig.parameters.end(), tagged_reference) &&
             pointer_method(definition(target.method), sig);
         // Only a verified local, nonvirtual method address or its exact
-        // Invoke slot may relay a wide address through a delegate.
+        // Invoke slot may relay a wide, floating or reference address through a delegate.
         const bool wide_delegate = !linked_ && sig.instance && !ins.constraint && !ins.tail &&
             (ins.operand >> 24) == 6 && target.method == ins.operand && !target.specialization &&
             ((ins.op == 0xfe06 && target.builtin == Builtin::None) ||
              (ins.op == 0x6f && target.builtin == Builtin::DelegateInvoke)) &&
-            tagged_integer_parameters(sig) && integer_instance_method(module_, definition(target.method)) &&
+            delegate_borrow_parameters(sig) && integer_instance_method(module_, definition(target.method)) &&
             indirect::equal(sig, module_.signature(target.method));
         const auto unsupported = [&](Type type) {
             if ((wide_pointer || wide_delegate) && tagged_reference(type) && sig.result != type) return false;
+            if (wide_delegate && (floating_reference(type) || struct_field_borrow::projected(type)) &&
+                sig.result != type) return false;
             if (struct_field_borrow::projected(type) && direct_call) return false;
             if (interpolation_reference(type) && type != sig.result && direct_call && !ins.tail &&
                 !ins.implementation && indirect::equal(sig, module_.signature(target.method))) return false;
@@ -9789,9 +10293,20 @@ private:
         } else if (imported) {
             const auto& original = lookup(plan_.methods, target.method);
             const bool address = ins.op == 0xfe06 || ins.op == 0xfe07;
+            const auto imported_delegate_slot = [](Type type) {
+                return type.kind == Kind::Delegate &&
+                       ((type.token >> 24) == 0x1b || embedded_delegate(type.token) || inline_delegate(type.token));
+            };
             const bool callback = ins.op == 0x28 && (ins.operand >> 24) == 10 &&
-                std::any_of(sig.parameters.begin(), sig.parameters.end(),
-                            [](Type type) { return type.kind == Kind::Delegate && type.token >> 24 == 0x1b; });
+                (imported_delegate_slot(sig.result) ||
+                 std::any_of(sig.parameters.begin(), sig.parameters.end(), imported_delegate_slot));
+            const bool delegate_static_call = ins.op == 0x28 && (ins.operand >> 24) == 10 &&
+                (target.method >> 24) == 0xe2 && (imported->flags & 0x10u) &&
+                std::any_of(original.code.begin(), original.code.end(), [&](const Instruction& step) {
+                    if (step.op != 0x7e && step.op != 0x7f && step.op != 0x80) return false;
+                    const auto& field = lookup(plan_.fields, step.operand);
+                    return field.is_static && field.type.kind == Kind::Delegate;
+                });
             const bool exception_call = ins.op == 0x28 && (ins.operand >> 24) == 10 &&
                 (target.method >> 24) == 0xe2 && (imported->flags & 0x10u) &&
                 std::any_of(original.code.begin(), original.code.end(), [&](const Instruction& step) {
@@ -9844,12 +10359,20 @@ private:
                 for (const auto p : sig.parameters)
                     if (has_imported_value(p)) root_layout({Kind::Struct, p.token});
             }
+            const auto has_value = [](Type t) {
+                return t.kind == Kind::Struct || t.kind == Kind::StructAddress || t.kind == Kind::StructArray;
+            };
+            const bool value_call = (target.method >> 24) == 0xe2 &&
+                original.origin == &bindings_->image(target.method) &&
+                (target.owner == Type{Kind::Struct, original.owner} ||
+                 has_value(sig.result) || std::any_of(sig.parameters.begin(), sig.parameters.end(), has_value));
             if (!original.origin || original.method != imported || !original.frame_map ||
-                (!derived && !imported_value_owner && target.owner != Type{Kind::Object, original.owner}) ||
+                (!derived && !imported_value_owner && target.owner != Type{Kind::Object, original.owner} &&
+                 !(value_call && target.owner == Type{Kind::Struct, original.owner})) ||
                 !indirect::equal(sig, original.signature) ||
                 target.specialization || ins.constraint || ins.tail ||
-                (!sig.instance && !callback && !list && !exception_call && !generic_address && !reference_call &&
-                 !imported_value_call &&
+                (!sig.instance && !callback && !delegate_static_call && !list && !exception_call &&
+                 !generic_address && !reference_call && !imported_value_call && !value_call &&
                  (ins.op != 0xfe06 || ins.operand >> 24 != 0xe5 || target.method >> 24 != 0xe2)) ||
                 (!address && ins.op != 0x28 && ins.op != 0x6f && ins.op != 0x73))
                 reject("invalid imported instance method");
@@ -10383,7 +10906,7 @@ private:
         }
         const bool integer_format = integer_try_format::linked(target);
         const bool local_invoke = target.builtin == Builtin::DelegateInvoke && (target.method >> 24) == 6 &&
-                                  tagged_integer_parameters(sig);
+                                  delegate_borrow_parameters(sig);
         const auto* closed_borrow = local && !imported && !ins.constraint && target.specialization &&
             !sig.instance && callee.calling_convention == 0x10 ? &lookup(plan_.methods, target.specialization) : nullptr;
         const auto parameters = local_invoke ? directions(definition(target.method), sig) :
@@ -10448,8 +10971,14 @@ private:
                 if (!pointer.native || !pointer.zero) reject("expected null native ISA pointer", 5);
                 continue;
             }
-            // GetInstance can return its DateTimeFormatInfo argument unchanged.
-            if (target.builtin == Builtin::CalendarInstance && sig.result == Type{Kind::DateFormatInfo} &&
+            // GetInstance and TimeOnly, TimeSpan and interface formatting accept DateTimeFormatInfo.
+            if (((target.builtin == Builtin::CalendarInstance && sig.result == Type{Kind::DateFormatInfo}) ||
+                 target.builtin == Builtin::TimeValue ||
+                 (target.builtin == Builtin::DateValue && target.owner == Type{Kind::TimeOnly}) ||
+                 (target.builtin == Builtin::Composite &&
+                  (target.id == static_cast<uint32_t>(CompositeOp::FormatScalar) ||
+                   target.id == static_cast<uint32_t>(CompositeOp::TryFormatChars) ||
+                   target.id == static_cast<uint32_t>(CompositeOp::TryFormatBytes)))) &&
                 *it == Type{Kind::InvariantCulture} && !state_.stack.empty() &&
                 state_.stack.back().type == Type{Kind::DateFormatInfo}) {
                 take({Kind::DateFormatInfo});
@@ -10459,6 +10988,14 @@ private:
                 state_.stack.back().type == Type{Kind::DateFormatInfo} && plan_.dependencies &&
                 plan_.dependencies->date_format(module_.image, ins.constraint ? target.method : ins.operand,
                                                 ins.constraint)) {
+                take({Kind::DateFormatInfo});
+                continue;
+            }
+            // Linked DateTimeOffset formatting accepts a DateTimeFormatInfo as IFormatProvider.
+            if (plan_.dependencies && dto_format_call(target) &&
+                *it == Type{Kind::InvariantCulture} && !state_.stack.empty() &&
+                state_.stack.back().type == Type{Kind::DateFormatInfo} &&
+                plan_.dependencies->dto_format(*plan_.image, target.method, ins.constraint)) {
                 take({Kind::DateFormatInfo});
                 continue;
             }
@@ -10546,6 +11083,12 @@ private:
                 lifetime = Lifetime::Frame;
                 continue;
             }
+            if (target.builtin == Builtin::InlineArray && it->kind == Kind::InlineBufferAddress) {
+                if (!inline_buffer_valid(it->token)) reject("invalid inline buffer owner");
+                value_receiver({Kind::InlineBuffer, it->token}, false);
+                lifetime = Lifetime::Frame;
+                continue;
+            }
             if ((local && projected_parameter(*it)) || (target.builtin == Builtin::ProcessStart &&
                 (target.owner == managed_stack::frame || target.owner == managed_stack::trace) &&
                 *it == Type{Kind::I32, 2})) {
@@ -10617,7 +11160,12 @@ private:
             }
             if (target.builtin == Builtin::ObjectReferenceEquals && *it == root_object &&
                 !state_.stack.empty() && (persistent::container(state_.stack.back().type.kind) ||
+                                         list_interface::view(state_.stack.back().type) ||
+                                         state_.stack.back().type == Type{Kind::StringList} ||
                                          app_domain_reference(state_.stack.back().type) ||
+                                         pq_valid_type(state_.stack.back().type) ||
+                                         comparer_slot(state_.stack.back().type) ||
+                                         state_.stack.back().type == Type{Kind::StringComparer} ||
                                          state_.stack.back().type == Type{Kind::ObjectArray} ||
                                          record_reference(state_.stack.back().type) ||
                                          state_.stack.back().type.kind == Kind::SystemArray ||
@@ -10641,6 +11189,14 @@ private:
                     pop();
                     continue;
                 }
+            }
+            if (target.builtin == Builtin::ReferenceSpan && target.owner == Type{Kind::ReadOnlyObjectSpan} &&
+                (target.id == static_cast<uint32_t>(ReferenceSpanOp::Construct) ||
+                 target.id == static_cast<uint32_t>(ReferenceSpanOp::Convert)) &&
+                *it == Type{Kind::ObjectArray} && !state_.stack.empty() &&
+                state_.stack.back().type == Type{Kind::StringArray}) {
+                pop();
+                continue;
             }
             if (target.builtin == Builtin::LegacyList && *it == Type{Kind::ObjectArray} &&
                 !state_.stack.empty() && state_.stack.back().type == array) {
@@ -10679,9 +11235,15 @@ private:
                 continue;
             }
             if (!linked_ && !state_.stack.empty() && state_.stack.back().type.kind == Kind::Object &&
-                plan_.sequences.count(ins.operand) && local_cursor::consumer(target) &&
+                plan_.sequences.count(ins.operand) &&
+                (local_cursor::consumer(target) ||
+                 (local_cursor::producer(target) && local_cursor::slice_producer(target.id))) &&
                 *it == sig.parameters.front() && it->kind != Kind::QueryNumbers &&
-                ((local_cursor::single_value(target.id) &&
+                ((local_cursor::slice_producer(target.id) &&
+                  local_cursor::slice_source(module_, plan_, state_.stack.back().type.token)) ||
+                 (local_cursor::contains_terminal(target.id) &&
+                  local_cursor::contains_source(module_, plan_, state_.stack.back().type.token)) ||
+                 (local_cursor::single_value(target.id) &&
                   local_cursor::single_source(module_, plan_, state_.stack.back().type.token)) ||
                  ((local_cursor::enumeration_terminal(target.id) || local_cursor::single_predicate(target.id) ||
                    (local_cursor::count_terminal(target.id) &&
@@ -10696,6 +11258,8 @@ private:
                    local_cursor::element_terminal(target.id) || local_cursor::count_terminal(target.id)
                        ? local_cursor::range_source(module_, plan_, state_.stack.back().type.token)
                        : !local_cursor::enumeration_terminal(target.id) &&
+                         !local_cursor::contains_terminal(target.id) &&
+                         !local_cursor::slice_producer(target.id) &&
                          local_cursor::verified(module_, plan_, state_.stack.back().type.token,
                                                 local_cursor::source_tag(target)))) ||
                  (bindings_ && target.id == static_cast<uint32_t>(LinqOp::Sum) &&
@@ -10715,10 +11279,13 @@ private:
                 // A verified list local can be widened to the enumerable
                 // argument at this linked terminal call. Never turn it
                 // back into a concrete receiver for other operations.
-                if (!linked_ && plan_.sequences.count(ins.operand) && local_cursor::consumer(target) &&
-                    (local_cursor::value_terminal(target.id) || local_cursor::predicate_terminal(target.id) ||
-                     local_cursor::element_terminal(target.id) || local_cursor::count_terminal(target.id) ||
-                     local_cursor::long_count_terminal(target.id) || local_cursor::numeric_selector(target)) &&
+                if (!linked_ && plan_.sequences.count(ins.operand) &&
+                    ((local_cursor::consumer(target) &&
+                      (local_cursor::value_terminal(target.id) || local_cursor::predicate_terminal(target.id) ||
+                       local_cursor::element_terminal(target.id) || local_cursor::count_terminal(target.id) ||
+                       local_cursor::contains_terminal(target.id) ||
+                       local_cursor::long_count_terminal(target.id) || local_cursor::numeric_selector(target))) ||
+                     (local_cursor::producer(target) && local_cursor::slice_producer(target.id))) &&
                     !state_.stack.empty() &&
                     (state_.stack.back().type == list_interface::writable ||
                      state_.stack.back().type == list_interface::readable)) {
@@ -11258,6 +11825,15 @@ private:
                 take(order_interface_type(*it));
                 continue;
             }
+            if (enum_format_member(target) && !sig.instance && *it == root_object &&
+                !state_.stack.empty() && format_box(state_.stack.back())) {
+                if (linked_ || function_.origin || !plan_.dependencies || ins.operand != target.method ||
+                    ins.op != 0x28 || ins.constraint || !plan_.dependencies->interpolation(module_.image, ins.operand))
+                    reject("missing linked enum formatter", 5);
+                linked_operand(ins, 0x28);
+                if (pop(Use::EnumText).type != root_object) reject("invalid enum format argument");
+                continue;
+            }
             const auto index = static_cast<size_t>(sig.parameters.rend() - it - 1);
             const bool out = parameters.output(index);
             const auto actual = local || local_invoke ? take_declared(*it, out) : take(*it);
@@ -11674,6 +12250,11 @@ private:
                 const auto receiver = pop();
                 if (!receiver.current_this || receiver.type != declared_.front())
                     reject("boxed interface callback requires this");
+            } else if (ins.constraint && enum_constrained_format(target)) {
+                const auto tag = enum_storage_tag(module_, target.owner.token);
+                if (!tag) reject("invalid constrained enum format receiver");
+                const Type expected{tag >= 10 ? Kind::NativeAddress : Kind::ByRef, target.owner.token};
+                if (!take(expected).slot_address) reject("constrained enum format requires a variable address");
             } else if (target.owner.kind == Kind::Struct || ins.constraint) {
                 const auto owner = ins.constraint && !value_slot ? lookup(plan_.types, ins.constraint) : target.owner;
                 if (owner.kind != Kind::Struct || (virtual_dispatch && !ins.constraint)) {
@@ -11702,6 +12283,19 @@ private:
                 const auto receiver = pop();
                 if (!receiver.current_this || receiver.type != declared_.front())
                     reject("invalid closed generic receiver");
+            } else if (enum_format_member(target) && !state_.stack.empty() && format_box(state_.stack.back())) {
+                if (linked_ || function_.origin || !plan_.dependencies || ins.operand != target.method ||
+                    (ins.op != 0x28 && ins.op != 0x6f) || !plan_.dependencies->interpolation(module_.image, ins.operand))
+                    reject("missing linked enum formatter", 5);
+                linked_operand(ins, ins.op);
+                if (pop(Use::EnumText).type != root_object) reject("invalid enum formatter receiver");
+            } else if (target.builtin == Builtin::StringToString && !state_.stack.empty() &&
+                       format_box(state_.stack.back())) {
+                if (linked_ || function_.origin || !plan_.dependencies || ins.operand != target.method ||
+                    ins.op != 0x6f || ins.constraint || ins.tail)
+                    reject("missing linked enum object formatter", 5);
+                linked_operand(ins, 0x6f);
+                if (pop(Use::EnumText).type != root_object) reject("invalid enum object formatter receiver");
             } else if (constructed_receiver) {
                 if (pop().type != Type{Kind::Object, constructed_receiver}) reject("invalid closed generic receiver");
             } else if (local && bindings_ && projected_owner_ && !function_.owner_instance &&
@@ -11777,6 +12371,13 @@ private:
             if (sig.result.token > 1) reject("invalid task element identity");
             const bool writable = static_cast<TaskSpanOp>(target.id & 0xffu) == TaskSpanOp::InlineRef;
             push({sig.result, lifetime, writable ? Access::Writable : Access::ReadOnly});
+        } else if (target.builtin == Builtin::InlineArray &&
+                   (static_cast<InlineArrayOp>(target.id & 0xffu) == InlineArrayOp::ElementRef ||
+                    static_cast<InlineArrayOp>(target.id & 0xffu) == InlineArrayOp::FirstElementRef)) {
+            push({sig.result, Lifetime::Frame, Access::Writable});
+            const uint8_t inline_tag = static_cast<uint8_t>((target.id >> 8) & 0xffu);
+            if (inline_tag == 12 || inline_tag == 13) state_.stack.back().address_element = inline_tag;
+            if (inline_tag == 11) state_.stack.back().array_u64 = true;
         } else if (readonly_element(sig.result)) {
             push({sig.result, lifetime, Access::ReadOnly});
         } else if (writable_reference_element(sig.result)) {
@@ -12366,12 +12967,13 @@ private:
                 original.definition != field_info.definition || original.type != type ||
                 original.read_only != field_info.read_only || original.storage_element != field_info.storage_element)
                 reject("incorrect imported value member binding");
+            if (type.kind == Kind::I32) type = integer;
             root_layout(value_owner);
             const bool nested = imported_static_value::projected(type);
             if (nested) root_layout(type);
             if (store) {
                 const auto value = take(type);
-                if (value.may_be_boxed || value.may_be_exception)
+                if ((value.may_be_boxed && type != root_object) || value.may_be_exception)
                     reject("invocation-local imported value reference", 5);
             }
             if (!store && !address && !state_.stack.empty() && state_.stack.back().type == value_owner) {
@@ -12383,7 +12985,9 @@ private:
             const bool readonly = field_info.read_only || receiver.access != Access::Writable;
             if (store && readonly) reject("store through readonly imported value");
             if (address) {
-                const bool reference = type == text || type.kind == Kind::Object;
+                const bool reference = type == text || type.kind == Kind::Object ||
+                                       type.kind == Kind::Array || type.kind == Kind::StringArray ||
+                                       type.kind == Kind::ObjectArray;
                 const bool wide = type == Type{Kind::I64} || floating(type);
                 if (!reference && !wide && !nested && field_info.storage_element != 8)
                     reject("unsupported imported value field address", 5);
@@ -12649,8 +13253,9 @@ private:
         // Erasing a wrapper into a heap slot preserves its own GC identity.
         // Keep exact receiver and declaration checks for every such store.
         const bool wrapper_store = store && !linked_ && !imported && !is_static && !owner.value_type &&
-            type == root_object && !state_.stack.empty() && state_.stack.back().type.kind == Kind::WeakTarget &&
-            root_bind::reference(state_.stack.back().type);
+            type == root_object && !state_.stack.empty() &&
+            ((state_.stack.back().type.kind == Kind::WeakTarget && root_bind::reference(state_.stack.back().type)) ||
+             state_.stack.back().type.kind == Kind::LazyRef);
         if (owner.generic && !is_static) {
             if (linked_ || address || ins.is_volatile || ins.alignment || ins.il > method_.il_size ||
                 method_.il_size - ins.il < 5) reject("unsupported closed instance field access", 5);
@@ -12852,6 +13457,14 @@ private:
             const auto original = module_.field(ins.operand);
             if (original.is_static != is_static || original.type != type || original.read_only != field_info.read_only)
                 reject("invalid LinkedList field declaration");
+        } else if (type.kind == Kind::LazyRef) {
+            if (linked_ || is_static || !ordinary_class || owner.value_type || owner.generic ||
+                address || ins.is_volatile || ins.alignment || (ins.operand >> 24) != 4 ||
+                !lazy_ref_valid(module_, type.token) || lookup(module_.owners, ins.operand) != field_info.owner)
+                reject("unsupported Lazy<T> field", 5);
+            const auto original = module_.field(ins.operand);
+            if (original.is_static || original.type != type || original.read_only != field_info.read_only)
+                reject("invalid Lazy<T> field declaration");
         } else if (type == Type{Kind::IntList}) {
             if (is_static || !ordinary_class || owner.value_type || owner.generic ||
                 address || ins.is_volatile || ins.alignment || (ins.operand >> 24) != 4 ||
@@ -13012,7 +13625,7 @@ private:
             if (linked_->exception_initializer()) {
                 const auto expected = method_.type == "System.Object" ? 0u :
                     method_.type == "System.Exception" && method_.name == ".ctor" ?
-                    (method_.parameter_count ? 4u : 3u) : 2u;
+                    (method_.parameter_count == 2 ? 12u : method_.parameter_count ? 4u : 3u) : 2u;
                 if (state_.initialized_fields != expected) reject("incomplete exception initialization");
             }
             for (size_t i = 0; i < arguments_; ++i) {
@@ -13085,6 +13698,15 @@ private:
         // across instantiations or downcasts from IComparer<T> to Comparer<T>.
         if (comparer_slot(left) && comparer_slot(right) &&
             (op == 0x2e || op == 0x33 || op == 0x3b || op == 0x40 || op == 0xfe01)) return;
+        if (((left == pq_extra_comparer_interface(0x0e) && right == Type{Kind::StringComparer}) ||
+             (right == pq_extra_comparer_interface(0x0e) && left == Type{Kind::StringComparer}) ||
+             (comparer_slot(left) && right.kind == Kind::Object && accepts(left, right)) ||
+             (comparer_slot(right) && left.kind == Kind::Object && accepts(right, left))) &&
+            (op == 0x2e || op == 0x33 || op == 0x3b || op == 0x40 || op == 0xfe01)) return;
+        if ((list_interface::view(left) || list_interface::view(right)) &&
+            (left == right || left.kind == Kind::Null || right.kind == Kind::Null ||
+             (list_interface::view(left) && list_interface::view(right))) &&
+            (op == 0x2e || op == 0x33 || op == 0x3b || op == 0x40 || op == 0xfe01 || op == 0xfe03)) return;
         if ((exact_reference(left) || exact_reference(right)) &&
             (left == right || left.kind == Kind::Null || right.kind == Kind::Null ||
              (op != 0xfe03 && ((left.kind == Kind::SystemArray &&
@@ -13094,6 +13716,10 @@ private:
                                (left == array || left == root_object || left.kind == Kind::StructArray)))) ||
              (op != 0xfe03 && ((left == root_object && right.kind == Kind::WeakTarget) ||
                                (right == root_object && left.kind == Kind::WeakTarget))) ||
+             (op != 0xfe03 && ((left == root_object && right.kind == Kind::LazyRef) ||
+                               (right == root_object && left.kind == Kind::LazyRef))) ||
+             (left.kind == Kind::LazyRef && right.kind == Kind::LazyRef &&
+              (lazy_ref_accepts(left, right) || lazy_ref_accepts(right, left))) ||
              (op != 0xfe03 && ((left == root_object && linked_list_reference_type(right)) ||
                                (right == root_object && linked_list_reference_type(left)))) ||
              (op != 0xfe03 && ((left == root_object && (app_domain_reference(right) || record_reference(right) || right == Type{Kind::ObjectArray} || right == Type{Kind::Stopwatch} || right == Type{Kind::RandomValue})) ||
@@ -13300,6 +13926,9 @@ private:
         } else if (ins.op == 0x8f && type == root_object) {
             if (token != ins.operand || (token >> 24) != 1 || !runtime_type(module_, token & 0xffffffu, "Object"))
                 reject("incorrect Object element address");
+        } else if (ins.op == 0x8f && type == text) {
+            if (token != ins.operand || (token >> 24) != 1 || !runtime_type(module_, token & 0xffffffu, "String"))
+                reject("incorrect String element address");
         } else if (token != ins.operand || (token >> 24) != 2 || module_.type(token) != type) {
             reject("incorrect local reference element");
         }
@@ -13327,9 +13956,25 @@ private:
             return;
         }
         if (imported_static_value::projected(type)) {
-            if (linked_ || function_.origin || ins.is_volatile || ins.alignment ||
-                (ins.op != 0x70 && ins.op != 0x71 && ins.op != 0x81 && ins.op != 0xfe15) ||
-                ins.operand != type.token || source_token(ins) != type.token)
+            const auto op = ins.op;
+            const auto cls = plan_.classes.find(type.token);
+            const bool admitted = cls != plan_.classes.end() && cls->second.value_type;
+            const bool allowed = admitted
+                ? (op == 0x70 || op == 0x71 || op == 0x74 || op == 0x75 || op == 0x79 ||
+                   op == 0x81 || op == 0x8c || op == 0x8d || op == 0x8f || op == 0xa3 ||
+                   op == 0xa4 || op == 0xa5 || op == 0xfe15 || op == 0xfe1c)
+                : (op == 0x70 || op == 0x71 || op == 0x81 || op == 0xfe15);
+            auto source = ins;
+            if (ins.read_only) {
+                const metadata::ByteReader reader(module_.image.bytes, {method_.il_offset, method_.il_size});
+                const auto at = method_.il_offset + ins.il;
+                if (op != 0x8f || ins.il > method_.il_size || method_.il_size - ins.il < 7 ||
+                    reader.read8(at) != 0xfe || reader.read8(at + 1) != 0x1e)
+                    reject("invalid readonly element prefix");
+                source.il += 2;
+            }
+            if (linked_ || function_.origin || ins.is_volatile || ins.alignment || !allowed ||
+                ins.operand != type.token || source_token(source) != type.token)
                 reject("invalid imported value operand");
             root_layout(type);
             return;
@@ -13484,6 +14129,26 @@ private:
                     value_receiver(type, op != 0x71);
                     if (op == 0x71) push({type});
                 }
+                return;
+            }
+            if (!linked_ && type.kind == Kind::HashCode &&
+                (op == 0x8c || op == 0xa5 || op == 0x71 || op == 0x81 || op == 0xfe15)) {
+                if (op == 0x8c) {
+                    take(type);
+                    push({root_object});
+                    return;
+                }
+                if (op == 0xa5) {
+                    take(root_object);
+                    push({type});
+                    return;
+                }
+                if (op == 0x81) take(type);
+                const auto addr = take({Kind::HashCodeAddress}, op != 0x71);
+                if (addr.lifetime == Lifetime::None || (op != 0x71 && addr.access != Access::Writable))
+                    reject("invalid HashCode memory address");
+                if (op == 0x71) push({type});
+                else assign_pointee(addr, type);
                 return;
             }
             if (!linked_ && (type.kind == Kind::ClosedPair ||
@@ -13825,8 +14490,11 @@ private:
                 if (op == 0xa3) push({type});
                 if (op == 0x8f) {
                     if (type == text) {
-                        if (!ins.read_only) reject("unsupported writable string array address", 5);
-                        push({{Kind::ReadOnlyStringAddress}, Lifetime::External, Access::ReadOnly});
+                        if (ins.read_only) {
+                            push({{Kind::ReadOnlyStringAddress}, Lifetime::External, Access::ReadOnly});
+                        } else {
+                            push({struct_field_borrow::text, Lifetime::External, Access::Writable});
+                        }
                     } else {
                         // The byref is invariant even through a covariant
                         // view. Check the actual allocation before a write.
@@ -13987,6 +14655,18 @@ private:
                     return;
                 }
             }
+            if (op == 0x8c && ins.operand >> 24 == 0xff && type.token >> 24 == 2 &&
+                enum_storage_tag(module_, type.token)) {
+                const auto* storage = enum_array_storage(module_, type.token);
+                if (linked_ || function_.origin || !plan_.dependencies || !storage || storage->element == 8 ||
+                    type.kind != storage->element_kind || plan_.image != &module_.image)
+                    reject("invalid boxed enum projection");
+                linked_operand(ins, 0x8c, type.token);
+                take({storage->element >= 10 ? Kind::I64 : Kind::I32});
+                push({root_object});
+                state_.stack.back().boxed_enum = type.token;
+                return;
+            }
             if ((op == 0x8c || op == 0xa5) && enum_box_operand(ins, type)) {
                 const Type stack_type = type.kind == Kind::NullableNumeric ? type :
                                         Type{boxed_address::stack(type.kind)};
@@ -14032,6 +14712,14 @@ private:
                     source_token(ins) == ins.operand && runtime_type(module_, ins.operand & 0xffffffu, "Rune", "System.Text")) {
                     linked_operand(ins, 0x8c);
                     state_.stack.back().box_sources = Slot::rune_box;
+                }
+                if (!linked_ && op == 0x8c && type == Type{Kind::TimeOnly}) {
+                    state_.stack.back().box_sources = Slot::time_only_box;
+                }
+                if (!linked_ && op == 0x8c && type == Type{Kind::TimeSpan} && ins.operand >> 24 == 1 &&
+                    source_token(ins) == ins.operand && runtime_type(module_, ins.operand & 0xffffffu, "TimeSpan")) {
+                    linked_operand(ins, 0x8c);
+                    state_.stack.back().box_sources = Slot::time_span_box;
                 }
                 return;
             }
@@ -14519,8 +15207,9 @@ private:
             else if (source == Type{Kind::ExceptionArray}) element = exception_element();
             else if (source == delegate_array || source.kind == Kind::Null) element = {Kind::Delegate};
             else reject("reference array required");
-            if (store && !linked_ && element == root_object && state_.stack.back().type.kind == Kind::WeakTarget &&
-                root_bind::reference(state_.stack.back().type)) {
+            if (store && !linked_ && element == root_object &&
+                ((state_.stack.back().type.kind == Kind::WeakTarget && root_bind::reference(state_.stack.back().type)) ||
+                 state_.stack.back().type.kind == Kind::LazyRef)) {
                 pop();
             } else if (store) {
                 const auto actual = take(element).type;
@@ -15027,7 +15716,8 @@ private:
                     const auto token = source_token(ins);
                     if ((token >> 24) != 0x1b || (token != ins.operand && (ins.operand >> 24) != 0xff))
                         reject("invalid cast source token");
-                    const auto other = registered_spec(module_, plan_, token);
+                    const auto other = struct_matrix_rank(target) ? RegisteredType{}
+                                                                  : registered_spec(module_, plan_, token);
                     if (other.handle || external) {
                         if (token != ins.operand || !other.matches(plan_, target))
                             reject("invalid external matrix cast token");
@@ -15080,6 +15770,13 @@ private:
                                                   record_reference(object.type) ||
                                                   object.type.kind == Kind::Null)) {
                     if (target.token != ins.operand) reject("invalid record cast type");
+                    push({target});
+                    break;
+                }
+                if (target.kind == Kind::LazyRef) {
+                    if (!lazy_ref_valid(module_, target.token) ||
+                        (!reference(object.type) && object.type.kind != Kind::LazyRef))
+                        reject("invalid lazy cast");
                     push({target});
                     break;
                 }
@@ -15189,6 +15886,10 @@ private:
                     push({{Kind::BoxedStruct, target.token}});
                     break;
                 }
+                if (!linked_ && target.kind == Kind::HashCode) {
+                    push({root_object});
+                    break;
+                }
                 if (!linked_ && (target.kind == Kind::ClosedPair || target.kind == Kind::IntPair)) {
                     if (target.kind == Kind::ClosedPair) check_declared_type(target);
                     push({root_object});
@@ -15281,6 +15982,8 @@ private:
                                 !member_query::registered_handle(module_, plan_, ins.operand))
                                 reject("invalid constructed base type handle");
                         } else if (type.token != ins.operand || (!enum_box_operand(ins, type) && !enum_value(type) &&
+                            !(plan_.dependencies && enum_box_storage(type) &&
+                              enum_storage_tag(module_, ins.operand) == enum_box_storage(type)) &&
                             ((type.kind != Kind::Object && type.kind != Kind::Struct &&
                               !(type.kind == Kind::Exception && exception_base(module_, ins.operand) &&
                                 plan_.exception_bases.count(ins.operand))) ||
@@ -15398,8 +16101,9 @@ private:
                         if (pc + 1 >= function_.code.size() || function_.code[pc + 1].op != 0x28)
                             reject("expected array initializer");
                         const auto& target = lookup(plan_.calls, function_.code[pc + 1].operand);
-                        if (target.builtin != Builtin::RuntimeHelper ||
-                            target.id != static_cast<uint32_t>(RuntimeHelperOp::InitializeArray))
+                        if ((target.builtin != Builtin::RuntimeHelper ||
+                             target.id != static_cast<uint32_t>(RuntimeHelperOp::InitializeArray)) &&
+                            !(target.builtin == Builtin::CreateSpan && target.id != 0))
                             reject("invalid array initializer");
                     }
                     push({{Kind::FieldHandle}});

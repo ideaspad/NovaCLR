@@ -3,9 +3,11 @@
 #include "metadata/linked_generic.h"
 #include "metadata/generic_constraints.h"
 #include "metadata/user_string.h"
+#include "vm/typed/array_statics.h"
 #include "vm/typed/linked_conversion.h"
 #include "vm/typed/linked_list_item.h"
 #include "vm/typed/linked_list_capacity.h"
+#include "vm/typed/linked_time_comparer.h"
 #include "vm/typed/runtime_helper.h"
 #include "vm/typed/linked_list_span.h"
 #include "vm/typed/linked_span.h"
@@ -62,7 +64,13 @@ enum class Operation {
     QueueNew, QueueCall, QueueMemory, QueueCopy, QueueLayout,
     EndpointIterator, EndpointDispatch, EndpointOverride, FilterSpan, SpanRead, SpanLength, SpanReference, SpanOffset,
     SpanConvert, SpanConstruct, SpanData, SpanInit,
-    ExcludedIterator, IndexedInput, IndexDispatch, IndexedCall, ListIndex, ArrayAccess, AsArray, FirstField, LimitField
+    ExcludedIterator, IndexedInput, IndexDispatch, IndexedCall, ListIndex, ArrayAccess, AsArray, FirstField, LimitField,
+    ContainsCollection, ContainsIterator, ContainsCollectionDispatch, ContainsIteratorDispatch,
+    ContainsOverride, ContainsCollectionUser, ArraySearch, ListContains, SpanIndexOf,
+    SpanSlice, SpanSliceCtor, ValueTypeQuery, ValueTypeField, DefaultComparer, ComparerEquals,
+    TruncateU32, ListEnumeratorDispose, MathMin, IsBitwise, SpanHelpersIndex,
+    SliceIterator, SliceList, SliceDispatch, SliceOverride, NewSkipTakeList, NewSkipTakeEnum,
+    NewRange, NewRepeat, SkipTakeMin, SkipTakeMax, SkipTakeHelper
 };
 
 const Method& projection_method(const Module& module, uint32_t owner, std::string_view name);
@@ -196,6 +204,11 @@ struct SequenceProjection {
     std::vector<Closure> closures;
     std::vector<bool> predicates;
     uint32_t list_id = 0;
+    bool user_source = false;
+    bool user_list = false;
+    bool passthrough = false;
+    bool partition_returned = false;
+    SequencePartition created_partition{};
     using Enumerator = LinkedListCursor::Fields;
     struct Fields {
         bool small = false;
@@ -210,6 +223,11 @@ struct SequenceProjection {
         uint32_t thread = 0;
         uint32_t state = 0;
         OptionalInteger current;
+        int32_t min_index = 0;
+        int32_t max_index = 0;
+        bool skip_take_list = false;
+        bool skip_take_enum = false;
+        bool fused_upstream = false;
     } initial;
 
     bool matches_callbacks(const SequenceInput& input, bool numeric = false) const {
@@ -235,6 +253,10 @@ struct SequenceProjection {
     }
 
     bool matches_source(const SequenceInput& input) const {
+        if (user_source)
+            return !list_id && !input.list.identity &&
+                   (user_list ? (input.collection_count && input.collection_item)
+                              : static_cast<bool>(input.enumerate));
         if (input.list.identity != list_id) return false;
         if (list_id) return input.list.count && input.list.version && input.list.item;
         return input.array_item && length == input.array_length;
@@ -278,7 +300,15 @@ struct LinkedSequence::Graph {
     const Body* span_endpoint = nullptr;
     bool value_lookup = false;
     bool count_lookup = false;
+    bool contains_lookup = false;
+    bool skip_op = false;
+    bool take_op = false;
     Kind index_kind = Kind::Void;
+    struct ContainsPlan;
+    struct SlicePlan;
+    std::unique_ptr<ContainsPlan> contains_plan;
+    std::unique_ptr<SlicePlan> slice_plan;
+    bool is_slice() const noexcept { return skip_op || take_op; }
     struct IndexSlots {
         const Method* declaration = nullptr;
         Edge array;
@@ -343,6 +373,21 @@ struct LinkedSequence::Graph {
         const auto variable = [](const TypeNode& node, uint32_t index) {
             return node.kind == E::MethodVar && node.variable == index;
         };
+        if (method.name == "Contains" && slots.size() == 3) {
+            if (root.generic_arity != 1 || root.signature.calling_convention != 0x10 ||
+                slots[0].kind != E::Boolean || !variable(slots[1].children[1], 0) || !variable(slots[2], 0))
+                throw ParseError{5, method.signature_offset, "invalid sequence Contains signature"};
+            bind_contains(method);
+            return;
+        }
+        if ((method.name == "Skip" || method.name == "Take") && slots.size() == 3 && slots[2].kind == E::I4) {
+            if (root.generic_arity != 1 || root.signature.calling_convention != 0x10 ||
+                !generic(slots[0], "System.Collections.Generic.IEnumerable`1", 1, E::Class) ||
+                !variable(slots[0].children[1], 0) || !variable(slots[1].children[1], 0))
+                throw ParseError{5, method.signature_offset, "invalid sequence Skip/Take signature"};
+            bind_slice(method, method.name == "Skip");
+            return;
+        }
         if (((method.name == "Count" || method.name == "Any") && slots.size() == 2) ||
             method.name == "TryGetNonEnumeratedCount") {
             const bool probe = method.name == "TryGetNonEnumeratedCount";
@@ -730,6 +775,22 @@ struct LinkedSequence::Graph {
     void list_call(Body& node, size_t index, uint32_t depth);
     void projection_call(Body& node, size_t index, uint32_t depth);
     void projection_field(const Module& module, Body& node, size_t index, uint32_t depth);
+    void ensure_comparer_plans();
+    const Body& build_math_min();
+    const Body& build_contains_value_type();
+    const Body& build_sz_contains(const Method& icoll_slot);
+    const Body& build_range_contains();
+    const Body& build_repeat_contains();
+    bool bind_comparer_call(Body& node, size_t index);
+    const Body& build_span_slice(const Method& method, bool ctor);
+    const Body& build_memory_index_of(const Method& method);
+    const Body& build_contains_iterate(const Method& method);
+    const Body& build_skip_take_contains(const Method& method);
+    const Body& build_contains_override(const Method& method);
+    void bind_contains(const Method& method);
+    const Body& build_slice_body(const Method& method, uint32_t depth);
+    void bind_slice_overrides(const Method& slot, Edge& edge, uint32_t depth);
+    void bind_slice(const Method& method, bool skip);
 };
 
 const Body& LinkedSequence::Graph::build(const Method& method, const LinkedArguments& scope, uint32_t depth) {
@@ -1176,6 +1237,8 @@ void LinkedSequence::Graph::bind(Body& body, size_t index, uint32_t depth) {
 #include "vm/typed/sequence_element_at.inc"
 #include "vm/typed/sequence_queue.inc"
 #include "vm/typed/sequence_partition.inc"
+#include "vm/typed/sequence_contains.inc"
+#include "vm/typed/sequence_skip_take.inc"
 
 namespace {
 
@@ -1183,7 +1246,8 @@ enum class Tag {
     Empty, Integer, Wide, Single, Real, Native, Span, SpanAddress, Address, Local, BooleanAddress, IntegerAddress,
     IndexValue, IndexAddress, Source, Cursor, Handle, Manager, Queue, QueueAddress, QueueArray,
     Type, Vector, Box, String, Exception, Selector, Predicate, Terminal, Optional, OptionalReal, Receiver,
-    Iterator, CurrentAddress, EmptyArray, ListValue, ListAddress, ListArray, ListCurrent, Closure, Function
+    Iterator, CurrentAddress, EmptyArray, ListValue, ListAddress, ListArray, ListCurrent, Closure, Function,
+    Comparer, NativeHandle, NativeHandleAddress, MethodTablePtr
 };
 
 struct Slot {
@@ -1311,6 +1375,8 @@ struct LinkedSequence::Run {
     SequenceProjection::Enumerator temporary;
     SequenceProjection::Closure building;
     std::u16string resource{};
+    SequencePartition new_partition{};
+    bool created_partition = false;
 
     Tag number_tag() const noexcept {
         if (graph.floating_selector() == Kind::F32) return Tag::Single;
@@ -1367,7 +1433,8 @@ struct LinkedSequence::Run {
     uint64_t address_offset(SequenceFrame& f) const {
         const auto delta = f.pop(Tag::Native).bits;
         const auto start = f.pop(Tag::Address).bits;
-        f.require(start <= length() && delta < length() - start);
+        f.require(start <= length() && delta <= length() - start &&
+                  (delta < length() - start || f.method.name == "Slice"));
         return start + delta;
     }
 
@@ -1431,6 +1498,13 @@ struct LinkedSequence::Run {
             f.number(input.collection_item(index));
             return;
         }
+        case Op::ContainsCollectionUser: {
+            const auto value = f.i4();
+            f.require(input.collection_contains && f.pop(Tag::Source).bits != 0);
+            f.number(input.collection_contains(value));
+            return;
+        }
+        case Op::IsBitwise: f.number(1); return;
         case Op::GetEnumerator:
             // An Array.Empty result has no iterator or selector. Its zero
             // length source supplies the same empty array cursor service.
@@ -1454,8 +1528,10 @@ struct LinkedSequence::Run {
             f.push({Tag::Cursor, opened() ? 1u : 0u});
             return;
         case Op::Current: case Op::MoveNext: case Op::Dispose:
-            if (!f.pop(Tag::Cursor).bits || !opened())
+            if (!f.pop(Tag::Cursor).bits || (!optional_cursor && !long_cursor && !cursor)) {
+                if (audit) audit(f.image, f.method, f.il, 0, f.image, f.method, "throw");
                 raise({{6, f.method.token, f.il, "System.NullReferenceException", &f.image}, {}});
+            }
             if (op == Op::Current) {
                 if (optional_cursor) f.push(Slot::optional(optional_cursor->current()));
                 else if (long_cursor) f.push({Tag::Wide, long_cursor->current()});
@@ -1469,6 +1545,9 @@ struct LinkedSequence::Run {
             } else if (long_cursor) {
                 auto closing = std::move(long_cursor);
                 closing->dispose();
+            } else if (projection && current_iterator) {
+                cursor->dispose();
+                cursor.reset();
             } else {
                 auto closing = std::move(cursor);
                 closing->dispose();
@@ -1478,7 +1557,11 @@ struct LinkedSequence::Run {
             const auto address = f.take();
             f.require(borrowed() && (address.kind == Tag::SpanAddress ||
                 (address.kind == Tag::Local && f.local(address.bits).kind == Tag::Span)));
-            f.number(static_cast<int32_t>(length()));
+            const auto len = address.kind == Tag::SpanAddress
+                ? (address.bits || address.lanes[0] ? address.bits : length())
+                : (f.local(address.bits).bits || f.local(address.bits).lanes[0]
+                       ? f.local(address.bits).bits : length());
+            f.number(static_cast<int32_t>(len));
             return;
         }
         case Op::Item: {
@@ -1488,7 +1571,8 @@ struct LinkedSequence::Run {
             return;
         }
         case Op::AsArray:
-            f.require((input.source == SpanSource::Array || (projection && projection->empty)) && input.array_item);
+            f.require((input.source == SpanSource::Array || (projection && projection->empty)) &&
+                      (input.array_item || input.array_store));
             f.push(f.pop(Tag::Source));
             return;
         case Op::SpanData:
@@ -1502,8 +1586,17 @@ struct LinkedSequence::Run {
             f.push({Tag::Address});
             return;
         case Op::SpanOffset: f.push({Tag::Address, address_offset(f)}); return;
-        case Op::SpanCast: f.push(f.pop(Tag::Span)); return;
-        case Op::Reference: f.pop(Tag::Span); f.push({Tag::Address}); return;
+        case Op::SpanCast: {
+            const auto s = f.take();
+            f.require(s.kind == Tag::Span || s.kind == Tag::Address || s.kind == Tag::Integer);
+            f.push(s);
+            return;
+        }
+        case Op::Reference: {
+            const auto sp = f.pop(Tag::Span);
+            f.push({Tag::Address, static_cast<uint32_t>(sp.lanes[0])});
+            return;
+        }
         case Op::Supported: f.number(1); return;
         case Op::NewManager: {
             const auto token = f.pop(Tag::Type).bits;
@@ -1702,6 +1795,231 @@ struct LinkedSequence::Run {
             list_index(f, ins, edge, depth);
             return;
         }
+        if (edge.op == Operation::ArraySearch || edge.op == Operation::ListContains ||
+            edge.op == Operation::SpanHelpersIndex) {
+            f.require(graph.contains_plan && input.list_store && input.array_store);
+            interp::Options options;
+            options.budget = fuel;
+            options.max_depth = depth - 1;
+            LinkedListItem::Trace trace;
+            interp::Result result{};
+            const LinkedListItem* plan_item = nullptr;
+            if (edge.op == Operation::ArraySearch) {
+                const auto count = f.i4();
+                const auto start = f.i4();
+                const auto value = static_cast<uint32_t>(f.i4());
+                f.require(f.pop(Tag::Source).bits != 0 && input.array_id != 0);
+                plan_item = graph.contains_plan->array_index_of.get();
+                result = plan_item->execute_search(*input.list_store, *input.array_store, input.array_id,
+                                                   value, start, count, options, audit ? &trace : nullptr);
+            } else if (edge.op == Operation::ListContains) {
+                const auto value = static_cast<uint32_t>(f.i4());
+                f.require(f.pop(Tag::Source).bits != 0 && input.list.identity != 0);
+                plan_item = graph.contains_plan->list_contains.get();
+                result = plan_item->execute_search(*input.list_store, *input.array_store, input.list.identity,
+                                                   value, 0, 0, options, audit ? &trace : nullptr);
+            } else {
+                const auto count = f.i4();
+                const auto value = static_cast<uint32_t>(f.i4());
+                const auto offset = static_cast<uint32_t>(f.pop(Tag::Address).bits);
+                plan_item = graph.contains_plan->array_index_of.get();
+                const bool is_list = input.source == SpanSource::List;
+                result = plan_item->execute_span_index_of(
+                    is_list ? input.list_store : nullptr, is_list ? nullptr : input.array_store,
+                    is_list ? input.list.identity : input.array_id, offset, value, count, options,
+                    audit ? &trace : nullptr);
+            }
+            f.require(result.steps <= fuel);
+            fuel -= result.steps;
+            if (audit) {
+                const auto& image = plan_item->image();
+                for (size_t i = 0; i < trace.used; ++i) {
+                    const auto& ev = trace.at(i);
+                    audit(image, *ev.caller, ev.site->il, ev.site->operand, image, *ev.callee, ev.event);
+                }
+            }
+            if (result.status) {
+                const ir::Error error{result.status, result.method ? result.method->token : method.token,
+                                      result.il_offset, result.reason, result.image ? result.image : &plan_item->image(),
+                                      &f.image, f.method.token, ins.il};
+                if (error.status != 6) throw error;
+                raise({error, {}});
+            }
+            f.number(result.value);
+            return;
+        }
+        if (edge.op == Operation::DefaultComparer || edge.op == Operation::ComparerEquals) {
+            f.require(graph.contains_plan && input.caller_plan && input.array_statics);
+            LinkedTimeDefault::Trace nested;
+            if (edge.op == Operation::DefaultComparer) {
+                const auto& getter = *graph.contains_plan->default_comparer;
+                const auto identity = getter.type().token + 1u;
+                auto& field = input.array_statics->field(getter.image(), getter.field_key());
+                f.require(!field.id || (field.kind == Kind::IntComparer && field.id == identity));
+                getter.invoke(*input.caller_plan, field.id != 0, fuel, depth - 1, audit ? &nested : nullptr);
+                if (audit) {
+                    for (const auto& ev : nested)
+                        audit(getter.image(), *ev.caller, ev.site->il, ev.site->operand,
+                              getter.image(), *ev.callee, ev.kind);
+                }
+                field.id = identity;
+                field.kind = Kind::IntComparer;
+                f.push({Tag::Comparer, identity});
+            } else {
+                const auto y = static_cast<uint32_t>(f.i4());
+                const auto x = static_cast<uint32_t>(f.i4());
+                f.require(f.pop(Tag::Comparer).bits != 0);
+                const auto& eq = *graph.contains_plan->comparer_equals;
+                const auto ans = eq.apply_scalar(*input.caller_plan, {x, y}, fuel, depth - 1,
+                                                 audit ? &nested : nullptr);
+                if (audit) {
+                    for (const auto& ev : nested)
+                        audit(eq.image(), *ev.caller, ev.site->il, ev.site->operand,
+                              eq.image(), *ev.callee, ev.kind);
+                }
+                f.number(ans != 0);
+            }
+            return;
+        }
+        if (edge.op == Operation::TruncateU32) {
+            f.require(graph.contains_plan && graph.contains_plan->truncate_u32);
+            interp::Options options;
+            options.budget = fuel;
+            options.max_depth = depth - 1;
+            uint64_t converted = 0;
+            const auto result = graph.contains_plan->truncate_u32->execute_bits(
+                E::I4, f.pop(Tag::Integer).bits, converted, options);
+            f.require(result.steps <= fuel && !result.status);
+            fuel -= result.steps;
+            f.push({Tag::Integer, static_cast<uint32_t>(converted)});
+            return;
+        }
+        if (edge.op == Operation::ValueTypeQuery) {
+            f.require(edge.local);
+            if (ins.op == 0x73) {
+                const auto ptr = f.pop(Tag::Native);
+                Slot created{Tag::NativeHandle};
+                const auto res = run(*edge.local, {{{Tag::NativeHandleAddress}, ptr}}, depth - 1, &created);
+                f.require(res.kind == Tag::Empty);
+                f.push(created);
+                return;
+            }
+            const bool instance = !(method.flags & 0x10u);
+            std::array<Slot, 4> args{};
+            for (auto i = method.parameter_count; i; --i) args[i - (instance ? 0u : 1u)] = f.take();
+            if (instance) {
+                auto rec = f.take();
+                if (rec.kind == Tag::Local) {
+                    const auto& loc = f.local(rec.bits);
+                    f.require(loc.kind == Tag::NativeHandle);
+                    rec = {Tag::NativeHandleAddress, loc.bits};
+                }
+                args[0] = rec;
+            }
+            const auto res = run(*edge.local, args, depth - 1);
+            if (res.kind != Tag::Empty) f.push(res);
+            return;
+        }
+        if (edge.op == Operation::MathMin) {
+            const auto b = f.pop(Tag::Integer);
+            const auto a = f.pop(Tag::Integer);
+            const auto res = run(*edge.local, {{a, b}}, depth - 1);
+            f.require(res.kind == Tag::Integer);
+            f.push(res);
+            return;
+        }
+        if (edge.op == Operation::SpanSlice) {
+            const auto count = f.pop(Tag::Integer);
+            const auto start = f.pop(Tag::Integer);
+            const auto& sp = f.destination();
+            f.require(sp.kind == Tag::Span);
+            Slot addr{Tag::SpanAddress, sp.bits};
+            addr.lanes[0] = sp.lanes[0];
+            const auto res = run(*edge.local, {{addr, start, count}}, depth - 1);
+            f.require(res.kind == Tag::Span);
+            f.push(res);
+            return;
+        }
+        if (edge.op == Operation::SpanSliceCtor) {
+            const auto count = f.pop(Tag::Integer);
+            const auto ref = f.pop(Tag::Address);
+            Slot created{Tag::Span};
+            const auto res = run(*edge.local, {{{Tag::SpanAddress}, ref, count}}, depth - 1, &created);
+            f.require(res.kind == Tag::Empty && created.present);
+            f.push(created);
+            return;
+        }
+        if (edge.op == Operation::SpanIndexOf) {
+            const auto cmp = f.take();
+            const auto val = f.pop(Tag::Integer);
+            const auto sp = f.pop(Tag::Span);
+            const auto res = run(*edge.local, {{sp, val, cmp}}, depth - 1);
+            f.require(res.kind == Tag::Integer);
+            f.push(res);
+            return;
+        }
+        if (edge.op == Operation::ContainsOverride) {
+            const auto val = f.pop(Tag::Integer);
+            const auto obj = f.take();
+            f.require(edge.local && (obj.kind == Tag::Iterator || obj.kind == Tag::Source) && obj.bits != 0);
+            const auto res = run(*edge.local, {{obj, val}}, depth - 1);
+            f.require(res.kind == Tag::Integer);
+            f.push(res);
+            return;
+        }
+        if (edge.op == Operation::ListEnumeratorDispose) {
+            const auto loc = f.pop(Tag::Local).bits;
+            f.require(f.local(loc).kind == Tag::ListValue && edge.local);
+            const auto res = run(*edge.local, {{{Tag::ListAddress, 0}}}, depth - 1);
+            f.require(res.kind == Tag::Empty);
+            return;
+        }
+        if (edge.op == Operation::SkipTakeHelper) {
+            f.require(edge.local);
+            const bool instance = !(method.flags & 0x10u);
+            std::array<Slot, 4> args{};
+            for (auto i = method.parameter_count; i; --i) args[i - (instance ? 0u : 1u)] = f.take();
+            if (instance) args[0] = f.pop(Tag::Iterator);
+            const auto res = run(*edge.local, args, depth - 1);
+            if (res.kind != Tag::Empty) f.push(res);
+            return;
+        }
+        if (edge.op == Operation::SliceOverride) {
+            const auto count = f.pop(Tag::Integer);
+            const auto obj = f.pop(Tag::Iterator);
+            f.require(edge.local && obj.bits != 0);
+            const auto res = run(*edge.local, {{obj, count}}, depth - 1);
+            f.push(res);
+            return;
+        }
+        if (edge.op == Operation::NewSkipTakeList || edge.op == Operation::NewSkipTakeEnum) {
+            f.require(projection && edge.local && method.parameter_count <= 4);
+            std::array<Slot, 5> args{};
+            for (auto i = method.parameter_count; i; --i) args[i] = f.take();
+            const auto id = projection->initial.source ? 2u : 1u;
+            auto& object = fields(f, id);
+            f.require(!object.source);
+            object.owner = edge.local->fn.owner;
+            object.skip_take_list = edge.op == Operation::NewSkipTakeList;
+            object.skip_take_enum = edge.op == Operation::NewSkipTakeEnum;
+            object.list = input.list.identity != 0 && object.skip_take_list;
+            args[0] = {Tag::Iterator, id};
+            const auto res = run5(*edge.local, args, depth - 1);
+            f.require(res.kind == Tag::Empty);
+            f.push(args[0]);
+            return;
+        }
+        if (edge.op == Operation::NewRange || edge.op == Operation::NewRepeat) {
+            f.require(edge.local && method.parameter_count == 2);
+            const auto arg2 = f.pop(Tag::Integer);
+            const auto arg1 = f.pop(Tag::Integer);
+            created_partition = true;
+            new_partition = {edge.op == Operation::NewRepeat, 0u, 0u};
+            const auto res = run(*edge.local, {{{Tag::Iterator, 5}, arg1, arg2}}, depth - 1);
+            f.require(res.kind == Tag::Empty);
+            f.push({Tag::Iterator, 5});
+            return;
+        }
         if (edge.op == Operation::EndpointOverride) {
             // Forward the wrapper's original Boolean address through the
             // virtual call. The receiver is the query, not a fresh cursor.
@@ -1731,7 +2049,7 @@ struct LinkedSequence::Run {
             return;
         }
         if (edge.op == Operation::SpanConvert) {
-            f.require(in_endpoint_override(f) && edge.local && ins.op == 0x28);
+            f.require((in_endpoint_override(f) || in_contains_override(f)) && edge.local && ins.op == 0x28);
             const auto arg = f.pop(projection->initial.list ? Tag::Span : Tag::Source);
             const auto value = run(*edge.local, {{arg}}, depth - 1);
             f.require(value.kind == Tag::Span && view && value.bits == length());
@@ -1775,8 +2093,8 @@ struct LinkedSequence::Run {
         if (edge.op == Operation::IndexedCall) {
             std::array<Slot, 4> arguments{};
             if (method.parameter_count) arguments[1] = f.pop(Tag::Integer);
-            arguments[0] = f.pop(Tag::Source);
-            f.require(arguments[0].bits);
+            arguments[0] = f.take();
+            f.require((arguments[0].kind == Tag::Source || arguments[0].kind == Tag::Iterator) && arguments[0].bits);
             const auto value = run(*edge.local, arguments, depth - 1);
             f.require(value.kind == Tag::Integer);
             f.push(value);
@@ -1833,14 +2151,17 @@ struct LinkedSequence::Run {
         if (edge.op == Operation::TrySpan) {
             auto& out = f.destination();
             f.require(f.pop(Tag::Source).bits && !borrowed());
+            const auto& try_span = (graph.contains_lookup && graph.contains_plan && graph.contains_plan->skip_take_span)
+                ? *graph.contains_plan->skip_take_span : *graph.span;
             // TryGetSpan observes the result of Select. An iterator has no
             // span, but Array.Empty<TResult>() supplies a zero-length span
             // even when TResult and the input array have different widths.
-            const auto source = !projection ? input.source :
+            const bool backing_list = graph.contains_lookup && projection && projection->initial.skip_take_list;
+            const auto source = !projection || backing_list ? input.source :
                                 projection->empty ? SpanSource::Array : SpanSource::Other;
             const auto borrow = [&](SpanSource owner) {
                 f.require(!borrowed() && owner == source);
-                if (projection) {
+                if (projection && !backing_list) {
                     f.require(projection->empty && !projection->length && owner == SpanSource::Array);
                     empty_span = true;
                     return;
@@ -1858,9 +2179,9 @@ struct LinkedSequence::Run {
             const auto report = [&](const Instruction& at, const Method& service_method) {
                 if (audit) audit(f.image, method, at.il, at.operand, graph.core.image, service_method, "service");
             };
-            const bool ok = graph.span->run(source, fuel, borrow, report);
+            const bool ok = try_span.run(source, fuel, borrow, report);
             f.require(ok == borrowed());
-            out = Slot{ok ? Tag::Span : Tag::Empty};
+            out = ok ? Slot{Tag::Span, length()} : Slot{Tag::Empty};
             f.number(ok);
             return;
         }
@@ -1925,13 +2246,22 @@ struct LinkedSequence::Run {
         const bool projected = edge.op == Op::QueueNew || edge.op == Op::QueueCall ||
                                edge.op == Op::ProjectedCall || edge.op == Op::NewIterator ||
                                edge.op == Op::NewSmallIterator || edge.op == Op::ListCall ||
-                               edge.op == Op::ListConstruct || edge.op == Op::NewClosure || edge.op == Op::IndexedCall;
+                               edge.op == Op::ListConstruct || edge.op == Op::NewClosure ||
+                               edge.op == Op::IndexedCall || edge.op == Op::ContainsOverride ||
+                               edge.op == Op::SliceOverride || edge.op == Op::SkipTakeHelper ||
+                               edge.op == Op::NewSkipTakeList || edge.op == Op::NewSkipTakeEnum ||
+                               edge.op == Op::NewRange || edge.op == Op::NewRepeat ||
+                               edge.op == Op::SpanIndexOf || edge.op == Op::SpanSlice ||
+                               edge.op == Op::SpanSliceCtor || edge.op == Op::ValueTypeQuery ||
+                               edge.op == Op::MathMin || edge.op == Op::ListEnumeratorDispose;
         const bool local = edge.op == Op::Local || edge.op == Op::TrySpan || edge.op == Op::EndpointOverride;
         const auto& owner = projected ? *edge.local->fn.origin : local ? graph.linq.image : graph.core.image;
         const auto record = [&](const char* event) {
             if (audit) audit(f.image, f.method, ins.il, ins.operand, owner, *edge.method, event);
         };
         if (!local && !projected && edge.op != Op::Conversion && edge.op != Op::Truncate &&
+            edge.op != Op::TruncateU32 && edge.op != Op::ArraySearch && edge.op != Op::ListContains &&
+            edge.op != Op::SpanHelpersIndex && edge.op != Op::DefaultComparer && edge.op != Op::ComparerEquals &&
             edge.op != Op::Scalar && edge.op != Op::NumericLeaf && edge.op != Op::OptionalBody &&
             edge.op != Op::ListIndex && edge.op != Op::IndexGetter &&
             edge.op != Op::FilterSpan && edge.op != Op::SpanRead &&
@@ -1958,6 +2288,11 @@ struct LinkedSequence::Run {
 
     Slot run(const Body& node, std::array<Slot, 4> arguments, uint32_t depth,
              Slot* receiver = nullptr, Slot* output = nullptr) {
+        return run5(node, {arguments[0], arguments[1], arguments[2], arguments[3], {}}, depth, receiver, output);
+    }
+
+    Slot run5(const Body& node, std::array<Slot, 5> arguments, uint32_t depth,
+              Slot* receiver = nullptr, Slot* output = nullptr) {
         const auto& fn = node.fn;
         SequenceFrame f(fn);
         f.found = output;
@@ -1965,10 +2300,18 @@ struct LinkedSequence::Run {
         const Activation active(input, fn);
         uint32_t pc = 0, resume = 0;
         std::exception_ptr pending;
-        const auto in_try = [&] {
-            if (fn.handlers.empty()) return false;
-            const auto& h = fn.handlers.front();
-            return pc > h.begin && pc <= h.end;
+        const auto active_handler = [&]() -> const Handler* {
+            for (const auto& h : fn.handlers) {
+                if (pc > h.begin && pc <= h.end) return &h;
+            }
+            return nullptr;
+        };
+        const auto in_try = [&] { return active_handler() != nullptr; };
+        const auto in_handler = [&]() -> const Handler* {
+            for (const auto& h : fn.handlers) {
+                if (pc > h.handler && pc <= h.handler_end) return &h;
+            }
+            return nullptr;
         };
         while (pc < fn.code.size()) {
             const auto& edge = node.edges[pc];
@@ -1984,7 +2327,7 @@ struct LinkedSequence::Run {
                 continue;
             }
             switch (op) {
-            case 0x02: case 0x03: case 0x04: case 0x05:
+            case 0x02: case 0x03: case 0x04: case 0x05: case 0x0e:
                 f.require(arg < arguments.size() && arg < f.method.parameter_count +
                           ((f.method.flags & 0x10u) ? 0u : 1u));
                 f.push(arguments[arg]);
@@ -1997,17 +2340,45 @@ struct LinkedSequence::Run {
                         f.require(receiver && receiver->kind == Tag::Span && receiver->present == size);
                         if (size) receiver->bits = f.pop(Tag::Integer).bits;
                         else {
-                            f.require(!f.pop(Tag::Address).bits);
+                            const auto off = f.pop(Tag::Address).bits;
+                            f.require(off <= length());
+                            receiver->lanes[0] = static_cast<int32_t>(off);
                             receiver->present = true;
                         }
                         f.pop(Tag::SpanAddress);
                     } else {
                         f.require(op == 0x7b);
-                        if (size && f.method.name == "op_Implicit")
-                            f.require(f.pop(Tag::Span).bits == length());
-                        else f.pop(Tag::SpanAddress);
-                        if (size) f.number(static_cast<int32_t>(length()));
-                        else f.push({Tag::Address});
+                        if (size && f.method.name == "op_Implicit") {
+                            const auto sp = f.pop(Tag::Span);
+                            f.require(sp.bits == length());
+                            f.number(static_cast<int32_t>(length()));
+                        } else {
+                            const auto addr = f.pop(Tag::SpanAddress);
+                            if (size) f.number(static_cast<int32_t>(addr.bits ? addr.bits : length()));
+                            else f.push({Tag::Address, static_cast<uint32_t>(addr.lanes[0])});
+                        }
+                    }
+                    break;
+                }
+                if (edge.op == Operation::ValueTypeField) {
+                    if (edge.tag == 1) {
+                        f.require(op == 0x7b);
+                        f.pop(Tag::Type);
+                        f.push({Tag::Native, 0x100u});  // aligned MethodTable handle (low 2 bits == 0)
+                    } else if (edge.tag == 2) {
+                        if (op == 0x7d) {
+                            const auto ptr = f.pop(Tag::Native).bits;
+                            f.pop(Tag::NativeHandleAddress);
+                            f.require(receiver && receiver->kind == Tag::NativeHandle);
+                            receiver->bits = ptr;
+                        } else {
+                            const auto addr = f.pop(Tag::NativeHandleAddress);
+                            f.push({f.method.name == "AsMethodTable" ? Tag::MethodTablePtr : Tag::Native, addr.bits});
+                        }
+                    } else {
+                        f.require(op == 0x7b && edge.tag == 3);
+                        f.pop(Tag::MethodTablePtr);
+                        f.push({Tag::Integer, 0x40000u});  // Int32 MethodTable value-type category
                     }
                     break;
                 }
@@ -2017,7 +2388,16 @@ struct LinkedSequence::Run {
                     break;
                 }
                 if (edge.op == Operation::FirstField || edge.op == Operation::LimitField) {
-                    f.require(op == 0x7b && input.partition && f.pop(Tag::Source).bits);
+                    if (op == 0x7d) {
+                        const auto val = f.pop(Tag::Integer).bits;
+                        f.require(created_partition && f.pop(Tag::Iterator).bits == 5);
+                        if (edge.op == Operation::FirstField) new_partition.first = static_cast<uint32_t>(val);
+                        else new_partition.end_or_count = static_cast<uint32_t>(val);
+                        break;
+                    }
+                    const auto rec = f.take();
+                    f.require(op == 0x7b && input.partition &&
+                              (rec.kind == Tag::Source || rec.kind == Tag::Iterator) && rec.bits);
                     f.push({Tag::Integer, edge.op == Operation::FirstField ?
                         input.partition->first : input.partition->end_or_count});
                     break;
@@ -2055,7 +2435,11 @@ struct LinkedSequence::Run {
                     break;
                 }
                 f.require(!arg && arguments[0].kind == Tag::Span);
-                f.push({Tag::SpanAddress, arguments[0].bits});
+                {
+                    Slot addr{Tag::SpanAddress, arguments[0].bits};
+                    addr.lanes[0] = arguments[0].lanes[0];
+                    f.push(addr);
+                }
                 break;
             case 0x06: case 0x07: case 0x08: case 0x09: case 0x11:
                 f.push(f.local(arg)); break;
@@ -2080,7 +2464,7 @@ struct LinkedSequence::Run {
                 *output = {Tag::Integer, value};
                 break;
             }
-            case 0x15: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1c: case 0x1f: case 0x20:
+            case 0x15: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1c: case 0x1e: case 0x1f: case 0x20:
                 f.number(static_cast<int32_t>(arg)); break;
             case 0x7e: case 0x80:
                 if (edge.op == Operation::ResourceKeys || edge.op == Operation::ResourceManager) {
@@ -2118,10 +2502,16 @@ struct LinkedSequence::Run {
                 }
                 [[fallthrough]];
             case 0x14: case 0x25:
-                if (op == 0x25 && node.found_output) {
-                    const auto copy = f.pop(edge.op == Operation::ArraySource ? Tag::Source : Tag::Integer);
+                if (op == 0x25 && (node.found_output || graph.is_slice() || graph.contains_lookup)) {
+                    const auto copy = graph.is_slice() || graph.contains_lookup ? f.take() :
+                        f.pop(edge.op == Operation::ArraySource ? Tag::Source : Tag::Integer);
                     f.push(copy);
                     f.push(copy);
+                    break;
+                }
+                if (op == 0x14 && f.method.name != "Dispose" &&
+                    (graph.contains_lookup || graph.is_slice())) {
+                    f.push({Tag::Iterator, 0});
                     break;
                 }
                 if (f.method.type == "System.SR") {
@@ -2135,7 +2525,37 @@ struct LinkedSequence::Run {
                 }
                 [[fallthrough]];
             case 0x75: case 0x8d: case 0x8e: case 0xa3: case 0x69:
-                if (edge.op == Operation::EndpointIterator) {
+                if (edge.op == Operation::ContainsCollection) {
+                    const auto obj = f.pop(Tag::Source);
+                    const bool is_array = (!projection && input.source == SpanSource::Array) ||
+                                          (projection && projection->empty);
+                    const bool is_list = !projection && input.source == SpanSource::List;
+                    const bool is_skip_take_list = projection && projection->initial.skip_take_list &&
+                                                   !projection->initial.selector;
+                    const bool ok = obj.bits && (is_array || is_list || input.partition ||
+                                                 input.collection_contains || is_skip_take_list);
+                    f.push({is_skip_take_list ? Tag::Iterator : Tag::Source, ok ? obj.bits : 0u});
+                } else if (edge.op == Operation::ContainsIterator) {
+                    const auto obj = f.pop(Tag::Source);
+                    const bool ok = obj.bits && projection && !projection->empty &&
+                                    !(projection->initial.skip_take_list && !projection->initial.selector);
+                    f.push({Tag::Iterator, ok ? obj.bits : 0u});
+                } else if (edge.op == Operation::SliceIterator) {
+                    const auto obj = f.pop(Tag::Source);
+                    const bool ok = obj.bits && (input.partition.has_value() || (input.upstream && !input.upstream->empty));
+                    f.push({Tag::Iterator, ok ? 3u : 0u});
+                } else if (edge.op == Operation::SliceList) {
+                    const auto obj = f.pop(Tag::Source);
+                    const bool ok = obj.bits && !input.upstream && !input.partition &&
+                                    (input.source == SpanSource::Array || input.source == SpanSource::List ||
+                                     (input.collection_count && input.collection_item));
+                    f.push({Tag::Source, ok ? obj.bits : 0u});
+                } else if (op == 0x75 && edge.op == Operation::ArraySource && graph.is_slice()) {
+                    const auto obj = f.pop(Tag::Source);
+                    const bool ok = obj.bits && !input.upstream && !input.partition &&
+                                    input.source == SpanSource::Array;
+                    f.push({Tag::Source, ok ? obj.bits : 0u});
+                } else if (edge.op == Operation::EndpointIterator) {
                     const auto source = f.pop(Tag::Source);
                     f.push({Tag::Iterator, projection && !projection->empty ? source.bits : 0u});
                 } else if (edge.op == Operation::ExcludedIterator || edge.op == Operation::IndexedInput) {
@@ -2185,12 +2605,28 @@ struct LinkedSequence::Run {
                 f.push({number_tag(), read(f, f.pop(Tag::Address).bits)});
                 break;
             case 0x66: f.number(~f.i4()); break;
-            case 0xfe03: case 0xfe04: case 0xfe05: {
+            case 0xfe1c: f.number(4); break;
+            case 0x5f: {
+                const auto right = f.take();
+                const auto left = f.take();
+                f.require(left.kind == right.kind && (left.kind == Tag::Integer || left.kind == Tag::Native));
+                f.push({left.kind, left.kind == Tag::Integer
+                            ? static_cast<uint32_t>(left.bits & right.bits) : (left.bits & right.bits)});
+                break;
+            }
+            case 0xfe01: case 0xfe03: case 0xfe04: case 0xfe05: {
+                if (op == 0xfe03) {
+                    const auto right = f.take();
+                    const auto left = f.take();
+                    f.require(left.kind == right.kind && (left.kind == Tag::Integer || left.kind == Tag::Native));
+                    f.number(left.kind == Tag::Native ? left.bits > right.bits :
+                             static_cast<uint32_t>(left.bits) > static_cast<uint32_t>(right.bits));
+                    break;
+                }
                 const auto right = f.i4();
                 const auto left = f.i4();
-                if (op == 0xfe04) f.number(left < right);
-                else if (op == 0xfe03) f.number(static_cast<uint32_t>(left) > static_cast<uint32_t>(right));
-                else f.number(static_cast<uint32_t>(left) < static_cast<uint32_t>(right));
+                f.number(op == 0xfe01 ? left == right :
+                         op == 0xfe04 ? left < right : static_cast<uint32_t>(left) < static_cast<uint32_t>(right));
                 break;
             }
             case 0x58: case 0x59: case 0x5a: f.arithmetic(op); break;
@@ -2200,12 +2636,13 @@ struct LinkedSequence::Run {
                 f.require(test.kind == Tag::Source || test.kind == Tag::Selector || test.kind == Tag::Iterator ||
                           test.kind == Tag::Predicate || test.kind == Tag::Terminal ||
                           test.kind == Tag::Integer || test.kind == Tag::Cursor || test.kind == Tag::Native ||
-                          test.kind == Tag::Manager);
+                          test.kind == Tag::Manager || test.kind == Tag::Comparer);
                 if ((test.bits != 0) == (op == 0x2d || op == 0x3a)) pc = ins.target;
                 break;
             }
-            case 0x2e: case 0x2f: case 0x31: case 0x32: case 0x33: {
-                if (op == 0x31 && !f.stack.empty() && f.stack.back().kind == Tag::Wide) {
+            case 0x2e: case 0x2f: case 0x30: case 0x31: case 0x32: case 0x33:
+            case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f: case 0x40: {
+                if ((op == 0x31 || op == 0x3e) && !f.stack.empty() && f.stack.back().kind == Tag::Wide) {
                     const auto right = static_cast<int64_t>(f.pop(Tag::Wide).bits);
                     const auto left = static_cast<int64_t>(f.pop(Tag::Wide).bits);
                     if (left <= right) pc = ins.target;
@@ -2213,17 +2650,25 @@ struct LinkedSequence::Run {
                 }
                 const auto right = f.i4();
                 const auto left = f.i4();
-                if (op == 0x2e ? left == right : op == 0x2f ? left >= right :
-                    op == 0x31 ? left <= right : op == 0x33 ? left != right : left < right) pc = ins.target;
+                const bool take = (op == 0x2e || op == 0x3b) ? left == right :
+                                  (op == 0x2f || op == 0x3c) ? left >= right :
+                                  (op == 0x30 || op == 0x3d) ? left > right :
+                                  (op == 0x31 || op == 0x3e) ? left <= right :
+                                  (op == 0x33 || op == 0x40) ? left != right : left < right;
+                if (take) pc = ins.target;
                 break;
             }
-            case 0x34: case 0x37: case 0x44: {
-                // A span loop can use unsigned Int32 indices even without an iterator.
-                const auto kind = !f.stack.empty() && f.stack.back().kind == Tag::Integer
-                    ? Tag::Integer : Tag::Native;
+            case 0x34: case 0x35: case 0x36: case 0x37: case 0x41: case 0x42: case 0x43: case 0x44: {
+                // A span loop or Slice check can use unsigned Int32, Wide, or Native indices.
+                const auto kind = !f.stack.empty() &&
+                    (f.stack.back().kind == Tag::Integer || f.stack.back().kind == Tag::Wide)
+                    ? f.stack.back().kind : Tag::Native;
                 const auto right = f.pop(kind).bits;
                 const auto left = f.pop(kind).bits;
-                if (op == 0x34 ? left >= right : left < right) pc = ins.target;
+                const bool take = (op == 0x34 || op == 0x41) ? left >= right :
+                                  (op == 0x35 || op == 0x42) ? left > right :
+                                  (op == 0x36 || op == 0x43) ? left <= right : left < right;
+                if (take) pc = ins.target;
                 break;
             }
             case 0x45: {
@@ -2240,15 +2685,21 @@ struct LinkedSequence::Run {
                     pc = ins.target;
                     break;
                 }
-                f.require(in_try() && !pending);
-                f.stack.clear();
-                resume = ins.target;
-                pc = fn.handlers.front().handler;
+                {
+                    const auto* h = active_handler();
+                    f.require(h && !pending);
+                    f.stack.clear();
+                    resume = ins.target;
+                    pc = h->handler;
+                }
                 break;
             case 0xdc:
-                f.require(!fn.handlers.empty() && pc == fn.handlers.front().handler_end && f.stack.empty());
-                if (pending) std::rethrow_exception(pending);
-                pc = resume;
+                {
+                    const auto* h = in_handler();
+                    f.require(h && pc == h->handler_end && f.stack.empty());
+                    if (pending) std::rethrow_exception(pending);
+                    pc = resume;
+                }
                 break;
             case 0x7a: {
                 const auto value = f.pop(Tag::Exception);
@@ -2265,8 +2716,53 @@ struct LinkedSequence::Run {
             case 0xd6: case 0x28: case 0x6f: case 0x73:
                 try {
                     if (op == 0xd6) checked_add(f);
-                    else if (edge.op == Operation::IndexDispatch && input.collection_count) {
-                        const auto& accessor = edge.tag ? graph.indexes->item : graph.indexes->count;
+                    else if (edge.op == Operation::ContainsCollectionDispatch) {
+                        const auto& plan = *graph.contains_plan;
+                        if (input.collection_contains) {
+                            Edge slot{Operation::ContainsCollectionUser, edge.method};
+                            call(f, ins, slot, depth);
+                        } else if (projection && projection->initial.skip_take_list && !projection->initial.selector) {
+                            if (!plan.skip_take_list_contains)
+                                f.fail(5, "missing SkipTake Contains dependency");
+                            Edge slot{Operation::ContainsOverride, plan.skip_take_list_contains->fn.method,
+                                      plan.skip_take_list_contains};
+                            call(f, ins, slot, depth);
+                        } else if (input.partition) {
+                            const auto* body = input.partition->repeat ? plan.repeat_contains : plan.range_contains;
+                            Edge slot{Operation::ContainsOverride, body->fn.method, body};
+                            call(f, ins, slot, depth);
+                        } else if (!projection && input.source == SpanSource::List) {
+                            Edge slot{Operation::ListContains, &plan.list_contains->target()};
+                            call(f, ins, slot, depth);
+                        } else {
+                            Edge slot{Operation::ContainsOverride, plan.sz_contains->fn.method, plan.sz_contains};
+                            call(f, ins, slot, depth);
+                        }
+                    } else if (edge.op == Operation::ContainsIteratorDispatch) {
+                        f.require(projection && !projection->empty && graph.contains_plan);
+                        const auto target = graph.contains_plan->overrides.find(projection->initial.owner);
+                        f.require(target != graph.contains_plan->overrides.end());
+                        if (!target->second.local)
+                            f.fail(5, projection->initial.predicate && projection->initial.selector
+                                          ? "missing filter span dependency" : "missing List Contains dependency");
+                        call(f, ins, target->second, depth);
+                    } else if (edge.op == Operation::SliceDispatch) {
+                        f.require(graph.slice_plan != nullptr);
+                        uint32_t owner_tok = 0;
+                        if (input.partition) {
+                            const auto enumerable = graph.linq.owners.at(graph.nodes.front().fn.method->token);
+                            owner_tok = nested_iterator(graph.linq, enumerable,
+                                                        input.partition->repeat ? "RepeatIterator`1" : "RangeIterator`1");
+                        } else {
+                            f.require(input.upstream != nullptr);
+                            owner_tok = input.upstream->initial.owner;
+                        }
+                        const auto target = graph.slice_plan->overrides.find(owner_tok);
+                        f.require(target != graph.slice_plan->overrides.end() && target->second.local);
+                        call(f, ins, target->second, depth);
+                    } else if (edge.op == Operation::IndexDispatch && input.collection_count) {
+                        const auto& idx = (projection && !graph.indexes) ? *projection->program->indexes : *graph.indexes;
+                        const auto& accessor = edge.tag ? idx.item : idx.count;
                         f.require(edge.method == accessor.declaration &&
                                   (node.count_input ? !edge.tag : input.collection_item != nullptr));
                         Edge slot;
@@ -2274,8 +2770,10 @@ struct LinkedSequence::Run {
                         slot.method = edge.method;
                         call(f, ins, slot, depth);
                     } else if (edge.op == Operation::IndexDispatch) {
-                        const auto& slots = edge.tag ? graph.indexes->item : graph.indexes->count;
-                        const auto& actual = !projection && input.source == SpanSource::List ? slots.list :
+                        const auto& idx = (projection && !graph.indexes) ? *projection->program->indexes : *graph.indexes;
+                        const auto& slots = edge.tag ? idx.item : idx.count;
+                        const auto& actual = (!projection || projection->initial.skip_take_list) &&
+                            input.source == SpanSource::List ? slots.list :
                             !input.partition ? slots.array :
                             input.partition->repeat ? slots.repeat : slots.range;
                         call(f, ins, actual, depth);
@@ -2316,7 +2814,7 @@ struct LinkedSequence::Run {
                 }
                 if (pending && in_try()) {
                     f.stack.clear();
-                    pc = fn.handlers.front().handler;
+                    pc = active_handler()->handler;
                 }
                 break;
             case 0x2a:
@@ -2380,6 +2878,42 @@ bool LinkedSequence::uses_statics() const noexcept {
     return projects() || graph_->resource_statics || graph_->size_switch || graph_->tail != nullptr;
 }
 bool LinkedSequence::indexed() const noexcept { return graph_->indexes != nullptr; }
+bool LinkedSequence::is_contains() const noexcept { return graph_->contains_lookup; }
+bool LinkedSequence::is_skip() const noexcept { return graph_->skip_op; }
+bool LinkedSequence::is_take() const noexcept { return graph_->take_op; }
+bool LinkedSequence::is_slice() const noexcept { return graph_->is_slice(); }
+bool LinkedSequence::projection_empty(const SequenceProjection& result) noexcept { return result.empty; }
+bool LinkedSequence::projection_passthrough(const SequenceProjection& result) noexcept { return result.passthrough; }
+bool LinkedSequence::projection_skip_take_list(const SequenceProjection& result) noexcept {
+    return result.initial.skip_take_list;
+}
+bool LinkedSequence::projection_partition(const SequenceProjection& result, SequencePartition& out) noexcept {
+    if (!result.partition_returned) return false;
+    out = result.created_partition;
+    return true;
+}
+
+bool LinkedSequence::accepts_contains(const SequenceProjection& source) const noexcept {
+    const auto& prior = source.program;
+    if (!graph_->contains_lookup || !graph_->contains_plan || !prior || !prior->projects ||
+        prior->wide() || prior->nullable || source.registry != registry_ || &prior->linq.image != &image())
+        return false;
+    const auto& fields = source.initial;
+    if (source.empty) return !source.list_id && !source.length;
+    if (!fields.source) return false;
+    if (fields.skip_take_list && !fields.selector) return true;
+    if (fields.small) return prior->iterator.small_move && fields.owner == prior->iterator.small_move->fn.owner;
+    return graph_->contains_plan->overrides.count(fields.owner) != 0;
+}
+
+bool LinkedSequence::accepts_slice(const SequenceProjection& source) const noexcept {
+    const auto& prior = source.program;
+    if (!graph_->is_slice() || !graph_->slice_plan || !prior || !prior->projects ||
+        prior->wide() || prior->nullable || source.registry != registry_ || &prior->linq.image != &image())
+        return false;
+    if (source.empty) return true;
+    return source.initial.source && graph_->slice_plan->overrides.count(source.initial.owner) != 0;
+}
 
 uint64_t LinkedSequence::invoke_bits(const SequenceInput& input, uint64_t& fuel, uint32_t depth, Audit audit) const {
     if (nullable()) throw ir::Error{3, entry().token, 0, "expected non-nullable sequence", &image()};
@@ -2435,6 +2969,7 @@ bool LinkedSequence::accepts_filter(const SequenceProjection& source) const noex
     if (!projects() || !prior || !prior->projects || prior->wide() || prior->nullable ||
         source.registry != registry_ || &prior->linq.image != &image())
         return false;
+    if (graph_->is_slice()) return accepts_slice(source);
     const auto& fields = source.initial;
     if (source.empty) return true;
     if (!fields.source || !graph_->iterator.overrides.count(fields.owner)) return false;
@@ -2446,6 +2981,59 @@ bool LinkedSequence::accepts_filter(const SequenceProjection& source) const noex
 
 std::shared_ptr<SequenceProjection> LinkedSequence::project(const SequenceInput& input, uint64_t& fuel,
                                                             uint32_t depth, Audit audit) const {
+    if (graph_->is_slice()) {
+        const bool user_list = input.collection_count && input.collection_item;
+        const bool user_enum = !user_list && static_cast<bool>(input.enumerate) &&
+                               input.source == SpanSource::Other && !input.partition && !input.upstream;
+        if (!input.argument.has_value() || input.projection ||
+            (input.upstream && (!accepts_slice(*input.upstream) || input.is_null ||
+                                !input.upstream->matches_callbacks(input) ||
+                                !input.upstream->matches_source(input))) ||
+            (!input.upstream && !input.partition && !input.is_null &&
+             input.source != SpanSource::Array && input.source != SpanSource::List && !user_list && !user_enum))
+            throw ir::Error{3, entry().token, 0, "wrong slice source", &image()};
+        auto result = std::make_shared<SequenceProjection>();
+        result->program = graph_;
+        result->registry = registry_;
+        if (input.upstream) {
+            result->length = input.upstream->length;
+            result->list_id = input.upstream->list_id;
+            result->user_source = input.upstream->user_source;
+            result->user_list = input.upstream->user_list;
+            result->closures = input.upstream->closures;
+            result->predicates = input.upstream->predicates;
+        } else {
+            result->length = input.array_length;
+            result->list_id = input.list.identity;
+            result->user_source = user_list || user_enum;
+            result->user_list = user_list;
+        }
+        Run runner{*graph_, input, fuel, audit, nullptr, nullptr, {}, {}, {}};
+        runner.projection = result.get();
+        const auto answer = runner.run(graph_->nodes.front(),
+            {{{Tag::Source, input.is_null ? 0u : 1u}, {Tag::Integer, static_cast<uint32_t>(*input.argument)}}}, depth);
+        if (answer.kind == Tag::EmptyArray) {
+            result->empty = true;
+            return result;
+        }
+        if ((answer.kind == Tag::Iterator && answer.bits == 3) ||
+            (answer.kind == Tag::Source && answer.bits == 1)) {
+            result->passthrough = true;
+            return result;
+        }
+        if (answer.kind == Tag::Iterator && answer.bits == 5 && runner.created_partition) {
+            result->partition_returned = true;
+            result->created_partition = runner.new_partition;
+            return result;
+        }
+        const auto& fields = result->initial;
+        if (answer.kind != Tag::Iterator || answer.bits != 1 || !fields.source ||
+            (!fields.skip_take_list && !fields.skip_take_enum))
+            throw ir::Error{3, entry().token, 0, "invalid slice result", &image()};
+        if (fields.skip_take_enum && fields.nested && input.upstream)
+            result->upstream = fields.fused_upstream ? input.upstream->upstream : input.upstream;
+        return result;
+    }
     if (!projects() || input.projection ||
         (input.upstream ? !accepts_filter(*input.upstream) || input.is_null ||
                           (input.upstream->initial.small &&
@@ -2459,6 +3047,10 @@ std::shared_ptr<SequenceProjection> LinkedSequence::project(const SequenceInput&
     result->registry = registry_;
     result->length = input.array_length;
     result->list_id = input.list.identity;
+    if (input.upstream) {
+        result->user_source = input.upstream->user_source;
+        result->user_list = input.upstream->user_list;
+    }
     if (!input.upstream && !input.is_null && ((input.source == SpanSource::List) != (result->list_id != 0) ||
         (result->list_id && !result->matches_source(input))))
         throw ir::Error{3, entry().token, 0, "wrong projection list", &image()};
@@ -2481,7 +3073,8 @@ std::shared_ptr<SequenceProjection> LinkedSequence::project(const SequenceInput&
     const auto parent = input.upstream.get();
     if (parent && parent->initial.small && (!fields.small || fields.owner != parent->initial.owner))
         throw ir::Error{3, entry().token, 0, "wrong compact Where result", &image()};
-    const bool wraps = has_predicate() && parent && parent->initial.selector;
+    const bool wraps = has_predicate() && parent &&
+                       (parent->initial.selector || parent->initial.skip_take_list || parent->initial.skip_take_enum);
     if (parent) result->upstream = wraps ? input.upstream : parent->upstream;
     const bool filter = has_predicate() || (parent && parent->initial.predicate);
     if (result->empty ? input.array_length != 0 || result->list_id != 0 : answer.kind != Tag::Iterator ||
@@ -2522,12 +3115,18 @@ OptionalInteger LinkedSequence::invoke_optional(const SequenceInput& input, uint
         throw ir::Error{3, entry().token, 0, "invalid sequence count input", &image()};
     if (input.collection_item && (!input.collection_count || input.enumerate))
         throw ir::Error{3, entry().token, 0, "invalid list accessors", &image()};
-    if (input.collection_count && (input.is_null || input.partition || input.projection ||
+    if (input.collection_count && (input.is_null || input.partition ||
         input.source != SpanSource::Other || input.list.identity ||
-        (!counts() && ((index_kind() == Kind::Void && !single_lookup()) ||
-                       (single_lookup() ? !input.collection_item || input.enumerate
-                                        : !input.enumerate && !input.collection_item)))))
+        (!counts() && !is_contains() && !input.projection &&
+         ((index_kind() == Kind::Void && !single_lookup()) ||
+          (single_lookup() ? !input.collection_item || input.enumerate
+                           : !input.enumerate && !input.collection_item)))))
         throw ir::Error{3, entry().token, 0, "invalid collection cursor", &image()};
+    if (input.argument.has_value() != is_contains())
+        throw ir::Error{3, entry().token, 0, "invalid sequence value argument", &image()};
+    if (is_contains() && input.projection && (!accepts_contains(*input.projection) || !input.statics ||
+        (input.projection->initial.small && !input.statics->size_optimized.value_or(false))))
+        throw ir::Error{3, entry().token, 0, "unexpected Contains iterator", &image()};
     if (input.index.has_value() != (index_kind() != Kind::Void) ||
         (index_kind() == Kind::IndexValue && !input.is_null && !input.partition &&
          input.source != SpanSource::Array && input.source != SpanSource::List &&
@@ -2553,6 +3152,8 @@ OptionalInteger LinkedSequence::invoke_optional(const SequenceInput& input, uint
     std::array<Slot, 4> arguments{{{Tag::Source, input.is_null ? 0u : 1u},
                                    {nullable() && !returns_double() ? Tag::Selector : Tag::Terminal,
                                     has_delegate ? 1u : 0u}}};
+    if (input.argument)
+        arguments[1] = {Tag::Integer, static_cast<uint32_t>(*input.argument)};
     if (input.index)
         arguments[1] = {index_kind() == Kind::I32 ? Tag::Integer : Tag::IndexValue, *input.index};
     if (input.default_value)

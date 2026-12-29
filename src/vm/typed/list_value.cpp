@@ -837,7 +837,8 @@ bool IntQueries::collection(uint32_t id) const {
     // A cheap Count alone (e.g. Select) does not imply a bulk CopyTo.
     auto node = get(id);
     while (node.op == LinqOp::Take || node.op == LinqOp::Skip) {
-        if (node.source.kind != Kind::IntEnumerable) return true;
+        if (node.source.kind == Kind::Array || node.source.kind == Kind::IntList) return true;
+        if (node.source.kind != Kind::IntEnumerable) return false;
         node = get(static_cast<uint32_t>(node.source.bits));
     }
     return node.op == LinqOp::Range || node.op == LinqOp::Repeat;
@@ -852,7 +853,7 @@ void IntQueries::append_roots(std::vector<uint64_t>& roots, std::set<uint32_t>& 
         if (!ref) continue;
         if (input.kind == Kind::IntEnumerable) append_roots(roots, delegates, lists, ref);
         if (input.kind == Kind::IntList) lists.insert(ref);
-        if (input.kind == Kind::Array) roots.push_back(ref);
+        if (input.kind == Kind::Array || input.kind == Kind::Object) roots.push_back(ref);
         if (input.kind == Kind::Delegate) delegates.insert(ref);
     }
 }
@@ -1390,6 +1391,19 @@ uint32_t IntLists::allocate_floating(uint8_t element) {
     const auto id = create({}, 0, true);
     lists_.back().element = element;
     return static_cast<uint32_t>(id.bits);
+}
+
+uint32_t IntLists::allocate_int_sorted_list() {
+    const auto id = create({}, 0, true);
+    lists_.back().element = 8;
+    return static_cast<uint32_t>(id.bits);
+}
+
+IntLists::SortedIntStorage IntLists::sorted_int_storage(uint32_t id) {
+    if (!id || id > lists_.size()) throw StorageError{3, "invalid sorted list owner"};
+    auto& list = lists_[id - 1];
+    if (!list.array_backed || list.element != 8) throw StorageError{3, "wrong sorted list storage"};
+    return {list.data, list.mapped, list.count, list.capacity, list.version, allocated_, item_limit};
 }
 
 ListAddStorage IntLists::add_storage(uint32_t id) {

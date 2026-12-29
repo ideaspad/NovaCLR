@@ -1,3 +1,5 @@
+#include "vm/typed/json_writer_extension.inc"
+
     // Included in Execution. Dispatches linked System.Text.Json.Utf8JsonWriter
     // and JsonWriterOptions calls through verified .NET 10.0.14 IL.
     LinkedJsonWriter::Host make_json_writer_host(Location site) {
@@ -196,6 +198,15 @@
         }
         leave(false);
 #endif
+        if (!graph.is_options() && !graph.is_ctor() && graph.target().name == "Reset") {
+            const auto found = json_extension_slots_.find(recv_id);
+            if (found != json_extension_slots_.end()) {
+                auto& writer = json_writers_.get(found->second);
+                writer.fragment = json_write::Writer::Fragment::None;
+                writer.surrogate = 0;
+                writer.carry.clear();
+            }
+        }
         if (graph.is_ctor()) return {static_cast<uint32_t>(res.bits), Kind::JsonWriter};
         if (graph.is_options() && res.options_modified) {
             write(receiver, {res.updated_options, Kind::JsonOptions}, site);

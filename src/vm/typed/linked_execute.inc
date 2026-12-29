@@ -1081,6 +1081,15 @@
         const bool covariant = kind == Kind::ReadOnlyObjectSpan && view.bits && view.high == 1;
         const bool numeric = numeric_span_kind(kind);
         const bool named = value_span_kind(kind);
+        if (view.frame) {
+            if (view.kind != kind || view.bits || view.field || view.stack_backed || view.list_span ||
+                view.count > 1 || view.high != (numeric ? target.borrow->view.token : 0u))
+                site.error(3, "invalid linked frame span source");
+            if (target.borrowed_span_item() && target.borrow->writable() && view.read_only)
+                site.error(3, "readonly linked span storage");
+            view.read_only = true;
+            return view;
+        }
         if (view.kind != kind || view.frame || view.field ||
             (view.high && !covariant && !numeric && !named && kind != Kind::PauseView) ||
             (view.stack_backed && kind != Kind::ReadOnlySpan && kind != Kind::ReadOnlyByteSpan &&
@@ -1115,6 +1124,67 @@
     // A single caller-owned element supplies at most one element of backing
     // storage. The constructor IL supplies the length stored in the result.
     Value linked_element_reference(const LinkedSpanBorrow& borrow, Value address, Location site) {
+        if (address.frame) {
+            const auto expected = borrow.element_address();
+            const bool byte_slot = borrow.tag == 5 && address.kind == Kind::ByRef;
+            if ((address.kind != expected.kind && !byte_slot) || address.field || address.stack_backed ||
+                (address.read_only && borrow.writable()))
+                site.error(5, "unsupported frame span element address");
+            const auto& cell = slot(address, site);
+            if (borrow.tag == 28) {
+                if (cell.kind != Kind::Object && cell.kind != Kind::String && cell.kind != Kind::Array &&
+                    cell.kind != Kind::ObjectArray && cell.kind != Kind::StringArray &&
+                    cell.kind != Kind::Delegate && cell.kind != Kind::Exception &&
+                    cell.kind != Kind::BoxedStruct && cell.kind != Kind::Null)
+                    site.error(5, "incompatible object frame span element storage");
+            } else {
+                const Kind cell_kind = borrow.tag == 10 || borrow.tag == 11 ? Kind::I64 :
+                                       borrow.tag == 12 ? Kind::F32 :
+                                       borrow.tag == 13 ? Kind::F64 :
+                                       borrow.tag == 14 ? Kind::String : Kind::I32;
+                if (cell.kind != cell_kind && !(cell.kind == Kind::Null && borrow.tag == 14))
+                    site.error(5, "incompatible frame span element storage");
+            }
+            Value result{0, Kind::LinkedU32Reference, address.index, address.frame, true, 1};
+            if (numeric_span_kind(borrow.view.kind)) result.high = borrow.tag;
+            return result;
+        }
+        if (borrow.tag == 14 && (address.kind == Kind::ReadOnlyStringAddress ||
+                                 (address.kind == Kind::StructReferenceAddress && !address.field && address.high == 0x0eu))) {
+            if (!address.bits || address.index >= static_cast<uint32_t>(strings_.array_length(address.bits)))
+                site.error(5, "invalid string span element");
+            return {address.bits, Kind::LinkedU32Reference, address.index, 0, true, 1};
+        }
+        if (borrow.tag == 28 && (address.kind == Kind::ReadOnlyObjectAddress ||
+                                 (address.kind == Kind::StructReferenceAddress && !address.field && !address.high))) {
+            if (!address.bits) site.error(5, "invalid object span element");
+            const auto limit = address.high ? static_cast<uint32_t>(strings_.array_length(address.bits))
+                                            : static_cast<uint32_t>(storage_.length(address.bits));
+            if (address.index >= limit) site.error(5, "invalid object span element");
+            return {address.bits, Kind::LinkedU32Reference, address.index, 0, true, 1, 0, address.high};
+        }
+        if (borrow.tag == 12 && address.kind == Kind::SingleAddress) {
+            if (address.field || !address.bits || (address.read_only && borrow.writable()) ||
+                address.index >= static_cast<uint32_t>(storage_.length(address.bits)))
+                site.error(5, "invalid Single span element");
+            return {address.bits, Kind::LinkedU32Reference, address.index, 0, true, 1};
+        }
+        if ((borrow.tag == 10 || borrow.tag == 11 || borrow.tag == 13) && address.kind == Kind::NativeAddress) {
+            if ((address.field && address.field != wide_element_borrow) || !address.bits ||
+                (address.read_only && borrow.writable()))
+                site.error(5, "invalid wide span element");
+            const auto limit = address.stack_backed ? blocks_.size(address.bits) : array_views_.long_length(address.bits);
+            if (address.index >= limit) site.error(5, "wide span exceeds live backing storage");
+            Value result{address.bits, Kind::LinkedU32Reference, address.index, 0, true, 1, 0, borrow.tag};
+            result.stack_backed = address.stack_backed;
+            return result;
+        }
+        if (borrow.tag == 3 && address.kind == Kind::CharAddress) {
+            if (address.field || !address.bits || (address.read_only && borrow.writable()) ||
+                address.index >= chars_.size(address.bits))
+                site.error(5, "invalid Char span element");
+            return {address.bits, Kind::LinkedU32Reference, address.index, 0, true, 1};
+        }
         if (address.kind != borrow.element_address().kind || address.frame || address.field || !address.bits ||
             address.high || (address.read_only && borrow.writable()))
             site.error(5, "unsupported span element address");
@@ -1242,7 +1312,7 @@
                                result.index == boxed_payload - 1 && !result.count;
         const auto stride = span_stride(source);
         const auto delta = boxed_end ? 1u : result.index - source.index;
-        if (result.kind != Kind::LinkedU32Span || !result.read_only || result.frame || result.field ||
+        if (result.kind != Kind::LinkedU32Span || !result.read_only || result.frame != source.frame || result.field ||
             source.bits != result.bits || source.high != result.high || source.stack_backed != result.stack_backed ||
             source.list_span != result.list_span || (!boxed_end && result.index < source.index) ||
             delta % stride || delta / stride > source.count || result.count > source.count - delta / stride)
@@ -1988,7 +2058,7 @@
             }
             if (span_ctor && !i) {
                 if (element) arg = linked_element_reference(*target.borrow, arg, site);
-                if (arg.kind != Kind::LinkedU32Reference || !arg.read_only || arg.frame || arg.field ||
+                if (arg.kind != Kind::LinkedU32Reference || !arg.read_only || (!element && arg.frame) || arg.field ||
                     arg.kind != kind) site.error(3, "invalid linked span offset argument");
                 continue;
             }
@@ -2194,7 +2264,7 @@
                 continue;
             }
             if (kind == Kind::Exception) {
-                if (signature.instance) site.error(3, "invalid linked exception argument");
+                if (signature.instance && !initializer) site.error(3, "invalid linked exception argument");
                 arg = linked_exception_value(arg, tags[i], site);
                 continue;
             }
@@ -2494,10 +2564,12 @@
                     if (frame.linked->borrowed_element_ctor()) {
                         const auto& source = frame.variables.at(1);
                         if (value.bits != source.bits || value.index != source.index ||
+                            value.frame != source.frame ||
                             value.stack_backed != source.stack_backed || value.count > source.count)
                             site.error(3, "invalid linked element span result");
                         value.kind = frame.linked->borrow->view.kind;
                         value.read_only = !frame.linked->borrow->writable();
+                        if (numeric_span_kind(value.kind)) value.high = frame.linked->borrow->tag;
                     }
                     if (active.instruction->op == 0x73) active.parent->stack.push_back(value);
                     else {
@@ -2565,7 +2637,8 @@
                     } else if (frame.linked->borrowed_span_item()) {
                         const auto view = borrowed_span(*frame.linked, frame.variables.front(), site);
                         const auto stride = span_stride(view);
-                        if (result.kind != Kind::LinkedU32Reference || !result.read_only || result.frame || result.field ||
+                        if (result.kind != Kind::LinkedU32Reference || !result.read_only ||
+                            result.frame != view.frame || result.field ||
                             result.bits != view.bits || result.high != view.high || result.list_span != view.list_span ||
                             result.stack_backed != view.stack_backed || result.index < view.index ||
                             !result.count || result.count > view.count ||
@@ -2574,9 +2647,9 @@
                         // Only a closed writable Span<T> can publish a writable
                         // address. All intermediate references remain readonly.
                         const auto& borrow = *frame.linked->borrow;
-                        Value ref{result.bits, borrow.reference.kind, result.index, 0, !borrow.writable()};
+                        Value ref{result.bits, borrow.reference.kind, result.index, result.frame, !borrow.writable()};
                         ref.high = result.high;
-                        if (ref.kind == Kind::NativeAddress) ref.field = wide_element_borrow;
+                        if (ref.kind == Kind::NativeAddress && !result.frame) ref.field = wide_element_borrow;
                         if (ref.kind == Kind::SpanElementAddress) ref.high = borrow.reference.token;
                         ref.stack_backed = view.stack_backed;
                         ref.list_span = view.list_span;
@@ -3308,6 +3381,9 @@
         case LinkedKind::CurrentManagedThreadId:
             frame.stack.push_back({AppDomainState::managed_thread_id()});
             return;
+        case LinkedKind::GCCollect:
+            collect_roots(site, gc::Heap::max_generation);
+            return;
         case LinkedKind::ExceptionService: {
             const auto& call = frame.linked->scope.calls.at(ins.operand);
             auto args = frame.take(call.signature.parameters.size());
@@ -3322,7 +3398,9 @@
                            0x10000u + static_cast<uint32_t>(call.builtin), call.id);
 #endif
             // run_slice records the raising instruction once, including an existing exception ID.
-            const auto result = exception_extra(call, receiver, args, site);
+            const auto result = call.builtin == Builtin::ExceptionExtra
+                ? exception_extra(call, receiver, args, site)
+                : builtin(call, receiver, args, site);
             if (call.signature.result.kind != Kind::Void) frame.stack.push_back(result);
             return;
         }
@@ -3332,7 +3410,8 @@
             const auto address = frame.pop();
             const auto& source = frame.variables.at(1);
             if (!frame.linked->borrowed_element_ctor() || frame.linked->borrow->writable() ||
-                address.kind != Kind::LinkedU32Reference || !address.read_only || address.frame || address.field ||
+                address.kind != Kind::LinkedU32Reference || !address.read_only ||
+                address.frame != source.frame || address.field ||
                 address.bits != source.bits || address.index != source.index || address.count != source.count ||
                 address.stack_backed != source.stack_backed || address.high != source.high)
                 site.error(3, "invalid linked element reference");
@@ -3883,6 +3962,9 @@
                 if (edge.field == LinkedField::ExceptionMessage && field.kind == Kind::String) {
                     if (field.bits) strings_.text(field.bits);
                     error.original = error.message = field.bits;
+                } else if (edge.field == LinkedField::ExceptionInner &&
+                           (field.kind == Kind::Exception || (field.kind == Kind::Null && !field.bits))) {
+                    error.inner = field.bits;
                 } else if (edge.field == LinkedField::ExceptionCode && field.kind == Kind::I32) {
                     error.xcode = field.bits;
                 } else if (edge.field == LinkedField::ExceptionResult && field.kind == Kind::I32) {
@@ -4025,7 +4107,7 @@
             if (frame.linked->borrowed_span_ctor()) {
                 auto& slot_value = linked_span_destination(frame, frame.pop(), site);
                 if (edge.field == LinkedField::SpanReference && slot_value.kind == Kind::Void &&
-                    field.kind == Kind::LinkedU32Reference && field.read_only && !field.frame && !field.field) {
+                    field.kind == Kind::LinkedU32Reference && field.read_only && !field.field) {
                     slot_value = field;
                 } else if (edge.field == LinkedField::SpanLength && slot_value.kind == Kind::LinkedU32Reference &&
                            field.kind == Kind::I32 && field.bits <= slot_value.count) {

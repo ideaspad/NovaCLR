@@ -3,6 +3,7 @@
 #include "vm/typed/linked_queue.h"
 #include "vm/typed/linked_builder_append.h"
 #include "vm/typed/linked_string_writer.h"
+#include "vm/typed/linked_sorted_list.h"
 #include "vm/typed/linked_array_stores.h"
 #include "vm/typed/linked_text_move.h"
 
@@ -27,6 +28,7 @@
 #include "vm/typed/linked_resource.h"
 #include "vm/typed/linked_format.h"
 #include "vm/typed/list_value.h"
+#include "vm/typed/list_interface.h"
 #include "vm/typed/runtime_helper.h"
 #include "vm/typed/storage.h"
 
@@ -704,5 +706,7 @@ interp::Result LinkedListItem::execute_value(const IntLists& lists, uint32_t rec
 #include "vm/typed/linked_queue.inc"
 
 #include "vm/typed/linked_string_writer.inc"
+
+#include "vm/typed/linked_sorted_list.inc"
 
 }  // namespace novaclr::vm::typed

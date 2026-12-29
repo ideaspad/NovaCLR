@@ -145,10 +145,13 @@ size_t storage_size(const PeView& pe, const Tables& tables, uint32_t rid, DataKi
         throw ParseError{3, node.file_offset, "missing field data ClassLayout"};
     }
     const auto pack = tables.get(class_layout, layout, 0);
-    // Roslyn uses Pack=1 for InitializeArray byte blobs and Pack=4 for
-    // Int32 CreateSpan storage. The fieldless value type has no member
-    // offsets to reinterpret. Validate the actual RVA and byte count below.
-    if (kind == DataKind::CoreU64 ? pack != 8 : (pack != 1 && pack != 4)) {
+    // Roslyn uses Pack=1 for InitializeArray byte blobs, Pack=2/4/8 for
+    // CreateSpan<T> primitive blobs (short/char, int/float, long/double).
+    // The fieldless value type has no member offsets to reinterpret.
+    // Validate the actual RVA and byte count below.
+    if (kind == DataKind::CoreU64 ? pack != 8
+        : kind == DataKind::Octets ? (pack != 1 && pack != 2 && pack != 4 && pack != 8)
+        : (pack != 1 && pack != 4)) {
         const bool valid = pack <= 128 && (pack & (pack - 1)) == 0;
         throw ParseError{valid ? 5 : 3, tables.offset(class_layout, layout, 0), "field data packing"};
     }

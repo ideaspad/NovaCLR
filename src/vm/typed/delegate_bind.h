@@ -391,6 +391,39 @@ inline Type delegate_spec(const Module& module, size_t start, size_t end) {
     return {};
 }
 
+inline constexpr uint32_t inline_delegate_tag = 0x6e000000u;
+inline constexpr bool inline_delegate(uint32_t key) {
+    return (key & 0xff000000u) == inline_delegate_tag && (key & 0xffffffu);
+}
+
+// When no TypeSpec or MethodSpec exists (e.g. a variant local or MemberRef
+// signature for a standard Func/Action/Converter/Comparison/Predicate),
+// canonicalize to the first matching inline GenericInst byte offset in #Blob.
+inline uint32_t inline_delegate_key(const Module& module, size_t start, size_t end) {
+    const auto& bytes = module.image.bytes;
+    if (end > bytes.size() || end <= start || end - start < 5 ||
+        bytes[start] != 0x15 || bytes[start + 1] != 0x12) return 0;
+    const size_t len = end - start;
+    const auto* needle = bytes.data() + start;
+    const auto& tables = module.tables;
+    constexpr uint32_t sources[4][2] = {{10, 2}, {17, 0}, {6, 4}, {4, 2}};
+    for (const auto& src : sources) {
+        const uint32_t count = tables.count(src[0]);
+        for (uint32_t row = 1; row <= count; ++row) {
+            const auto blob = tables.blob(tables.get(src[0], row, src[1]));
+            if (blob.size < len || blob.offset + blob.size > bytes.size()) continue;
+            for (size_t off = 0; off + len <= blob.size; ++off) {
+                if (bytes[blob.offset + off] == 0x15 && bytes[blob.offset + off + 1] == 0x12 &&
+                    !std::memcmp(bytes.data() + blob.offset + off, needle, len)) {
+                    const size_t match = blob.offset + off;
+                    return match && match <= 0xffffffu ? (inline_delegate_tag | static_cast<uint32_t>(match)) : 0;
+                }
+            }
+        }
+    }
+    return start && start <= 0xffffffu ? (inline_delegate_tag | static_cast<uint32_t>(start)) : 0;
+}
+
 // When no TypeSpec exists, intern the entire GenericInst. Two delegate
 // families can share one Invoke signature, and two factory overloads can
 // refer to the same closed delegate from different MethodSpecs.
@@ -454,12 +487,21 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
                                          ManagedCalls* images = nullptr) {
     const uint32_t rid = type & 0xffffffu;
     const bool embedded = embedded_delegate(type);
-    const auto table = embedded ? 43u : 27u;
-    if ((!embedded && type >> 24 != 27) || !rid || rid > module.tables.count(table)) return false;
-    const auto blob = module.tables.blob(module.tables.get(table, rid, embedded ? 1 : 0));
-    const auto* p = module.image.bytes.data() + blob.offset;
-    const auto* end = p + blob.size;
-    if (embedded && (end - p < 2 || *p++ != 0x0a || *p++ != 1)) return false;
+    const bool inlined = inline_delegate(type);
+    const uint8_t* p = nullptr;
+    const uint8_t* end = nullptr;
+    if (inlined) {
+        if (!rid || rid >= module.image.bytes.size()) return false;
+        p = module.image.bytes.data() + rid;
+        end = module.image.bytes.data() + module.image.bytes.size();
+    } else {
+        const auto table = embedded ? 43u : 27u;
+        if ((!embedded && type >> 24 != 27) || !rid || rid > module.tables.count(table)) return false;
+        const auto blob = module.tables.blob(module.tables.get(table, rid, embedded ? 1 : 0));
+        p = module.image.bytes.data() + blob.offset;
+        end = p + blob.size;
+        if (embedded && (end - p < 2 || *p++ != 0x0a || *p++ != 1)) return false;
+    }
     auto named = [&](uint32_t table, uint32_t& token) {
         if (p == end || *p >= 0xe0) return false;
         const auto width = *p < 0x80 ? 1 : *p < 0xc0 ? 2 : 4;
@@ -477,13 +519,18 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
     const auto arity = *p++;
     const auto family = delegate_family(module, owner, arity);
     if (family == DelegateFamily::Unbound) {
-        if (!arity || arity > 16 || end - p != arity) return false;
+        if (inlined || !arity || arity > 16 || end - p != arity) return false;
         const auto offset = static_cast<size_t>(p - module.image.bytes.data());
         return application_delegate(module, owner, {offset, arity}, result, family_out, member, images);
     }
+    const bool variant_family =
+        family == DelegateFamily::Func || family == DelegateFamily::Action ||
+        family == DelegateFamily::Converter || family == DelegateFamily::Comparison ||
+        family == DelegateFamily::Predicate || family == DelegateFamily::Event;
+    if (inlined && !variant_family) return false;
     // The specialized readers below take a physical TypeSpec RID. Never
-    // use a MethodSpec row as an index into the TypeSpec table.
-    if (!embedded && family == DelegateFamily::Func && arity == 2) {
+    // use a MethodSpec row or inline offset as an index into the TypeSpec table.
+    if (!embedded && !inlined && family == DelegateFamily::Func && arity == 2) {
         if (const auto* scalar = provider_result(module, type)) {
             result = {{scalar->stack()}, {number_provider}, true};
             if (family_out) *family_out = scalar->tag == 2 ? DelegateFamily::FuncPredicate : family;
@@ -495,28 +542,57 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
             return true;
         }
     }
-    if (family == DelegateFamily::Func && arity == 1 && end - p == 1 && p[0] == 2) {
+    if (!inlined && family == DelegateFamily::Func && arity == 1 && end - p == 1 && p[0] == 2) {
         result = {{Kind::I32}, {}, true};
         if (family_out) *family_out = DelegateFamily::FuncPredicate;
         return true;
     }
-    if (!embedded && (family == DelegateFamily::Func || family == DelegateFamily::Action) &&
+    if (!embedded && family == DelegateFamily::Func && arity == 1) {
+        if (end - p == 1) {
+            Type ret{};
+            switch (p[0]) {
+            case 3: case 4: case 5: case 6: case 7: case 9: ret = {Kind::I32}; break;
+            case 10: case 11: ret = {Kind::I64}; break;
+            case 12: ret = {Kind::F32}; break;
+            case 13: ret = {Kind::F64}; break;
+            default: break;
+            }
+            if (ret.kind != Kind::Void) {
+                result = {ret, {}, true};
+                if (family_out) *family_out = family;
+                return true;
+            }
+        } else if (p < end && *p == 0x11) {
+            auto* saved = p++;
+            uint32_t token = 0;
+            if (named(2, token) && p == end) {
+                const auto found = module.classes.find(token);
+                if (found != module.classes.end() && found->second.value_type && !found->second.generic) {
+                    result = {{Kind::Struct, token}, {}, true};
+                    if (family_out) *family_out = family;
+                    return true;
+                }
+            }
+            p = saved;
+        }
+    }
+    if (!embedded && !inlined && (family == DelegateFamily::Func || family == DelegateFamily::Action) &&
         (task_listener_signature(module, type, result) || apm_listener(module, type, result))) {
         if (family_out) *family_out = family;
         return true;
     }
-    if (!embedded && family == DelegateFamily::Func && arity == 3 &&
+    if (!embedded && !inlined && family == DelegateFamily::Func && arity == 3 &&
         (resolver_invocation(module, type, false, result) || resolver_invocation(module, type, true, result))) {
         if (family_out) *family_out = family;
         return true;
     }
-    if (family == DelegateFamily::Func && arity == 3 && end - p == 3 &&
+    if (!inlined && family == DelegateFamily::Func && arity == 3 && end - p == 3 &&
         p[0] == 8 && p[1] == 8 && p[2] == 2) {
         result = {{Kind::I32}, {{Kind::I32}, {Kind::I32}}, true};
         if (family_out) *family_out = DelegateFamily::FuncPredicate;
         return true;
     }
-    if (family == DelegateFamily::Func && arity == 2 && end - p == 2 && p[0] == 8 && p[1] == 2) {
+    if (!inlined && family == DelegateFamily::Func && arity == 2 && end - p == 2 && p[0] == 8 && p[1] == 2) {
         result = {{Kind::I32}, {{Kind::I32}}, true};
         if (family_out) *family_out = DelegateFamily::FuncPredicate;
         return true;
@@ -524,24 +600,27 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
     if (family == DelegateFamily::Func && arity == 2 && p != end && *p == 0x12) {
         auto* saved = p++;
         uint32_t token;
-        // A format provider is an ordinary Func input. Leave it for
-        // the shared parameter decoder below, including higher arities.
-        if (named(1, token) && !runtime_type(module, token & 0xffffffu, "IFormatProvider")) {
-            if (end - p != 1) return false;
+        // Handle Exception / ExceptionDispatchInfo inputs, and restore p for
+        // IFormatProvider or imported class/interface arguments below.
+        if (named(1, token)) {
             const bool error = runtime_type(module, token & 0xffffffu, "Exception");
             const bool dispatch = runtime_type(module, token & 0xffffffu, "ExceptionDispatchInfo",
                                                "System.Runtime.ExceptionServices");
-            if (!(error && (*p == 2 || *p == 8)) && !(dispatch && *p == 8)) return false;
-            const Type argument = error ? Type{Kind::Exception, token} : Type{Kind::ExceptionDispatch};
-            result = {{Kind::I32}, {argument}, true};
-            if (family_out) *family_out = *p == 2 ? DelegateFamily::FuncPredicate : DelegateFamily::Func;
-            return true;
+            if (error || dispatch) {
+                if ((!inlined && end - p != 1) || (inlined && end - p < 1)) return false;
+                if (!(error && (*p == 2 || *p == 8)) && !(dispatch && *p == 8)) return false;
+                const Type argument = error ? Type{Kind::Exception, token} : Type{Kind::ExceptionDispatch};
+                result = {{Kind::I32}, {argument}, true};
+                if (family_out) *family_out = *p == 2 ? DelegateFamily::FuncPredicate : DelegateFamily::Func;
+                return true;
+            }
         }
         p = saved;
     }
     Signature sig{{}, {}, true};
     if (family == DelegateFamily::Event) sig.parameters.push_back({Kind::Object});
     const bool func = family == DelegateFamily::Func || family == DelegateFamily::Converter;
+    bool func_predicate = false;
     for (uint32_t i = 0; i < arity; ++i) {
         if (p == end) return false;
         if (!i && (family == DelegateFamily::SpanAction || family == DelegateFamily::ReadOnlySpanAction)) {
@@ -556,6 +635,11 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
         }
         Type arg;
         switch (*p++) {
+        case 2:
+            if (family != DelegateFamily::Func || i + 1 != arity) return false;
+            arg = {Kind::I32};
+            func_predicate = true;
+            break;
         case 8: arg = {Kind::I32}; break;
         case 0x0e: arg = {Kind::String}; break;
         case 0x1c: arg = {Kind::Object}; break;
@@ -565,25 +649,24 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
             break;
         case 0x12: {
             uint32_t token;
-            if (((family == DelegateFamily::Action || family == DelegateFamily::Event) && arity == 1) ||
-                (family == DelegateFamily::Func && i + 1 < arity)) {
-                auto* saved = p;
-                if (named(1, token)) {
+            auto* saved = p;
+            if (named(1, token)) {
+                if (((family == DelegateFamily::Action || family == DelegateFamily::Event) && arity == 1) ||
+                    (family == DelegateFamily::Func && i + 1 < arity)) {
                     arg = external_callback_argument(module, family, token);
-                    if (arg.kind == Kind::Void) return false;
-                    break;
+                    if (arg.kind != Kind::Void) break;
                 }
+            } else {
                 p = saved;
+                if (!named(2, token)) return false;
             }
-            if (!named(2, token)) return false;
             const auto found = module.classes.find(token);
             if (found == module.classes.end()) return false;
             const auto& info = found->second;
-            // Permit a local interface as the receiver parameter of an
-            // Action or Func. This does not relax other positions or returns.
-            const bool receiver = !i && (family == DelegateFamily::Action ||
-                                         (family == DelegateFamily::Func && arity > 1));
-            if (info.value_type || info.generic || info.delegate || (info.is_interface && !receiver)) return false;
+            // Permit local or imported interfaces in any slot of the standard
+            // variant delegate families; keep other families restricted.
+            if (info.value_type || info.generic || info.delegate ||
+                (info.is_interface && !variant_family)) return false;
             arg = {Kind::Object, token};
             break;
         }
@@ -592,12 +675,12 @@ inline bool declared_delegate_invocation(const Module& module, uint32_t type, Si
         if (func && i + 1 == arity) sig.result = arg;
         else sig.parameters.push_back(arg);
     }
-    if (p != end) return false;
+    if (!inlined && p != end) return false;
     if (family == DelegateFamily::Comparison) sig.parameters.push_back(sig.parameters.front());
     if (family == DelegateFamily::Comparison || family == DelegateFamily::Predicate) {
         sig.result = {Kind::I32};
     }
-    if (family_out) *family_out = family;
+    if (family_out) *family_out = func_predicate ? DelegateFamily::FuncPredicate : family;
     result = std::move(sig);
     return true;
 }

@@ -78,12 +78,18 @@ inline uint32_t matrix_handle(Type type) {
 // These handles never serve as TypeDef tokens or ValuePool storage IDs.
 inline uint32_t struct_array_handle(Type type) {
     if (type.kind != Kind::StructArray) return 0;
-    if (struct_matrix_rank(type)) return type.token;
-    return type.token >> 24 == 2 ? 0x81000000u | (type.token & 0xffffffu) : 0;
+    if (struct_matrix_rank(type)) {
+        if ((struct_element_token(type) >> 24) == 1) return 0;
+        return type.token;
+    }
+    if ((type.token >> 24) == 2) return 0x81000000u | (type.token & 0xffffffu);
+    if ((type.token >> 24) == 0xc0 && (type.token & 0xffffffu)) return type.token + (1u << 24);
+    return 0;
 }
 
 inline uint32_t struct_array_rank(uint32_t handle) {
     if (handle >> 24 == 0x81) return 1;
+    if (handle >> 24 == 0xc1) return 1;
     return struct_matrix_rank({Kind::StructArray, handle});
 }
 
@@ -208,8 +214,70 @@ inline uint32_t closed_payload(const Module& module, uint32_t owner, const metad
     return nested_tag | (leaf << 14) | (inner << 7) | rid;
 }
 
+// Two-argument closed local value types (e.g. Pair<T1, T2>) use the
+// unassigned payload prefix 01111 (tag 15, 0x780000) within 0xc0..0xe0:
+// 4-bit code0 (1..15) | 4-bit code1 (1..15) | 11-bit TypeDef RID (1..2047).
+inline constexpr uint32_t closed_pair_tag = 0x780000u;
+inline constexpr uint32_t closed_pair_rid_mask = 0x7ffu;
+inline constexpr uint32_t closed_pair_field_tag = 0x30000000u;
+
+inline bool closed_pair_value(uint32_t id) {
+    return id >= closed_tag && (id >> 24) <= 0xe0u && (id & 0xf80000u) == closed_pair_tag;
+}
+
+inline uint32_t closed_pair_arg0(uint32_t id) { return (id >> 15) & 0xfu; }
+inline uint32_t closed_pair_arg1(uint32_t id) { return (id >> 11) & 0xfu; }
+
+inline uint32_t closed_pair_arg_code(const metadata::TypeNode& node) {
+    using E = metadata::ElementType;
+    if (node.kind == E::SzArray && node.children.size() == 1 &&
+        node.children.front().kind == E::I4 && node.children.front().children.empty()) return 15u;
+    if (!node.children.empty()) return 0u;
+    const auto tag = static_cast<uint32_t>(node.kind);
+    if (tag >= 0x02u && tag <= 0x0eu) return tag - 1u;
+    if (tag == 0x1cu) return 14u;
+    return 0u;
+}
+
+inline uint8_t closed_pair_arg_tag(uint32_t code) {
+    if (code >= 1u && code <= 13u) return static_cast<uint8_t>(code + 1u);
+    if (code == 14u) return 0x1cu;
+    if (code == 15u) return 29u;
+    return 0u;
+}
+
+inline metadata::TypeNode closed_pair_arg_node(uint32_t code) {
+    using E = metadata::ElementType;
+    metadata::TypeNode node{};
+    const auto tag = closed_pair_arg_tag(code);
+    if (tag == 29u) {
+        node.kind = E::SzArray;
+        node.children.emplace_back().kind = E::I4;
+    } else if (tag) {
+        node.kind = static_cast<E>(tag);
+    }
+    return node;
+}
+
+inline uint32_t closed_pair_payload(const Module& module, uint32_t owner,
+                                    const metadata::TypeNode& a0, const metadata::TypeNode& a1) {
+    const auto rid = owner & 0xffffffu;
+    if ((owner >> 24) != 2 || !rid || rid > closed_pair_rid_mask) return 0;
+    const auto c0 = closed_pair_arg_code(a0);
+    const auto c1 = closed_pair_arg_code(a1);
+    if (!c0 || !c1) return 0;
+    const auto found = module.classes.find(owner);
+    if (found == module.classes.end()) return 0;
+    const auto& info = found->second;
+    if (!info.generic || !info.sealed || info.is_interface || info.abstract || info.enclosing ||
+        (info.attributes & 0x1000u) || (info.base >> 24) != 1 ||
+        !runtime_type(module, info.base & 0xffffffu, "ValueType")) return 0;
+    return closed_pair_tag | (c0 << 15) | (c1 << 11) | rid;
+}
+
 inline bool closed_identity(uint32_t id) {
     if (id < closed_tag || (id >> 24) > 0xe0) return false;
+    if (closed_pair_value(id)) return closed_pair_arg0(id) && closed_pair_arg1(id) && (id & closed_pair_rid_mask);
     if (imported_pair(id)) return (id & imported_mask) && ((id >> 10) & imported_mask);
     if (nested_projection(id)) return (id & nested_mask) && nested_argument(id);
     if (class_pair(id)) return (id & class_pair_mask) && ((id >> 11) & class_pair_mask);
@@ -217,6 +285,7 @@ inline bool closed_identity(uint32_t id) {
 }
 
 inline uint32_t closed_definition(uint32_t id) {
+    if (closed_pair_value(id)) return 0x02000000u | (id & closed_pair_rid_mask);
     if (imported_pair(id)) return 0x02000000u | (id & imported_mask);
     if (nested_projection(id)) return 0x02000000u | (id & nested_mask);
     return 0x02000000u | (id & (class_pair(id) ? class_pair_mask : closed_rid_mask));
@@ -269,7 +338,15 @@ inline Type closed_identity_spec(const Module& module, uint32_t token, Shape sha
     const auto rank = closed_signature_rank(outer);
     if ((matrix || vector) && !rank) return {};
     const auto& instance = vector || matrix ? outer.children.at(0) : outer;
-    if (instance.kind != E::GenericInst || instance.children.size() != 2) return {};
+    if (instance.kind != E::GenericInst) return {};
+    if (instance.children.size() == 3 && instance.children.front().kind == E::ValueType) {
+        const auto& head = instance.children[0];
+        const auto payload = closed_pair_payload(module, head.type_token, instance.children[1], instance.children[2]);
+        if (!payload) return {};
+        validate_local_type(module, head.type_token, {instance.children[1], instance.children[2]});
+        return {Kind::TypeHandle, (closed_tag | payload) + (rank << 24)};
+    }
+    if (instance.children.size() != 2) return {};
     const auto& head = instance.children.front();
     const auto& argument = instance.children.back();
     const auto projection = closed_projection(module, head, argument);
@@ -405,6 +482,11 @@ inline Type closed_instance_type(const Module& module, const ClosedOwner& instan
 // entry plans. The definition fixes its declaring type. A local class argument
 // uses the separate 0x60000000 range for 18 field bits and 11 TypeDef bits.
 inline uint32_t closed_instance_field(uint32_t element, uint32_t field) {
+    if (closed_pair_value(element)) {
+        if ((field & 0xffffffu) > 0xfffffu) throw metadata::ParseError{7, 0, "closed pair field RID limit"};
+        return closed_pair_field_tag | ((field & 0xfffffu) << 8) |
+               (closed_pair_arg0(element) << 4) | closed_pair_arg1(element);
+    }
     if (imported_pair(element)) {
         if ((field & 0xffffffu) > 0x3ffffu) throw metadata::ParseError{7, 0, "imported argument field RID limit"};
         return imported_field_tag | ((field & 0x3ffffu) << 10) | (imported_reference(element) & imported_mask);
@@ -441,10 +523,11 @@ inline Type array_type_spec(const Module& module, uint32_t token) {
         return reference_matrix(type) ? type : Type{};
     }
     if (local.take({0x14, 0x11}) || local.take({0x1d, 0x11})) {
-        // Use the same checked TypeDef and dimension decoder as allocation,
+        // Use the same checked TypeDef/TypeRef and dimension decoder as allocation,
         // including canonical compressed tokens and layout restrictions.
         const auto type = module.type(token);
-        if (struct_array_handle(type)) return type;
+        if (struct_array_handle(type) ||
+            (struct_matrix_rank(type) && (struct_element_token(type) >> 24) == 1)) return type;
         return {};
     }
     for (const auto& item : array_identities) {

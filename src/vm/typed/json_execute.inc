@@ -67,7 +67,8 @@
                 return stream;
             };
             if (op == Op::Create) return {pool.create(destination(args.at(0).bits), args.at(1).bits), Kind::JsonWriter};
-            auto& w = pool.get(receiver.bits);
+            const auto writer_id = borrow_json_writer(receiver.bits, site);
+            auto& w = pool.get(writer_id);
             switch (op) {
             case Op::Depth: return {w.depth()};
             case Op::Committed: return Value::from({Kind::I64, w.committed});
@@ -113,6 +114,7 @@
                                       type == Kind::ReadOnlyByteSpan ? Fragment::Bytes : Fragment::Characters;
                     w.segment(cfg, kind, units, std::move(bytes), args.at(1).bits != 0, pool.budget);
                 }
+                publish_json_writer(receiver.bits, writer_id, op, site);
                 return {};
             }
             const bool named = args.size() == 2 || (!args.empty() &&
@@ -157,6 +159,7 @@
             default: break;
             }
             w.append(op, pool.configurations.at(w.config), named, std::move(key), std::move(value), pool.budget);
+            publish_json_writer(receiver.bits, writer_id, op, site);
             return {};
         } catch (const json_dom::Error& error) {
             const auto id = exception_id(error.type, site);

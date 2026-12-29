@@ -61,8 +61,11 @@ public:
     const Description& build(uint32_t token, size_t depth = 0) {
         // Keep the closed identity on the physical layout. Only table reads
         // use the open TypeDef, never the compact execution token.
+        const bool pair = (token >> 24) == (closed_tag >> 24) && closed_pair_value(token) &&
+                          closed_pair_arg0(token) && closed_pair_arg1(token);
         const auto tag = (token >> 19) & 31u;
-        const bool closed = (token >> 24) == (closed_tag >> 24) && closed_argument(tag);
+        const bool closed = pair || ((token >> 24) == (closed_tag >> 24) && closed_argument(tag));
+        const uint32_t arity = pair ? 2u : (closed ? 1u : 0u);
         const auto definition = closed ? closed_definition(token) : token;
         const auto rid = definition & 0xffffffu;
         if ((definition >> 24) != type_def || rid <= 1 || rid > tables_.count(type_def)) {
@@ -99,7 +102,7 @@ public:
         }
         if (closed && (kind != 0x08 || result.is_enum))
             throw ParseError{5, at, "expected sequential generic value type"};
-        reject_special_types(rid, closed);
+        reject_special_types(rid, arity);
         const auto ns = tables_.string(tables_.get(type_def, rid, 2));
         const auto name = tables_.string(tables_.get(type_def, rid, 1));
         charge(image_.assembly_identity.size() + ns.size() + name.size() + 256, at);
@@ -124,7 +127,11 @@ public:
         }
         const auto first = tables_.get(type_def, rid, 4);
         const auto limit = end(4, field);
-        const auto members = fields(result, first, limit, depth, closed ? tag : 0);
+        const uint8_t arg_tags[2] = {
+            pair ? closed_pair_arg_tag(closed_pair_arg0(token)) : static_cast<uint8_t>(closed ? tag : 0u),
+            pair ? closed_pair_arg_tag(closed_pair_arg1(token)) : uint8_t{0}
+        };
+        const auto members = fields(result, first, limit, depth, arity, arg_tags);
         place(layout, members, rid, first, limit, kind == 0x10);
         if (kind == 0x10 && !layout.reference_offsets.empty()) {
             // Placement has already rejected scalar overlap and misalignment.
@@ -154,18 +161,21 @@ private:
         remaining_ -= amount;
     }
 
-    void reject_special_types(uint32_t rid, bool closed) {
+    void reject_special_types(uint32_t rid, uint32_t arity) {
         charge(tables_.count(generic_param) + tables_.count(custom_attribute),
                tables_.offset(type_def, rid, 0));
-        bool parameter = false;
+        uint32_t found_mask = 0;
+        uint32_t count = 0;
         for (uint32_t row = 1; row <= tables_.count(generic_param); ++row) {
             if (tables_.get(generic_param, row, 2) == (rid << 1)) {
-                if (!closed || parameter || tables_.get(generic_param, row, 0))
+                const auto index = tables_.get(generic_param, row, 0);
+                if (!arity || index >= arity || (found_mask & (1u << index)))
                     throw ParseError{5, tables_.offset(generic_param, row, 2), "generic value layout"};
-                parameter = true;
+                found_mask |= 1u << index;
+                ++count;
             }
         }
-        if (parameter != closed)
+        if (count != arity)
             throw ParseError{3, tables_.offset(type_def, rid, 0), "invalid value layout arity"};
         for (uint32_t row = 1; row <= tables_.count(custom_attribute); ++row) {
             if (tables_.get(custom_attribute, row, 0) != ((rid << 5) | 3)) {
@@ -330,7 +340,8 @@ private:
         }
     }
 
-    std::vector<Member> fields(Description& result, uint32_t first, uint32_t end, size_t depth, uint32_t tag) {
+    std::vector<Member> fields(Description& result, uint32_t first, uint32_t end, size_t depth,
+                               uint32_t arity, const uint8_t (&arg_tags)[2]) {
         std::vector<Member> members;
         for (auto row = first; row < end; ++row) {
             const auto flags = tables_.get(field, row, 0);
@@ -345,9 +356,17 @@ private:
             const auto name = tables_.string(tables_.get(field, row, 1));
             charge(128 + name.size() + blob.size * 2, at);
             auto node = metadata::decode_type_spec(image_.bytes.data() + blob.offset + 1,
-                blob.size - 1, blob.offset + 1, {tables_.count(type_def), tables_.count(type_ref), tag ? 1u : 0u, 0});
-            const bool substituted = tag && node.kind == ElementType::Var;
-            if (substituted) node.kind = static_cast<ElementType>(tag);
+                blob.size - 1, blob.offset + 1, {tables_.count(type_def), tables_.count(type_ref), arity, 0});
+            const bool substituted = arity && node.kind == ElementType::Var && node.variable < arity;
+            const uint8_t sub_tag = substituted ? arg_tags[node.variable] : uint8_t{0};
+            if (substituted) {
+                if (sub_tag == 29u) {
+                    node.kind = ElementType::SzArray;
+                    node.children.emplace_back().kind = ElementType::I4;
+                } else {
+                    node.kind = static_cast<ElementType>(sub_tag);
+                }
+            }
             if (result.is_enum && (name != "value__" || node.kind < ElementType::I1 ||
                                     node.kind > ElementType::U8)) {
                 throw ParseError{3, at, "invalid enum backing field"};
@@ -375,16 +394,20 @@ private:
                                                    reference != ReferenceField::Unsupported);
                 result.static_storage &= numeric || static_reference(reference, node);
             }
-            const auto key = tag ? closed_instance_field(result.layout.token, 0x04000000u | row) : 0x04000000u | row;
+            const auto key = arity ? closed_instance_field(result.layout.token, 0x04000000u | row) : 0x04000000u | row;
             result.members.push_back({key, 0, storage.size, child,
                 node.kind == ElementType::I1 || node.kind == ElementType::I2, i32, reference});
             members.push_back({std::move(storage), row, at});
             std::string signature;
             constexpr char hex[] = "0123456789ABCDEF";
-            for (size_t index = 0; index < (substituted ? 2 : blob.size); ++index) {
-                const uint8_t byte = substituted && index ? static_cast<uint8_t>(tag) : image_.bytes[blob.offset + index];
-                signature += hex[byte >> 4];
-                signature += hex[byte & 15];
+            if (substituted && sub_tag == 29u) {
+                signature = "061D08";
+            } else {
+                for (size_t index = 0; index < (substituted ? 2 : blob.size); ++index) {
+                    const uint8_t byte = substituted && index ? sub_tag : image_.bytes[blob.offset + index];
+                    signature += hex[byte >> 4];
+                    signature += hex[byte & 15];
+                }
             }
             result.layout.fields.push_back({key, std::string(name), std::move(signature), 0});
         }
@@ -575,7 +598,8 @@ ValueLayout ValueLayout::project(uint32_t reference, uint32_t field_prefix,
         auto& item = copy.members[i];
         if (item.nested_type) {
             const auto found = nested.find(item.nested_type);
-            if (found == nested.end() || (found->second >> 24 != 1 && found->second >> 24 != 0xe1))
+            if (found == nested.end() || (found->second >> 24 != 1 && found->second >> 24 != 0xe1 &&
+                                          found->second >> 24 != 0xea))
                 throw metadata::ParseError{3, 0, "unbound imported nested layout"};
             item.nested_type = found->second;
         }

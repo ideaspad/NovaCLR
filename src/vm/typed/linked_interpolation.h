@@ -101,6 +101,31 @@ public:
                              uint64_t& fuel, uint32_t depth, BuilderObserver observe) const;
     void pool_return_chars(uint32_t ticket, StringPool& strings, NumberStatics& statics, uint64_t& fuel,
                            uint32_t depth, BuilderObserver observe) const;
+    struct EnumValue {
+        bool is_null = false;
+        bool is_enum = false;
+        uint32_t owner = 0;
+        uint8_t storage = 0;
+        uint64_t bits = 0;
+    };
+    struct EnumResult {
+        uint32_t text = 0;
+        const char* exception = nullptr;
+        uint32_t message = 0;
+        uint32_t parameter = 0;
+        uint32_t hresult = 0;
+        uint32_t method = 0;
+        uint32_t il = 0;
+    };
+    using EnumNameIntern = std::function<uint32_t(uint32_t, const std::u16string&)>;
+    EnumResult enum_text(const Module& caller, uint32_t owner, uint8_t storage, uint64_t bits,
+                         uint32_t format, bool has_format, uint32_t provider, bool has_provider,
+                         StringPool& strings, NumberStatics& statics, uint64_t& fuel,
+                         uint32_t depth, Observer observe, const EnumNameIntern& intern) const;
+    EnumResult enum_format(const Module& caller, uint32_t enum_type_token, bool enum_type_is_caller,
+                           bool enum_type_null, const EnumValue& value, uint32_t format,
+                           StringPool& strings, NumberStatics& statics, uint64_t& fuel,
+                           uint32_t depth, Observer observe, const EnumNameIntern& intern) const;
     bool numeric() const { return numeric_; }
     uint32_t integer_text(uint64_t bits, uint32_t format, uint32_t provider, StringPool& strings,
                           NumberStatics& statics, uint64_t& fuel, uint32_t depth, Observer observe) const;

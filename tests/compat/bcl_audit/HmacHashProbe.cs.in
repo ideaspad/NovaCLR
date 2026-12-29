@@ -1,0 +1,35 @@
+using System;
+using NovaClr.Tests.Compat.Cases;
+
+public static class HmacHashProbeMain
+{
+    public static int Main()
+    {
+        int[] inputs = new[] { 0, 1, -1, int.MinValue, int.MaxValue };
+        (string name, Func<int, int> fn)[] methods = new (string, Func<int, int>)[]
+        {
+            ("Rfc4231Cases1To4Sha256", HmacHashCases.Rfc4231Cases1To4Sha256),
+            ("Rfc4231Cases5To7Sha256", HmacHashCases.Rfc4231Cases5To7Sha256),
+            ("Rfc4231Cases1To4Sha512", HmacHashCases.Rfc4231Cases1To4Sha512),
+            ("Rfc4231Cases5To7Sha512", HmacHashCases.Rfc4231Cases5To7Sha512),
+            ("HmacKeyAndDataBoundaries", HmacHashCases.HmacKeyAndDataBoundaries),
+            ("Hmac256StackallocAndHeapSpans", HmacHashCases.Hmac256StackallocAndHeapSpans),
+            ("Hmac512StackallocAndHeapSpans", HmacHashCases.Hmac512StackallocAndHeapSpans),
+            ("Hmac256TryHashAndDestinationTooShort", HmacHashCases.Hmac256TryHashAndDestinationTooShort),
+            ("Hmac512TryHashAndDestinationTooShort", HmacHashCases.Hmac512TryHashAndDestinationTooShort),
+            ("HmacNullArraysThrowArgumentNull", HmacHashCases.HmacNullArraysThrowArgumentNull),
+        };
+        foreach (var (name, fn) in methods)
+        {
+            Console.Write("NovaClr.Tests.Compat.Cases.HmacHashCases\t");
+            Console.Write(name);
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                Console.Write('\t');
+                Console.Write(fn(inputs[i]));
+            }
+            Console.WriteLine();
+        }
+        return 0;
+    }
+}

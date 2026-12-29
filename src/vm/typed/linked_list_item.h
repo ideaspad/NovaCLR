@@ -15,6 +15,9 @@ namespace novaclr::vm::typed {
 
 class IntLists;
 class Storage;
+namespace sorted_list_detail {
+struct VariantPlan;
+}
 
 // Closed List<Int32> element and mutation plans. Its source module must
 // outlive the plan. Native callers handle null before entry.
@@ -89,6 +92,14 @@ public:
                                                 const interp::Options& options = {}, Trace* trace = nullptr,
                                                 const LinkedListItem** fault = nullptr,
                                                 const ArrayStores* stores = nullptr) const;
+    [[nodiscard]] interp::Result execute_span_index_of(IntLists* lists, Storage* arrays, uint32_t receiver,
+                                                       uint32_t offset, uint64_t value, int32_t length,
+                                                       const interp::Options& options = {}, Trace* trace = nullptr) const;
+    const Method* span_index_method() const;
+    [[nodiscard]] interp::Result execute_raw_int_search(const std::vector<int32_t>& items, int32_t value,
+                                                        int32_t start, int32_t length,
+                                                        const interp::Options& options = {},
+                                                        Trace* trace = nullptr, uint32_t depth = 1) const;
 
     // The delegate can reenter the typed caller, replace its list storage or
     // raise a managed exception. All participating frames share one budget.
@@ -142,6 +153,8 @@ private:
     friend class LinkedValueArray;
     friend class LinkedTextMove;
     friend class LinkedQueue;
+    friend class LinkedSortedList;
+    friend struct sorted_list_detail::VariantPlan;
     LinkedListItem() = default;
     enum class Access { Read, Set, Clear, Remove, Insert, InsertRange, AddRange, Reverse };
     enum class Path { Runtime, Invalid, Shift, Tail };

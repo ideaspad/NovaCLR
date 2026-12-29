@@ -38,10 +38,20 @@ inline LinkedTarget local_integer_spec(const Module& module, const Method& calle
     }
 
     const auto scope = metadata::method_definition_scope(tables, caller.token);
+    const auto& decl_tags = caller_arguments.declaring;
     const auto& tags = caller_arguments.method;
-    if (scope.type_arity || !caller_arguments.declaring.empty() || !caller_arguments.enum_types.empty() ||
-        scope.method_arity != tags.size() || tags.size() > 2 || (projected && tags.size() != 1)) {
+    const bool type_generic = scope.type_arity == 1 && !scope.method_arity && tags.empty() &&
+                              decl_tags.size() == 1 && !projected;
+    if ((!type_generic && (scope.type_arity || !decl_tags.empty() || scope.method_arity != tags.size() ||
+                           tags.size() > 2 || (projected && tags.size() != 1))) ||
+        !caller_arguments.enum_types.empty()) {
         throw ParseError{5, caller.signature_offset, "unsupported local caller instantiation"};
+    }
+    std::vector<metadata::TypeNode> declaring_args(decl_tags.size());
+    for (size_t i = 0; i < decl_tags.size(); ++i) {
+        if (decl_tags[i] != static_cast<uint8_t>(element))
+            throw ParseError{5, caller.signature_offset, "unexpected integer caller argument"};
+        declaring_args[i].kind = element;
     }
     std::vector<metadata::TypeNode> arguments(tags.size());
     for (size_t i = 0; i < tags.size(); ++i) {
@@ -50,10 +60,10 @@ inline LinkedTarget local_integer_spec(const Module& module, const Method& calle
             throw ParseError{5, caller.signature_offset, "unexpected integer caller argument"};
         arguments[i].kind = expected;
     }
-    if (!arguments.empty()) {
-        metadata::validate_generic_method_constraints(module.pe, tables, caller.token, {}, arguments);
+    if (!declaring_args.empty() || !arguments.empty()) {
+        metadata::validate_generic_method_constraints(module.pe, tables, caller.token, declaring_args, arguments);
     }
-    const auto closed = metadata::close_method_spec(module.pe, tables, token, {}, arguments);
+    const auto closed = metadata::close_method_spec(module.pe, tables, token, declaring_args, arguments);
     const auto at = closed.origin.signature.offset;
     if (!closed.declaring_arguments.empty() || closed.arguments.empty() || closed.arguments.size() > 3) {
         throw ParseError{5, at, "unsupported local MethodSpec arity"};

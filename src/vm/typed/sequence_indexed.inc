@@ -87,11 +87,12 @@ void LinkedSequence::Graph::bind_index(Body& body, size_t index) {
     const auto parent = linq.tables.get(10, ins.operand & 0xffffffu, 0);
     const auto reject = [&] { throw ParseError{5, caller.il_offset + ins.il, "invalid index slot"}; };
     if (ins.op != 0x6f || ins.operand >> 24 != 10 || (parent & 7) != 4) reject();
-    const auto type = metadata::read_type_spec(linq.pe, linq.tables, 0x1b000000u | (parent >> 3),
-                                               source.method_scope(caller.token));
+    const auto scope = source.method_scope(caller.token);
+    const auto type = metadata::read_type_spec(linq.pe, linq.tables, 0x1b000000u | (parent >> 3), scope);
     const auto& args = type.type.children;
+    const auto expected_var = scope.type_arity ? E::Var : E::MethodVar;
     if (type.type.kind != E::GenericInst || args.size() != 2 || args[0].kind != E::Class ||
-        !named(args[0].type_token, slot.type) || args[1].kind != E::MethodVar || args[1].variable) reject();
+        !named(args[0].type_token, slot.type) || args[1].kind != expected_var || args[1].variable) reject();
     const auto signature = target.read(slot.token);
     const auto& parts = signature.signature.children;
     const bool count = slot.type == "System.Collections.Generic.ICollection`1" &&

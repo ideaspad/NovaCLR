@@ -18,9 +18,23 @@ inline bool tagged_reference(Type type) {
            (type.token == static_cast<uint8_t>(Element::I8) || type.token == static_cast<uint8_t>(Element::U8));
 }
 
+inline bool floating_reference(Type type) {
+    return type.kind == Kind::NativeAddress && (type.token == 12 || type.token == 13);
+}
+
 inline bool tagged_integer_parameters(const Signature& sig) {
     return std::any_of(sig.parameters.begin(), sig.parameters.end(),
         [](Type type) { return narrow_integer_reference(type) || tagged_reference(type) || type == Type{Kind::ByRef, 9}; });
+}
+
+// Local non-virtual instance methods and delegates may carry checked
+// wide integer, floating-point or reference-slot managed borrows.
+inline bool delegate_borrow_parameters(const Signature& sig) {
+    return std::any_of(sig.parameters.begin(), sig.parameters.end(), [](Type type) {
+        return narrow_integer_reference(type) || tagged_reference(type) ||
+               type == Type{Kind::ByRef, 2} || type == Type{Kind::ByRef, 9} ||
+               floating_reference(type) || type.kind == Kind::StructReferenceAddress;
+    });
 }
 
 // A local reference-type body and a delegate Invoke each have an implicit

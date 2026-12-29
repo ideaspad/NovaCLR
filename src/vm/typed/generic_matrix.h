@@ -10,11 +10,24 @@ namespace novaclr::vm::typed {
 // Boolean, UInt32 and Int32 all have I32 evaluation slots.
 inline Type matrix_projection(const Module& module, const metadata::TypeNode& element, uint32_t rank) {
     using E = metadata::ElementType;
-    if (!rank || rank > 32 || !element.children.empty()) return {};
+    if (!rank || rank > 32) return {};
+    if (element.kind == E::GenericInst && rank > 1) {
+        if (element.children.size() == 2 && element.children[0].kind == E::ValueType) {
+            const auto proj = closed_projection(module, element.children[0], element.children[1]);
+            if (proj) return struct_matrix_type(proj, rank);
+        } else if (element.children.size() == 3 && element.children[0].kind == E::ValueType) {
+            const auto payload = closed_pair_payload(module, element.children[0].type_token,
+                                                     element.children[1], element.children[2]);
+            if (payload) return struct_matrix_type(closed_tag | payload, rank);
+        }
+        return {};
+    }
+    if (!element.children.empty()) return {};
     if (element.kind == E::Object) return object_matrix_type(rank);
     if (element.kind == E::Class && local_reference_vector(module.classes, element.type_token) != Type{})
         return reference_matrix_type(element.type_token, rank);
-    if (element.kind == E::ValueType && rank > 1 && element.type_token >> 24 == 2 &&
+    if (element.kind == E::ValueType && rank > 1 &&
+        ((element.type_token >> 24) == 2 || (element.type_token >> 24) == 1) &&
         module.type(element.type_token).kind == Kind::Struct) {
         return struct_matrix_type(element.type_token, rank);
     }
@@ -58,6 +71,12 @@ inline Type matrix_cast_spec(const Module& module, uint32_t token, const std::ve
     if (!head.take({0x14})) return {};
     const auto type = array_type_spec(module, token);
     if (struct_matrix_rank(type) || rectangular_type(type)) return type;
+    if (type.kind == Kind::TypeHandle && closed_identity(type.token) && closed_rank(type.token) >= 2) {
+        const auto def = module.classes.find(closed_definition(type.token));
+        if (def != module.classes.end() && def->second.generic && !def->second.extends_object &&
+            def->second.sealed && !def->second.is_interface)
+            return {Kind::StructArray, type.token};
+    }
     if (type.kind == Kind::TypeHandle && variable_rank(type.token) && array_identity(type.token)) return type;
     return {};
 }

@@ -42,6 +42,7 @@
         uint32_t prev = 0;
         uint32_t next = 0;
         int64_t id = 0;
+        uint64_t ticket = 0;
         CancelCell callback{};
         CancelCell state{};
         uint32_t exec_ctx = 0;
@@ -166,19 +167,22 @@
         }
     }
 
-    void cancel_notify_task_waiters(uint32_t id, Location site) {
-        auto batch = cancellation_waiters_.find(id);
-        if (batch == cancellation_waiters_.end()) return;
-        std::vector<std::pair<uint64_t, CancellationWaiter>> pending;
-        for (auto it = batch->second.rbegin(); it != batch->second.rend(); ++it) {
-            pending.emplace_back(it->first, it->second);
-        }
-        cancellation_waiters_.erase(batch);
-        for (const auto& item : pending) {
+    // Merge the VM task subscriptions with the CoreLib callback stack.
+    // A resumed continuation may remove another waiter or unregister a node.
+    void cancel_notify_task_waiters(uint32_t id, Location site, uint32_t registrations) {
+        for (;;) {
+            const auto batch = cancellation_waiters_.find(id);
+            if (batch == cancellation_waiters_.end() || batch->second.empty()) return;
+            const auto ticket = batch->second.rbegin()->first;
+            if (registrations) {
+                const auto head = cancel_regs_.at(registrations - 1).callbacks;
+                if (head && cancel_nodes_.at(head - 1).ticket > ticket) return;
+            }
             if (!remaining_) site.error(7, "instruction limit");
             --remaining_;
-            const auto ticket = item.first;
-            const auto& wait = item.second;
+            const auto wait = batch->second.rbegin()->second;
+            batch->second.erase(ticket);
+            if (batch->second.empty()) cancellation_waiters_.erase(batch);
             if (wait.registration) {
                 run_ambient_callback(wait.registration, site);
             } else if (wait.link) {
@@ -525,7 +529,10 @@
         }
         case 0x04000CF8u: { // CallbackNode.Id
             if (obj.kind != CancelKind::CallbackNode || !obj.bits) site.error(6, "System.NullReferenceException");
-            cancel_nodes_.at(static_cast<size_t>(obj.bits - 1)).id = static_cast<int64_t>(val.bits);
+            auto& node = cancel_nodes_.at(static_cast<size_t>(obj.bits - 1));
+            node.id = static_cast<int64_t>(val.bits);
+            // Reused nodes are new registrations, just like a new WaitAsync.
+            if (node.id) node.ticket = ++next_ticket_;
             return;
         }
         case 0x04000CF9u: { // CallbackNode.Callback
@@ -1412,7 +1419,6 @@
                         if (cur == comparand) {
                             cs.state = value;
                             cs.requested = value > 0;
-                            if (value > 0) cancel_notify_task_waiters(static_cast<uint32_t>(addr.bits), site);
                         }
                         frame.stack.push_back({CancelKind::Int32, static_cast<uint32_t>(cur)});
                         break;
@@ -1435,6 +1441,8 @@
                         auto& cs = cancel_sources_.at(static_cast<size_t>(addr.bits - 2));
                         const auto prev = cs.registrations;
                         cs.registrations = val.kind == CancelKind::Registrations ? static_cast<uint32_t>(val.bits) : 0u;
+                        if (!prev && caller_tok == 0x06003FA6u)
+                            cancel_notify_task_waiters(static_cast<uint32_t>(addr.bits), site, 0);
                         frame.stack.push_back(prev ? CancelCell{CancelKind::Registrations, prev} : CancelCell{});
                         break;
                     }
@@ -1661,6 +1669,13 @@
                     for (size_t k = total; k > 0; --k) cargs[k - 1] = pop();
                     if (op == 0x6Fu && is_inst && !cancel_cell_truthy(cargs[0]))
                         site.error(6, "System.NullReferenceException");
+                    // ExecuteCallbackHandlers enters this lock before each pop,
+                    // including the final empty pop. Resume tasks outside the lock.
+                    if (caller_tok == 0x06003FA6u && tok == 0x06003FBDu &&
+                        cargs.at(0).kind == CancelKind::Registrations && cargs[0].bits) {
+                        const auto regs = static_cast<uint32_t>(cargs[0].bits);
+                        cancel_notify_task_waiters(cancel_regs_.at(regs - 1).source, site, regs);
+                    }
                     // Virtual Dispose(bool) dispatch on Linked1/Linked2 CTS
                     if (op == 0x6Fu && tok == 0x06003FA1u && cargs[0].kind == CancelKind::Source && cargs[0].bits >= 2) {
                         const auto kind = cancel_sources_.at(static_cast<size_t>(cargs[0].bits - 2)).kind;

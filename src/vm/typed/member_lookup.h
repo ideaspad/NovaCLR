@@ -47,6 +47,12 @@ class Lookup final {
     std::map<uint32_t, std::vector<uint32_t>> declared_;
     std::map<uint32_t, uint32_t> field_sources_;
     std::map<uint64_t, uint32_t> field_overrides_;
+    std::map<uint64_t, uint32_t> field_accessors_;
+    struct CatalogField {
+        uint32_t owner, flags;
+        std::string_view name;
+    };
+    std::map<uint32_t, CatalogField> catalog_fields_;
     std::map<uint64_t, uint32_t> declaring_types_;
     std::map<uint32_t, uint32_t> parents_;
     MemberImports imports_;
@@ -1034,6 +1040,471 @@ public:
     Number selected_property(uint32_t id, uint32_t source) const {
         if (id && category(info(id)) != property) throw StorageError{3, "invalid selected property"};
         return {Kind::ReflectedProperty, id ? identity(id, source) : 0};
+    }
+
+    uint32_t field_accessor_state(uint64_t self) const {
+        const auto id = token(self);
+        const auto ref = reflected(self) ? reflected(self) :
+                         (catalog_fields_.count(id) ? catalog_fields_.at(id).owner : info(id).owner);
+        const auto it = field_accessors_.find(identity(id, ref));
+        return it == field_accessors_.end() ? 0u : it->second;
+    }
+
+    void set_field_accessor_state(uint64_t self, uint32_t state) {
+        const auto id = token(self);
+        const auto ref = reflected(self) ? reflected(self) :
+                         (catalog_fields_.count(id) ? catalog_fields_.at(id).owner : info(id).owner);
+        charge(16);
+        field_accessors_[identity(id, ref)] = state;
+    }
+
+    struct FieldDescriptor {
+        uint64_t member_id = 0;
+        uint32_t metadata_token = 0;
+        uint32_t flags = 0;
+        std::string_view name;
+        uint32_t field_type = 0;
+        uint32_t declaring_type = 0;
+        uint32_t reflected_type = 0;
+        const Module* source_module = nullptr;
+        bool is_imported = false;
+        bool is_literal = false;
+        bool is_static = false;
+        bool is_init_only = false;
+        bool is_catalog = false;
+        uint32_t enum_type_token = 0;
+        uint8_t cor_element = 0;
+        uint32_t plan_key = 0;
+    };
+
+    struct FieldConstant {
+        uint32_t tag = 0;
+        uint64_t bits = 0;
+        std::u16string text;
+    };
+
+private:
+    static bool is_local_enum(const Plan& plan, const Tables& local, uint32_t tid) {
+        if (plan.enums.count(tid)) return true;
+        const auto cls = plan.classes.find(tid);
+        if (cls == plan.classes.end() || (cls->second.base >> 24) != 1) return false;
+        const auto r = cls->second.base & 0xffffffu;
+        return r && r <= local.count(1) && local.string(local.get(1, r, 1)) == "Enum" &&
+               local.string(local.get(1, r, 2)) == "System";
+    }
+
+    // Framework TypeRefs belong to the loaded catalog. The application member
+    // importer cannot represent their forwarding chains or their defining image.
+    static uint32_t framework_field_class(const Plan& plan, const Tables& local, uint32_t token) try {
+        if ((token >> 24) != 1 || !plan.dependencies) return 0;
+        const auto rid = row(token);
+        if (!bcl::net10::is_runtime_ref(local, rid, plan.image->bytes, local.string(local.get(1, rid, 2)),
+                                       local.string(local.get(1, rid, 1)))) return 0;
+        const auto id = plan.dependencies->reflected_declaration(*plan.image, *plan.image, token);
+        const auto* resolved = plan.dependencies->reflected_generic(*plan.image, id);
+        if (!resolved || !resolved->framework || resolved->value_type || resolved->definition || resolved->element)
+            throw StorageError{5, "invalid reflected framework class"};
+        return id;
+    } catch (const metadata::ParseError& error) {
+        throw StorageError{error.status, error.reason};
+    }
+
+    void decode_field_signature(const Plan& plan, const Tables& local, uint32_t raw_token, uint32_t scope,
+                                uint32_t& out_type, uint8_t& out_elem, uint32_t& out_enum) {
+        using E = metadata::ElementType;
+        const auto* image = imported_type(scope) ? &imports_.image(scope) : nullptr;
+        const auto& t = image ? image->tables : local;
+        const auto& bytes = image ? image->image.bytes : plan.image->bytes;
+        const auto blob = t.blob(t.get(4, row(raw_token), 2));
+        charge(16 + blob.size);
+        if (blob.size < 2 || bytes[blob.offset] != 6) throw StorageError{3, "invalid field signature"};
+        auto node = metadata::decode_type_spec(bytes.data() + blob.offset + 1, blob.size - 1, blob.offset + 1,
+                                               {t.count(2), t.count(1), 0x10000u, 0});
+        while ((node.kind == E::RequiredModifier || node.kind == E::OptionalModifier) && !node.children.empty()) {
+            node = node.children.front();
+        }
+        out_enum = 0;
+        if (node.kind == E::Var) {
+            out_type = imports_.argument(plan, scope, node.variable);
+            out_elem = static_cast<uint8_t>(E::Object);
+            return;
+        }
+        if (node.kind == E::SzArray && node.children.size() == 1) {
+            const auto& child = node.children.front();
+            const auto code = static_cast<uint32_t>(child.kind);
+            if (child.kind == E::Class) {
+                const auto tag = child.type_token >> 24;
+                const auto coded = (row(child.type_token) << 2) | (tag == 1u ? 1u : 0u);
+                const auto elem_t = (image || tag == 1u) ? exposed(imports_.named(plan, scope, coded))
+                                                         : local_type(coded, plan);
+                out_type = member_vector(plan, elem_t);
+            } else {
+                out_type = member_vector(plan, member_scalar(code));
+            }
+            out_elem = static_cast<uint8_t>(E::SzArray);
+            return;
+        }
+        if (node.kind == E::Class || node.kind == E::ValueType) {
+            const auto tag = node.type_token >> 24;
+            const auto coded = (row(node.type_token) << 2) | (tag == 1u ? 1u : 0u);
+            if (!image && tag == 2u) {
+                out_type = local_type(coded, plan);
+                out_elem = static_cast<uint8_t>(node.kind);
+                if (node.kind == E::ValueType && is_local_enum(plan, local, out_type)) out_enum = out_type;
+                return;
+            }
+            if (!image && tag == 1u && plan.literal_type_names.count(node.type_token)) {
+                out_type = node.type_token;
+                out_elem = static_cast<uint8_t>(node.kind);
+                if (std::get<1>(plan.literal_type_names.at(node.type_token))) out_enum = node.type_token;
+                return;
+            }
+            if (node.kind == E::Class) {
+                out_type = image ? 0u : framework_field_class(plan, local, node.type_token);
+                if (!out_type) out_type = exposed(imports_.named(plan, scope, coded));
+                out_elem = static_cast<uint8_t>(E::Class);
+                return;
+            }
+            throw StorageError{5, "unsupported external value field type"};
+        }
+        const auto code = static_cast<uint32_t>(node.kind);
+        out_elem = static_cast<uint8_t>(code);
+        out_type = member_scalar(code);
+    }
+
+    uint32_t resolve_plan_field_key(const Plan& plan, const Module* source, uint32_t raw_token,
+                                    uint32_t owner_def, bool is_static) {
+        if (!source) return plan.fields.count(raw_token) ? raw_token : 0u;
+        for (const auto& item : plan.fields) {
+            const auto& f = item.second;
+            if (f.is_static != is_static || f.definition != raw_token) continue;
+            if (is_static) {
+                if (!f.owner_instance) continue;
+                const auto owner = plan.closed_owners.find(f.owner_instance);
+                if (owner != plan.closed_owners.end() && owner->second.defining_image == &source->image &&
+                    f.owner == owner_def) {
+                    return item.first;
+                }
+            } else if ((item.first >> 24) == 0xe3u && (f.owner >> 24) == 1u) {
+                const auto mapped = imports_.bind(plan, 0, f.owner);
+                if (&imports_.image(mapped) == source && imports_.token(mapped) == owner_def) {
+                    return item.first;
+                }
+            }
+        }
+        return 0u;
+    }
+
+    static uint32_t kind_to_cor_element(Kind kind) {
+        switch (kind) {
+        case Kind::Boolean: return 2u;
+        case Kind::Character: return 3u;
+        case Kind::I8: return 4u;
+        case Kind::U8: return 5u;
+        case Kind::I16: return 6u;
+        case Kind::U16: return 7u;
+        case Kind::I32: return 8u;
+        case Kind::U32: return 9u;
+        case Kind::I64: return 10u;
+        case Kind::U64: return 11u;
+        case Kind::F32: return 12u;
+        case Kind::F64: return 13u;
+        case Kind::String: return 14u;
+        case Kind::Null: return 18u;
+        default: return 0u;
+        }
+    }
+
+    void ensure_catalog_fields(const Plan& plan) {
+        if (!catalog_fields_.empty() || plan.literal_types.empty()) return;
+        for (const auto& item : plan.field_names) {
+            const auto tok = item.first.second;
+            if ((tok >> 24) != 0xf9u) continue;
+            const auto attr = plan.field_attributes.find(tok);
+            catalog_fields_.emplace(tok, CatalogField{
+                item.first.first, attr == plan.field_attributes.end() ? 0x8056u : attr->second, item.second});
+        }
+    }
+
+public:
+    FieldDescriptor field_descriptor(const Plan& plan, const Tables& local, uint64_t self) {
+        index(local);
+        ensure_catalog_fields(plan);
+        const auto id = token(self);
+        FieldDescriptor desc;
+        desc.member_id = self;
+        if (const auto cat = catalog_fields_.find(id); cat != catalog_fields_.end()) {
+            desc.is_catalog = true;
+            desc.metadata_token = id;
+            desc.flags = cat->second.flags;
+            desc.name = cat->second.name;
+            desc.declaring_type = cat->second.owner;
+            desc.reflected_type = reflected(self) ? reflected(self) : cat->second.owner;
+            desc.is_literal = (desc.flags & 0x40u) != 0;
+            desc.is_static = (desc.flags & 0x10u) != 0;
+            desc.is_init_only = (desc.flags & 0x20u) != 0;
+            const auto enum_it = plan.field_enum_types.find(id);
+            if (enum_it != plan.field_enum_types.end()) {
+                desc.field_type = enum_it->second;
+                desc.enum_type_token = enum_it->second;
+                desc.cor_element = 0x11u;
+            } else {
+                const auto c = plan.field_constants.at(id);
+                desc.field_type = static_cast<uint32_t>(c.first == Kind::Null ? Kind::String : c.first);
+                desc.cor_element = static_cast<uint8_t>(kind_to_cor_element(c.first == Kind::Null ? Kind::String : c.first));
+            }
+            return desc;
+        }
+        const auto& m = info(id);
+        if (category(m) != field) throw StorageError{3, "invalid reflected field"};
+        desc.metadata_token = m.metadata_token;
+        desc.flags = m.flags;
+        desc.name = m.name;
+        desc.is_imported = imported_member(id);
+        desc.source_module = desc.is_imported ? &imports_.image(m.owner) : nullptr;
+        desc.is_literal = (m.flags & 0x40u) != 0;
+        desc.is_static = (m.flags & 0x10u) != 0;
+        desc.is_init_only = (m.flags & 0x20u) != 0;
+        const auto decl_scope = declaring(self, m.owner);
+        desc.declaring_type = exposed(decl_scope);
+        desc.reflected_type = exposed(reflected(self) ? reflected(self) : m.owner);
+        decode_field_signature(plan, local, m.metadata_token, decl_scope,
+                               desc.field_type, desc.cor_element, desc.enum_type_token);
+        if (!desc.is_literal) {
+            const auto owner_def = desc.is_imported ? imports_.token(m.owner) : m.owner;
+            desc.plan_key = resolve_plan_field_key(plan, desc.source_module, m.metadata_token,
+                                                   owner_def, desc.is_static);
+        }
+        return desc;
+    }
+
+    FieldConstant field_constant(const Plan& plan, const Tables& local, const FieldDescriptor& desc) {
+        FieldConstant out;
+        if (desc.is_catalog) {
+            const auto it = plan.field_constants.find(desc.metadata_token);
+            if (it == plan.field_constants.end()) throw StorageError{3, "missing catalog constant"};
+            out.tag = kind_to_cor_element(it->second.first);
+            out.bits = it->second.second;
+            if (it->second.first == Kind::String) out.text = plan.field_strings.at(desc.metadata_token);
+            return out;
+        }
+        if (!desc.is_literal || (desc.flags & 0x8030u) != 0x8010u)
+            throw StorageError{3, "invalid literal field declaration"};
+        const auto& t = desc.source_module ? desc.source_module->tables : local;
+        const auto& bytes = desc.source_module ? desc.source_module->image.bytes : plan.image->bytes;
+        const auto field_rid = row(desc.metadata_token);
+        uint32_t match = 0;
+        charge(t.count(11) + 1);
+        for (uint32_t r = 1; r <= t.count(11); ++r) {
+            if (t.get(11, r, 1) != (field_rid << 2)) continue;
+            if (match) throw StorageError{3, "duplicate field constant"};
+            match = r;
+        }
+        if (!match) throw StorageError{3, "missing field constant"};
+        const auto tag = t.get(11, match, 0);
+        const auto blob = t.blob(t.get(11, match, 2));
+        const auto* data = bytes.data() + blob.offset;
+        if (tag == 0x0eu) {
+            if (desc.cor_element != 0x0eu || (blob.size & 1u))
+                throw StorageError{3, "invalid string constant"};
+            charge(blob.size);
+            out.tag = tag;
+            out.text.reserve(blob.size / 2);
+            for (size_t i = 0; i < blob.size; i += 2) {
+                out.text.push_back(static_cast<char16_t>(data[i] | (uint16_t{data[i + 1]} << 8)));
+            }
+            return out;
+        }
+        if (tag == 0x12u) {
+            const bool ref_ok = desc.cor_element == 0x0eu || desc.cor_element == 0x1cu ||
+                                desc.cor_element == 0x12u || desc.cor_element == 0x1du;
+            if (!ref_ok || blob.size != 4 || data[0] || data[1] || data[2] || data[3])
+                throw StorageError{3, "invalid null constant"};
+            out.tag = tag;
+            return out;
+        }
+        if (tag < 2u || tag > 13u) throw StorageError{3, "unsupported field constant tag"};
+        constexpr size_t widths[]{1, 2, 1, 1, 2, 2, 4, 4, 8, 8, 4, 8};
+        if (blob.size != widths[tag - 2]) throw StorageError{3, "invalid field constant size"};
+        if (desc.enum_type_token) {
+            // Enum literal constant must match the enum's underlying primitive tag.
+            uint32_t expected_tag = 8u;
+            if (const auto u = plan.enum_underlying.find(desc.enum_type_token); u != plan.enum_underlying.end()) {
+                expected_tag = kind_to_cor_element(u->second);
+            } else if ((desc.enum_type_token >> 24) == 2u) {
+                const auto er = row(desc.enum_type_token);
+                const auto first = t.get(2, er, 4);
+                const auto end = er < t.count(2) ? t.get(2, er + 1, 4) : t.count(4) + 1;
+                for (auto i = first; i < end; ++i) {
+                    if ((t.get(4, i, 0) & 0x10u) == 0 && t.string(t.get(4, i, 1)) == "value__") {
+                        const auto eb = t.blob(t.get(4, i, 2));
+                        if (eb.size >= 2 && bytes[eb.offset] == 6) expected_tag = bytes[eb.offset + 1];
+                    }
+                }
+            }
+            if (tag != expected_tag) throw StorageError{3, "enum constant type mismatch"};
+        } else if (desc.cor_element != tag) {
+            throw StorageError{3, "field constant type mismatch"};
+        }
+        uint64_t bits = 0;
+        for (size_t i = 0; i < blob.size; ++i) bits |= uint64_t{data[i]} << (i * 8);
+        out.tag = tag;
+        out.bits = bits;
+        return out;
+    }
+
+    void field_search(LinkedTypeQuery::Search& request, const Plan& plan,
+                      const metadata::PeView& pe, const Tables& local,
+                      StringPool& strings, FieldRefs&) {
+        ensure_catalog_fields(plan);
+        uint32_t raw_owner = request.owner;
+        if (raw_owner == static_cast<uint32_t>(Kind::I32)) {
+            for (const auto tok : plan.literal_types) {
+                if (plan.types.count(tok) && plan.types.at(tok) == Type{Kind::I32}) {
+                    raw_owner = tok;
+                    break;
+                }
+            }
+        }
+        const auto source = member_scope(plan, raw_owner);
+        request.owner = source;
+        if (request.name) request.key = strings.text(request.name);
+        if (!imported_type(source) && !plan.classes.count(definition(plan, source)) &&
+            !plan.literal_types.count(source)) {
+            throw StorageError{5, "field search requires a local, imported or literal type"};
+        }
+        request.interface_owner = !imported_type(source) && plan.classes.count(definition(plan, source)) &&
+                                  plan.classes.at(definition(plan, source)).is_interface;
+
+        request.members = [this, &plan, &pe, &local, &strings, source](bool all, bool ignore,
+                                                                      std::u16string_view key) {
+            index(local);
+            std::vector<LinkedTypeQuery::Candidate> found;
+            if (plan.literal_types.count(source)) {
+                for (const auto& entry : catalog_fields_) {
+                    if (entry.second.owner != source) continue;
+                    if (!all && !matches(strings, entry.second.name, key, ignore)) continue;
+                    const auto flags = entry.second.flags;
+                    const auto access = (flags & 7u) == 6u ? 16u : 32u;
+                    const auto scope_flag = (flags & 0x10u) ? 8u : 4u;
+                    found.push_back({entry.first, access | scope_flag, 0});
+                }
+                return found;
+            }
+            auto scope = source;
+            for (uint32_t depth = 0; scope; ++depth) {
+                if (depth > 512) throw StorageError{7, "reflected base depth"};
+                const auto* image = imported_type(scope) ? &imports_.image(scope) : nullptr;
+                if (image) index(image->tables, image);
+                const auto owner = image ? imports_.definition(scope) : definition(plan, scope);
+                if (owner != scope) {
+                    charge(48);
+                    declaring_types_.emplace(identity(owner, source), scope);
+                }
+                const auto& classes = image ? image->classes : plan.classes;
+                const auto current = classes.find(image ? imports_.token(scope) : owner);
+                if (current == classes.end()) throw StorageError{5, "unprojected field search base"};
+                const auto start = found.size();
+                const auto group = declared_.find(owner);
+                if (group != declared_.end()) {
+                    for (const auto id : group->second) {
+                        charge(8);
+                        const auto& m = info(id);
+                        if (category(m) != field) continue;
+                        const auto access_bits = m.flags & 7u;
+                        if (depth > 0 && access_bits <= 1u) continue;
+                        if (!all && !matches(strings, m.name, key, ignore)) continue;
+                        const auto access = access_bits == 6u ? 16u : 32u;
+                        const bool is_stat = (m.flags & 0x10u) != 0;
+                        const auto bf = access | (is_stat ? 8u : 4u) | (depth > 0 ? (is_stat ? 66u : 2u) : 0u);
+                        if (found.size() >= 128) throw StorageError{7, "field candidate limit"};
+                        found.push_back({id, bf, 0});
+                    }
+                }
+                // Match CLR RuntimeTypeCache field ordering within each declaring type:
+                // instance fields, then static fields, then literal constants.
+                const auto rank = [&](uint32_t id) {
+                    const auto attr = info(id).flags;
+                    return (attr & 64u) ? 2 : (attr & 16u) ? 1 : 0;
+                };
+                std::stable_sort(found.begin() + start, found.end(),
+                                 [&](const auto& lhs, const auto& rhs) { return rank(lhs.token) < rank(rhs.token); });
+                if (current->second.is_interface || !current->second.base || current->second.extends_object) break;
+                // A struct's System.ValueType base contributes no inherited fields.
+                // Check its defining image before stopping the field walk.
+                const auto parent = current->second.base;
+                if (!image && current->second.value_type && (parent >> 24) == 1 &&
+                    bcl::net10::is_runtime_ref(local, row(parent), plan.image->bytes, "System", "ValueType") &&
+                    framework_field_class(plan, local, parent)) break;
+                scope = base(plan, pe, local, scope);
+            }
+            return found;
+        };
+        request.declaring_type = [this, source](uint32_t id) {
+            if (const auto cat = catalog_fields_.find(id); cat != catalog_fields_.end()) return cat->second.owner;
+            return declaring(identity(id, source), info(id).owner);
+        };
+        request.parent_type = [this, &plan, &pe, &local](uint32_t tid) -> uint32_t {
+            if (!tid || tid == static_cast<uint32_t>(Kind::Object) || plan.literal_types.count(tid)) return 0u;
+            if (imported_type(tid)) return base(plan, pe, local, tid);
+            const auto cls = plan.classes.find(definition(plan, tid));
+            if (cls == plan.classes.end() || cls->second.is_interface || !cls->second.base) return 0u;
+            return base(plan, pe, local, tid);
+        };
+        request.return_type = [this, &plan, &local, source](uint32_t id) {
+            return field_descriptor(plan, local, identity(id, source)).field_type;
+        };
+        request.method_name = [this](uint32_t id) {
+            if (const auto cat = catalog_fields_.find(id); cat != catalog_fields_.end()) return cat->second.name;
+            return info(id).name;
+        };
+        request.element = [&plan](uint32_t id) {
+            if (const auto cls = plan.classes.find(id); cls != plan.classes.end() && cls->second.value_type)
+                return 0x11u;
+            return 0x12u;
+        };
+        request.enclosing = [&plan](uint32_t id) {
+            const auto cls = plan.classes.find(id);
+            return cls == plan.classes.end() ? 0u : cls->second.enclosing;
+        };
+        request.component = [](uint32_t id) {
+            const auto* part = array_identity(id);
+            return part ? static_cast<uint32_t>(part->element_kind) : 0u;
+        };
+        request.type_name = [this, &plan, &strings, &local](uint32_t id, bool full) -> std::u16string {
+            for (const auto& part : array_identities) {
+                if (id != static_cast<uint32_t>(part.element_kind)) continue;
+                auto name = part.name.substr(0, part.name.size() - 2);
+                if (!full) name.remove_prefix(name.rfind('.') + 1);
+                return strings.text(domain_metadata_string(strings, name));
+            }
+            if (id == static_cast<uint32_t>(Kind::String)) return full ? u"System.String" : u"String";
+            if (id == static_cast<uint32_t>(Kind::Object)) return full ? u"System.Object" : u"Object";
+            if (const auto lit = plan.literal_type_names.find(id); lit != plan.literal_type_names.end()) {
+                std::string_view name = std::get<0>(lit->second);
+                if (!full) {
+                    const auto dot = name.rfind('.');
+                    if (dot != std::string_view::npos) name.remove_prefix(dot + 1);
+                }
+                return strings.text(domain_metadata_string(strings, name));
+            }
+            const auto* image = imported_type(id) ? &imports_.image(id) : nullptr;
+            const auto& t = image ? image->tables : local;
+            const auto rid = row(image ? imports_.token(id) : id);
+            const auto name = t.string(t.get(2, rid, 1));
+            const auto ns = t.string(t.get(2, rid, 2));
+            const auto display = full && !ns.empty() ? std::string(ns) + "." + std::string(name) : std::string(name);
+            return strings.text(domain_metadata_string(strings, display));
+        };
+        request.publish = [](uint32_t id) { return id; };
+    }
+
+    Number selected_field(uint32_t id, uint32_t source) const {
+        return {Kind::FieldInfo, id ? identity(id, source) : 0};
+    }
+
+    Number selected_fields(const std::vector<uint32_t>& ids, uint32_t source, FieldRefs& fields) {
+        return list(field, source, ids, fields);
     }
 
     Number invoke(const Call& call, uint64_t self, const uint64_t* args, const Plan& plan,

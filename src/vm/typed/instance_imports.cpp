@@ -55,57 +55,217 @@ bool plain_slot(uint8_t tag) {
     return tag == 8 || tag == 10 || tag == 12 || tag == 13 || tag == 14 || tag == 28;
 }
 
-// Compare the original return and parameter tags. Only the TypeRef encoding of an
-// assembly-qualified runtime Func or Action can differ between the images.
-// A MethodDef, MemberRef and each module's TypeSpec are checked independently.
-std::vector<uint8_t> callback_signature(const Module& module, uint32_t token) {
+// Encode a method signature using canonical caller-side identities for
+// imported classes/interfaces and standard generic delegate families.
+template <class ResolveClass>
+std::vector<uint8_t> rich_signature_key(const Module& module, uint32_t token,
+                                        ResolveClass&& resolve_class,
+                                        bool& has_delegate, bool& has_object) {
+    has_delegate = false;
+    has_object = false;
     const bool reference = token >> 24 == 10;
     const auto blob = module.tables.blob(module.tables.get(reference ? 10 : 6, token & rid_mask,
-                                                          reference ? 2 : 4));
-    if (blob.size < 8 || blob.size > 256) return {};
+                                                           reference ? 2 : 4));
+    if (blob.size < 3 || blob.size > 256) return {};
     const auto* bytes = module.image.bytes.data() + blob.offset;
-    if ((bytes[0] != 0 && bytes[0] != 0x20) || !bytes[1] || bytes[1] > 32) return {};
+    if ((bytes[0] != 0 && bytes[0] != 0x20) || bytes[1] > 32) return {};
     Shape reader(module, blob);
     if (!reader.take({bytes[0], bytes[1]})) return {};
     std::vector<uint8_t> key(bytes, bytes + 2);
-    // TypeRef RIDs are local to each module. Retain the class marker
-    // and compare the actual runtime identity of a by-value handle.
-    const auto exception_slot = [&]() {
-        if (bytes[0] || !reader.take({0x12})) return false;
-        if (reader.runtime("Exception")) key.push_back(1);
-        else if (reader.runtime("ExceptionDispatchInfo", "System.Runtime.ExceptionServices")) key.push_back(2);
-        else return false;
+    const auto append_u32 = [&](uint32_t value) {
+        key.push_back(static_cast<uint8_t>(value >> 24));
+        key.push_back(static_cast<uint8_t>(value >> 16));
+        key.push_back(static_cast<uint8_t>(value >> 8));
+        key.push_back(static_cast<uint8_t>(value));
+    };
+    const auto class_slot = [&](bool allow_exception) -> bool {
+        if (!reader.take({0x12})) return false;
+        uint32_t target = 0;
+        auto probe = reader;
+        if (probe.type_ref(target)) {
+            if (!reader.type_ref(target)) return false;
+            if (allow_exception && !bytes[0]) {
+                if (runtime_type(module, target & rid_mask, "Exception")) {
+                    key.push_back(0xfe);
+                    key.push_back(1);
+                    return true;
+                }
+                if (runtime_type(module, target & rid_mask, "ExceptionDispatchInfo",
+                                 "System.Runtime.ExceptionServices")) {
+                    key.push_back(0xfe);
+                    key.push_back(2);
+                    return true;
+                }
+            }
+        } else if (!reader.type_def(target)) {
+            return false;
+        }
+        const uint32_t canonical = resolve_class(target);
+        if (!canonical) return false;
+        key.push_back(0xfd);
+        append_u32(canonical);
+        has_object = true;
         return true;
     };
-    bool callback = false;
     for (uint8_t i = 0; i <= bytes[1]; ++i) {
         if (!reader.remaining()) return {};
         const auto tag = bytes[blob.size - reader.remaining()];
         key.push_back(tag);
-        if ((plain_slot(tag) || (!i && tag == 1)) && reader.take({tag})) continue;
-        if (i && tag == 0x12) {
-            if (!exception_slot()) return {};
+        if ((plain_slot(tag) || tag == 2 || (!i && tag == 1)) && reader.take({tag})) continue;
+        if (tag == 0x12) {
+            if (!class_slot(i != 0)) return {};
             continue;
         }
         uint32_t owner = 0;
         if (!reader.take({0x15, 0x12}) || !reader.type_ref(owner) || !reader.remaining()) return {};
         const auto arity = bytes[blob.size - reader.remaining()];
         const auto family = delegate_family(module, owner, arity);
-        if ((family != DelegateFamily::Func && family != DelegateFamily::Action) ||
-            !reader.take({arity}) || arity > reader.remaining()) return {};
+        const bool supported_family =
+            family == DelegateFamily::Func || family == DelegateFamily::Action ||
+            family == DelegateFamily::Converter || family == DelegateFamily::Comparison ||
+            family == DelegateFamily::Predicate || family == DelegateFamily::Event;
+        if (!supported_family || !reader.take({arity}) || arity > reader.remaining()) return {};
         key.push_back(static_cast<uint8_t>(family));
         key.push_back(arity);
         for (uint8_t j = 0; j < arity; ++j) {
+            if (!reader.remaining()) return {};
             const auto element = bytes[blob.size - reader.remaining()];
             key.push_back(element);
-            if (element == 0x12 && i && family == DelegateFamily::Func && j + 1 < arity) {
-                if (!exception_slot()) return {};
-            } else if ((element != 8 && element != 14 && element != 28) || !reader.take({element})) return {};
+            if (element == 0x12) {
+                if (!class_slot(i != 0 && family == DelegateFamily::Func && j + 1 < arity)) return {};
+            } else if (element == 2 && family == DelegateFamily::Func && j + 1 == arity && reader.take({2})) {
+                continue;
+            } else if (element == 0x1d &&
+                       (family == DelegateFamily::Func || family == DelegateFamily::Converter) &&
+                       reader.take({0x1d, 8})) {
+                key.push_back(8);
+            } else if ((element != 8 && element != 14 && element != 28) || !reader.take({element})) {
+                return {};
+            }
         }
-        if (i) callback = true;
+        has_delegate = true;
     }
-    if (!callback || !reader.end()) return {};
+    if ((!has_delegate && !has_object) || !reader.end()) return {};
     return key;
+}
+
+template <class ResolveClass>
+std::vector<uint8_t> canonical_delegate_blob_key(const Module& module, size_t start, size_t max_len,
+                                                 bool exact_end, ResolveClass&& resolve_class,
+                                                 size_t* consumed = nullptr) {
+    if (start >= module.image.bytes.size() || max_len < 5) return {};
+    const size_t limit = std::min(max_len, module.image.bytes.size() - start);
+    const auto* bytes = module.image.bytes.data() + start;
+    Shape reader(module, {start, limit});
+    uint32_t owner = 0;
+    if (!reader.take({0x15, 0x12}) || !reader.type_ref(owner) || !reader.remaining()) return {};
+    const auto arity = bytes[limit - reader.remaining()];
+    const auto family = delegate_family(module, owner, arity);
+    const bool supported_family =
+        family == DelegateFamily::Func || family == DelegateFamily::Action ||
+        family == DelegateFamily::Converter || family == DelegateFamily::Comparison ||
+        family == DelegateFamily::Predicate || family == DelegateFamily::Event;
+    if (!supported_family || !reader.take({arity}) || arity > reader.remaining()) return {};
+    std::vector<uint8_t> key;
+    key.push_back(static_cast<uint8_t>(family));
+    key.push_back(arity);
+    const auto append_u32 = [&](uint32_t value) {
+        key.push_back(static_cast<uint8_t>(value >> 24));
+        key.push_back(static_cast<uint8_t>(value >> 16));
+        key.push_back(static_cast<uint8_t>(value >> 8));
+        key.push_back(static_cast<uint8_t>(value));
+    };
+    for (uint8_t j = 0; j < arity; ++j) {
+        if (!reader.remaining()) return {};
+        const auto element = bytes[limit - reader.remaining()];
+        key.push_back(element);
+        if (element == 0x12) {
+            if (!reader.take({0x12})) return {};
+            uint32_t target = 0;
+            auto probe = reader;
+            if (probe.type_ref(target)) {
+                if (!reader.type_ref(target)) return {};
+                if (family == DelegateFamily::Func && j + 1 < arity) {
+                    if (runtime_type(module, target & rid_mask, "Exception")) {
+                        key.push_back(0xfe);
+                        key.push_back(1);
+                        continue;
+                    }
+                    if (runtime_type(module, target & rid_mask, "ExceptionDispatchInfo",
+                                     "System.Runtime.ExceptionServices")) {
+                        key.push_back(0xfe);
+                        key.push_back(2);
+                        continue;
+                    }
+                }
+            } else if (!reader.type_def(target)) {
+                return {};
+            }
+            const uint32_t canonical = resolve_class(target);
+            if (!canonical) return {};
+            key.push_back(0xfd);
+            append_u32(canonical);
+        } else if (element == 2 && family == DelegateFamily::Func && j + 1 == arity && reader.take({2})) {
+            continue;
+        } else if (element == 0x1d &&
+                   (family == DelegateFamily::Func || family == DelegateFamily::Converter) &&
+                   reader.take({0x1d, 8})) {
+            key.push_back(8);
+        } else if ((element != 8 && element != 14 && element != 28) || !reader.take({element})) {
+            return {};
+        }
+    }
+    if (exact_end && !reader.end()) return {};
+    if (consumed) *consumed = limit - reader.remaining();
+    return key;
+}
+
+template <class ResolveCallerClass>
+uint32_t match_caller_delegate(const Module& caller, const std::vector<uint8_t>& target_key,
+                               ResolveCallerClass&& resolve_caller) {
+    if (target_key.empty()) return 0;
+    const auto& tables = caller.tables;
+    const auto& bytes = caller.image.bytes;
+    for (uint32_t rid = 1; rid <= tables.count(27); ++rid) {
+        const auto blob = tables.blob(tables.get(27, rid, 0));
+        if (canonical_delegate_blob_key(caller, blob.offset, blob.size, true, resolve_caller) == target_key)
+            return 0x1b000000u | rid;
+    }
+    for (uint32_t row = 1; row <= tables.count(43); ++row) {
+        const auto blob = tables.blob(tables.get(43, row, 1));
+        if (blob.size >= 7 && bytes[blob.offset] == 0x0a && bytes[blob.offset + 1] == 1 &&
+            canonical_delegate_blob_key(caller, blob.offset + 2, blob.size - 2, true, resolve_caller) == target_key)
+            return embedded_delegate_tag | row;
+    }
+    constexpr uint32_t sources[4][2] = {{10, 2}, {17, 0}, {6, 4}, {4, 2}};
+    for (const auto& src : sources) {
+        const uint32_t count = tables.count(src[0]);
+        for (uint32_t row = 1; row <= count; ++row) {
+            const auto blob = tables.blob(tables.get(src[0], row, src[1]));
+            if (blob.size < 5 || blob.offset + blob.size > bytes.size()) continue;
+            for (size_t off = 0; off + 5 <= blob.size; ++off) {
+                if (bytes[blob.offset + off] != 0x15 || bytes[blob.offset + off + 1] != 0x12) continue;
+                size_t consumed = 0;
+                if (canonical_delegate_blob_key(caller, blob.offset + off, blob.size - off, false,
+                                                resolve_caller, &consumed) == target_key) {
+                    return inline_delegate_key(caller, blob.offset + off, blob.offset + off + consumed);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+std::vector<uint8_t> callback_signature(const Module& module, uint32_t token) {
+    bool has_delegate = false;
+    bool has_object = false;
+    return rich_signature_key(module, token, [&](uint32_t target) -> uint32_t {
+        const auto found = module.classes.find(target);
+        if (found == module.classes.end()) return 0;
+        const auto& info = found->second;
+        if (info.value_type || info.generic || info.delegate) return 0;
+        return target;
+    }, has_delegate, has_object);
 }
 
 // A by-value EDI parameter is allowed only on an already matched callback
@@ -252,6 +412,14 @@ bool value_type_opcode(uint32_t op) {
     return op == 0x70 || op == 0x71 || op == 0x74 || op == 0x75 || op == 0x79 || op == 0x81 ||
            op == 0x8c || op == 0x8d || op == 0x8f || op == 0xa3 || op == 0xa4 || op == 0xa5 ||
            op == 0xfe15 || op == 0xfe1c;
+}
+
+bool value_array_extension(const Call& call) {
+    if (call.builtin != Builtin::ArrayExtension) return false;
+    const auto op = static_cast<ArrayOp>(call.id);
+    return op == ArrayOp::MatrixCtor || op == ArrayOp::MatrixGet || op == ArrayOp::MatrixSet ||
+           op == ArrayOp::MatrixAddress || op == ArrayOp::Copy || op == ArrayOp::Clone ||
+           matrix_dimension(op);
 }
 
 bool value_indirect_or_array_opcode(uint32_t op) {
@@ -988,8 +1156,20 @@ bool InstanceImports::value_member_signature(const Module& module, uint32_t toke
             }
             return false;
         }
+        case E::Array:
         case E::SzArray: {
             if (node.children.size() != 1) return false;
+            const bool matrix = node.kind == E::Array;
+            if (matrix) {
+                if (node.rank < 2 || node.rank > 32 || !node.sizes.empty() ||
+                    node.lower_bounds.size() != node.rank) return false;
+                for (const auto bound : node.lower_bounds) if (bound) return false;
+                const auto kind = node.children[0].kind;
+                if (kind == E::I4) { target = {Kind::SystemArray, node.rank}; return true; }
+                if (kind == E::I8) { target = matrix_type(Kind::I64, node.rank); return true; }
+                if (kind == E::U8) { target = matrix_type(Kind::U64, node.rank); return true; }
+                if (kind != E::ValueType) return false;
+            }
             const auto& elem = node.children[0];
             if (elem.kind == E::I4) { target = {Kind::Array}; return true; }
             if (elem.kind == E::Object) { target = {Kind::ObjectArray}; return true; }
@@ -1005,7 +1185,8 @@ bool InstanceImports::value_member_signature(const Module& module, uint32_t toke
                     if (!value_owners_.count(elem.type_token)) return false;
                     projected = elem.type_token;
                 }
-                target = {Kind::StructArray, projected};
+                if (matrix && (projected >> 24) != 1) return false;
+                target = matrix ? struct_matrix_type(projected, node.rank) : Type{Kind::StructArray, projected};
                 return true;
             }
             return false;
@@ -1156,11 +1337,68 @@ uint32_t InstanceImports::bind_field(Foreign& foreign, uint32_t token, Plan& pla
     if (token >> 24 != 4) invalid("expected imported FieldDef", 3);
     const auto projection = reference_field(source, token, foreign.types);
     auto field = source.field(token);
-    if (!projection && !plain_field(source, token) && field.type != Type{Kind::IntList})
+    const bool delegate_field = field.type.kind == Kind::Delegate && (field.type.token >> 24) == 0x1b;
+    if (!projection && !delegate_field && !plain_field(source, token) && field.type != Type{Kind::IntList})
         invalid("unsupported imported field signature");
-    if (field.is_static || !foreign.types.count(field.owner)) invalid("invalid imported field owner", 3);
+    if ((field.is_static && !delegate_field) || !foreign.types.count(field.owner))
+        invalid("invalid imported field owner", 3);
+    if (delegate_field && source.classes.at(field.owner).initializer)
+        invalid("unsupported initialized imported delegate field");
     if (bindings_.fields_.size() >= 65536) invalid("imported field limit", 7);
     foreign.scope.fields.emplace(token, field);
+    if (delegate_field) {
+        const auto source_spec = field.type.token;
+        const auto resolve_foreign_class = [&](uint32_t def) -> uint32_t {
+            if (const auto hit = foreign.types.find(def); hit != foreign.types.end()) return hit->second;
+            if (contracts_ && (def >> 24) == 2) {
+                for (const auto& need : contracts_->requested) {
+                    if (need.second->source == foreign.module && need.second->definition == def)
+                        return need.first;
+                }
+            }
+            return 0;
+        };
+        const auto resolve_caller_class = [&](uint32_t ref) -> uint32_t {
+            if ((ref >> 24) != 1) return 0;
+            if (owners_.count(ref) || (contracts_ && contracts_->requested.count(ref))) return ref;
+            return 0;
+        };
+        uint32_t projected_delegate = 0;
+        if (const auto existing = foreign.delegates.find(source_spec); existing != foreign.delegates.end()) {
+            projected_delegate = existing->second;
+        } else {
+            const auto blob = source.tables.blob(source.tables.get(27, source_spec & rid_mask, 0));
+            const auto key_bytes = canonical_delegate_blob_key(source, blob.offset, blob.size, true,
+                                                               resolve_foreign_class);
+            if (key_bytes.empty()) invalid("unsupported imported delegate field type");
+            projected_delegate = match_caller_delegate(module_, key_bytes, resolve_caller_class);
+            if (!projected_delegate) {
+                if ((source_spec & rid_mask) > 0xffffu) invalid("imported delegate token limit", 7);
+                projected_delegate = 0x6f000000u | (foreign.scope_id << 16) | (source_spec & 0xffffu);
+            }
+            foreign.delegates.emplace(source_spec, projected_delegate);
+        }
+        if (!plan.delegate_signatures.count(projected_delegate)) {
+            Signature invoke;
+            if (!reflective_delegate_signature(source, source_spec, invoke))
+                invalid("unsupported imported delegate field signature");
+            const auto rewrite = [&](Type& slot) {
+                if (slot.kind == Kind::Object && slot.token) {
+                    const auto mapped = resolve_foreign_class(slot.token);
+                    if (!mapped) invalid("unprojected imported delegate argument", 3);
+                    slot.token = mapped;
+                }
+            };
+            rewrite(invoke.result);
+            for (auto& p : invoke.parameters) rewrite(p);
+            plan.delegate_signatures.emplace(projected_delegate, std::move(invoke));
+        }
+        field.type.token = projected_delegate;
+        if (field.is_static) {
+            foreign.scope.reference_statics = true;
+            plan.reference_statics = true;
+        }
+    }
     field.owner = foreign.types.at(field.owner);
     if (const auto element = named_vector_element(projection)) {
         const auto definition = local_vector_element(field.type.token);
@@ -1380,6 +1618,112 @@ void InstanceImports::accessors(Plan& plan, bool write) {
         auto& scope = item.second;
         if (scope.closed_owner && !scope.constructor && scope.module->classes.at(scope.closed_owner).abstract)
             scan(*scope.module, &scope);
+    }
+}
+
+void InstanceImports::reflected_fields(Plan& plan) {
+    if (reflected_fields_) return;
+    reflected_fields_ = true;
+    // Discover imported classes referenced via TypeRef (including classes with
+    // .cctor or static-only classes not constructed via newobj) so FieldInfo
+    // GetValue/SetValue can access their static and instance field storage.
+    if (plan.dependencies && module_.tables.count(1) <= 65536) {
+        size_t count = owners_.size() + templates_.size();
+        charge_members(member_budget_, 0, module_.tables.count(1));
+        for (uint32_t rid = 1; rid <= module_.tables.count(1); ++rid) {
+            const auto ref = 0x01000000u | rid;
+            const auto scope = module_.tables.get(1, rid, 0);
+            if ((scope & 3u) != 2 || !(scope >> 2) || (scope >> 2) > 255 || owners_.count(ref)) continue;
+            uint32_t type = 0;
+            const Module* source = nullptr;
+            try {
+                source = plan.dependencies->static_field_class(module_, ref, type);
+            } catch (const metadata::ParseError& error) {
+                if (error.status == 4 || error.status == 5) continue;
+                throw;
+            }
+            if (!source || source->tables.count(2) > 65535 || source->tables.count(4) > 65535 ||
+                source->classes.at(0x02000001u).initializer) continue;
+            const auto& cls = source->classes.at(type);
+            if (cls.enclosing || !cls.extends_object || !ordinary(cls) || (cls.attributes & 7u) != 1) continue;
+            auto& foreign = images_[source];
+            if (!foreign.types.emplace(type, ref).second) continue;
+            if (++count > 1024 || images_.size() > 64) invalid("instance import limit", 7);
+            foreign.module = source;
+            if (!foreign.scope_id) foreign.scope_id = scope >> 2;
+            foreign.scope.image = &source->image;
+        }
+    }
+    for (auto& item : images_) {
+        auto& foreign = item.second;
+        const auto& source = *foreign.module;
+        if (!foreign.scope_id) continue;
+        for (const auto& mapped : foreign.types) {
+            const auto def = mapped.first;
+            if ((def >> 24) != 2) continue;
+            const auto& cls = source.classes.at(def);
+            if (cls.generic || cls.is_interface || cls.value_type || cls.delegate) continue;
+            const auto first = source.tables.get(2, def & rid_mask, 4);
+            const auto end = end_row(source, def, 4);
+            charge_members(member_budget_, first, end);
+            for (auto r = first; r < end; ++r) {
+                const auto flags = source.tables.get(4, r, 0);
+                if (flags & 0x40u) continue; // literal constants have no live storage
+                const auto token = 0x04000000u | r;
+                if (!(flags & 0x10u)) {
+                    if (cls.initializer) continue;
+                    try {
+                        bind_field(foreign, token, plan);
+                    } catch (const ir::Error& error) {
+                        if (error.status != 5) throw;
+                    } catch (const metadata::ParseError& error) {
+                        if (error.status != 5) throw;
+                    }
+                    continue;
+                }
+                // Static field on an imported class: project into defining-image StaticState.
+                const auto id = 0xe3000000u | (foreign.scope_id << 16) | (token & rid_mask);
+                if (plan.fields.count(id)) continue;
+                const auto projection = reference_field(source, token, foreign.types);
+                if (!projection && !plain_field(source, token)) continue;
+                if (projection && !owners_.count(projection)) continue;
+                Field field;
+                try {
+                    field = source.field(token);
+                } catch (const metadata::ParseError& error) {
+                    if (error.status == 5) continue;
+                    throw;
+                }
+                if (!field.is_static || field.owner != def) continue;
+                if (projection) {
+                    if (field.type.kind != Kind::Object) continue;
+                    field.type.token = projection;
+                }
+                if (plan.fields.size() >= 65536) invalid("imported field limit", 7);
+                charge_members(member_budget_, 0, static_cast<uint32_t>(plan.closed_owners.size()));
+                for (const auto& owner : plan.closed_owners) {
+                    const auto& value = owner.second;
+                    if (value.defining_image == &source.image && value.identity.size() == 1 &&
+                        value.identity.front() == def && value.generation == plan.dependencies.get()) {
+                        field.owner_instance = owner.first;
+                        break;
+                    }
+                }
+                if (!field.owner_instance) {
+                    field.owner_instance = static_cast<uint32_t>(plan.closed_owners.size()) + 1;
+                    auto [it, added] = plan.closed_owners.try_emplace(field.owner_instance);
+                    if (!added) invalid("duplicate static reflected field owner", 3);
+                    auto& owner = it->second;
+                    owner.identity = {def};
+                    owner.initializer = cls.initializer;
+                    owner.defining_image = &source.image;
+                    owner.generation = plan.dependencies.get();
+                    owner.before_field_init = (cls.attributes & 0x100000u) != 0;
+                }
+                field.definition = token;
+                plan.fields.emplace(id, field);
+            }
+        }
     }
 }
 
@@ -1688,7 +2032,26 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
     const bool address = ins.op == 0xfe06 || ins.op == 0xfe07;
     const auto signature = module_.tables.blob(module_.tables.get(10, ins.operand & rid_mask, 2));
     if (!signature.size) return false;
-    const auto callback = address ? std::vector<uint8_t>{} : callback_signature(module_, ins.operand);
+    const auto resolve_caller_class = [&](uint32_t ref) -> uint32_t {
+        if ((ref >> 24) != 1) return 0;
+        if (owners_.count(ref) || (contracts_ && contracts_->requested.count(ref))) return ref;
+        return 0;
+    };
+    const auto resolve_foreign_class = [&](uint32_t def) -> uint32_t {
+        if (const auto hit = type->foreign->types.find(def); hit != type->foreign->types.end()) return hit->second;
+        if (contracts_ && (def >> 24) == 2) {
+            for (const auto& need : contracts_->requested) {
+                if (need.second->source == type->foreign->module && need.second->definition == def)
+                    return need.first;
+            }
+        }
+        return 0;
+    };
+    bool caller_has_delegate = false;
+    bool caller_has_object = false;
+    const auto callback = address ? std::vector<uint8_t>{}
+                                  : rich_signature_key(module_, ins.operand, resolve_caller_class,
+                                                       caller_has_delegate, caller_has_object);
     const auto handle = address ? exception_argument(module_, ins.operand) : Type{};
     Signature slots;
     const bool receiver_list = type->foreign->declaring.size() <= 1 && (ins.op == 0x28 || ins.op == 0x6f) &&
@@ -1709,11 +2072,15 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
         (ins.op == 0x28 || ins.op == 0x73) &&
         value_member_signature(module_, ins.operand, value_sig) &&
         (owner_is_value || signature_has_value(value_sig));
+    const bool delegate_static_candidate = !fallback && ins.op == 0x28 && !ins.tail && !ins.constraint &&
+        !list && !caller_has_delegate && !module_.image.bytes[signature.offset] &&
+        !type->foreign->closed_owner && !type->foreign->module->classes.at(type->definition).initializer;
+    const bool static_probe = !value_call && (projected_static || delegate_static_candidate);
     if (fallback) {
         if (ins.op != 0x28 || address || list || type->foreign->closed_owner ||
             !callback.empty() || module_.image.bytes[signature.offset] ||
             fallback != &type->foreign->module->image) return false;
-    } else if (!projected_static && !value_call && !address && !list && callback.empty() &&
+    } else if (!static_probe && !value_call && !address && !list && !caller_has_delegate &&
                !(module_.image.bytes[signature.offset] & 0x20u)) return false;
     if (ins.constraint || ins.tail || (!address && ins.op != 0x28 && ins.op != 0x6f && ins.op != 0x73))
         invalid("unsupported imported dispatch");
@@ -1786,46 +2153,66 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
                 }
             }
             if (!kinds_ok) continue;
-        } else if (callback.empty() ? !same_signature(module_, ins.operand, source, row, 6)
-                                    : callback_signature(source, method.token) != callback) continue;
-        if (token && projected_static) return false;
+        } else if (callback.empty()) {
+            if (!same_signature(module_, ins.operand, source, row, 6)) continue;
+        } else {
+            bool remote_del = false, remote_obj = false;
+            if (rich_signature_key(source, method.token, resolve_foreign_class,
+                                   remote_del, remote_obj) != callback) continue;
+        }
+        if (token && static_probe) return false;
         if (token) invalid("ambiguous imported method", 4);
         token = method.token;
     }
-    if (!token && projected_static) return false;
+    if (!token && static_probe) return false;
     if (!token) invalid("missing imported method", 4);
     const auto& target = source.image.methods.at((token & rid_mask) - 1);
     const bool is_static = (target.flags & 0x10u) != 0;
     if (list && is_static == receiver_list) invalid("wrong imported list receiver", 3);
-    if (fallback || projected_static) {
-        // The scalar graph cannot own an application exception. Select the
-        // typed importer before execution only for the same public body
-        // and an exception type with a verified definition. The complete
-        // overload and forwarding proof is still required in prepare().
-        if (!is_static || !plain_method(source, target, true, false) ||
-            !plain_signature(source, target) || target.il_size > 65536) return false;
-        if (projected_static) {
+    bool delegate_static = false;
+    if (fallback || static_probe) {
+        // The scalar graph cannot own an application exception or a static
+        // delegate field. Select the typed importer only when the public body
+        // actually constructs an exception or accesses a static delegate field.
+        if (!is_static || !plain_method(source, target, true, !callback.empty()) ||
+            (callback.empty() && !plain_signature(source, target)) || target.il_size > 65536) return false;
+        if (static_probe) {
             if ((target.flags & 7u) != 6 || target.il_size > discovery_budget_) return false;
             discovery_budget_ -= target.il_size;
         }
         Function body;
         body.method = &target;
         decode(source, body);
-        if (std::none_of(body.code.begin(), body.code.end(), [&](const Instruction& site) {
-            if (site.op != 0x73) return false;
-            if (site.operand >> 24 == 10 && type->foreign->exception_view) {
-                const auto ref = exception_reference(*type->foreign->exception_view, site.operand, bindings_);
-                return ref.projected && owners_.count(ref.projected) &&
-                       source.tables.string(source.tables.get(10, site.operand & rid_mask, 1)) == ".ctor";
-            }
-            if (site.operand >> 24 != 6) return false;
-            const auto owner = source.owners.find(site.operand);
-            if (owner == source.owners.end()) return false;
-            const auto& view = type->foreign->exception_view;
-            if (view && exception_base(*view, owner->second) && !exception_base(source, owner->second)) return true;
-            return fallback && type->foreign->types.count(owner->second) && exception_base(source, owner->second);
-        })) return false;
-    } else if (is_static && !list && !address && callback.empty() && !value_call) return false;
+        const bool exception_match = (fallback || projected_static) &&
+            std::any_of(body.code.begin(), body.code.end(), [&](const Instruction& site) {
+                if (site.op != 0x73) return false;
+                if (site.operand >> 24 == 10 && type->foreign->exception_view) {
+                    const auto ref = exception_reference(*type->foreign->exception_view, site.operand, bindings_);
+                    return ref.projected && owners_.count(ref.projected) &&
+                           source.tables.string(source.tables.get(10, site.operand & rid_mask, 1)) == ".ctor";
+                }
+                if (site.operand >> 24 != 6) return false;
+                const auto owner = source.owners.find(site.operand);
+                if (owner == source.owners.end()) return false;
+                const auto& view = type->foreign->exception_view;
+                if (view && exception_base(*view, owner->second) && !exception_base(source, owner->second)) return true;
+                return fallback && type->foreign->types.count(owner->second) && exception_base(source, owner->second);
+            });
+        delegate_static = delegate_static_candidate &&
+            std::any_of(body.code.begin(), body.code.end(), [&](const Instruction& site) {
+                if ((site.op != 0x7e && site.op != 0x7f && site.op != 0x80) || (site.operand >> 24) != 4)
+                    return false;
+                const auto owner = source.owners.find(site.operand);
+                if (owner == source.owners.end() || owner->second != type->definition) return false;
+                try {
+                    const auto f = source.field(site.operand);
+                    return f.is_static && f.type.kind == Kind::Delegate && (f.type.token >> 24) == 0x1b;
+                } catch (...) {
+                    return false;
+                }
+            });
+        if (!exception_match && !delegate_static) return false;
+    } else if (is_static && !list && !address && !caller_has_delegate && !value_call) return false;
     if (address && (target.name == ".ctor" || target.name == ".cctor" ||
         (ins.op == 0xfe07 && is_static))) invalid("invalid imported delegate target", 3);
     const auto projected = type->foreign->types.at(type->definition);
@@ -1851,7 +2238,7 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
         if (owner_is_value) materialize_value_owner(plan, *type->foreign, type->definition);
         const auto mat = [&](Type t) {
             if (t.kind == Kind::Struct || t.kind == Kind::StructAddress || t.kind == Kind::StructArray)
-                materialize_value(plan, t.token);
+                materialize_value(plan, struct_element_token(t));
         };
         mat(value_sig.result);
         for (const auto p : value_sig.parameters) mat(p);
@@ -1860,7 +2247,8 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
     // projected exception method. Keep its delegate address site distinct.
     // ldvirtftn names a declaration and selects a concrete target at run
     // time. Only ldftn needs a body for the referenced method itself.
-    const auto key = bind_method(*type->foreign, token, fallback || projected_static || ins.op == 0xfe06,
+    const auto key = bind_method(*type->foreign, token,
+                                 fallback || (projected_static && !value_call) || delegate_static || ins.op == 0xfe06,
                                  !callback.empty());
     if (is_static && address) ins.operand = 0xe5000000u | (ins.operand & rid_mask);
     const auto& body = type->foreign->scope.methods.at(token);
@@ -1886,11 +2274,20 @@ bool InstanceImports::call(Plan& plan, const Function& caller, Instruction& ins,
         bound = callback_reference(module_, ins.operand, std::move(bound));
         const auto project_callback = [&](Type original, Type local) {
             if (original.kind != Kind::Delegate && local.kind != Kind::Delegate) return;
+            const bool valid_original = (original.token >> 24) == 0x1b || embedded_delegate(original.token) ||
+                                        inline_delegate(original.token);
+            const bool valid_local = (local.token >> 24) == 0x1b || embedded_delegate(local.token) ||
+                                     inline_delegate(local.token);
             if (original.kind != Kind::Delegate || local.kind != Kind::Delegate ||
-                original.token >> 24 != 0x1b || local.token >> 24 != 0x1b)
+                !valid_original || !valid_local)
                 invalid("unbound imported callback type", 3);
             const auto entry = type->foreign->delegates.emplace(original.token, local.token);
             if (entry.first->second != local.token) invalid("ambiguous imported callback type", 3);
+            if (!plan.delegate_signatures.count(local.token)) {
+                Signature invoke;
+                if (reflective_delegate_signature(module_, local.token, invoke))
+                    plan.delegate_signatures.emplace(local.token, std::move(invoke));
+            }
         };
         project_callback(body.signature.result, bound.result);
         for (size_t i = 0; i < bound.parameters.size(); ++i)
@@ -1952,12 +2349,54 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
     const auto& method = *fn.method;
     if (uint64_t{method.max_stack} + method.local_count + method.parameter_count + 1 > 65536)
         invalid("imported frame limit", 7);
-    // A foreign frame can pass through, combine or remove only delegates
-    // represented by its input signature. No new target can be minted here.
-    const auto& params = fn.signature.parameters;
+    // A foreign frame can pass through, combine, remove or store delegates
+    // bound through its signature or delegate fields. No new target is minted here.
+    const auto resolve_foreign_class = [&](uint32_t def) -> uint32_t {
+        if (const auto hit = foreign.types.find(def); hit != foreign.types.end()) return hit->second;
+        if (contracts_ && (def >> 24) == 2) {
+            for (const auto& need : contracts_->requested) {
+                if (need.second->source == foreign.module && need.second->definition == def)
+                    return need.first;
+            }
+        }
+        return 0;
+    };
+    const auto resolve_caller_class = [&](uint32_t ref) -> uint32_t {
+        if ((ref >> 24) != 1) return 0;
+        if (owners_.count(ref) || (contracts_ && contracts_->requested.count(ref))) return ref;
+        return 0;
+    };
+    const auto ensure_delegate = [&](uint32_t source_spec) -> bool {
+        if ((source_spec >> 24) != 0x1b) return false;
+        if (foreign.delegates.count(source_spec)) return true;
+        const auto blob = source.tables.blob(source.tables.get(27, source_spec & rid_mask, 0));
+        const auto key_bytes = canonical_delegate_blob_key(source, blob.offset, blob.size, true,
+                                                           resolve_foreign_class);
+        if (key_bytes.empty()) return false;
+        uint32_t projected = match_caller_delegate(module_, key_bytes, resolve_caller_class);
+        if (!projected) {
+            if ((source_spec & rid_mask) > 0xffffu) invalid("imported delegate token limit", 7);
+            projected = 0x6f000000u | (foreign.scope_id << 16) | (source_spec & 0xffffu);
+        }
+        foreign.delegates.emplace(source_spec, projected);
+        if (!plan.delegate_signatures.count(projected)) {
+            Signature invoke;
+            if (!reflective_delegate_signature(source, source_spec, invoke)) return false;
+            const auto rewrite = [&](Type& slot) {
+                if (slot.kind == Kind::Object && slot.token) {
+                    const auto mapped = resolve_foreign_class(slot.token);
+                    if (!mapped) invalid("unprojected imported delegate argument", 3);
+                    slot.token = mapped;
+                }
+            };
+            rewrite(invoke.result);
+            for (auto& p : invoke.parameters) rewrite(p);
+            plan.delegate_signatures.emplace(projected, std::move(invoke));
+        }
+        return true;
+    };
     const auto callback = [&](Type type) {
-        return type.kind == Kind::Delegate && foreign.delegates.count(type.token) &&
-               std::find(params.begin(), params.end(), type) != params.end();
+        return type.kind == Kind::Delegate && foreign.delegates.count(type.token);
     };
     if (fn.signature.result.kind == Kind::Delegate && !callback(fn.signature.result))
         invalid("unsupported imported delegate result");
@@ -2095,9 +2534,10 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
         if (foreign.scope.classes.empty()) foreign.scope.classes = source.classes;
         if (!foreign.scope.dependencies) foreign.scope.dependencies = plan.dependencies;
         const auto mat_local = [&](Type type) {
+            const auto elem = struct_element_token(type);
             if ((type.kind == Kind::Struct || type.kind == Kind::StructAddress || type.kind == Kind::StructArray) &&
-                (type.token >> 24) == 2 && importable_value(source, type.token, true)) {
-                materialize_value_owner(plan, foreign, type.token);
+                (elem >> 24) == 2 && importable_value(source, elem, true)) {
+                materialize_value_owner(plan, foreign, elem);
             }
         };
         if (source.classes.at(fn.owner).value_type) materialize_value_owner(plan, foreign, fn.owner);
@@ -2116,6 +2556,9 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
     for (const auto type : fn.locals) {
         if (enumerate && type == list_iterator) continue;
         if (callback(type) || (list && type == Type{Kind::IntList})) continue;
+        if (type.kind == Kind::Delegate && !foreign.closed_owner && ensure_delegate(type.token)) continue;
+        if (type.kind == Kind::Object && !foreign.closed_owner && (type.token >> 24) == 2 &&
+            resolve_foreign_class(type.token)) continue;
         // Restrict image-relative and array locals to the verified closed
         // argument or its matching vector. A token from another PE cannot
         // be carried over to the caller's frame map.
@@ -2133,9 +2576,10 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
         if (cursor && type.kind == Kind::Object && type.token && foreign.types.count(type.token) &&
             (type.token == fn.owner || type.token == enclosing)) continue;
         if (value_body) {
+            const auto elem = struct_element_token(type);
             if ((type.kind == Kind::Struct || type.kind == Kind::StructAddress || type.kind == Kind::StructArray) &&
-                (type.token >> 24) == 2 && importable_value(source, type.token, true)) {
-                materialize_value_owner(plan, foreign, type.token);
+                (elem >> 24) == 2 && importable_value(source, elem, true)) {
+                materialize_value_owner(plan, foreign, elem);
                 continue;
             }
             if (type.kind == Kind::Object && (type.token >> 24) == 2 && foreign.types.count(type.token)) continue;
@@ -2158,7 +2602,6 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
         decode_handlers(source, fn);
         if (instance_handlers && fn.handlers.empty()) invalid("missing imported exception region", 3);
         for (const auto& handler : fn.handlers) {
-            if (instance_handlers && handler.fault) invalid("unsupported imported fault handler");
             if (handler.catch_type) exception_type(handler.catch_type);
         }
     } else if (method.has_sections) {
@@ -2259,7 +2702,8 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                     invalid("inconsistent imported class operand", 3);
             } else if ((token >> 24) == 1 || (token >> 24) == 0x1b) {
                 const auto element = source.type(token);
-                if (element.token && element.kind != Kind::Object)
+                if (element.token && element.kind != Kind::Object && element.kind != Kind::StructArray &&
+                    !rectangular_type(element))
                     fail(method.token, ins.il, 5, "unsupported imported value type operand");
                 if (foreign.scope.types.emplace(token, element).first->second != element)
                     invalid("inconsistent imported framework operand", 3);
@@ -2326,6 +2770,16 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                 fail(method.token, ins.il, 5, "unsupported static property field");
             foreign.scope.fields.emplace(ins.operand, field);
             foreign.scope.reference_statics = plan.reference_statics;
+        } else if (!closed_static && !static_property && !foreign.closed_owner && !foreign.list_owner &&
+                   (ins.op == 0x7e || ins.op == 0x7f || ins.op == 0x80)) {
+            if (ins.operand >> 24 != 4 || !source.owners.count(ins.operand) ||
+                source.owners.at(ins.operand) != fn.owner ||
+                !internal_access(source, fn.owner, ins.operand))
+                fail(method.token, ins.il, 3, "invalid static delegate field owner");
+            const auto field = source.field(ins.operand);
+            if (!field.is_static || field.type.kind != Kind::Delegate || (field.type.token >> 24) != 0x1b)
+                fail(method.token, ins.il, 5, "unsupported imported static field");
+            bind_field(foreign, ins.operand, plan);
         } else if (ins.op == 0x7b || ins.op == 0x7c || ins.op == 0x7d) {
             if ((iterator || factory) && (ins.operand >> 24) == 10) {
                 const auto binding = close_instance_field(source, ins.operand, fn.method_arguments,
@@ -2519,7 +2973,9 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                 source.image.methods.at((call.method & rid_mask) - 1).name == ".ctor" &&
                 ((call.owner.kind == Kind::Struct && importable_value(source, call.owner.token, true)) ||
                  (call.owner.kind == Kind::Object && foreign.types.count(call.owner.token)));
-            if ((dispatch || instance_errors) && !value_ctor && ins.op == 0x73 &&
+            const bool matrix_ctor = value_body && ins.op == 0x73 &&
+                call.builtin == Builtin::ArrayExtension && call.id == static_cast<uint32_t>(ArrayOp::MatrixCtor);
+            if ((dispatch || instance_errors) && !value_ctor && !matrix_ctor && ins.op == 0x73 &&
                 call.builtin != Builtin::ExceptionCtor &&
                 !(list && call.builtin == Builtin::IntList))
                 fail(method.token, ins.il, 5, dispatch ? "unsupported imported static allocation"
@@ -2621,8 +3077,11 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                     call.signature.result != call.owner)
                     fail(method.token, ins.il, 3, "invalid imported exception getter");
                 exception_type(call.owner.token, ins.il);
-            } else if (collect || ((cursor || list) && ins.op == 0x28 && call.builtin == Builtin::GCCollect && !call.id &&
-                       call.owner == Type{} && !call.signature.instance && call.signature.parameters.empty())) {
+            } else if (collect || ((cursor || list || dispatch || instance_errors) && ins.op == 0x28 &&
+                       (ins.operand >> 24) == 10 && call.builtin == Builtin::GCCollect &&
+                       call.method == ins.operand && call.id == static_cast<uint32_t>(GCOperation::Collect) &&
+                       call.owner == Type{} && !call.signature.instance && call.signature.parameters.empty() &&
+                       call.signature.result == Type{})) {
                 plan.reference_statics = true;
             } else if (call.builtin == Builtin::ExceptionExtra && call.method == ins.operand &&
                        (ins.operand >> 24) == 10 && !call.specialization) {
@@ -2633,14 +3092,19 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                     fail(method.token, ins.il, 5, "unsupported imported exception service");
             } else if (call.builtin == Builtin::DelegateInvoke && ins.op == 0x6f) {
                 if (!callback(call.owner)) invalid("invalid imported callback receiver", 3);
+            } else if (ins.op == 0x28 && call.builtin == Builtin::Atomic &&
+                       (ins.operand >> 24) == 43 && call.signature.result.kind == Kind::Delegate &&
+                       callback(call.signature.result)) {
+                // Atomic delegate field update (e.g. Interlocked.CompareExchange<D>)
+                // is verified against the field's exact type and mutability in verify_instance_frame.
             } else if (ins.op == 0x28 && (call.builtin == Builtin::Combine ||
                        call.builtin == Builtin::Remove || call.builtin == Builtin::RemoveAll)) {
-                if (std::none_of(params.begin(), params.end(), callback))
+                if (foreign.delegates.empty())
                     fail(method.token, ins.il, 3, "missing imported delegate parameter");
-            } else if (value_body && ((ins.op == 0x28 && (call.builtin == Builtin::ArrayCopy ||
-                       call.builtin == Builtin::ArrayClear)) ||
+            } else if (value_body && (value_array_extension(call) ||
+                       (ins.op == 0x28 && (call.builtin == Builtin::ArrayCopy || call.builtin == Builtin::ArrayClear)) ||
                        (ins.op == 0x6f && call.builtin == Builtin::StringLength))) {
-                // Array.Copy / Array.Clear / String.get_Length inside imported value bodies.
+                // Matrix methods, Array.Copy, Array.Clear and String.get_Length in imported value bodies.
             } else if (call.builtin != Builtin::ObjectCtor || ins.op != 0x28) {
                 invalid("unsupported imported call");
             }
@@ -2694,17 +3158,35 @@ void InstanceImports::project(Foreign& foreign, Function& fn, Plan& plan, uint32
             bound.before_field_init != owner.before_field_init)
             invalid("inconsistent static property initializer", 3);
     }
+    const auto project_object = [&](uint32_t token) -> uint32_t {
+        if (const auto hit = foreign.types.find(token); hit != foreign.types.end()) return hit->second;
+        if (contracts_ && (token >> 24) == 2) {
+            for (const auto& need : contracts_->requested) {
+                if (need.second->source == foreign.module && need.second->definition == token)
+                    return need.first;
+            }
+        }
+        invalid("unsupported imported object projection", 3);
+    };
     if (fn.signature.result.kind == Kind::Object &&
         ((!foreign.closed_owner && fn.signature.result.token >> 24 == 2) || factory || iterator || forwarding))
-        fn.signature.result.token = foreign.types.at(fn.signature.result.token);
+        fn.signature.result.token = project_object(fn.signature.result.token);
     const auto project_type = [&](Type& type) {
         if (foreign.single_argument().token && type == foreign.single_argument()) type = foreign.projected_argument;
-        if ((type.kind == Kind::Struct || type.kind == Kind::StructAddress || type.kind == Kind::StructArray) &&
-            (type.token >> 24) == 2 && foreign.types.count(type.token))
-            type.token = foreign.types.at(type.token);
-        if (type.kind == Kind::Object && !foreign.closed_owner && (type.token >> 24) == 2 &&
-            foreign.types.count(type.token))
-            type.token = foreign.types.at(type.token);
+        if (type.kind == Kind::Struct || type.kind == Kind::StructAddress || type.kind == Kind::StructArray) {
+            const auto elem = struct_element_token(type);
+            if ((elem >> 24) == 2 && foreign.types.count(elem)) {
+                const auto mapped = foreign.types.at(elem);
+                if (const auto rank = struct_matrix_rank(type)) {
+                    if ((mapped >> 24) != 1) invalid("unbound imported matrix type");
+                    type = struct_matrix_type(mapped, rank);
+                } else {
+                    type.token = mapped;
+                }
+            }
+        }
+        if (type.kind == Kind::Object && !foreign.closed_owner && (type.token >> 24) == 2)
+            type.token = project_object(type.token);
         if (type.kind == Kind::Delegate && type.token) type.token = foreign.delegates.at(type.token);
         if (type.kind == Kind::Exception && type.token >> 24 == 1 &&
             runtime_type(*foreign.module, type.token & rid_mask, "Exception")) {
@@ -2766,7 +3248,7 @@ void InstanceImports::project(Foreign& foreign, Function& fn, Plan& plan, uint32
     for (auto& local : fn.locals) {
         if (local.kind == Kind::Object && local != foreign.single_argument() &&
             (local.token >> 24 == 2 || (iterator && local.token)))
-            local.token = foreign.types.at(local.token);
+            local.token = project_object(local.token);
         // Closed frame maps retain the defining PE's exception local
         // declarations. The frame stores an exception ID, never this
         // token. Project the operational catch and isinst operands below.
@@ -2822,10 +3304,15 @@ void InstanceImports::project(Foreign& foreign, Function& fn, Plan& plan, uint32
         } else if (ins.op == 0x74) {
             auto type = foreign.scope.types.at(ins.operand);
             project_type(type);
-            ins.operand = type.token;
+            ins.operand = ++next_call_;
             if (plan.types.emplace(ins.operand, type).first->second != type)
                 invalid("conflicting imported delegate cast", 3);
-        } else if (ins.op == 0x7e || ins.op == 0x80) {
+        } else if (ins.op == 0x7e || ins.op == 0x7f || ins.op == 0x80) {
+            if (const auto mapped = foreign.fields.find(ins.operand); mapped != foreign.fields.end()) {
+                ins.operand = mapped->second;
+                continue;
+            }
+            if (ins.op == 0x7f) invalid("unsupported imported static field address");
             // Projection runs after all caller-side closed owners have been
             // interned. Reuse the image, TypeDef and FieldDef identity used
             // by ordinary static MemberRef accesses and persistent slots.
@@ -2923,8 +3410,19 @@ void InstanceImports::project(Foreign& foreign, Function& fn, Plan& plan, uint32
             } else if (call.builtin == Builtin::ExceptionInner || call.builtin == Builtin::ExceptionBase) {
                 call.owner.token = project_exception(call.owner.token);
                 call.signature.result = call.owner;
+            } else if (call.builtin == Builtin::ArrayExtension) {
+                project_type(call.owner);
+                project_signature(call.signature);
             } else if (call.builtin == Builtin::DelegateInvoke) {
                 call.owner.token = foreign.delegates.at(call.owner.token);
+                project_signature(call.signature);
+            } else if (call.builtin == Builtin::Atomic && call.signature.result.kind == Kind::Delegate) {
+                const auto projected_delegate = foreign.delegates.at(call.signature.result.token);
+                call.signature.result.token = projected_delegate;
+                for (auto& parameter : call.signature.parameters) {
+                    if (parameter.kind == Kind::Delegate || parameter.kind == Kind::ReferenceAddress)
+                        parameter.token = projected_delegate;
+                }
             }
             plan.calls.emplace(ins.operand, std::move(call));
             if (ins.op == 0x6f) plan.overrides.try_emplace(ins.operand);
@@ -3117,7 +3615,30 @@ void InstanceImports::finish(Plan& plan, size_t& remaining_maps, const std::set<
     for (const auto& entry : queue_) {
         auto& foreign = *entry.first;
         auto& fn = foreign.scope.methods.at(entry.second);
-        if (contracts_) Contracts::project_signature(foreign, fn.signature);
+        if (contracts_) {
+            const auto project_contract_slot = [&](Type& slot) {
+                if (slot.kind != Kind::Object || !slot.token) return;
+                if (foreign.closed_type && slot == foreign.single_argument() && foreign.projected_argument.token) {
+                    slot = foreign.projected_argument;
+                    return;
+                }
+                if (const auto hit = foreign.types.find(slot.token); hit != foreign.types.end()) {
+                    slot.token = hit->second;
+                    return;
+                }
+                if ((slot.token >> 24) == 2) {
+                    for (const auto& need : contracts_->requested) {
+                        if (need.second->source == foreign.module && need.second->definition == slot.token) {
+                            slot.token = need.first;
+                            return;
+                        }
+                    }
+                }
+                invalid("unsupported imported interface class scope");
+            };
+            project_contract_slot(fn.signature.result);
+            for (auto& parameter : fn.signature.parameters) project_contract_slot(parameter);
+        }
         project(foreign, fn, plan, foreign.methods.at(entry.second));
     }
 }

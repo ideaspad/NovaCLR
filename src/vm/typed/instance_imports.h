@@ -168,6 +168,7 @@ public:
     void reflected_delegate(uint32_t owner, std::u16string_view name);
     void retain(Plan& plan, uint32_t key);
     void accessors(Plan& plan, bool write);
+    void reflected_fields(Plan& plan);
     struct GenericOverride {
         uint32_t operand;
         uint32_t receiver;
@@ -303,6 +304,7 @@ private:
     uint32_t next_call_ = 0xe4000000u;
     size_t member_budget_ = 1u << 20;
     uint32_t pending_accessors_ = 3;
+    bool reflected_fields_ = false;
     size_t discovery_budget_ = 1u << 20;
 };
 

@@ -5,12 +5,12 @@ docs/development/DEVELOPMENT.md。$b 为启用 BUILD_TESTING 和 NOVACLR_COMPAT_
 的外部构建目录。准备 .NET SDK 10.0.403 和 Microsoft.NETCore.App 10.0.14。
 从仓库根开始，输出目录必须尚不存在。
 
-verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下六个文件。
+verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下 7 个文件。
 可传 --dependency <Microsoft.VisualBasic.Core.dll 完整路径> 指定安装目录。
 路径由测试宿主提供，运行库不搜索文件。缺件或重复身份不得悄悄退到已撤销的绑定。
 
-    priority_plain.exe --load Microsoft.VisualBasic.Core.dll --load System.Runtime.dll --load System.Private.CoreLib.dll --load System.Memory.dll --load System.Text.Encodings.Web.dll --load System.Text.Json.dll Priority.dll cases.tsv
-    priority_verify.exe --priority Priority.dll Microsoft.VisualBasic.Core.dll System.Runtime.dll System.Private.CoreLib.dll System.Memory.dll System.Text.Encodings.Web.dll System.Text.Json.dll
+    priority_plain.exe --load Microsoft.VisualBasic.Core.dll --load System.Runtime.dll --load System.Private.CoreLib.dll --load System.Memory.dll --load System.Text.Encodings.Web.dll --load System.Text.Json.dll --load System.Collections.dll Priority.dll cases.tsv
+    priority_verify.exe --priority Priority.dll Microsoft.VisualBasic.Core.dll System.Runtime.dll System.Private.CoreLib.dll System.Memory.dll System.Text.Encodings.Web.dll System.Text.Json.dll System.Collections.dll
 
     cmake --build $b --parallel 5 --target compat_priority priority_plain priority_verify
     $p = "$b/tests/compat/priority"
@@ -26,8 +26,9 @@ verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下六个
     python -B tests/compat/bcl_audit/json_iteration.py --hosts $p --runtime $fx --out "$runs-json" --recovery "$p/bcl_json_skip_recovery.exe"
 
 离线检查可运行 python -B tests/compat/priority/test_trace_images.py。单文件采集器
-direct_cases.py 保留历史三件套的六列默认值。采集 JSON 用例时，按上面顺序对后三个
-DLL 各传一次 --implementation 文件名 SHA256，摘要见 typed_sdk/priority_framework.py。
+direct_cases.py 保留历史三件套的六列默认值。用 --implementation 文件名 SHA256 逐项追加
+默认值以外的实现程序集，保持上列顺序。配对时按 typed_sdk/priority_framework.py 的
+目标清单验证摘要。旧归档仍按原始依赖和顺序回放。
 七列采集保留所有框架事件的原始顺序，归档回放时按原参数和摘要核对。
 
 每步检查退出码 0。失败时保留新目录，先检查首个 token、IL、诊断、结果以及

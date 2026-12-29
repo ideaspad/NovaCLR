@@ -19,6 +19,14 @@ NAMES = ("Pair", "Triple", "Quad", "Default", "Revision", "Identities", "Typed",
          "Test", "Invalid", "NullCast", "NullCall", "Parsed")
 CLONE, COPY, BASE, DEFAULT = "06002AEE", "06002AED", "060006ED", "06002AEC"
 GETTERS = {"06002AEF": 6, "06002AF0": 7, "06002AF1": 6, "06002AF2": 6, "06002AF3": 1, "06002AF4": 2}
+# Constructor, Parse and equality roots now run CoreLib IL alongside Clone.
+INITIALIZERS = {
+    "06002AEA": ("Pair", "Identities", "Test", "Invalid"),
+    "06002AE9": ("Triple", "Repeated"),
+    "06002AE8": ("Quad", "Revision", "Typed"),
+    "06002B05": ("Parsed",),
+    "06002B0F": ("NullCast",),
+}
 ORIGIN = "System.Version::"
 
 
@@ -31,6 +39,26 @@ def nested(frame, target, token, owner, opcode):
     require(code.startswith(opcode) and ref[0] == ".ctor" and target.method(token).ordinary_il(),
             "missing constructor body or instruction")
     return child
+
+
+def reference_signature(app, target, operand, body):
+    # MemberRefs use a local TypeRef, while the two Version signatures in
+    # CoreLib refer to its own TypeDef. Verify both encodings independently.
+    if body.name not in ("op_Equality", "Parse"):
+        return body.signature.hex()
+    owner = app.row(10, int(operand[2:], 16))[0]
+    require(owner & 7 == 1, "expected Version TypeRef")
+    rid = owner >> 3
+    scope, name, namespace = app.row(1, rid)
+    require(scope & 3 == 2 and app.string(app.row(35, scope >> 2)[6]) == "System.Runtime" and
+            (app.string(namespace), app.string(name)) == ("System", "Version"), "wrong Version reference")
+    # In the pinned 10.0.14 CoreLib, 88 6c encodes TypeDef 0x21b.
+    require(target.type_name(0x21b) == "System.Version", "wrong Version definition")
+    forms = {"op_Equality": "000202{0}{0}", "Parse": "0001{0}0e"}
+    form = forms[body.name]
+    require(body.signature.hex() == form.format("12886c"), "wrong CoreLib Version signature")
+    require(rid < 32, "fixture TypeRef no longer fits a single byte")
+    return form.format(f"12{(rid << 2) | 1:02x}")
 
 
 def check(values, dispatch, frames, caller, oracle, core):
@@ -49,7 +77,8 @@ def check(values, dispatch, frames, caller, oracle, core):
             code, ref = app.site(method, il, operand)
             body = target.method(token)
             require(body.full_name == member and body.ordinary_il() and
-                    ref == (body.name, body.signature.hex(), ""), "wrong record declaration")
+                    ref == (body.name, reference_signature(app, target, operand, body), ""),
+                    "wrong record declaration")
             if token == CLONE:
                 seen[name[7:]] += 1
                 # Roslyn emits call on a freshly constructed, non-null receiver.
@@ -60,12 +89,21 @@ def check(values, dispatch, frames, caller, oracle, core):
             elif token == DEFAULT:
                 require(code.startswith("73") and not nested(frame, target, BASE, "System.Object", "28").children,
                         "wrong default construction")
+            elif token in INITIALIZERS:
+                opcode = "73" if body.name == ".ctor" else "28"
+                require(name[7:] in INITIALIZERS[token] and code.startswith(opcode),
+                        "wrong Version initializer or operator")
             else:
                 require(token in GETTERS and not frame.children, "unexpected record member")
         counts = {name: 1 for name in NAMES if name not in ("NullCast", "NullCall")}
         counts.update(Identities=2, Repeated=5)
         require(seen == Counter({name: n * len(INPUTS) for name, n in counts.items()}), "missing clone entry")
         expect = {CLONE: sum(counts.values()), DEFAULT: 1, **GETTERS}
+        expect.update({token: len(names) for token, names in INITIALIZERS.items()})
+        require(Counter((f.row[6], f.row[0]) for f in roots if f.row[6] in INITIALIZERS) ==
+                Counter({(token, "Entry::" + name): len(INPUTS)
+                         for token, names in INITIALIZERS.items() for name in names}),
+                "wrong per-caller Version initializers")
         require(Counter(f.row[6] for f in roots) == Counter({k: n * len(INPUTS) for k, n in expect.items()}),
                 "wrong record target counts")
         require([(r[0], r[1], r[3], r[4], r[5]) for r in dispatch if r[2] == "20000" and r[0].startswith(ORIGIN)]
@@ -104,13 +142,27 @@ def rejected(hosts, fx, out, caller, oracle):
         wrong_core.write_bytes(data)
     finally:
         core.close()
+    # Pair must now bind its constructor before Clone. NullCall exercises Clone
+    # directly so the same three failures still reach the original binding site.
+    pair_errors = {
+        "missing": "IL_0010: incomplete version dependencies",
+        "signature": "IL_0015: unbound external method",
+        "layout": "IL_0010: unverified version layout",
+    }
     for name, images, test in (("missing", fx[:1], caller), ("signature", fx, wrong),
                                ("layout", [fx[0], wrong_core], caller)):
-        values, _, frames = capture(hosts, images, out, test, name, ("Pair",), oracle)
+        names = ("Pair", "NullCall")
+        values, _, frames = capture(hosts, images, out, test, name, names, oracle)
+        require(not frames, name + " executed before refusal")
+        for entry in names:
+            for x, expected in zip(INPUTS, oracle[entry], strict=True):
+                sentinel = 2147483647 if expected == -2147483648 else -2147483648
+                require(values[entry, x] == (sentinel, 5), f"{name} accepted {entry} input {x}")
         reason = "unverified record layout" if name == "layout" else "unbound external method"
         log = (out / (name + ".priority_plain.log")).read_text(encoding="utf-8")
-        require(not frames and all(v == (-2147483648, 5) for v in values.values()) and
-                log.count("IL_0015: " + reason) == len(INPUTS), name + " was accepted at Clone")
+        require(log.count(pair_errors[name] + " [VersionObjects.dll!Entry.Pair]") == len(INPUTS) and
+                log.count("IL_0003: " + reason + " [VersionObjects.dll!Entry.NullCall]") == len(INPUTS),
+                name + " refused at the wrong site")
     print("PASS missing image, wrong return signature and altered private field")
 
 

@@ -86,6 +86,31 @@ struct DateFormatSnapshot {
     uint32_t format_flags = 0;
 };
 
+// Snapshot of DateTimeFormatInfo state for original CoreLib DateTimeOffset formatting IL.
+struct DtoFormatSnapshot {
+    uint32_t handle = 0;
+    uint32_t short_date = 0;
+    uint32_t long_date = 0;
+    uint32_t short_time = 0;
+    uint32_t long_time = 0;
+    uint32_t full_pattern = 0;
+    uint32_t month_day = 0;
+    uint32_t year_month = 0;
+    uint32_t date_separator = 0;
+    uint32_t time_separator = 0;
+    uint32_t am_designator = 0;
+    uint32_t pm_designator = 0;
+    uint32_t days = 0;
+    uint32_t abbreviated_days = 0;
+    uint32_t months = 0;
+    uint32_t abbreviated_months = 0;
+    uint32_t genitive_months = 0;
+    uint32_t genitive_abbreviated_months = 0;
+    uint32_t era_names = 0;
+    uint32_t calendar_type = 1;
+    uint32_t format_flags = 0;
+};
+
 // String and array references are handles into the execution's string pool.
 // Keep the mutable settings separate from the read-only culture singleton.
 class DateFormatValues {
@@ -93,8 +118,11 @@ public:
     void capture_culture(uint32_t source, uint32_t target, CalendarValues& calendars);
     Number culture_format(uint64_t receiver, StringPool& strings, CalendarValues& calendars);
     DateFormatSnapshot snapshot(uint32_t handle, bool culture, StringPool& strings, CalendarValues& calendars);
+    DtoFormatSnapshot dto_snapshot(uint32_t handle, bool culture, StringPool& strings, CalendarValues& calendars);
     Number invoke(const Call& call, uint64_t receiver, const std::vector<Number>& args,
                   StringPool& strings, CalendarValues& calendars);
+    Number property_value(std::string_view name, uint64_t receiver, const std::vector<Number>& args,
+                          StringPool& strings, CalendarValues& calendars);
 private:
     struct State {
         bool read_only = false;
@@ -200,6 +228,7 @@ bool date_deconstruct(const Call& call);
 bool vb_boxed_dates(const Call& call);
 bool date_try_format(const Call& call);
 bool date_only_format_call(const Call& call);
+bool dto_format_call(const Call& call);
 bool time_wrap_count(const Call& call);
 bool date_type(Kind kind);
 Kind date_address(Kind kind);

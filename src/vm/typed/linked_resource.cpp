@@ -94,3 +94,7 @@ std::u16string linked_resource(const metadata::Image& image, const std::u16strin
 #include "vm/typed/linked_convert_hex.inc"
 #include "vm/typed/linked_crypto.inc"
 #include "vm/typed/linked_json_writer.inc"
+#include "vm/typed/linked_version.inc"
+#include "vm/typed/linked_sha_hash.inc"
+#include "vm/typed/linked_convert_base64.inc"
+#include "vm/typed/linked_hmac_hash.inc"

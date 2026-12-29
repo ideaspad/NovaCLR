@@ -59,6 +59,7 @@ public:
 
 private:
     friend class LinkedRecord;
+    friend class LinkedVersion;
     const std::array<int32_t, 4>& version_fields(uint32_t id) const;
     struct SystemInfo {
         uint32_t platform;

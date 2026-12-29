@@ -17,6 +17,17 @@ inline const ArrayIdentity* enum_array_storage(const Module& module, uint32_t to
     return nullptr;
 }
 
+// Transient formatter boxes use the same storage table as array elements.
+// The verifier checks the local TypeDef and value__ field against this tag.
+inline uint8_t enum_box_storage(Type type) {
+    if (type.token >> 24 != 2) return 0;
+    for (const auto& shape : array_identities) {
+        if (shape.element >= 4 && shape.element <= 11 && shape.element != 8 &&
+            shape.element_kind == type.kind) return shape.element;
+    }
+    return 0;
+}
+
 inline bool enum_array_kind(Kind kind) {
     return kind == Kind::I8Array || kind == Kind::ByteArray || kind == Kind::I16Array || kind == Kind::U16Array ||
            kind == Kind::Array || kind == Kind::U32Array || kind == Kind::LongArray || kind == Kind::ULongArray;

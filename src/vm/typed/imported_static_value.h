@@ -14,8 +14,12 @@ namespace novaclr::vm::typed::imported_static_value {
 // The field table has a separate namespace for value members. A projected
 // FieldDef always belongs to its AssemblyRef, never to the caller's heap.
 inline constexpr uint32_t field_tag = 0xe8000000u;
+inline constexpr uint32_t nested_tag = 0xea000000u;
 inline bool member(uint32_t key) { return key >> 24 == field_tag >> 24; }
-inline bool projected(Type type) { return type.kind == Kind::Struct && type.token >> 24 == 1; }
+inline bool synthetic_nested(uint32_t key) { return key >> 24 == nested_tag >> 24; }
+inline bool projected(Type type) {
+    return type.kind == Kind::Struct && (type.token >> 24 == 1 || synthetic_nested(type.token));
+}
 inline bool imported_value_type(const Plan& plan, uint32_t token) {
     if ((token >> 24) != 1 && (token >> 24) != 0xe1) return false;
     const auto found = plan.classes.find(token);

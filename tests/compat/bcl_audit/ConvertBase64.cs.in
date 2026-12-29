@@ -1,0 +1,391 @@
+#nullable disable
+using System;
+
+public static class Entry
+{
+    static int Hash(string s)
+    {
+        if (s == null) return -1;
+        int h = s.Length;
+        for (int i = 0; i < s.Length; ++i) h = unchecked(h * 313 + s[i]);
+        return h;
+    }
+
+    static int HashBytes(byte[] a)
+    {
+        if (a == null) return -1;
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 131 + a[i]);
+        return h;
+    }
+
+    static int HashBytes(ReadOnlySpan<byte> a)
+    {
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 131 + a[i]);
+        return h;
+    }
+
+    static int HashChars(ReadOnlySpan<char> a)
+    {
+        int h = a.Length;
+        for (int i = 0; i < a.Length; ++i) h = unchecked(h * 313 + a[i]);
+        return h;
+    }
+
+    static byte[] MakeBytes(int x)
+    {
+        // Covers 0, 1 (==), 2 (=), 57 (exact 76-char line boundary), 100 (multi-line + remainder)
+        int len = x == 0 ? 0 : x == 1 ? 1 : x == -1 ? 2 : x < 0 ? 57 : 100;
+        var data = new byte[len];
+        for (int i = 0; i < len; ++i) data[i] = unchecked((byte)(x * 17 + i * 29 + (i >> 2)));
+        return data;
+    }
+
+    // 1. All 5 ToBase64String overloads across 0/1/2/3/4/57/76/100 byte payloads + InsertLineBreaks
+    public static int EncodeStrings(int x)
+    {
+        var data = MakeBytes(x);
+        ReadOnlySpan<byte> view = data;
+        string a = Convert.ToBase64String(data);
+        string b = Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks);
+        int off = data.Length > 4 ? 3 : 0;
+        int len = data.Length > 4 ? data.Length - 4 : data.Length;
+        string c = Convert.ToBase64String(data, off, len);
+        string d = Convert.ToBase64String(data, off, len, Base64FormattingOptions.InsertLineBreaks);
+        string e = Convert.ToBase64String(view, Base64FormattingOptions.None);
+        string f = Convert.ToBase64String(view, Base64FormattingOptions.InsertLineBreaks);
+        // Also explicitly check 3, 4, 58, 76 byte lengths on x==1
+        int extra = 0;
+        if (data.Length == 0)
+        {
+            if (!ReferenceEquals(a, "")) return -1;
+            if (!ReferenceEquals(b, "")) return -2;
+            if (!ReferenceEquals(e, "")) return -3;
+            extra = 19;
+        }
+        else if (data.Length == 1)
+        {
+            var b3 = new byte[] { 0x00, 0x7F, 0xFF };
+            var b4 = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+            var b58 = new byte[58];
+            var b76 = new byte[76];
+            for (int i = 0; i < 58; ++i) b58[i] = (byte)(i * 3 + 1);
+            for (int i = 0; i < 76; ++i) b76[i] = (byte)(i * 5 + 2);
+            extra = unchecked(Hash(Convert.ToBase64String(b3)) ^
+                              Hash(Convert.ToBase64String(b4)) ^
+                              Hash(Convert.ToBase64String(b58, Base64FormattingOptions.InsertLineBreaks)) ^
+                              Hash(Convert.ToBase64String(b76, Base64FormattingOptions.InsertLineBreaks)));
+        }
+        return unchecked(Hash(a) + 3 * Hash(b) + 5 * Hash(c) + 7 * Hash(d) + 11 * Hash(e) + 13 * Hash(f) + extra);
+    }
+
+    // 2. Both ToBase64CharArray overloads with offsets, sentinel guards, and InsertLineBreaks
+    public static int EncodeCharArrays(int x)
+    {
+        var data = MakeBytes(x);
+        var buf1 = new char[200];
+        var buf2 = new char[200];
+        for (int i = 0; i < 200; ++i) { buf1[i] = '#'; buf2[i] = '@'; }
+        int off = data.Length > 3 ? 2 : 0;
+        int len = data.Length > 3 ? data.Length - 2 : data.Length;
+        int n1 = Convert.ToBase64CharArray(data, off, len, buf1, 5);
+        int n2 = Convert.ToBase64CharArray(data, off, len, buf2, 7, Base64FormattingOptions.InsertLineBreaks);
+        // Verify sentinels immediately before/after written slice are untouched
+        if (buf1[4] != '#' || buf1[5 + n1] != '#') return -1;
+        if (buf2[6] != '@' || buf2[7 + n2] != '@') return -2;
+        return unchecked(n1 * 37 + n2 * 73 + HashChars(new ReadOnlySpan<char>(buf1, 5, n1)) ^
+                         HashChars(new ReadOnlySpan<char>(buf2, 7, n2)));
+    }
+
+    // 3. TryToBase64Chars (exact, slack, too short, empty, InsertLineBreaks)
+    public static int TryEncodeSpans(int x)
+    {
+        var data = MakeBytes(x);
+        var buf = new char[200];
+        Span<char> dst = buf;
+        int h = 0;
+        int w;
+        if (!Convert.TryToBase64Chars(data, dst.Slice(3), out w, Base64FormattingOptions.None)) return -1;
+        h = unchecked(h * 31 + w + HashChars(dst.Slice(3, w)));
+        int wBr;
+        if (!Convert.TryToBase64Chars(data, dst.Slice(2), out wBr, Base64FormattingOptions.InsertLineBreaks)) return -2;
+        h = unchecked(h * 31 + wBr + HashChars(dst.Slice(2, wBr)));
+        if (w > 0)
+        {
+            // Exact fit
+            if (!Convert.TryToBase64Chars(data, dst.Slice(0, w), out int wExact, Base64FormattingOptions.None) || wExact != w)
+                return -3;
+            // One char too short
+            int wShort = 999;
+            if (Convert.TryToBase64Chars(data, dst.Slice(0, w - 1), out wShort, Base64FormattingOptions.None) || wShort != 0)
+                return -4;
+            int wShortBr = 999;
+            if (Convert.TryToBase64Chars(data, dst.Slice(0, wBr - 1), out wShortBr, Base64FormattingOptions.InsertLineBreaks) || wShortBr != 0)
+                return -5;
+            h ^= wExact * 17;
+        }
+        return h;
+    }
+
+    // 4. FromBase64String & FromBase64CharArray (all 256 byte values, line breaks, whitespace splitting quantums, empty identity)
+    public static int DecodeStringsAndArrays(int x)
+    {
+        var data = MakeBytes(x);
+        string b64 = Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks);
+        string padded = " \t\r\n" + b64 + "\r\n \t";
+        byte[] d1 = Convert.FromBase64String(padded);
+        if (d1.Length != data.Length) return -1;
+        for (int i = 0; i < data.Length; ++i) if (d1[i] != data[i]) return -2 - i;
+
+        var cbuf = new char[padded.Length + 6];
+        cbuf[0] = '!'; cbuf[1] = '!'; cbuf[2] = '!';
+        for (int i = 0; i < padded.Length; ++i) cbuf[3 + i] = padded[i];
+        byte[] d2 = Convert.FromBase64CharArray(cbuf, 3, padded.Length);
+        if (d2.Length != data.Length) return -200;
+        for (int i = 0; i < data.Length; ++i) if (d2[i] != data[i]) return -201 - i;
+
+        int extra = 0;
+        if (data.Length == 0)
+        {
+            byte[] emptyArr = Convert.FromBase64CharArray(cbuf, 0, 0);
+            if (!ReferenceEquals(emptyArr, Array.Empty<byte>())) return -300;
+            byte[] wsOnly = Convert.FromBase64String("  \t\r\n  ");
+            if (wsOnly.Length != 0) return -301;
+            extra = 29;
+        }
+        else if (data.Length == 1)
+        {
+            // All 256 byte values roundtrip + whitespace splitting a 4-char quantum
+            var all = new byte[256];
+            for (int i = 0; i < 256; ++i) all[i] = (byte)i;
+            string allEnc = Convert.ToBase64String(all, Base64FormattingOptions.InsertLineBreaks);
+            byte[] allDec = Convert.FromBase64String(allEnc);
+            if (allDec.Length != 256) return -400;
+            for (int i = 0; i < 256; ++i) if (allDec[i] != (byte)i) return -401 - i;
+            byte[] split = Convert.FromBase64String(" T\tW\r\nF u ");
+            extra = unchecked(HashBytes(allDec) ^ HashBytes(split));
+        }
+        return unchecked(HashBytes(d1) + 3 * HashBytes(d2) + extra);
+    }
+
+    // 5. TryFromBase64String & TryFromBase64Chars (whitespace, split quantum, too short, invalid data, padding)
+    public static int TryDecodeSpans(int x)
+    {
+        var data = MakeBytes(x);
+        string enc = Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks);
+        // Inject tabs and spaces inside the encoded text to force CopyToTempBufferWithoutWhiteSpace + localloc
+        string messy = " \t" + enc + " \r\n";
+        if (enc.Length >= 4)
+        {
+            messy = " " + enc.Substring(0, 2) + "\t\r\n" + enc.Substring(2) + " ";
+        }
+        var out1 = new byte[data.Length + 4];
+        var out2 = new byte[data.Length + 4];
+        if (!Convert.TryFromBase64String(messy, out1, out int w1) || w1 != data.Length) return -1;
+        if (!Convert.TryFromBase64Chars(messy.AsSpan(), out2, out int w2) || w2 != data.Length) return -2;
+        for (int i = 0; i < data.Length; ++i)
+        {
+            if (out1[i] != data[i] || out2[i] != data[i]) return -3 - i;
+        }
+        int h = unchecked(w1 * 31 + HashBytes(new ReadOnlySpan<byte>(out1, 0, w1)));
+        // Destination too short
+        if (data.Length > 0)
+        {
+            int wShort = 777;
+            if (Convert.TryFromBase64String(messy, new Span<byte>(out1, 0, data.Length - 1), out wShort) || wShort != 0)
+                return -200;
+            if (Convert.TryFromBase64Chars(messy.AsSpan(), new Span<byte>(out2, 0, data.Length - 1), out wShort) || wShort != 0)
+                return -201;
+            h ^= 55;
+        }
+        // Invalid inputs must return false and bytesWritten == 0
+        string bad = x == 0 ? "A" : x == 1 ? "AB$D" : x == -1 ? "A===" : x < 0 ? "AB==CD" : "AB\u0100D";
+        int wb = 888;
+        if (Convert.TryFromBase64String(bad, out1, out wb) || wb != 0) return -300;
+        wb = 888;
+        if (Convert.TryFromBase64Chars(bad.AsSpan(), out2, out wb) || wb != 0) return -301;
+        return unchecked(h ^ HashBytes(new ReadOnlySpan<byte>(out2, 0, w2)));
+    }
+
+    // 6. FormatException exact CoreLib SR message + HResult + same-context recovery
+    public static int FormatErrors(int x)
+    {
+        string bad = x == 0 ? "A" : x == 1 ? "AB$D" : x == -1 ? "A===" : x < 0 ? "AB=C" : "AB==CD";
+        int h = 0;
+        try { return Convert.FromBase64String(bad).Length; }
+        catch (FormatException ex)
+        {
+            h = unchecked(Hash(ex.Message) ^ ex.HResult);
+        }
+        var arr = bad.ToCharArray();
+        try { return Convert.FromBase64CharArray(arr, 0, arr.Length).Length; }
+        catch (FormatException ex)
+        {
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        // Recovery after FormatExceptions
+        byte[] ok = Convert.FromBase64String("TWFu");
+        return unchecked(h ^ HashBytes(ok));
+    }
+
+    // 7. ArgumentNullException (ParamName + Message + HResult) & ArgumentException for bad Base64FormattingOptions
+    public static int NullAndOptionErrors(int x)
+    {
+        int h = 0;
+        var bytes = new byte[4];
+        var chars = new char[16];
+        try { return Convert.ToBase64String((byte[])null).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -1;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.ToBase64String((byte[])null, 0, 0).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -2;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.ToBase64CharArray(bytes, 0, 1, null, 0); }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "outArray") return -3;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.FromBase64String(null).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "s") return -4;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.TryFromBase64String(null, bytes, out _) ? 1 : 0; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "s") return -5;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.FromBase64CharArray(null, 0, 0).Length; }
+        catch (ArgumentNullException ex)
+        {
+            if (ex.ParamName != "inArray") return -6;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        var badOpt = (Base64FormattingOptions)((x & 1) == 0 ? 2 : -1);
+        try { return Convert.ToBase64String(bytes, badOpt).Length; }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName != "options") return -7;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.ToBase64CharArray(bytes, 0, 2, chars, 0, badOpt); }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName != "options") return -8;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.TryToBase64Chars(bytes, chars, out _, badOpt) ? 1 : 0; }
+        catch (ArgumentException ex)
+        {
+            if (ex.ParamName != "options") return -9;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        return unchecked(h ^ Hash(Convert.ToBase64String(new byte[] { (byte)x })));
+    }
+
+    // 8. ArgumentOutOfRangeException (ParamName, ActualValue, Message, HResult)
+    public static int RangeErrors(int x)
+    {
+        var bytes = new byte[8];
+        var chars = new char[8];
+        int off = x == 0 ? 0 : x == 1 ? -1 : x == -1 ? 5 : x < 0 ? int.MinValue : 9;
+        int len = x == 0 ? -1 : x == 1 ? 2 : x == -1 ? 4 : x < 0 ? 1 : 0;
+        string expParam = len < 0 ? "length" : "offset";
+        int expActual = len < 0 ? len : off;
+        int h = 0;
+        try { return Convert.ToBase64String(bytes, off, len).Length; }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != expParam) return -1;
+            if ((int)ex.ActualValue != expActual) return -2;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        try { return Convert.FromBase64CharArray(chars, off, len).Length; }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != expParam) return -3;
+            if ((int)ex.ActualValue != expActual) return -4;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        // offsetIn / offsetOut on ToBase64CharArray
+        int offOut = x == 0 ? -1 : 6;
+        string expCaParam = offOut < 0 ? "offsetOut" : "offsetOut";
+        try { return Convert.ToBase64CharArray(bytes, 0, 4, chars, offOut); }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            if (ex.ParamName != expCaParam) return -5;
+            if ((int)ex.ActualValue != offOut) return -6;
+            h = unchecked(h * 31 + (Hash(ex.Message) ^ ex.HResult));
+        }
+        return unchecked(h ^ Convert.ToBase64CharArray(bytes, 0, 3, chars, 0));
+    }
+
+    // 9. GC root preservation across GC.Collect()
+    public static int GcRoots(int x)
+    {
+        var src = MakeBytes(x);
+        string s1 = Convert.ToBase64String(src);
+        string s2 = Convert.ToBase64String(src, Base64FormattingOptions.InsertLineBreaks);
+        GC.Collect();
+        byte[] d1 = Convert.FromBase64String(s2);
+        GC.Collect();
+        var cbuf = new char[200];
+        int n = Convert.ToBase64CharArray(d1, 0, d1.Length, cbuf, 0);
+        GC.Collect();
+        byte[] d2 = Convert.FromBase64CharArray(cbuf, 0, n);
+        if (d2.Length != src.Length) return -1;
+        for (int i = 0; i < src.Length; ++i) if (d2[i] != src[i]) return -2 - i;
+        return unchecked(Hash(s1) ^ Hash(s2) ^ HashBytes(d1) ^ HashBytes(d2));
+    }
+
+    // 10. Stackalloc byte spans (stack-backed ReadOnlySpan<byte>, Span<byte>)
+    public static int StackSpans(int x)
+    {
+        Span<byte> raw = stackalloc byte[7];
+        for (int i = 0; i < raw.Length; ++i) raw[i] = unchecked((byte)(x + i * 41));
+        string s = Convert.ToBase64String((ReadOnlySpan<byte>)raw, Base64FormattingOptions.None);
+        var cbuf = new char[16];
+        if (!Convert.TryToBase64Chars(raw, cbuf, out int cw, Base64FormattingOptions.None) || cw != 12) return -1;
+        Span<byte> out1 = stackalloc byte[7];
+        if (!Convert.TryFromBase64String(" " + s.Substring(0, 3) + "\t" + s.Substring(3) + "\r\n", out1, out int bw1) || bw1 != 7)
+            return -2;
+        Span<byte> out2 = stackalloc byte[7];
+        if (!Convert.TryFromBase64Chars(new ReadOnlySpan<char>(cbuf, 0, cw), out2, out int bw2) || bw2 != 7)
+            return -3;
+        for (int i = 0; i < 7; ++i)
+        {
+            if (out1[i] != raw[i] || out2[i] != raw[i]) return -4 - i;
+        }
+        return unchecked(Hash(s) ^ HashChars(new ReadOnlySpan<char>(cbuf, 0, cw)) ^ HashBytes(out1));
+    }
+
+    static void Write(string name, Func<int, int> fn)
+    {
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, i => fn(i))));
+    }
+
+    public static void Main()
+    {
+        Write(nameof(EncodeStrings), EncodeStrings);
+        Write(nameof(EncodeCharArrays), EncodeCharArrays);
+        Write(nameof(TryEncodeSpans), TryEncodeSpans);
+        Write(nameof(DecodeStringsAndArrays), DecodeStringsAndArrays);
+        Write(nameof(TryDecodeSpans), TryDecodeSpans);
+        Write(nameof(FormatErrors), FormatErrors);
+        Write(nameof(NullAndOptionErrors), NullAndOptionErrors);
+        Write(nameof(RangeErrors), RangeErrors);
+        Write(nameof(GcRoots), GcRoots);
+        Write(nameof(StackSpans), StackSpans);
+    }
+}

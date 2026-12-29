@@ -190,7 +190,9 @@ def check_escapes(out, status, log):
         require(trace.count(site) == 5, "missing CopyTo calls at " + site)
         for x in INPUTS:
             expected.append(f"{root} input={x} expected=0 actual=-2147483648 status=6")
-            expected.append(f"  invoke: 0x{method} {il}: System.ArgumentNullException [CopyCaller.dll!Entry.{name}]")
+            origin = (" origin=0x06000C9D IL_0006 [System.Private.CoreLib.dll!System.ArgumentNullException.Throw]"
+                      if name == "BitsEscape" else "")
+            expected.append(f"  invoke: 0x{method} {il}: System.ArgumentNullException [CopyCaller.dll!Entry.{name}]{origin}")
     require(status == 1 and log.splitlines() == expected, log)
 
 

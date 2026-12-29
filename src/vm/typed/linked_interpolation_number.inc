@@ -24,7 +24,7 @@ namespace {
 constexpr uint32_t generic_parameter = 0x1b00002b;
 constexpr uint32_t int_type = 0x0200016e, long_type = 0x0200016f, char_type = 0x0200010b;
 constexpr uint32_t value_type = 0x020000cf, span_type = 0x020001c0;
-constexpr uint32_t enum_type = 0x0200008b, runtime_type_token = 0x020000b5;
+constexpr uint32_t enum_base_type = 0x0200008b, runtime_type_token = 0x020000b5;
 constexpr uint32_t culture_type = 0x020002ac, info_type = 0x020002d9;
 constexpr uint32_t ulong_type = 0x0200020a;
 constexpr uint32_t wide_thresholds = 0x04002575, wide_lengths = 0x0400255a;
@@ -53,10 +53,10 @@ PrimitiveReceiver primitive_receiver(uint8_t tag) {
     switch (tag) {
     case 2: return {bool_type, 0};
     case 3: return {char_type, 0x06000e23};
-    case 4: return {0x020001c4, 0x06001d04}; // SByte
-    case 5: return {byte_type, 0x06000d90};
-    case 6: return {0x0200016d, 0x060015d0}; // Int16
-    case 7: return {0x02000208, 0x06002757}; // UInt16
+    case 4: return {0x020001c4, 0x06001d04, {0x06001d00}}; // SByte
+    case 5: return {byte_type, 0x06000d90, {0x06000d8c}};
+    case 6: return {0x0200016d, 0x060015d0, {0x060015cc}}; // Int16
+    case 7: return {0x02000208, 0x06002757, {0x06002753}}; // UInt16
     case 8: return {int_type, 0x06001662, {0x0600165e, 0x0600165f, 0x06001660, 0x06001661}};
     case 9: return {0x02000209, 0x060027e8, {0x060027e4, 0x060027e6, 0x060027e5, 0x060027e7}};
     case 10: return {long_type, 0x060016f4, {0x060016f0, 0x060016f2, 0x060016f1, 0x060016f3}};
@@ -290,6 +290,146 @@ uint32_t numeric_target(uint32_t operand, PrimitiveReceiver primitive) {
     case 0x2b0004eb: return method(0x837b);
     case 0x2b0004e9: return method(0x838c);
     case 0x2b000025: case 0x2b00117d: return method(0x835f);
+
+    // System.Enum formatting, flags, hex, cache, sort, search, attributes, and SR.Format edges.
+    case 0x06000b26: return method(0x08d1); // Type.GetEnumUnderlyingType -> RuntimeType
+    case 0x06000b25: return method(0x0878); // Type.IsEquivalentTo -> RuntimeType
+    case 0x06000b1c: return method(0x08b6); // Type.get_BaseType -> RuntimeType
+    case 0x06000b46: return method(0x0876); // Type.IsSubclassOf -> RuntimeType
+    case 0x06000b47: return method(0x08de); // Type.IsAssignableFrom(Type) -> RuntimeType
+    case 0x06000b2c: return method(0x0890); // Type.MakeGenericType -> RuntimeType
+    case 0x06000a8f: return method(0x08c1); // Type.get_UnderlyingSystemType -> RuntimeType
+    case 0x06000a94: return method(0x08da); // Type.IsByRefImpl -> RuntimeType
+    case 0x06000a96: return method(0x08dc); // Type.IsPointerImpl -> RuntimeType
+    case 0x06000a97: return method(0x0887); // Type.get_IsConstructedGenericType -> RuntimeType
+    case 0x06000a98: return method(0x08b7); // Type.get_IsGenericParameter -> RuntimeType
+    case 0x06000a9b: return method(0x0888); // Type.get_IsGenericType -> RuntimeType
+    case 0x06000a9c: return method(0x0889); // Type.get_IsGenericTypeDefinition -> RuntimeType
+    case 0x06000aa0: return method(0x089e); // Type.get_IsFunctionPointer -> RuntimeType
+    case 0x06000aa3: return method(0x08d5); // Type.HasElementTypeImpl -> RuntimeType
+    case 0x06000aa4: return method(0x08cb); // Type.GetElementType -> RuntimeType
+    case 0x06000aa6: return method(0x088a); // Type.GetGenericTypeDefinition -> RuntimeType
+    case 0x06000aaf: return method(0x08c5); // Type.GetAttributeFlagsImpl -> RuntimeType
+    case 0x06008504: return method(0x08d8); // MemberInfo.IsDefined -> RuntimeType
+    case 0x0600850a: return method(0x08bd); // MemberInfo.get_MetadataToken -> RuntimeType
+    case 0x060088fa: return method(0x8780); // Module.GetModuleHandleImpl -> RuntimeModule
+    case 0x0600891b: return method(0x8760); // Module.ResolveType -> RuntimeModule
+    case 0x06008af7: return method(0x08dd); // TypeInfo.IsAssignableFrom -> RuntimeType
+    case 0x060006f0: return method(0x08c3); // Object.Equals on RuntimeType
+    case 0x060006f3: return method(0x08d2); // Object.GetHashCode on RuntimeType
+
+    case 0x2b000119: case 0x2b00011b: case 0x2b00011c: case 0x2b00011e:
+    case 0x2b00011f: case 0x2b000120: return method(0x0505);
+    case 0x2b00011a: case 0x2b00011d: case 0x2b000129: return method(0x0506);
+    case 0x2b000121: case 0x2b000123: case 0x2b000124: case 0x2b000126:
+    case 0x2b000127: case 0x2b000128: case 0x2b000132: case 0x2b000133: return method(0x0507);
+    case 0x2b000122: case 0x2b000125: case 0x2b00012f: return method(0x0508);
+    case 0x2b00012a: case 0x2b0000e4: case 0x2b0000e5: case 0x2b0000e6:
+    case 0x2b000058: case 0x2b00005c: case 0x2b00005f: case 0x2b00010a:
+    case 0x2b00010c: case 0x2b00031b: case 0x2b000036: case 0x2b001204:
+    case 0x2b000ab3: case 0x2b000ab5: return method(0x8362);
+    case 0x2b00012b: return method(0x04d2);
+    case 0x2b00012c: return method(0x04d7);
+    case 0x2b00012d: return method(0x0511);
+    case 0x2b00012e: case 0x2b00005a: case 0x2b00005d: case 0x2b000061:
+    case 0x2b000525: case 0x2b00038f: return method(0x8369);
+    case 0x2b000130: return method(0x0509);
+    case 0x2b000131: return method(0x09b0);
+    case 0x2b000157: return method(0x0514);
+    case 0x2b000158: return method(0x0515);
+    case 0x2b0000bb: return method(0x083d);
+    case 0x2b0000bc: return method(0x053b);
+    case 0x2b00015b: return method(0x083c);
+    case 0x2b00015c: return method(0x083e);
+    case 0x2b000162: case 0x2b000163: case 0x2b00018e: case 0x2b000191: case 0x2b001229: return method(0x83b6);
+    case 0x2b000165: return method(0x0537);
+    case 0x2b000166: return method(0x02e3);
+    case 0x2b000167: return method(0x0536);
+    case 0x2b000169: return method(0x050a);
+    case 0x2b0000d4: return method(0x2838);
+    case 0x2b0000d5: return method(0x28c9);
+    case 0x2b0000d6: return method(0x04e6);
+    case 0x2b0000f0: return method(0x1e98);
+    case 0x2b0004d5: return method(0x1e99);
+    case 0x2b00008b: return method(0x19a6);
+    case 0x2b00083a: return method(0x19b3);
+    case 0x2b000054: return method(0x8110);
+    case 0x2b000057: case 0x2b00005b: case 0x2b00005e: case 0x2b000062: return method(0x1ed6);
+    case 0x2b000523: return method(0x1ed8);
+    case 0x2b000526: return method(0x1ed9);
+    case 0x2b0003b4: case 0x2b0003b5: return method(0x1edb);
+    case 0x2b00052c: return method(0x1edd);
+    case 0x2b00052f: return method(0x1ede);
+    case 0x2b000516: return method(0x1f23);
+    case 0x2b00052e: return method(0x8133);
+    case 0x2b000084: return method(0x02e9);
+    case 0x2b000030: case 0x2b000086: return method(0x7ba9);
+    case 0x2b000079: case 0x2b000087: case 0x2b000037: case 0x2b001205: return method(0x8363);
+    case 0x2b000509: return method(0x8366);
+    case 0x2b000198: case 0x2b001195: return method(0x8361);
+    case 0x2b0001ba: return method(0x3e21);
+    case 0x2b00049f: return method(0x812f);
+    case 0x2b000715: case 0x2b000ab2: case 0x2b000ab4: return method(0x8380);
+    case 0x2b001196: return method(0x837f);
+    case 0x2b0000a4: return method(0x837c);
+    case 0x2b000328: case 0x2b00137e: return method(0x8382);
+    case 0x2b00121c: case 0x2b00121f: case 0x2b001222: case 0x2b001223: return method(0x835f);
+    case 0x2b001228: return method(0xa586);
+    case 0x2b0001ca: return method(0xa585);
+    case 0x2b0002e6: return method(0xa588);
+    case 0x2b0002e7: return method(0xa587);
+    case 0x2b00138e: return method(0x7bb5);
+    case 0x2b00138f: return method(0x7bb4);
+    case 0x2b000601: return method(0x2854);
+    case 0x2b00060d: return method(0x28e5);
+    case 0x2b00019c: return method(0x8170);
+
+    case 0x0a000067: case 0x0a0001ff: return method(0x1cd9);
+    case 0x0a000068: case 0x0a0001fd: case 0x0a000166: return method(0x1cda);
+    case 0x0a000070: case 0x0a00007a: case 0x0a000133: return span_ctor;
+    case 0x0a00007b: return method(0xa298);
+    case 0x0a00007c: return method(0xa2a5);
+    case 0x0a00012f: return method(0x1321); // SpanAction<char, nint>::.ctor
+    case 0x0a000131: case 0x0a001b09: return span_slice;
+    case 0x0a000132: return method(0x1e89);
+    case 0x0a00013d: return method(0x053f);
+    case 0x0a00013e: return method(0x0543);
+    case 0x0a000148: return method(0x0546);
+    case 0x0a000164: return method(0x1cd6);
+    case 0x0a000165: return method(0x1ce4);
+    case 0x0a000167: return method(0x0952);
+    case 0x0a0001ea: return method(0x0955);
+    case 0x0a000168: return method(0x0953);
+    case 0x0a000169: return method(0x0954);
+    case 0x0a0001ca: return method(0xa3bd);
+    case 0x0a001c1f: return method(0x08fd);
+    case 0x0a001c21: return method(0xa3a7);
+    case 0x0a001c22: return method(0xa3af);
+    case 0x0a000003: return method(0xa2be);
+    case 0x0a001f7b: return method(0xa2a3);
+    case 0x0a001f7d: return method(0x1e79);
+    case 0x0a001f85: return method(0xa299);
+    case 0x0a001f86: return method(0x1e8b);
+    case 0x0a001f87: return method(0xa2a8);
+    case 0x0a001f88: return method(0xa2ae);
+    case 0x0a001f89: return method(0xa2a6);
+    case 0x0a001f8a: return method(0xa2ac);
+    case 0x0a001f8b: return method(0xa2aa);
+    case 0x0a001f8c: return method(0xa2a9);
+    case 0x0a001f8d: return method(0xa2a7);
+    case 0x0a001f8e: return method(0xa2ad);
+    case 0x0a001f8f: return method(0xa2ab);
+    case 0x0a001f9a: return method(0xa2c6);
+    case 0x0a001fd2: return method(0xa2de);
+    case 0x0a001fd3: return method(0xa2dd);
+    case 0x0a002007: return method(0xa3aa);
+    case 0x0a002005: return method(0xa3a6);
+    case 0x0a00200b: return method(0xa3d5);
+    case 0x0a002017: return method(0xa3d6);
+    case 0x0a002018: return method(0xa3b0);
+    case 0x0a002019: return method(0xa3b1);
+    case 0x0a0001f4: return method(0x0547);
+    case 0x0a000986: return method(0x1f16);
     default: break;
     }
     if (operand >> 24 != 6) return 0;
@@ -334,6 +474,43 @@ uint32_t numeric_target(uint32_t operand, PrimitiveReceiver primitive) {
     case 0x065c: case 0x066d: case 0x067b: case 0x09b8:
     case 0x82b6: case 0x82bb: case 0x82c3: case 0x82ca: case 0x82cb: case 0x82cc: case 0x82cd: case 0x82ce:
     case 0x82c0: case 0x82c8: case 0x82c9: case 0x836f:
+    case 0x04ce: case 0x04cf: case 0x04d0: case 0x04d1: case 0x04db:
+    case 0x0501: case 0x0502: case 0x0503: case 0x0504: case 0x0513: case 0x0516:
+    case 0x0517: case 0x0518: case 0x051a: case 0x051b:
+    case 0x05aa: case 0x05ab: case 0x05bc:
+    case 0x06f5: case 0x06f6: case 0x06fa:
+    case 0x070a: case 0x070b: case 0x070e: case 0x070f: case 0x0712: case 0x0713: case 0x0714:
+    case 0x0723: case 0x0724: case 0x0727: case 0x0728: case 0x0729: case 0x072c:
+    case 0x073b: case 0x073c: case 0x073d: case 0x073e: case 0x0748: case 0x0749: case 0x074c:
+    case 0x0752: case 0x0753: case 0x0755: case 0x0756: case 0x0757: case 0x0762: case 0x076c: case 0x076d:
+    case 0x0777: case 0x078f:
+    case 0x07f6: case 0x07f7: case 0x0801: case 0x0803: case 0x0804: case 0x0805: case 0x080f: case 0x0810:
+    case 0x0837: case 0x084e: case 0x0850: case 0x0851: case 0x0883: case 0x0884: case 0x0885: case 0x0886:
+    case 0x088e: case 0x08a3: case 0x08d3: case 0x08e0: case 0x08e1: case 0x08e2: case 0x08e3:
+    case 0x08ff: case 0x0900: case 0x0903: case 0x0907:
+    case 0x09f9: case 0x0a02: case 0x0ace: case 0x0a8a: case 0x0a93: case 0x0a95: case 0x0aa2: case 0x0b42:
+    case 0x0c87: case 0x0c8a: case 0x0c95: case 0x0c97: case 0x0c9d: case 0x1310:
+    case 0x15bc: case 0x1846: case 0x194e: case 0x1951:
+    case 0x1f22: case 0x1f55: case 0x1f56: case 0x1f58:
+    case 0x1f9f: case 0x1fa0: case 0x1faf: case 0x1fe2: case 0x1ff2: case 0x2132: case 0x21ff:
+    case 0x243e: case 0x2b3d: case 0x2d07: case 0x2d08:
+    case 0x3dfe: case 0x3e1f: case 0x42d5: case 0x42d9:
+    case 0x4bfd: case 0x4bfe: case 0x4c03: case 0x4c07: case 0x4c0d: case 0x4c0e:
+    case 0x4c0f: case 0x4c11: case 0x4c13: case 0x4c14: case 0x4c15: case 0x4c17:
+    case 0x4f37: case 0x513f: case 0x531f: case 0x78a1: case 0x7aaa: case 0x7aac:
+    case 0x80a7: case 0x8114: case 0x814b: case 0x814d: case 0x814e: case 0x8152:
+    case 0x8153: case 0x8154: case 0x8159: case 0x8174: case 0x8175: case 0x8176: case 0x8177:
+    case 0x81ff: case 0x8200: case 0x8201: case 0x8202: case 0x8203: case 0x8204:
+    case 0x83b4: case 0x83bb: case 0x83be: case 0x83bf:
+    case 0x84a6: case 0x84a7: case 0x84a8: case 0x84aa: case 0x84ab: case 0x84ac:
+    case 0x84ad: case 0x84ae: case 0x84af: case 0x84b0: case 0x84b1: case 0x84b2:
+    case 0x84b3: case 0x84b4: case 0x84b5: case 0x84b9: case 0x84bb: case 0x84bc:
+    case 0x84c2: case 0x84c3: case 0x84c4: case 0x84c5: case 0x84c7: case 0x84db:
+    case 0x84dc: case 0x84e3: case 0x84e4: case 0x84e5: case 0x84e8: case 0x84e9:
+    case 0x84ea: case 0x84eb: case 0x84f6: case 0x84f7: case 0x84f8: case 0x84fa:
+    case 0x86ac: case 0x86be: case 0x86bf: case 0x86c2: case 0x86c3: case 0x86c4: case 0x86cf: case 0x86d1:
+    case 0x8767: case 0x8768: case 0x8781: case 0x88f9: case 0x8ae7:
+    case 0xa0c6: case 0xa0c7: case 0xa0c8: case 0xa0ca: case 0xa0cb: case 0xa2bd:
         return operand;
     default: return 0;
     }
@@ -358,7 +535,17 @@ bool numeric_service(uint32_t target) {
     case 0x06008361:
     case 0x0600835f: case 0x06008362: case 0x06008363: case 0x06008364:
     case 0x06008366: case 0x06008367: case 0x06008368: case 0x0600836f:
-    case 0x06008379: case 0x0600837b: case 0x06008381:
+    case 0x06008379: case 0x0600837b: case 0x0600837c: case 0x06008380: case 0x06008381:
+    // Genuine VM boundaries for System.Enum formatting (QCall/InternalCall/Intrinsic/Resource).
+    case 0x06001f56: case 0x06008159: case 0x06008110:
+    case 0x060078a1: case 0x06004f37: case 0x0600513f: case 0x0600531f:
+    case 0x0600073b: case 0x0600073d: case 0x06007aac: case 0x06003dfe:
+    case 0x06000724: case 0x06000727: case 0x06000728: case 0x0600072c:
+    case 0x06000762: case 0x0600076c: case 0x06000752: case 0x06000755:
+    case 0x06000714: case 0x06000748: case 0x0600078f: case 0x06000805:
+    case 0x0600080f: case 0x06008177: case 0x060004ce:
+    case 0x060084c2: case 0x060084fa: case 0x060084ea: case 0x060084db:
+    case 0x060084e8: case 0x060084e4: case 0x060084f6:
         return true;
     default: return false;
     }
@@ -409,16 +596,18 @@ void LinkedInterpolation::prepare_numeric(const Module& core, const Method& targ
           blob.offset == target.signature_offset && blob.size == target.signature_size,
           "inconsistent number method");
     if (numeric_service(target.token)) return;
-    check((!target.has_sections || target.token == 0x06008231) &&
+    const bool catch_eh = target.token == 0x0600a2a5 || target.token == 0x06008760 ||
+                          target.token == 0x06000804 || target.token == 0x06000890;
+    check((!target.has_sections || target.token == 0x06008231 || catch_eh) &&
           target.max_stack <= 16 && target.local_count <= 40 &&
-          target.parameter_count <= 6 && target.il_size && target.il_size <= 4096,
+          target.parameter_count <= 10 && target.il_size && target.il_size <= 4096,
           "unsupported interpolation number body");
     auto& fn = methods_[target.token];
     fn.method = &target;
     fn.origin = &image_;
     fn.owner = core.owners.at(target.token);
     decode(core, fn);
-    if (target.has_sections) {
+    if (target.has_sections && target.token == 0x06008231) {
         decode_handlers(core, fn);
         check(fn.handlers.size() == 1 && !fn.handlers[0].catch_type && !fn.handlers[0].fault &&
               fn.handlers[0].filter == UINT32_MAX, "invalid weak table finally");
@@ -446,8 +635,24 @@ void LinkedInterpolation::prepare_numeric(const Module& core, const Method& targ
             prepare_numeric(core, definition(image_, 0x060039df));
         if (ins.op == 0x7e && ins.operand == 0x0a0010ec)
             prepare_numeric(core, definition(image_, 0x06003a1b));
+        if (ins.op == 0x7e && ins.operand == 0x0400025c)
+            prepare_numeric(core, definition(image_, 0x0600053a));
+        if (ins.op == 0x7e && ins.operand == 0x04001800)
+            prepare_numeric(core, definition(image_, 0x060086de));
+        if (ins.op == 0x7e && ins.operand == 0x0a00012d)
+            prepare_numeric(core, definition(image_, 0x06000545));
+        if (ins.op == 0x7e && ins.operand == 0x0a001f7a)
+            prepare_numeric(core, definition(image_, 0x0600a2a4));
+        if (ins.op == 0x7e && ins.operand == 0x0a001f93)
+            prepare_numeric(core, definition(image_, 0x0600a2c7));
+        if (ins.op == 0xfe06 && ins.operand == 0x0a00012e)
+            prepare_numeric(core, definition(image_, 0x06000547));
         if (ins.op == 0x7e && ins.operand >= first_pattern_array && ins.operand <= negative_patterns)
             prepare_numeric(core, definition(image_, number_initializer));
+        if (ins.op == 0xd0 && ins.operand == 0x04002595u && !initializers_.count(0x04002595u)) {
+            initializers_[0x04002595u] = metadata::read_core_byte_data(core.pe, tables, 0x04002595u, 288);
+            bytes_ += initializers_[0x04002595u].size();
+        }
         if (ins.op == 0x7f && ins.operand == ascii_digits_data && !initializers_.count(ascii_digits_data)) {
             initializers_[ascii_digits_data] = metadata::read_core_byte_data(core.pe, tables, ascii_digits_data, 201);
             bytes_ += initializers_[ascii_digits_data].size();
@@ -479,6 +684,52 @@ void LinkedInterpolation::prepare_numeric(const Module& core, const Method& targ
             prepare_numeric(core, definition(image_, 0x06001e8a));
             continue;
         }
+        if ((target.token == 0x06000506 || target.token == 0x06000508) && ins.operand == 0x060006ef) {
+            for (const uint32_t p : {0x06001d00u, 0x06000d8cu, 0x060015ccu, 0x06002753u,
+                                     0x0600165eu, 0x060027e4u, 0x060016f0u, 0x06002875u})
+                prepare_numeric(core, definition(image_, p));
+            continue;
+        }
+        if ((target.token == 0x06000502 || target.token == 0x06000503) && ins.operand == 0x060006ef) {
+            prepare_numeric(core, definition(image_, 0x06000501));
+            continue;
+        }
+        if (target.token == 0x06000a02 && ins.operand == 0x060006ef) {
+            prepare_numeric(core, definition(image_, 0x06004c07));
+            continue;
+        }
+        if (target.token == 0x06004c07 && ins.operand == 0x060006ef) {
+            prepare_numeric(core, definition(image_, 0x06001e8a));
+            continue;
+        }
+        if (target.token == 0x06004bfd && ins.operand == 0x060006ef) {
+            prepare_numeric(core, definition(image_, 0x060008a3));
+            prepare_numeric(core, definition(image_, 0x060009c5));
+            continue;
+        }
+        if ((target.token == 0x06000537 || target.token == 0x06001e99) && ins.operand == 0x0a00013c) {
+            for (const uint32_t m : {0x06000d7eu, 0x0600274fu, 0x060027e0u, 0x06002871u})
+                prepare_numeric(core, definition(image_, m));
+            continue;
+        }
+        if ((target.token == 0x06000514 || target.token == 0x06000515) &&
+            ins.operand >= 0x0a000134 && ins.operand <= 0x0a000138) {
+            const uint32_t table_ops[5][4] = {
+                {0x06000dd2u, 0x060027a3u, 0x06002834u, 0x060028c5u},
+                {0x06000dbfu, 0x06002790u, 0x06002821u, 0x060028b2u},
+                {0x06000db9u, 0x0600278au, 0x0600281bu, 0x060028acu},
+                {0x06000db4u, 0x06002785u, 0x06002816u, 0x060028a7u},
+                {0x06000db7u, 0x06002788u, 0x06002819u, 0x060028aau},
+            };
+            for (const uint32_t m : table_ops[ins.operand - 0x0a000134])
+                prepare_numeric(core, definition(image_, m));
+            continue;
+        }
+        if ((target.token == 0x06001ed9 || target.token == 0x06001ede) && ins.operand == 0x0a000135) {
+            for (const uint32_t m : {0x06000dbfu, 0x06001609u, 0x0600169bu, 0x0600172du})
+                prepare_numeric(core, definition(image_, m));
+            continue;
+        }
         if (const auto next = numeric_target(ins.operand, primitive))
             prepare_numeric(core, definition(image_, next));
     }
@@ -492,7 +743,14 @@ struct LinkedInterpolation::PoolState {
         Buckets, BucketAddress, BucketValue, SlotPointer, StackHandle,
         Registry, Container, Gate, Keys, Entries, KeyAddress, EntryAddress,
         DelegateTarget, MethodPointer, Delegate, Callback, WeakHandle, DependentHandle,
-        PartitionSet, Partition, Rows, Spill, SpillAddress, Processor, IgnoredResult, R8, WidePair
+        PartitionSet, Partition, Rows, Spill, SpillAddress, Processor, IgnoredResult, R8, WidePair,
+        EnumBox, EnumData, EnumAddress, EnumError, EnumInfoObj, EnumValues, EnumNames,
+        RuntimeTypeCache, TypeCacheFieldAddr, TypeCacheNameAddr, GenericCacheAddr, RuntimeModule, ModuleHandle,
+        QCallType, QCallModule, StringStackHandle, TypeArray, SortHelper, EqComparer,
+        HexClosure, HexDelegate, HashSetObj, HashBuckets, HashEntries, HashEntryAddr,
+        MetadataImport, MetadataEnum, MetaSmallBuf, MetadataToken, CustomAttrRec,
+        CustomAttrCtorAddr, CustomAttrBlobAddr, ConstArray, ConstArrayPtr,
+        ListBuilder, ValueBuilder, TwoObjects, ObjectElemAddr, MethodHandleInternal
     };
     struct Word {
         Role role = Role::Empty;
@@ -501,6 +759,33 @@ struct LinkedInterpolation::PoolState {
         uint32_t count = 0;
         uint32_t scale = 1;
         Word* slot = nullptr; // Only within the current synchronous nested evaluation.
+    };
+    struct TypeCacheData {
+        uint32_t runtime_type = 0;
+        Word generic_cache{Role::Null};
+        uint32_t to_string = 0;
+        bool is_global = false;
+    };
+    struct EnumInfoData {
+        bool has_flags = false;
+        bool sequential = false;
+        Word values{Role::Null};
+        Word names{Role::Null};
+    };
+    struct HashEntry {
+        int32_t hash_code = 0;
+        int32_t next = 0;
+        Word value{Role::Null};
+    };
+    struct HashSetData {
+        Word buckets{Role::Null};
+        Word entries{Role::Null};
+        Word comparer{Role::Null};
+        int32_t count = 0;
+        int32_t free_list = -1;
+        int32_t free_count = 0;
+        uint64_t fast_mod = 0;
+        int32_t version = 0;
     };
     // One thread, registry and trimming registration per execution. References
     // kept in the heap never contain addresses into an evaluator stack.
@@ -522,12 +807,32 @@ struct LinkedInterpolation::PoolState {
     uint32_t bucket_hash = 0;
     uint32_t next_handle = 0;
     Word weak_target{}, dependent_key{}, dependent_value{};
+    // Per-execution CoreLib enum metadata and reflection caches (populated by CoreLib IL).
+    std::map<uint32_t, uint64_t> type_gc_handles;
+    std::map<uint64_t, Word> gc_handles;
+    std::map<uint32_t, TypeCacheData> type_caches;
+    std::map<uint32_t, uint32_t> module_runtime_types;
+    std::map<uint32_t, EnumInfoData> enum_infos;
+    std::map<uint32_t, std::vector<uint8_t>> enum_value_arrays;
+    std::map<uint32_t, std::vector<uint32_t>> enum_name_arrays;
+    std::map<uint32_t, std::vector<Word>> type_arrays;
+    Word underlying_types{};
+    Word pseudo_ca_set{};
+    Word eq_comparer_rt{};
+    std::map<uint32_t, Word> sort_helpers;
+    std::map<uint32_t, Word> hex_closures;
+    std::map<uint32_t, Word> hex_delegates;
+    std::map<uint32_t, HashSetData> hash_sets;
+    std::map<uint32_t, std::vector<int32_t>> int_arrays;
+    std::map<uint32_t, std::vector<HashEntry>> hash_entry_arrays;
+    std::map<uint32_t, uint32_t> type_hashes;
 };
 
 struct LinkedInterpolation::NumericRun {
     using Role = PoolState::Role;
     using Word = PoolState::Word;
-    using Arguments = std::array<Word, 7>;
+    using Arguments = std::array<Word, 10>;
+    struct EnumThrow {};
     static constexpr uint32_t output_id = UINT32_MAX;
     const LinkedInterpolation& graph;
     StringPool& strings;
@@ -540,7 +845,7 @@ struct LinkedInterpolation::NumericRun {
     std::u16string appended;
     NumberStatics& statics;
     bool success = false;
-    const PrimitiveReceiver primitive = primitive_receiver(graph.methods_.at(graph.entry_.token));
+    PrimitiveReceiver primitive = primitive_receiver(graph.methods_.at(graph.entry_.token));
     std::array<uint8_t, 64> block{};
     uint64_t generation = 0;
     uint32_t method = 0;
@@ -636,7 +941,7 @@ struct LinkedInterpolation::NumericRun {
         return id >= first_region && id < output_id;
     }
     Word allocate(uint64_t size) {
-        if (!size || size > 256 || region_count >= temporary.size()) fail(7, "interpolation scratch limit");
+        if (!size || size > 512 || region_count >= temporary.size()) fail(7, "interpolation scratch limit");
         const auto index = region_count++;
         temporary[index].resize(static_cast<size_t>(size));
         return {Role::Pointer, 0, first_region + index};
@@ -705,8 +1010,14 @@ struct LinkedInterpolation::NumericRun {
         if (v.id == output_id && allocating_method) return uint64_t{pending.length()} * 2;
         if (v.id == output_id) return shared ? appended.size() * 2 : uint64_t{limit} * 2;
         if (scratch(v.id)) return temporary[v.id - first_region].size();
+        if (is_enum_value_array_id(v.id)) return statics.pool->enum_value_arrays.at(v.id).size();
+        if (is_enum_name_array_id(v.id)) return statics.pool->enum_name_arrays.at(v.id).size() * 4;
+        if (is_hash_buckets_id(v.id)) return statics.pool->int_arrays.at(v.id).size() * 4;
+        if (is_meta_small_id(v.id)) return 16u * 4u;
+        if (v.id == two_objects_id) return 2u * 4u;
+        if (v.id == enum_cast_cache_id) return 128u;
         if (v.id == count_digits_data || v.id == log_data || v.id == ascii_digits_data ||
-            v.id == wide_lengths || v.id == wide_thresholds)
+            v.id == wide_lengths || v.id == wide_thresholds || v.id == primes_data)
             return graph.initializers_.at(v.id).size();
         return v.id ? strings.text(v.id).size() * 2 : 0;
     }
@@ -729,6 +1040,13 @@ struct LinkedInterpolation::NumericRun {
         if (pooled(v.id))
             return reinterpret_cast<const uint8_t*>(statics.characters.array(owner_of(v.id)).data()) + v.bits;
         if (scratch(v.id)) return temporary[v.id - first_region].data() + v.bits;
+        if (is_enum_value_array_id(v.id)) return statics.pool->enum_value_arrays.at(v.id).data() + v.bits;
+        if (is_enum_name_array_id(v.id))
+            return reinterpret_cast<const uint8_t*>(statics.pool->enum_name_arrays.at(v.id).data()) + v.bits;
+        if (is_hash_buckets_id(v.id))
+            return reinterpret_cast<const uint8_t*>(statics.pool->int_arrays.at(v.id).data()) + v.bits;
+        if (is_meta_small_id(v.id))
+            return reinterpret_cast<const uint8_t*>(meta_small[v.id - meta_small_base].data()) + v.bits;
         if (v.id == input_id) return reinterpret_cast<const uint8_t*>(input_text.data()) + v.bits;
         if (v.id == output_id) {
             require(!allocating_method);
@@ -741,21 +1059,37 @@ struct LinkedInterpolation::NumericRun {
             return reinterpret_cast<const uint8_t*>(appended.data()) + (v.bits - first);
         }
         if (v.id == count_digits_data || v.id == log_data || v.id == ascii_digits_data ||
-            v.id == wide_lengths || v.id == wide_thresholds)
+            v.id == wide_lengths || v.id == wide_thresholds || v.id == primes_data)
             return graph.initializers_.at(v.id).data() + v.bits;
         require(v.id != 0);
         return reinterpret_cast<const uint8_t*>(strings.text(v.id).data()) + v.bits;
     }
     uint8_t* write(Word v, uint64_t n) {
         if (v.id == output_id && allocating_method) {
+            if (allocating_method == 0x060009b0 || allocating_method == 0x06000511) {
+                require(v.role == Role::Pointer && v.bits <= extent(v) && n <= extent(v) - v.bits);
+                for (uint64_t i = 0; i < n; ++i) {
+                    if (!enum_string_mask[static_cast<size_t>(v.bits + i)]) {
+                        enum_string_mask[static_cast<size_t>(v.bits + i)] = 1;
+                        ++enum_string_written;
+                    }
+                }
+                return reinterpret_cast<uint8_t*>(enum_string_buf.data()) + v.bits;
+            }
             require(v.role == Role::Pointer && !((v.bits | n) & 1) && v.bits <= extent(v) && n <= extent(v) - v.bits);
             return pending.suffix(static_cast<uint32_t>(v.bits / 2), static_cast<uint32_t>(n / 2));
         }
         const auto first = uint64_t{written} * 2;
-        if (pooled(v.id) || scratch(v.id)) {
+        if (pooled(v.id) || scratch(v.id) || is_enum_value_array_id(v.id) ||
+            is_enum_name_array_id(v.id) || is_hash_buckets_id(v.id)) {
             require(v.role == Role::Pointer && v.bits <= extent(v) && n <= extent(v) - v.bits);
             if (pooled(v.id))
                 return reinterpret_cast<uint8_t*>(statics.characters.mutable_data(owner_of(v.id))) + v.bits;
+            if (is_enum_value_array_id(v.id)) return pool().enum_value_arrays.at(v.id).data() + v.bits;
+            if (is_enum_name_array_id(v.id))
+                return reinterpret_cast<uint8_t*>(pool().enum_name_arrays.at(v.id).data()) + v.bits;
+            if (is_hash_buckets_id(v.id))
+                return reinterpret_cast<uint8_t*>(pool().int_arrays.at(v.id).data()) + v.bits;
             return temporary[v.id - first_region].data() + v.bits;
         }
         const auto base = uint64_t{destination_start} * 2;
@@ -783,7 +1117,8 @@ struct LinkedInterpolation::NumericRun {
         return scalar(bits, n == 8);
     }
     void store(Word to, Word data, uint32_t n) {
-        require((data.role == Role::I4 || data.role == Role::I8) && n <= sizeof(data.bits));
+        require((data.role == Role::I4 || data.role == Role::I8 || (n == 8 && data.role == Role::Table)) &&
+                n <= sizeof(data.bits));
         std::memcpy(write(to, n), &data.bits, n);
     }
 
@@ -801,15 +1136,24 @@ struct LinkedInterpolation::NumericRun {
         case 0x060037d0: case 0x060037d3: case 0x060037d6: case 0x060037d9:
         case 0x060037bb: case 0x060037c0: case 0x060037c3: return char_type;
         case 0x06001b08: return width == 1 ? byte_type : char_type;
-        case 0x06008170: return enum_type;
-        case 0x0600812f: return width == 8 ? ulong_type : long_type;
+        case 0x06008170: return enum_base_type;
+        case 0x0600812f: return width == 8 ? ulong_type : width == 4 ? int_type : long_type;
         case 0x06003e16: return bool_type;
         case 0x06003e21: return 0x02000321;
         case 0x06008369: return span_type;
+        case 0x0600050a: case 0x06002838: case 0x06002854: case 0x060028c9: case 0x060028e5:
+        case 0x0600a299: case 0x0600a2a5: case 0x0600a2ad: case 0x0600a2ae: case 0x0600a2f6:
+            return width == 1 ? byte_type : width == 2 ? 0x02000208u : width == 4 ? 0x02000209u : ulong_type;
+        case 0x06001ed8: case 0x06001ed9: case 0x06001edd: case 0x06001ede:
+            return width == 1 ? byte_type : width == 2 ? 0x0200016du : width == 4 ? int_type : long_type;
+        case 0x0600a2c7: case 0x0600a3a6: case 0x0600a3b0: case 0x0600a3d6:
+            return runtime_type_token;
         default: fail(5, "unsupported interpolation type argument");
         }
     }
     bool instance(Word v, uint32_t type) const {
+        bool matched = false;
+        if (enum_is_instance(v, type, matched)) return matched;
         if (v.role == Role::Box) return primitive.try_format && (type == 0x02000165 || type == 0x02000179);
         if (v.role == Role::Provider) return v.id && type == provider_type(v.id);
         if (v.role == Role::Type) return type == runtime_type_token;
@@ -817,8 +1161,11 @@ struct LinkedInterpolation::NumericRun {
     }
 
 #include "vm/typed/linked_interpolation_pool.inc"
+#include "vm/typed/linked_interpolation_enum.inc"
 
     Word field(Word owner, uint32_t token, bool byref) {
+        Word enum_out;
+        if (enum_field_read(owner, token, byref, enum_out)) return enum_out;
         const auto v = value(owner);
         switch (v.role) {
         case Role::Processor:
@@ -917,21 +1264,30 @@ struct LinkedInterpolation::NumericRun {
         case Role::Handle:
             if (token == 0x0400161e) return table(v.id);
             break;
-        case Role::Table:
-            if (token == 0x0400160a && (v.id == long_type || v.id == ulong_type || v.id == double_type ||
-                                      v.id == int_type || v.id == char_type ||
-                                      v.id == bool_type || v.id == byte_type ||
-                                      (primitive.type && v.id == primitive.type)))
-                return table(value_type);
+        case Role::Table: {
+            if (token == 0x0400160a) {
+                if (v.id == long_type || v.id == ulong_type || v.id == double_type ||
+                    v.id == int_type || v.id == char_type || v.id == bool_type || v.id == byte_type ||
+                    v.id == 0x020001c4u || v.id == 0x0200016du || v.id == 0x02000208u || v.id == 0x02000209u ||
+                    (primitive.type && v.id == primitive.type))
+                    return table(value_type);
+                const auto parent = enum_parent_table(v.id);
+                if (parent != 0xffffffffu) return parent ? table(parent) : wide(0);
+            }
             if (token == 0x0400160b) return {Role::Auxiliary, v.bits, v.id};
             // Only project the closed primitive and the exact helper types.
-            if (token == 0x04001607 && (v.id == long_type || v.id == ulong_type || v.id == double_type ||
-                                      v.id == int_type || v.id == char_type ||
-                                      v.id == bool_type || v.id == byte_type ||
-                                      (primitive.type && v.id == primitive.type))) return number(0x60000u);
-            if (token == 0x04001607 && v.id == span_type) return number(0x40000u);
-            if (token == 0x04001607 && v.id == 0x02000321) return number(0);
+            if (token == 0x04001607) {
+                if (v.id == long_type || v.id == ulong_type || v.id == double_type ||
+                    v.id == int_type || v.id == char_type || v.id == bool_type || v.id == byte_type ||
+                    v.id == 0x020001c4u || v.id == 0x0200016du || v.id == 0x02000208u || v.id == 0x02000209u ||
+                    (primitive.type && v.id == primitive.type)) return number(0x60000u);
+                if (v.id == span_type) return number(0x40000u);
+                if (v.id == 0x02000321) return number(0);
+                const auto flags = enum_table_flags(v.id);
+                if (flags != 0xffffffffu) return number(flags);
+            }
             break;
+        }
         case Role::Auxiliary:
             if (token == 0x0400161d) return {Role::ExposedType, v.bits, v.id};
             break;
@@ -947,6 +1303,7 @@ struct LinkedInterpolation::NumericRun {
     }
 
     void set_field(Word owner, uint32_t token, Word v) {
+        if (enum_field_write(owner, token, v)) return;
         if (owner.role == Role::PartitionSet || owner.role == Role::Partition ||
             owner.role == Role::Pool || owner.role == Role::Registry || owner.role == Role::Container ||
             owner.role == Role::EntryAddress || owner.role == Role::KeyAddress || owner.role == Role::Callback) {
@@ -1081,15 +1438,49 @@ struct LinkedInterpolation::NumericRun {
         }
     }
 
-    Word intrinsic(uint32_t target, uint32_t member, Arguments& args) {
+    Word intrinsic(uint32_t target, uint32_t member, Arguments& args, uint32_t width) {
+        Word enum_out;
+        if (enum_service(target, member, args, width, enum_out)) return enum_out;
         auto a = args[0];
         const auto b = args[1];
         const auto c = args[2];
         switch (target) {
-        case 0x06001321: case 0x06003e0e: case 0x06003e2f: case 0x06003e38:
-        case 0x06004d1b: case 0x06007aa3: case 0x06008106: case 0x06008107: case 0x06008178:
+        case 0x06001321:
+            if (b.role == Role::HexClosure && c.role == Role::MethodPointer && c.id == 0x0a00012e)
+                return {Role::HexDelegate, b.bits, c.id};
+            return pool_service(target, args);
+        case 0x06003e00:
+            if (a.role == Role::GenericCacheAddr) {
+                auto& slot_val = pool().type_caches.at(a.id).generic_cache;
+                const auto previous = slot_val;
+                if (previous.role == c.role && previous.id == c.id) slot_val = b;
+                return previous;
+            }
+            if (a.role == Role::Slot && (value(a).role == Role::Null || value(a).role == Role::EnumInfoObj) &&
+                (b.role == Role::EnumInfoObj || b.role == Role::Null)) {
+                const auto previous = value(a);
+                if (previous.role == c.role && previous.id == c.id) destination(a) = b;
+                return previous;
+            }
+            return pool_service(target, args);
+        case 0x06008106:
+            if (a.role == Role::Type) return number(pool().type_hashes[a.id]);
+            return pool_service(target, args);
+        case 0x06008107:
+            if (a.role == Role::StackHandle && a.slot && a.slot->role == Role::Type) {
+                auto& h = pool().type_hashes[a.slot->id];
+                if (!h) h = (++pool().next_handle) * 2654435761u | 1u;
+                return number(h);
+            }
+            return pool_service(target, args);
+        case 0x06008178:
+            if (a.role == Role::Table && a.id != bool_type && a.id != byte_type)
+                return number(core_cor_element_type(a.id));
+            return pool_service(target, args);
+        case 0x06003e0e: case 0x06003e2f: case 0x06003e38:
+        case 0x06004d1b: case 0x06007aa3:
         case 0x0600008f: case 0x060000bd: case 0x060000be: case 0x060000ce:
-        case 0x06000144: case 0x0600014a: case 0x06000553: case 0x06003e00: case 0x06007ad2:
+        case 0x06000144: case 0x0600014a: case 0x06000553: case 0x06007ad2:
             return pool_service(target, args);
         case 0x06000965: {
             // String.FastAllocateString(MethodTable*, nint) is an InternalCall.
@@ -1103,7 +1494,7 @@ struct LinkedInterpolation::NumericRun {
             // Materialize only the current checked span. A number builder
             // may have moved from localloc into an active pool lease.
             require((method == 0x06001e8a || method == 0x06001ce8) && b.role == Role::Span &&
-                    b.scale == 2 && (scratch(b.id) || (method == 0x06001ce8 && pooled(b.id))));
+                    b.scale == 2 && (scratch(b.id) || pooled(b.id)));
             if (!b.count) return text_value(strings.create({}));
             const auto bytes = uint64_t{b.count} * 2;
             const auto source = read(pointer(b), bytes);
@@ -1126,18 +1517,31 @@ struct LinkedInterpolation::NumericRun {
             copy(a, b, c.bits);
             return {};
         case 0x060007f3: {
-            require(a.role == Role::Field && (a.id == count_digits_data || a.id == wide_thresholds));
+            require(a.role == Role::Field &&
+                    (a.id == count_digits_data || a.id == wide_thresholds || a.id == primes_data));
             const auto& data = graph.initializers_.at(a.id);
-            destination(b) = {Role::Pointer, 0, a.id};
+            destination(b) = {Role::Pointer, 0, a.id, 0, a.id == primes_data ? 4u : 1u};
             destination(c) = number(static_cast<uint32_t>(data.size()));
             return number(1);
         }
         case 0x06008361:
+            if (member == 0x2b001195) {
+                if (a.role == Role::EnumBox) return {Role::EnumData, a.bits, a.id, a.count};
+                require(a.role == Role::IntArray && a.id == enum_cast_cache_id);
+                return {Role::Pointer, 0, enum_cast_cache_id, 0, 4};
+            }
+            if (member == 0x2b000198) {
+                require(a.role == Role::Null || a.role == Role::RuntimeTypeCache);
+                return a;
+            }
             require(a.role == Role::Null || a.role == Role::CharArray);
             return a;
         case 0x06007ba9:
             if (a.role == Role::Spill && member == 0x2b00088e)
                 return {Role::SpillAddress, 0, a.id, a.count};
+            if (a.role == Role::EnumValues) return {Role::Pointer, 0, a.id, 0, a.scale};
+            if (a.role == Role::EnumNames) return {Role::Pointer, 0, a.id, 0, 4};
+            if (a.role == Role::HashBuckets) return {Role::Pointer, 0, a.id, 0, 4};
             if (a.role == Role::CharArray) {
                 require(owner_of(a.id) == a.bits);
                 return {Role::Pointer, 0, a.id, 0, 2};
@@ -1145,36 +1549,59 @@ struct LinkedInterpolation::NumericRun {
             require(a.role == Role::IntArray && scratch(a.id));
             return {Role::Pointer, 0, a.id, 0, 4};
         case 0x0600811b:
+            if (a.role == Role::EnumBox) return table(a.id);
+            if (a.role == Role::Type) return table(runtime_type_token);
+            if (a.role == Role::String) return table(string_core_type);
+            if (a.role == Role::EnumInfoObj || a.role == Role::HashSetObj || a.role == Role::EqComparer)
+                return table(object_core_type);
             require(a.role == Role::Provider && a.id);
             return table(provider_type(a.id));
         case 0x06008158:
-            require(a.role == Role::Table && (a.id == long_type || a.id == ulong_type));
-            return number(8);
+            require(a.role == Role::Table && (a.id == long_type || a.id == ulong_type || a.id == int_type));
+            return number(a.id == int_type ? 4u : 8u);
         case 0x06002e19: case 0x06006c15: case 0x06006c1e:
         case 0x06007833: case 0x06007835: case 0x06008134:
             return number(0);
         case 0x0600835f:
-            if (method == 0x06008383 && a.role == Role::Slot && a.slot) return {Role::SlotPointer, 1};
-            if (method == 0x060083b6 && member == 0x2b00117d) {
-                require(a.role == Role::Slot && (value(a).role == Role::Null || value(a).role == Role::Buckets));
+            if (method == 0x06008383 &&
+                ((a.role == Role::Slot && a.slot) || a.role == Role::GenericCacheAddr ||
+                 (a.role == Role::Pointer && a.id))) return {Role::SlotPointer, 1};
+            if ((method == 0x060083b6 && member == 0x2b00117d) || method == 0x060083b4 ||
+                method == 0x060083bb || method == 0x060083be || method == 0x060083bf) {
+                require(a.role == Role::Slot && a.slot);
                 a.role = Role::SlotPointer;
                 return a;
             }
             require(a.role == Role::Pointer || a.role == Role::ExposedType);
             return a;
         case 0x06008362:
+            if (a.role == Role::EnumAddress) {
+                a.scale = member == 0x2b0000e4 ? 2u : member == 0x2b0000e5 ? 4u :
+                          member == 0x2b0000e6 ? 8u : member == 0x2b00012a ? width : 1u;
+                return a;
+            }
+            if (a.role == Role::TypeCacheFieldAddr || a.role == Role::GenericCacheAddr) return a;
+            if (a.role == Role::MetaSmallBuf) return {Role::Pointer, 0, meta_small_base + a.id, 0, 4};
             if (a.role == Role::Slot) {
+                if (value(a).role == Role::TwoObjects) return {Role::Pointer, 0, two_objects_id, 0, 4};
                 if (member == 0x2b000a6e || member == 0x2b000204) {
-                    require(value(a).role == Role::Null || value(a).role == Role::PartitionSet);
+                    require(value(a).role == Role::Null || value(a).role == Role::PartitionSet ||
+                            value(a).role == Role::EnumInfoObj);
                     return a;
                 }
-                require((method == 0x06008369 && (value(a).role == Role::Span || value(a).role == Role::R8)) ||
+                require((method == 0x06008369 && (value(a).role == Role::Span || value(a).role == Role::R8 ||
+                                                  value(a).role == Role::I8)) ||
                         ((method == 0x06008369 || method == 0x06003e16) && value(a).role == Role::I4));
                 return a;
             }
             if (member == 0x2b000aa9 && a.role == Role::KeyAddress) return a;
             a = pointer(a);
-            a.scale = member == 0x2b000088 ? 8u : member == 0x2b0004b9 ? 2u : 1u;
+            a.scale = member == 0x2b000088 ? (a.id == primes_data ? 4u : 8u) :
+                      member == 0x2b00005f || member == 0x2b000ab5 ? 8u :
+                      member == 0x2b00005c || member == 0x2b000036 || member == 0x2b001204 ||
+                      member == 0x2b000ab3 ? 4u :
+                      member == 0x2b0004b9 || member == 0x2b000058 || member == 0x2b00010a ? 2u :
+                      member == 0x2b00010c ? a.scale : 1u;
             return a;
         case 0x06008363: case 0x06008364: case 0x06008366: case 0x06008367: {
             if (a.role == Role::SpillAddress && member == 0x2b00088f) {
@@ -1182,6 +1609,7 @@ struct LinkedInterpolation::NumericRun {
                 require(index < a.count);
                 return address(pool().references.at(a.id).at(index));
             }
+            if (a.id == enum_cast_cache_id) return a;
             const auto distance = b.role == Role::I4
                 ? static_cast<uint64_t>(static_cast<int32_t>(b.bits)) : b.bits;
             return move(a, distance * (target == 0x06008367 ? 1u : a.scale));
@@ -1197,7 +1625,8 @@ struct LinkedInterpolation::NumericRun {
         case 0x06008379: {
             if (member == 0x2b00121a) {
                 if (method == 0x06008369 && value(a).role == Role::R8) return wide(value(a).bits);
-                require(method == 0x06008369 && (value(a).role == Role::Span || value(a).role == Role::I4));
+                require(method == 0x06008369 && (value(a).role == Role::Span || value(a).role == Role::I4 ||
+                                                 value(a).role == Role::I8));
                 return value(a);
             }
             const auto n = block_size(member);
@@ -1237,6 +1666,10 @@ struct LinkedInterpolation::NumericRun {
         }
         if ((op == 0x58 || op == 0x59) && a.role == Role::Pointer)
             return move(a, op == 0x58 ? b.bits : uint64_t{} - b.bits);
+        if (op == 0x58 && a.role == Role::ConstArrayPtr) {
+            a.bits += b.bits;
+            return a;
+        }
         const bool large = a.role == Role::I8 || b.role == Role::I8 || a.role == Role::Pointer ||
                            a.role == Role::Table;
         const auto x = a.bits;
@@ -1252,12 +1685,18 @@ struct LinkedInterpolation::NumericRun {
             return scalar(static_cast<uint64_t>(left / right), large);
         }
         case 0x5c: require(y != 0); return scalar(x / y, large);
+        case 0x5d: {
+            const int64_t left = large ? static_cast<int64_t>(x) : static_cast<int32_t>(x);
+            const int64_t right = large ? static_cast<int64_t>(y) : static_cast<int32_t>(y);
+            require(right && !(left == (large ? INT64_MIN : INT32_MIN) && right == -1));
+            return scalar(static_cast<uint64_t>(left % right), large);
+        }
         case 0x5e: require(y != 0); return scalar(x % y, large);
         case 0x5f: return scalar(x & y, large);
         case 0x60: return scalar(x | y, large);
         case 0x61: return scalar(x ^ y, large);
         case 0x62:
-            require(a.role == Role::I4 || a.role == Role::I8);
+            require(a.role == Role::I4 || a.role == Role::I8 || a.role == Role::Table);
             return a.role == Role::I4 ? number(static_cast<uint32_t>(x) << (y & 31u)) : wide(x << (y & 63u));
         case 0x63: {
             const auto n = y & (large ? 63u : 31u);
@@ -1265,6 +1704,17 @@ struct LinkedInterpolation::NumericRun {
             return number(static_cast<uint32_t>(static_cast<int32_t>(x) >> n));
         }
         case 0x64: return scalar(x >> (y & (large ? 63u : 31u)), large);
+        case 0xd6: {
+            const int64_t left = large ? static_cast<int64_t>(x) : static_cast<int32_t>(x);
+            const int64_t right = large ? static_cast<int64_t>(y) : static_cast<int32_t>(y);
+            if (!large) {
+                const int64_t sum = left + right;
+                require(sum >= INT32_MIN && sum <= INT32_MAX);
+                return number(static_cast<uint32_t>(sum));
+            }
+            require((right >= 0 && left <= INT64_MAX - right) || (right < 0 && left >= INT64_MIN - right));
+            return wide(static_cast<uint64_t>(left + right));
+        }
         case 0xd9:
             require(!y || x <= UINT64_MAX / y);
             return scalar(x * y, large);
@@ -1376,19 +1826,22 @@ struct LinkedInterpolation::NumericRun {
             case 0x14: push({Role::Null}); break;
             case 0x15: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1b:
             case 0x1c: case 0x1d: case 0x1e: case 0x1f: case 0x20: push(number(operand)); break;
+            case 0x21: push(wide(ins.wide)); break;
             case 0x23: push({Role::R8, ins.wide}); break;
             case 0x25: require(top != 0); push(stack[top - 1]); break;
             case 0x26: pop(); break;
-            case 0x2a:
+            case 0x2a: {
                 require(top <= 1 && (!gate.state || !gate.state->entered()));
                 if (!top) return {};
                 require(stack[0].role != Role::Slot);
+                if (enum_finalize_pending_string(stack[0])) return stack[0];
                 if (stack[0].role == Role::String && stack[0].id == output_id && method != 0x06000966) {
                     require(method == allocating_method);
                     allocating_method = 0;
                     return text_value(pending.publish(strings));
                 }
                 return stack[0];
+            }
             case 0x45: {
                 const auto i = u32(pop());
                 if (i < ins.targets.size()) pc = ins.targets[i];
@@ -1397,8 +1850,14 @@ struct LinkedInterpolation::NumericRun {
             case 0x46: case 0x47: case 0x48: case 0x49: case 0x4a: case 0x4b: {
                 const auto size = op < 0x48 ? 1u : op < 0x4a ? 2u : 4u;
                 auto v = value(pop());
-                if (v.role == Role::Pointer) v = load(v, size);
-                if (v.role == Role::Box) {
+                if (v.role == Role::EnumAddress) {
+                    v = number(static_cast<uint32_t>(enum_bits));
+                } else if (v.role == Role::ConstArrayPtr) {
+                    require(size == 1 && caller_module != nullptr && v.bits < v.count);
+                    v = number(caller_module->image.bytes.at(static_cast<size_t>(v.id) + static_cast<size_t>(v.bits)));
+                } else if (v.role == Role::Pointer) {
+                    v = v.id == enum_cast_cache_id ? number(0) : load(v, size);
+                } else if (v.role == Role::Box) {
                     require(method == primitive.try_format);
                     v = number(static_cast<uint32_t>(v.bits));
                 }
@@ -1411,30 +1870,58 @@ struct LinkedInterpolation::NumericRun {
                 push(number(bits));
                 break;
             }
-            case 0x4c: {
+            case 0x4c: case 0x4d: {
                 const auto source = pop();
                 const auto v = value(source);
-                if (v.role == Role::Box || (source.role == Role::Slot && v.role == Role::I8 &&
-                                            method == graph.entry_.token)) {
-                    require((method == primitive.try_format ||
-                             (source.role == Role::Slot && method == graph.entry_.token &&
-                              graph.entry_.name == "ToString")) &&
-                            (primitive.type == long_type || primitive.type == ulong_type));
+                if (v.role == Role::EnumAddress) {
+                    push(wide(enum_bits));
+                } else if (v.role == Role::Pointer && v.id == enum_cast_cache_id) {
+                    push(wide(0));
+                } else if (v.role == Role::Box || (source.role == Role::Slot && v.role == Role::I8)) {
                     push(wide(v.bits));
+                } else if (op == 0x4d && (v.role == Role::Table || v.role == Role::ConstArrayPtr)) {
+                    push(v);
                 } else push(load(v, 8));
                 break;
             }
             case 0x50: {
                 const auto v = pop();
-                require(v.role == Role::ExposedType);
-                push(object(v.id));
+                if (v.role == Role::ExposedType) push(object(v.id));
+                else if (v.role == Role::GenericCacheAddr) push(pool().type_caches.at(v.id).generic_cache);
+                else if (v.role == Role::I8 && method == 0x06007aaa) push(pool().gc_handles.at(v.bits));
+                else if (v.role == Role::Pointer && v.id == two_objects_id) {
+                    require((v.bits & 3u) == 0 && (v.bits >> 2) < 2u);
+                    push(two_objects[static_cast<size_t>(v.bits >> 2)]);
+                } else if (v.role == Role::Slot && v.slot) push(*v.slot);
+                else fail(3, "invalid interpolation ldind.ref");
                 break;
             }
             case 0x51: {
                 const auto item = pop();
+                const auto dest = pop();
+                if (dest.role == Role::Pointer && dest.id == two_objects_id) {
+                    require((dest.bits & 3u) == 0 && (dest.bits >> 2) < 2u);
+                    two_objects[static_cast<size_t>(dest.bits >> 2)] = item;
+                    break;
+                }
+                if (dest.role == Role::GenericCacheAddr) {
+                    pool().type_caches.at(dest.id).generic_cache = item;
+                    break;
+                }
+                if (dest.role == Role::TypeCacheNameAddr) {
+                    require(item.role == Role::String && item.id);
+                    pool().type_caches.at(dest.id).to_string = item.id;
+                    break;
+                }
+                if (dest.role == Role::Slot && dest.slot &&
+                    (item.role == Role::Type || item.role == Role::String || item.role == Role::Null ||
+                     item.role == Role::EnumInfoObj || item.role == Role::CharArray)) {
+                    *dest.slot = item;
+                    break;
+                }
                 require(item.role == Role::Null ||
                         (method == 0x06003a23 && item.role == Role::CharArray && !item.id && !item.slot));
-                destination(pop()) = item;
+                destination(dest) = item;
                 break;
             }
             case 0x52: case 0x81: {
@@ -1446,7 +1933,20 @@ struct LinkedInterpolation::NumericRun {
                     statics.thread_buckets[dest.id] = static_cast<uint32_t>(data.bits);
                     break;
                 }
-                require(op == 0x52 || operand == generic_parameter || operand == generic_type_parameter);
+                if (op == 0x81 && dest.role == Role::Pointer && is_enum_name_array_id(dest.id)) {
+                    require((dest.bits & 3u) == 0 && (data.role == Role::String || data.role == Role::Null));
+                    const uint32_t sid = data.role == Role::String ? data.id : 0u;
+                    std::memcpy(write(dest, 4), &sid, 4);
+                    break;
+                }
+                if (op == 0x81 && dest.role == Role::Slot && dest.slot &&
+                    (operand == generic_parameter || operand == generic_type_parameter ||
+                     operand == 0x1b000005 || operand == 0x1b000032)) {
+                    *dest.slot = data;
+                    break;
+                }
+                require(op == 0x52 || operand == generic_parameter || operand == generic_type_parameter ||
+                        operand == 0x1b000005 || operand == 0x1b000032);
                 if (op == 0x52 && dest.role == Role::Slot) destination(dest) = number(u32(data) & 0xffu);
                 else store(dest, data, op == 0x52 ? 1u : width);
                 break;
@@ -1463,8 +1963,15 @@ struct LinkedInterpolation::NumericRun {
                 else destination(dest) = number(u32(data));
                 break;
             }
-            case 0x58: case 0x59: case 0x5a: case 0x5b: case 0x5c: case 0x5e: case 0x5f:
-            case 0x60: case 0x61: case 0x62: case 0x63: case 0x64: case 0xd8: case 0xd9: {
+            case 0x55: case 0xdf: {
+                const auto data = pop();
+                const auto dest = pop();
+                if (dest.role == Role::Pointer) store(dest, data, 8);
+                else destination(dest) = wide(data.bits);
+                break;
+            }
+            case 0x58: case 0x59: case 0x5a: case 0x5b: case 0x5c: case 0x5d: case 0x5e: case 0x5f:
+            case 0x60: case 0x61: case 0x62: case 0x63: case 0x64: case 0xd6: case 0xd8: case 0xd9: {
                 const auto b = pop();
                 push(binary(op, pop(), b));
                 break;
@@ -1475,7 +1982,14 @@ struct LinkedInterpolation::NumericRun {
                 push(scalar(uint64_t{} - v.bits, v.role == Role::I8));
                 break;
             }
-            case 0x66: push(number(~u32(pop()))); break;
+            case 0x66: {
+                const auto v = pop();
+                require(v.role == Role::I4 || v.role == Role::I8);
+                push(v.role == Role::I8 ? wide(~v.bits) : number(~u32(v)));
+                break;
+            }
+            case 0x67: push(number(static_cast<uint32_t>(static_cast<int32_t>(static_cast<int8_t>(u32(pop())))))); break;
+            case 0x68: push(number(static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(u32(pop())))))); break;
             case 0x69: case 0x6d: {
                 const auto v = pop();
                 if (v.role != Role::R8) push(number(u32(v)));
@@ -1505,21 +2019,53 @@ struct LinkedInterpolation::NumericRun {
                 push(v.role == Role::I4 ? wide(v.bits) : v);
                 break;
             }
-            case 0x71:
-                require(operand == generic_parameter || operand == generic_type_parameter);
-                if (method == 0x06003e21) {
-                    const auto item = value(pop());
-                    require(item.role == Role::Null || item.role == Role::PartitionSet);
-                    push(item);
-                } else push(load(pop(), width));
+            case 0x71: {
+                const auto src = pop();
+                if (src.role == Role::EnumAddress) {
+                    const uint32_t sz = width;
+                    uint64_t mask = sz == 1 ? 0xffull : sz == 2 ? 0xffffull : sz == 4 ? 0xffffffffull : ~0ull;
+                    push(scalar(enum_bits & mask, sz == 8));
+                    break;
+                }
+                if (src.role == Role::Pointer && is_enum_name_array_id(src.id)) {
+                    require((src.bits & 3u) == 0);
+                    uint32_t sid = 0;
+                    std::memcpy(&sid, read(src, 4), 4);
+                    push(sid ? text_value(sid) : Word{Role::Null});
+                    break;
+                }
+                if (src.role == Role::Slot && src.slot &&
+                    (src.slot->role == Role::Type || src.slot->role == Role::Null ||
+                     src.slot->role == Role::EnumInfoObj || src.slot->role == Role::PartitionSet ||
+                     src.slot->role == Role::I4 || src.slot->role == Role::I8 ||
+                     src.slot->role == Role::String)) {
+                    push(*src.slot);
+                    break;
+                }
+                require(operand == generic_parameter || operand == generic_type_parameter ||
+                        operand == 0x1b000032 || operand == 0x1b000005);
+                push(load(src, width));
                 break;
+            }
             case 0x72: push(text_value(strings.symbol(graph.literals_.at(operand)))); break;
             case 0x74: case 0x75: {
                 const auto v = pop();
-                if (instance(v, operand)) push(v);
+                if (v.role == Role::Null) push(v);
+                else if (instance(v, operand)) push(v);
                 else if (op == 0x75) push({Role::Null});
                 else fail(3, "invalid interpolation cast");
                 break;
+            }
+            case 0x7a: {
+                const auto err = pop();
+                require(err.role == Role::EnumError);
+                enum_result.exception = err.bits == 1 ? "System.FormatException" :
+                                        err.bits == 2 ? "System.ArgumentNullException" :
+                                                        "System.ArgumentException";
+                enum_result.method = method;
+                enum_result.il = offset;
+                if (observer) observer(graph.image_, target, ins, target, "throw");
+                throw EnumThrow{};
             }
             case 0x7b: case 0x7c: push(field(pop(), operand, op == 0x7c)); break;
             case 0x7d: {
@@ -1530,7 +2076,8 @@ struct LinkedInterpolation::NumericRun {
             case 0x7e: {
                 // The invariant-only execution context has a current culture
                 // and no user-selected thread or process culture overrides.
-                if (operand == 0x04000996) push(provider_value(1));
+                if (const auto ev = enum_static_field(target, ins, depth, width); ev.role != Role::Empty) push(ev);
+                else if (operand == 0x04000996) push(provider_value(1));
                 else if (operand == 0x040003d8) push(number(1));
                 else if (operand == 0x04000381) push(text_value(strings.symbol(u"")));
                 else if (operand == 0x04000c01 || operand == 0x04000c02 || operand == 0x04000264 ||
@@ -1549,8 +2096,13 @@ struct LinkedInterpolation::NumericRun {
                 break;
             case 0x8c: {
                 const auto item = pop();
-                if (operand == generic_type_parameter || operand == 0x1b000005) {
-                    require(item.role == Role::Buckets || item.role == Role::Pool || item.role == Role::Null);
+                if (operand == generic_type_parameter || operand == 0x1b000005 || operand == 0x1b000032) {
+                    if (item.role == Role::I4 || item.role == Role::I8) {
+                        push({Role::Box, item.bits, width});
+                        break;
+                    }
+                    require(item.role == Role::Buckets || item.role == Role::Pool || item.role == Role::Null ||
+                            item.role == Role::EnumInfoObj || item.role == Role::Type || item.role == Role::String);
                     push(item);
                     break;
                 }
@@ -1558,12 +2110,13 @@ struct LinkedInterpolation::NumericRun {
                 // The reference-type instantiation keeps the original String,
                 // including null. Only closed value types need boxing.
                 if (method == 0x06003e21) {
-                    require(item.role == Role::Null || item.role == Role::PartitionSet);
+                    require(item.role == Role::Null || item.role == Role::PartitionSet ||
+                            item.role == Role::EnumInfoObj);
                     push(item);
-                } else if (item.role == Role::String) push(item);
+                } else if (item.role == Role::String || item.role == Role::Type ||
+                           item.role == Role::EnumInfoObj || item.role == Role::Null) push(item);
                 else {
-                    require(item.role == (primitive.type == long_type || primitive.type == ulong_type
-                                           ? Role::I8 : Role::I4));
+                    require(item.role == Role::I4 || item.role == Role::I8);
                     push({Role::Box, item.bits});
                 }
                 break;
@@ -1571,6 +2124,7 @@ struct LinkedInterpolation::NumericRun {
 
             case 0x80: {
                 const auto array = pop();
+                if (enum_set_static_field(operand, array, width)) break;
                 if (operand == 0x04000264 || operand == 0x04000c01 || operand == 0x04000c02 ||
                     (operand >= 0x04000d93 && operand <= 0x04000d95) ||
                     (operand >= 0x040020a4 && operand <= 0x040020a6)) {
@@ -1589,6 +2143,11 @@ struct LinkedInterpolation::NumericRun {
             }
             case 0x8d: {
                 const auto length = u32(pop());
+                Word enum_arr;
+                if (enum_array_create(operand, length, enum_arr)) {
+                    push(enum_arr);
+                    break;
+                }
                 if (operand == 0x02000320 || operand == 0x02000321) {
                     require(length && length <= 27);
                     if (operand == 0x02000320) {
@@ -1633,7 +2192,10 @@ struct LinkedInterpolation::NumericRun {
                 if (array.role == Role::Buckets || array.role == Role::Partitions ||
                     array.role == Role::Rows || array.role == Role::Spill ||
                     array.role == Role::Keys || array.role == Role::Entries ||
-                    array.role == Role::IntArray || array.role == Role::CharArray)
+                    array.role == Role::IntArray || array.role == Role::CharArray ||
+                    array.role == Role::EnumValues || array.role == Role::EnumNames ||
+                    array.role == Role::TypeArray || array.role == Role::HashBuckets ||
+                    array.role == Role::HashEntries)
                     push(wide(array.count));
                 else push(wide(groups(array).size()));
                 break;
@@ -1646,6 +2208,12 @@ struct LinkedInterpolation::NumericRun {
                 else if (array.role == Role::Entries && operand == 0x1b000749) push({Role::EntryAddress, 1, i});
                 else if (array.role == Role::Partitions && operand == 0x02000321)
                     push(address(pool().references.at(array.id).at(i)));
+                else if (array.role == Role::EnumValues)
+                    push({Role::Pointer, uint64_t{i} * array.scale, array.id, 0, array.scale});
+                else if (array.role == Role::HashBuckets && operand == int_type)
+                    push({Role::Pointer, uint64_t{i} * 4, array.id, 0, 4});
+                else if (array.role == Role::HashEntries)
+                    push({Role::HashEntryAddr, i, array.id});
                 else {
                     require(operand == 0x02000320 && array.role == Role::Buckets);
                     push({Role::BucketAddress, 1, i});
@@ -1658,6 +2226,12 @@ struct LinkedInterpolation::NumericRun {
                 if (source.role == Role::Keys) {
                     require(i < pool().keys.size());
                     push(pool().keys[i]);
+                    break;
+                }
+                if (source.role == Role::HashBuckets) {
+                    const auto& ints = pool().int_arrays.at(source.id);
+                    require(i < ints.size());
+                    push(number(static_cast<uint32_t>(ints[i])));
                     break;
                 }
                 const auto& sizes = groups(source);
@@ -1673,6 +2247,18 @@ struct LinkedInterpolation::NumericRun {
                     push(pool().references.at(source.id).at(i));
                     break;
                 }
+                if (source.role == Role::EnumNames) {
+                    const auto& names = pool().enum_name_arrays.at(source.id);
+                    require(i < names.size());
+                    push(names[i] ? text_value(names[i]) : Word{Role::Null});
+                    break;
+                }
+                if (source.role == Role::TypeArray) {
+                    const auto& types = pool().type_arrays.at(source.id);
+                    require(i < types.size());
+                    push(types[i]);
+                    break;
+                }
                 const auto& array = array_data(source);
                 require(i < array.size() && (array[i] != 0 || (source.id == 0 && method == 0x06001b0e)));
                 push(text_value(array[i]));
@@ -1681,7 +2267,14 @@ struct LinkedInterpolation::NumericRun {
             case 0x9e: {
                 const auto item = pop();
                 const auto i = u32(pop());
-                require(pop().role == Role::Keys && i < pool().keys.size() && item.role == Role::I4);
+                const auto dest = pop();
+                if (dest.role == Role::HashBuckets) {
+                    auto& ints = pool().int_arrays.at(dest.id);
+                    require(i < ints.size() && item.role == Role::I4);
+                    ints[i] = static_cast<int32_t>(u32(item));
+                    break;
+                }
+                require(dest.role == Role::Keys && i < pool().keys.size() && item.role == Role::I4);
                 pool().keys[i] = item;
                 break;
             }
@@ -1695,15 +2288,50 @@ struct LinkedInterpolation::NumericRun {
                     pool().references.at(dest.id).at(i) = data;
                     break;
                 }
+                if (dest.role == Role::TypeArray) {
+                    auto& types = pool().type_arrays.at(dest.id);
+                    require(i < types.size() && (data.role == Role::Type || data.role == Role::Null));
+                    types[i] = data;
+                    break;
+                }
                 auto& array = array_data(dest);
                 require((method == number_initializer || (method == 0x06001b7f && dest.id == 0)) &&
                         data.role == Role::String && data.id && data.id != output_id && i < array.size());
                 array[i] = data.id;
                 break;
             }
+            case 0xa3: {
+                const auto i = u32(pop());
+                const auto src = pop();
+                require(src.role == Role::EnumValues && i < src.count);
+                push(load({Role::Pointer, uint64_t{i} * src.scale, src.id, 0, src.scale}, src.scale));
+                break;
+            }
+            case 0xa5: {
+                const auto v = pop();
+                if (v.role == Role::Box) {
+                    require(operand == byte_type || operand == 0x020001c4u || operand == 0x0200016du ||
+                            operand == 0x02000208u || operand == int_type || operand == 0x02000209u ||
+                            operand == long_type || operand == ulong_type || operand == char_type);
+                    push(scalar(v.bits, operand == long_type || operand == ulong_type));
+                    break;
+                }
+                require(operand == generic_type_parameter &&
+                        (v.role == Role::Null || v.role == Role::EnumInfoObj || v.role == Role::Type));
+                push(v);
+                break;
+            }
             case 0xd0: {
-                if (operand == count_digits_data || operand == wide_thresholds) {
+                if (operand == count_digits_data || operand == wide_thresholds || operand == primes_data) {
                     push({Role::FieldHandle, operand, operand});
+                    break;
+                }
+                if (method == 0x06008369 &&
+                    (incoming == 0x2b00012e || incoming == 0x2b00005a || incoming == 0x2b00005d ||
+                     incoming == 0x2b000061 || incoming == 0x2b000525 || incoming == 0x2b00038f)) {
+                    const uint32_t item = width == 1 ? byte_type : width == 2 ? 0x02000208u :
+                                          width == 4 ? int_type : ulong_type;
+                    push({Role::TypeHandle, item, item});
                     break;
                 }
                 if (method == 0x06008369 && width == 8) {
@@ -1718,10 +2346,19 @@ struct LinkedInterpolation::NumericRun {
                     push({Role::TypeHandle, item, item});
                     break;
                 }
+                if (operand == 0x1b000234) { push({Role::TypeHandle, icomparable_storage_type, icomparable_storage_type}); break; }
+                if (operand == 0x1b000895) { push({Role::TypeHandle, generic_sort_helper_type, generic_sort_helper_type}); break; }
+                if (operand == 0x1b00089d) { push({Role::TypeHandle, obj_eq_comparer_type, obj_eq_comparer_type}); break; }
+                if (operand == 0x1b000005 && method == 0x0600a299) {
+                    push({Role::TypeHandle, string_core_type, string_core_type});
+                    break;
+                }
                 const auto type = method == 0x06008170 && incoming == 0x2b0001be && operand == generic_parameter
                     ? graph.methods_.at(0x06000966).owner
-                    : operand == generic_parameter || operand == generic_type_parameter || operand == 0x1b000032
-                        ? type_argument(method, width) : operand;
+                    : method == 0x06008170 && incoming == 0x2b00019c && operand == generic_parameter
+                        ? 0x02000092u
+                        : operand == generic_parameter || operand == generic_type_parameter || operand == 0x1b000032
+                            ? type_argument(method, width) : operand;
                 require(type >> 24 == 2 || (method == 0x06000615 && type == 0x1b000035 && width == 2));
                 push({Role::TypeHandle, type, type});
                 break;
@@ -1739,7 +2376,13 @@ struct LinkedInterpolation::NumericRun {
                 continuation = UINT32_MAX;
                 break;
             case 0xdd: case 0xde: {
-                require(gate.state && body.handlers.size() == 1 && continuation == UINT32_MAX && !top);
+                require(!top);
+                if (method == 0x0600a2a5 || method == 0x06008760 ||
+                    method == 0x06000804 || method == 0x06000890) {
+                    pc = ins.target;
+                    break;
+                }
+                require(gate.state && body.handlers.size() == 1 && continuation == UINT32_MAX);
                 const auto& clause = body.handlers[0];
                 require(pc - 1 >= clause.begin && pc - 1 < clause.end && ins.target >= clause.handler_end);
                 continuation = ins.target;
@@ -1747,49 +2390,99 @@ struct LinkedInterpolation::NumericRun {
                 break;
             }
             case 0xfe06:
-                require(operand == 0x0a0010ed && method == 0x06003a19);
+                require((operand == 0x0a0010ed && method == 0x06003a19) ||
+                        (operand == 0x0a00012e && method == 0x06000509));
                 push({Role::MethodPointer, operand, operand});
                 break;
             case 0xfe0f: push(allocate(pop().bits)); break;
             case 0xfe15:
                 if (method == 0x06004c15 && operand == body.owner) {
-                    require(pop().role == Role::Handler);
-                    handler_array = {Role::Null};
-                    handler_span = {};
-                    position = 0;
+                    const auto recv = pop();
+                    if (recv.role == Role::Handler) {
+                        handler_array = {Role::Null};
+                        handler_span = {};
+                        position = 0;
+                    } else {
+                        require(value(recv).role == Role::ValueBuilder);
+                        vsb_array = {Role::Null};
+                        vsb_span = {};
+                        vsb_pos = 0;
+                    }
                 } else if (operand == 0x1b00000b || operand == 0x1b00007e) destination(pop()) = {Role::Span, 0, 0, 0, 2};
+                else if (operand == 0x1b000093) destination(pop()) = {Role::Span, 0, 0, 0, 8};
                 else if (operand == 0x1b000096) destination(pop()) = {Role::Pointer};
                 else if (operand == 0x0200002e) destination(pop()) = {Role::Processor};
+                else if (operand == 0x020007da) {
+                    require(meta_enum_count < meta_enums.size());
+                    const auto slot_id = meta_enum_count++;
+                    meta_enums[slot_id] = {};
+                    meta_small[slot_id] = {};
+                    destination(pop()) = {Role::MetadataEnum, 1, slot_id};
+                } else if (operand == 0x020007ef) destination(pop()) = {Role::CustomAttrRec, 0, 0, 0};
+                else if (operand == 0x020007d8) destination(pop()) = {Role::ConstArray, 0, 0, 0};
+                else if (operand == 0x020007d9) destination(pop()) = {Role::MetadataToken, 0};
+                else if (operand == 0x020000a7) destination(pop()) = {Role::TypeHandle, 0, 0};
+                else if (operand == 0x1b000760) destination(pop()) = {Role::ListBuilder, 0, 0, 0};
+                else if (operand == 0x02000168) {
+                    two_objects = {Word{Role::Null}, Word{Role::Null}};
+                    destination(pop()) = {Role::TwoObjects, 1, 0};
+                } else if (operand == generic_type_parameter) destination(pop()) = {Role::Null};
+                else if (operand == 0x1b000032) destination(pop()) = scalar(0, width == 8);
+                else if (operand == 0x020000a9) destination(pop()) = {Role::MethodHandleInternal, 0};
                 else fail(5, "unsupported interpolation initobj");
                 break;
             case 0xfe1c:
-                if (method == 0x06008369 && (operand == generic_parameter || operand == 0x1b000032))
+                if (method == 0x06008369 &&
+                    (incoming == 0x2b00012e || incoming == 0x2b00005a || incoming == 0x2b00005d ||
+                     incoming == 0x2b000061 || incoming == 0x2b000525 || incoming == 0x2b00038f))
+                    push(number(width));
+                else if (method == 0x06008369 && (operand == generic_parameter || operand == 0x1b000032))
                     push(number(width == 1 ? 1u : width == 8 ? 8u : 16u));
                 else if (operand == generic_parameter) push(number(width));
+                else if (operand == 0x02000171) push(number(8));
                 else fail(5, "unsupported interpolation sizeof");
                 break;
 
             case 0x28: case 0x6f: case 0x73: {
-                const bool span_string = method == 0x0600058b && operand == 0x060006ef;
+                const bool span_string = (method == 0x0600058b || method == 0x06004c07) && operand == 0x060006ef;
                 const bool read_only_string = ins.constraint == 0x1b00000b && operand == 0x060006ef;
-                const auto id = span_string ? 0x06001e8au : read_only_string ? 0x06001ce8u :
+                const bool enum_prim_string = (method == 0x06000506 || method == 0x06000508) && operand == 0x060006ef;
+                const bool enum_self_string = (method == 0x06000502 || method == 0x06000503) && operand == 0x060006ef;
+                const bool vsb_string = method == 0x06000a02 && operand == 0x060006ef;
+                const bool format_obj_string = method == 0x06004bfd && operand == 0x060006ef;
+                const auto constrained_enum = enum_constrained_op(method, operand, width);
+                uint32_t id = span_string ? 0x06001e8au : read_only_string ? 0x06001ce8u :
+                    enum_prim_string ? primitive_receiver(enum_tag).text[0] :
+                    enum_self_string ? 0x06000501u :
+                    vsb_string ? 0x06004c07u :
+                    constrained_enum ? constrained_enum :
                     operand == 0x0a0007bf && width == 1 ? 0x06000e08u :
                     operand == 0x0a0007c0 && width == 1 ? 0x06000e09u : numeric_target(operand, primitive);
-                if (!id) fail(5, "unsupported interpolation number dependency");
-                const auto& next = definition(graph.image_, id);
-                const auto count = next.parameter_count + ((next.flags & 0x10u) ? 0u : 1u);
+                if (!id && !format_obj_string) fail(5, "unsupported interpolation number dependency");
+                const uint32_t pre_count = format_obj_string ? 1u :
+                    definition(graph.image_, id).parameter_count + ((definition(graph.image_, id).flags & 0x10u) ? 0u : 1u);
                 const bool construct = op == 0x73;
                 Arguments child{};
-                require(count <= child.size() && (!construct || count));
-                for (size_t i = count; i > (construct ? 1u : 0u); --i) child[i - 1] = pop();
+                require(pre_count <= child.size() && (!construct || pre_count));
+                for (size_t i = pre_count; i > (construct ? 1u : 0u); --i) child[i - 1] = pop();
+                if (format_obj_string) {
+                    require(child[0].role == Role::Type || child[0].role == Role::String);
+                    id = child[0].role == Role::Type ? 0x060008a3u : 0x060009c5u;
+                }
+                const auto& next = definition(graph.image_, id);
                 Word instance_value;
                 if (construct) {
-                    instance_value = pool_instance(id);
+                    instance_value = enum_instance(id, width);
+                    if (instance_value.role == Role::Empty) instance_value = pool_instance(id);
                     child[0] = instance_value.role == Role::Empty ? address(instance_value) : instance_value;
                 }
                 if (span_string || read_only_string) {
                     require((read_only_string || ins.constraint == 0x1b000006) && child[0].role == Role::Slot &&
                             value(child[0]).role == Role::Span && value(child[0]).scale == 2);
+                } else if (enum_prim_string) {
+                    require(ins.constraint == generic_parameter && child[0].role == Role::Slot);
+                } else if (enum_self_string || vsb_string || format_obj_string) {
+                    // Checked receiver for Enum::ToString / ValueStringBuilder::ToString / Object::ToString.
                 } else if (operand == 0x060006ef) {
                     require(ins.constraint == generic_parameter);
                     if (primitive.type == bool_type) {
@@ -1798,6 +2491,9 @@ struct LinkedInterpolation::NumericRun {
                         child[0] = value(child[0]);
                         require(child[0].role == Role::String && child[0].id);
                     }
+                } else if ((operand == 0x060006f0 || operand == 0x060006f3) && ins.constraint == generic_type_parameter) {
+                    child[0] = value(child[0]);
+                    require(child[0].role == Role::Type);
                 }
                 if (operand == 0x060015a6)
                     require(child[0].role == Role::Provider && child[0].id && provider_type(child[0].id) == info_type);
@@ -1806,7 +2502,7 @@ struct LinkedInterpolation::NumericRun {
                     require(child[1].role == Role::CharArray && owner_of(child[1].id) == child[1].bits);
                 if (numeric_service(id)) {
                     if (observer) observer(graph.image_, target, ins, next, "service");
-                    const auto v = intrinsic(id, operand, child);
+                    const auto v = intrinsic(id, operand, child, width);
                     if (v.role != Role::Empty) push(v);
                     break;
                 }
@@ -1816,14 +2512,44 @@ struct LinkedInterpolation::NumericRun {
                     child[1].scale = 2;
                 if (operand == 0x0a000130) child[1].scale = 4;
                 if (id == 0x06008369) bitcast_byte_source = operand == 0x2b000a6f;
-                const auto child_width = operand == 0x2b000434 || operand == 0x2b000453 ||
-                    operand == 0x0a000010 || operand == 0x2b00088d ? 1u :
-                    operand == 0x0a0007fb || operand == 0x0a0007fa || operand == 0x0a000130 ? 4u :
-                    operand == 0x2b000235 || operand == 0x2b0000b0 ? 8u : width;
-                auto result = run(next, child, depth - 1, child_width, operand);
+                const auto child_width =
+                    enum_prim_string || id == 0x06000516 || id == 0x060009b8 ||
+                    id == 0x06001f58 || id == 0x06000a02 || id == 0x06004bfd ||
+                    id == 0x06004c11 || id == 0x06004c14 || operand == 0x0a000203 ||
+                    operand == 0x0a0007ab || operand == 0x0a000139 || operand == 0x0a00013a ||
+                    operand == 0x0a000133 || operand == 0x0a00003d || operand == 0x0a00000c ||
+                    operand == 0x0a00000d ? 2u :
+                    operand == 0x2b000434 || operand == 0x2b000453 || operand == 0x0a000010 || operand == 0x2b00088d ||
+                    operand == 0x2b000119 || operand == 0x2b00011a || operand == 0x2b000121 || operand == 0x2b000122 ||
+                    operand == 0x2b000132 || operand == 0x2b000057 || operand == 0x2b0003b4 ? 1u :
+                    operand == 0x2b00011b || operand == 0x2b00011c || operand == 0x2b000123 || operand == 0x2b000124 ||
+                    operand == 0x2b00005b || operand == 0x2b0003b5 || operand == 0x2b00005a || operand == 0x2b000525 ||
+                    operand == 0x2b00038f || operand == 0x2b00083a ? 2u :
+                    operand == 0x0a0007fb || operand == 0x0a0007fa || operand == 0x0a000130 || operand == 0x2b00011d ||
+                    operand == 0x2b00011e || operand == 0x2b000125 || operand == 0x2b000126 || operand == 0x2b000133 ||
+                    operand == 0x2b00005e || operand == 0x2b00005d || operand == 0x2b00049f ||
+                    operand == 0x0a000067 || operand == 0x0a000068 || operand == 0x0a000131 || operand == 0x0a000132 ? 4u :
+                    operand == 0x2b000235 || operand == 0x2b0000b0 || operand == 0x2b00011f || operand == 0x2b000120 ||
+                    operand == 0x2b000127 || operand == 0x2b000128 || operand == 0x2b000062 || operand == 0x2b000061 ||
+                    operand == 0x0a000164 || operand == 0x0a000165 ? 8u :
+                    operand == 0x0a0001f4 ? static_cast<uint32_t>(child[0].bits) : width;
+                Word result;
+                try {
+                    result = run(next, child, depth - 1, child_width, operand);
+                } catch (const EnumThrow&) {
+                    method = target.token;
+                    offset = ins.il;
+                    if (observer) observer(graph.image_, target, ins, next, "unwind");
+                    throw;
+                }
                 if (id == 0x06000966) {
                     require(!allocating_method && result.role == Role::String && result.id == output_id);
                     allocating_method = target.token;
+                    if (target.token == 0x060009b0 || target.token == 0x06000511) {
+                        enum_string_buf.assign(pending.length(), u'\0');
+                        enum_string_mask.assign(size_t{pending.length()} * 2u, 0);
+                        enum_string_written = 0;
+                    }
                 }
                 if (id == 0x06003a16) acquire(result);
                 if (id == 0x06003a17) {
@@ -2189,6 +2915,78 @@ bool LinkedInterpolation::try_format_observed(uint64_t bits, uint32_t provider, 
     run.require(result.role == Role::I4 && written.role == Role::I4 && run.u32(written) <= capacity);
     count = run.u32(written);
     return run.u32(result) != 0;
+}
+
+LinkedInterpolation::EnumResult LinkedInterpolation::enum_text(
+    const Module& caller, uint32_t owner, uint8_t storage, uint64_t bits, uint32_t format, bool has_format,
+    uint32_t provider, bool has_provider, StringPool& strings, NumberStatics& statics, uint64_t& fuel,
+    uint32_t depth, Observer observe, const EnumNameIntern& intern) const {
+    using Role = NumericRun::Role;
+    NumericRun run{*this, strings, fuel, observe, provider, 0, 0, 0, {}, statics};
+    run.method = entry_.token;
+    run.caller_module = &caller;
+    run.enum_intern = &intern;
+    run.enum_owner = owner | 0x80000000u;
+    run.enum_tag = storage;
+    run.enum_bits = bits;
+    run.box_type_id = run.enum_owner;
+    run.box_cor_type = storage;
+    run.require(entry_.type == "System.Enum" && storage >= 4 && storage <= 11);
+    NumericRun::Arguments args{};
+    args[0] = {Role::EnumBox, 1, run.enum_owner, storage};
+    uint32_t arg_index = 1;
+    if (has_format) args[arg_index++] = format ? NumericRun::text_value(format) : NumericRun::Word{Role::Null};
+    if (has_provider) args[arg_index++] = provider ? NumericRun::provider_value(provider) : NumericRun::Word{Role::Null};
+    try {
+        const auto result = run.run(entry_, args, depth, run.enum_width());
+        run.require_released();
+        run.require(!run.allocating_method && result.role == Role::String &&
+                    result.id && result.id != NumericRun::output_id);
+        return {result.id};
+    } catch (const NumericRun::EnumThrow&) {
+        run.require_released();
+        return run.enum_result;
+    }
+}
+
+LinkedInterpolation::EnumResult LinkedInterpolation::enum_format(
+    const Module& caller, uint32_t enum_type_token, bool enum_type_is_caller, bool enum_type_null,
+    const EnumValue& value, uint32_t format, StringPool& strings, NumberStatics& statics, uint64_t& fuel,
+    uint32_t depth, Observer observe, const EnumNameIntern& intern) const {
+    using Role = NumericRun::Role;
+    NumericRun run{*this, strings, fuel, observe, 0, 0, 0, 0, {}, statics};
+    run.method = entry_.token;
+    run.caller_module = &caller;
+    run.enum_intern = &intern;
+    run.require(entry_.token == 0x0600050b);
+    const uint32_t type_id = enum_type_null ? 0u :
+                             enum_type_is_caller ? (enum_type_token | 0x80000000u) : enum_type_token;
+    if (type_id && run.is_caller_enum_type(type_id)) {
+        run.enum_owner = type_id;
+        run.enum_tag = run.caller_enum_tag(type_id);
+    }
+    NumericRun::Word value_word{Role::Null};
+    if (!value.is_null) {
+        const uint32_t val_type = value.is_enum ? (value.owner | 0x80000000u) : value.owner;
+        run.box_type_id = val_type;
+        run.box_cor_type = value.storage;
+        run.enum_bits = value.bits;
+        value_word = {Role::EnumBox, 1, val_type, value.storage};
+    }
+    NumericRun::Arguments args{};
+    args[0] = type_id ? NumericRun::object(type_id) : NumericRun::Word{Role::Null};
+    args[1] = value_word;
+    args[2] = format ? NumericRun::text_value(format) : NumericRun::Word{Role::Null};
+    try {
+        const auto result = run.run(entry_, args, depth, run.enum_tag ? run.enum_width() : 4u);
+        run.require_released();
+        run.require(!run.allocating_method && result.role == Role::String &&
+                    result.id && result.id != NumericRun::output_id);
+        return {result.id};
+    } catch (const NumericRun::EnumThrow&) {
+        run.require_released();
+        return run.enum_result;
+    }
 }
 
 }  // namespace novaclr::vm::typed

@@ -308,6 +308,22 @@ Number DateFormatValues::culture_format(uint64_t receiver, StringPool& strings, 
     return invoke(call, receiver, {}, strings, calendars);
 }
 
+Number DateFormatValues::property_value(std::string_view name, uint64_t receiver, const std::vector<Number>& args,
+                                        StringPool& strings, CalendarValues& calendars) {
+    for (const auto& method : info_methods) {
+        if (method.name != name) continue;
+        uint8_t count = 0;
+        while (count < 2 && method.args[count] != End) ++count;
+        if (count != args.size()) continue;
+        Call call{};
+        call.id = static_cast<uint32_t>(method.op);
+        call.signature.result = stack_type(method.output);
+        call.signature.instance = method.instance;
+        return invoke(call, receiver, args, strings, calendars);
+    }
+    throw StorageError{3, "unknown DateTimeFormatInfo property"};
+}
+
 Number DateFormatValues::invoke(const Call& call, uint64_t receiver, const std::vector<Number>& args,
                                 StringPool& strings, CalendarValues& calendars) {
     using F = InfoOp;
@@ -507,4 +523,82 @@ bool date_only_format_call(const Call& call) {
         return false;
     const auto op = static_cast<Op>(call.id);
     return op == Op::Format || op == Op::TryFormat || op == Op::LongDate || op == Op::ShortDate;
+}
+
+bool dto_format_call(const Call& call) {
+    const auto op = static_cast<Op>(call.id);
+    return call.builtin == Builtin::DateValue && call.owner.kind == Kind::DateTimeOffset &&
+           (op == Op::Format || op == Op::TryFormat);
+}
+
+DtoFormatSnapshot DateFormatValues::dto_snapshot(uint32_t handle, bool culture,
+                                                 StringPool& strings, CalendarValues& calendars) {
+    using F = InfoOp;
+    const auto store = [&](State value) -> uint32_t {
+        if (states_.size() >= 65536) throw StorageError{7, "date format storage exhausted"};
+        states_.push_back(value);
+        return static_cast<uint32_t>(states_.size());
+    };
+    uint32_t resolved = 0;
+    if (culture) {
+        if (handle >= 0x100u && handle <= 0xffffu) {
+            const auto existing = culture_formats_.find(handle);
+            if (existing != culture_formats_.end()) resolved = existing->second;
+            else {
+                resolved = store({(handle & 0x8000u) != 0});
+                culture_formats_[handle] = resolved;
+            }
+        } else {
+            if (!invariant_) invariant_ = store({true});
+            resolved = invariant_;
+        }
+    } else if (!handle) {
+        if (!invariant_) invariant_ = store({true});
+        resolved = invariant_;
+    } else {
+        if (handle > states_.size()) throw StorageError{3, "invalid date format handle"};
+        resolved = handle;
+    }
+
+    auto& state = states_[static_cast<size_t>(resolved - 1)];
+    auto& values = state.values;
+    const auto prop = [&](F key) { return info_property(key, values, strings); };
+
+    DtoFormatSnapshot snap{};
+    snap.handle = resolved;
+    snap.short_date = prop(F::ShortDate);
+    snap.long_date = prop(F::LongDate);
+    snap.short_time = prop(F::ShortTime);
+    snap.long_time = prop(F::LongTime);
+    snap.full_pattern = values[info_index(F::FullPattern)];
+    snap.month_day = prop(F::MonthDay);
+    snap.year_month = prop(F::YearMonth);
+    snap.date_separator = prop(F::DateSeparator);
+    snap.time_separator = prop(F::TimeSeparator);
+    snap.am_designator = prop(F::AM);
+    snap.pm_designator = prop(F::PM);
+    snap.days = prop(F::Days);
+    snap.abbreviated_days = prop(F::AbbreviatedDays);
+    snap.months = prop(F::Months);
+    snap.abbreviated_months = prop(F::AbbreviatedMonths);
+    snap.genitive_months = prop(F::MonthGenitive);
+    snap.genitive_abbreviated_months = prop(F::AbbreviatedGenitive);
+    snap.era_names = string_array(strings, {strings.create(u"A.D.")});
+    snap.calendar_type = state.calendar ? calendars.system(state.calendar) : 1u;
+
+    const auto& months = strings.array(snap.months);
+    const auto& gen_months = strings.array(snap.genitive_months);
+    const auto& abbr_months = strings.array(snap.abbreviated_months);
+    const auto& gen_abbr = strings.array(snap.genitive_abbreviated_months);
+    bool use_genitive = false;
+    for (size_t i = 0; i < months.size() && i < gen_months.size(); ++i) {
+        if (!strings.equal(months[i], gen_months[i])) { use_genitive = true; break; }
+    }
+    if (!use_genitive) {
+        for (size_t i = 0; i < abbr_months.size() && i < gen_abbr.size(); ++i) {
+            if (!strings.equal(abbr_months[i], gen_abbr[i])) { use_genitive = true; break; }
+        }
+    }
+    snap.format_flags = use_genitive ? 1u : 0u;
+    return snap;
 }

@@ -2,6 +2,7 @@
     // owning array, so neither a managed byref nor a host pointer spans a call.
     uint32_t array_extent() const {
         if (vector_i32) return static_cast<uint32_t>(vector_i32->size());
+        if (raw_ints) return static_cast<uint32_t>(raw_ints->size());
         if (!receiver) return 0;
         if (plan.element != E::I4 && !stores) throw StorageError{3, "missing reverse array stores"};
         switch (plan.lane) {
@@ -25,6 +26,7 @@
 
     uint64_t load(uint32_t index) const {
         if (vector_i32) return static_cast<uint32_t>(vector_i32->at(index));
+        if (raw_ints) return static_cast<uint32_t>((*raw_ints)[index]);
         if (!array) {
             const auto& words = lists->items(receiver, static_cast<uint8_t>(plan.element));
             if (plan.element != E::R8) return static_cast<uint32_t>(words[index]);

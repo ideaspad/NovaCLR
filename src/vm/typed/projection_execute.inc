@@ -11,8 +11,11 @@
 
     bool bound_list() const noexcept {
         if (graph.value_cursor) return input.source == SpanSource::List;
+        const auto* idx = graph.indexes ? graph.indexes.get()
+                                        : (projection && projection->program->indexes
+                                               ? projection->program->indexes.get() : nullptr);
         return input.list.identity && (projection ? projection->list_id == input.list.identity
-                                                 : (graph.direct.caller || graph.indexes) && input.source == SpanSource::List);
+                                                 : (graph.direct.caller || idx) && input.source == SpanSource::List);
     }
 
     // The interface call boxes the enumerator initialized by List.GetEnumerator.
@@ -67,16 +70,34 @@
                slot->second.method == &f.method;
     }
 
+    bool in_contains_override(const SequenceFrame& f) const {
+        if (!graph.contains_lookup || !graph.contains_plan || !projection) return false;
+        if (projection->initial.skip_take_list && f.method.type == "System.Linq.Enumerable+IListSkipTakeIterator`1")
+            return true;
+        const auto slot = graph.contains_plan->overrides.find(projection->initial.owner);
+        return slot != graph.contains_plan->overrides.end() && slot->second.method == &f.method;
+    }
+
+    bool in_slice_move(const SequenceFrame& f) const {
+        return projection && projection->initial.skip_take_list &&
+               (f.method.type == "System.Linq.Enumerable+IListSkipTakeIterator`1" ||
+                f.method.type == "System.Linq.Enumerable+IListSkipTakeSelectIterator`2");
+    }
+
     // A predicate may resize or clear the list before the next index.
     // The closed CoreLib reader owns the bounds check and the full
     // ThrowHelper chain. No view into a prior backing array survives here.
     void list_index(SequenceFrame& f, const Instruction& ins, const Edge& edge, uint32_t depth) {
-        f.require(bound_list() && input.list.storage && graph.indexes && graph.indexes->reader);
+        const auto* idx = graph.indexes ? graph.indexes.get()
+                                        : (projection && projection->program->indexes
+                                               ? projection->program->indexes.get() : nullptr);
+        f.require(bound_list() && input.list.storage && idx && idx->reader);
         if (projection) {
             const auto& fields = projection->initial;
-            f.require(in_endpoint_override(f) && fields.list && fields.selector && !fields.predicate);
+            f.require((in_endpoint_override(f) && fields.list && fields.selector && !fields.predicate) ||
+                      (in_contains_override(f) && fields.list) || in_slice_move(f));
         }
-        const auto& reader = *graph.indexes->reader;
+        const auto& reader = *idx->reader;
         const auto index = f.i4();
         f.require(f.pop(Tag::Source).bits && edge.method == &reader.target());
         const Activation active(input, reader.function());
@@ -90,9 +111,12 @@
     }
 
     void array_bounds(SequenceFrame& f, const Instruction& ins, const Edge& edge, uint32_t depth) {
-        f.require(graph.indexes && graph.indexes->reader && &f.image == &graph.core.image &&
-                  edge.method == graph.indexes->reader->exception_helper());
-        const auto& reader = *graph.indexes->reader;
+        const auto* idx = graph.indexes ? graph.indexes.get()
+                                        : (projection && projection->program->indexes
+                                               ? projection->program->indexes.get() : nullptr);
+        f.require(idx && idx->reader && &f.image == &graph.core.image &&
+                  edge.method == idx->reader->exception_helper());
+        const auto& reader = *idx->reader;
         interp::Options options;
         options.budget = fuel;
         options.max_depth = depth;
@@ -149,8 +173,17 @@
             args[0] = {Tag::ListAddress, 0};
         } else {
             const auto& name = edge.method->name;
-            args[0] = f.pop(name == "GetEnumerator" || name == "get_Count" ? Tag::Source : Tag::ListAddress);
-            f.require(args[0].bits != 0);
+            if (name == "GetEnumerator" || name == "get_Count") {
+                args[0] = f.pop(Tag::Source);
+                f.require(args[0].bits != 0);
+            } else if (!f.stack.empty() && f.stack.back().kind == Tag::Local && graph.contains_lookup) {
+                const auto loc = f.pop(Tag::Local).bits;
+                f.require(f.local(loc).kind == Tag::ListValue);
+                args[0] = {Tag::ListAddress, 0};
+            } else {
+                args[0] = f.pop(Tag::ListAddress);
+                f.require(args[0].bits != 0);
+            }
         }
         const auto result = run(*edge.local, args, depth - 1);
         if (construct) {
@@ -203,11 +236,26 @@
     void iterator_field(SequenceFrame& f, uint32_t op, Operation field) {
         const auto data = op == 0x7d ? f.take() : Slot{};
         const auto id = f.pop(Tag::Iterator).bits;
+        if (id == 5 && created_partition && op == 0x7d && field == Op::IteratorThread) {
+            f.require(data.kind == Tag::Integer);
+            return;
+        }
         auto& object = fields(f, id);
         const auto current_tag = projection->program->wide() ? Tag::Wide : Tag::Integer;
         const bool current_nullable = projection->program->nullable;
         f.require(id != 3 || (op == 0x7b && (field == Op::IteratorSource || field == Op::IteratorPredicate ||
-                                              field == Op::IteratorSelector)));
+                                              field == Op::IteratorSelector || field == Op::SkipTakeMin ||
+                                              field == Op::SkipTakeMax)));
+        if (field == Op::SkipTakeMin || field == Op::SkipTakeMax) {
+            if (op == 0x7b) {
+                f.number(field == Op::SkipTakeMin ? object.min_index : object.max_index);
+            } else {
+                f.require(op == 0x7d && data.kind == Tag::Integer);
+                if (field == Op::SkipTakeMin) object.min_index = static_cast<int32_t>(data.bits);
+                else object.max_index = static_cast<int32_t>(data.bits);
+            }
+            return;
+        }
         if (field == Op::ListCursor) {
             f.require(id == current_iterator && id && object.list);
             if (op == 0x7c) f.push({Tag::ListAddress, id});
@@ -231,7 +279,7 @@
                 else f.push({current_tag, object.current.value_or(0)});
                 return;
             case Op::IteratorSource:
-                if (object.nested) f.push({Tag::Iterator, object.source ? 3u : 0u});
+                if (object.nested) f.push({Tag::Iterator, object.source ? (id == 3 && graph.is_slice() ? 4u : 3u) : 0u});
                 else f.push({Tag::Source, object.source ? 1u : 0u});
                 return;
             case Op::IteratorPredicate: f.push({Tag::Predicate, object.predicate}); return;
@@ -255,6 +303,19 @@
             object.current = !current_nullable || data.present ? OptionalInteger(data.bits) : std::nullopt;
             break;
         case Op::IteratorSource:
+            if (object.skip_take_enum) {
+                if (data.kind == Tag::Iterator) {
+                    f.require(data.bits == 3 || data.bits == 4);
+                    object.nested = true;
+                    object.fused_upstream = data.bits == 4;
+                    object.source = true;
+                } else {
+                    f.require(data.kind == Tag::Source);
+                    object.nested = false;
+                    object.source = data.bits != 0;
+                }
+                break;
+            }
             f.require(object.nested ? data.kind == Tag::Iterator && data.bits == 3 : data.kind == Tag::Source);
             object.source = data.bits != 0;
             break;
@@ -267,7 +328,7 @@
             object.selector = data.bits;
             break;
         case Op::IteratorCursor:
-            f.require(data.kind == Tag::Cursor && (object.small || object.nested) && data.bits <= 2);
+            f.require(data.kind == Tag::Cursor && (object.small || object.nested || object.skip_take_enum) && data.bits <= 2);
             object.cursor = static_cast<uint32_t>(data.bits);
             break;
         default: f.fail(3, "invalid iterator field store");
@@ -406,9 +467,13 @@
         const auto& slots = projection->program->iterator;
         // Only the wrapper's verified interface calls target the upstream
         // iterator. A nonvirtual call to base.Dispose stays on this receiver.
-        if (projection->upstream && slots.nested_move && slots.nested_dispose &&
-            (slots.nested_move->fn.method == &f.method || slots.nested_dispose->fn.method == &f.method ||
-             in_endpoint_override(f)) &&
+        const bool from_wrapper =
+            (slots.nested_move && slots.nested_dispose &&
+             (slots.nested_move->fn.method == &f.method || slots.nested_dispose->fn.method == &f.method)) ||
+            (projection->initial.skip_take_enum &&
+             f.method.type == "System.Linq.Enumerable+IEnumerableSkipTakeIterator`1") ||
+            in_endpoint_override(f) || in_contains_override(f);
+        if (projection->upstream && from_wrapper &&
             (edge.op == Op::GetEnumerator || edge.op == Op::MoveNext ||
              edge.op == Op::Current || edge.op == Op::Dispose)) {
             if (!inner) {
@@ -427,10 +492,16 @@
     bool iterator_slot(SequenceFrame& f, const Instruction& ins, const Edge& edge, uint32_t depth, bool nested) {
         const bool cloning = edge.op == Op::Clone;
         const auto& slots = projection->program->iterator;
+        const auto* slice = projection->program->slice_plan.get();
         const Body* body = nullptr;
         uint32_t id = current_iterator;
-        const auto implementation = [&](bool copy) {
+        const auto implementation = [&](bool copy) -> const Body* {
             const auto& object = fields(f, id);
+            if (object.skip_take_enum && slice) return copy ? slice->enum_clone : slice->enum_move;
+            if (object.skip_take_list && slice) {
+                if (object.selector) return copy ? slice->select_clone : slice->select_move;
+                return copy ? slice->list_clone : slice->list_move;
+            }
             if (object.nested) return copy ? slots.nested_clone : slots.nested_move;
             if (object.small) return copy ? slots.small_clone : slots.small_move;
             if (object.list) {
@@ -444,13 +515,21 @@
             id = static_cast<uint32_t>(f.pop(Tag::Iterator).bits);
             body = implementation(true);
         } else if (edge.op == Op::GetEnumerator) {
-            f.require(!opened() && (nested ? f.pop(Tag::Iterator).bits == 3 : f.pop(Tag::Source).bits != 0));
+            const auto src = f.take();
+            f.require(!opened() && (nested ? src.kind == Tag::Iterator && src.bits == 3
+                                           : (src.kind == Tag::Source ||
+                                              (graph.contains_lookup && src.kind == Tag::Iterator)) &&
+                                             src.bits != 0));
             id = 1;
             body = slots.open;
         } else if (edge.op == Op::Current || edge.op == Op::MoveNext || edge.op == Op::Dispose) {
             f.require(id && f.pop(Tag::Cursor).bits == id);
             if (edge.op == Op::Current) body = slots.current;
-            else if (edge.op == Op::Dispose) body = fields(f, id).nested ? slots.nested_dispose : slots.dispose;
+            else if (edge.op == Op::Dispose) {
+                const auto& object = fields(f, id);
+                body = (object.skip_take_enum && slice) ? slice->enum_dispose
+                     : object.nested ? slots.nested_dispose : slots.dispose;
+            }
             else body = implementation(false);
         } else return false;
         f.require(body && ins.op == 0x6f && body->fn.origin == &graph.linq.image);

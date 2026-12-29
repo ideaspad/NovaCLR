@@ -475,18 +475,37 @@ bool bind_array_view(const BindingRequest& request, Call& result) {
     return false;
 }
 
-// Match both the element kind and its canonical local TypeDefOrRefEncoded.
-// A MemberRef must not substitute a base class or a similarly shaped struct.
-static bool matrix_named_element(Shape& shape, Type element) {
-    const auto coded = (element.token & 0xffffffu) << 2;
-    const uint8_t tag = element.kind == Kind::Object ? 0x12 : 0x11;
-    if (!shape.take({tag})) return false;
+static bool take_coded_token(Shape& shape, uint32_t token) {
+    const uint32_t tag = (token >> 24) == 1 ? 1u : 0u;
+    const auto coded = ((token & 0xffffffu) << 2) | tag;
     if (coded < 0x80) return shape.take({static_cast<uint8_t>(coded)});
     if (coded < 0x4000) {
         return shape.take({static_cast<uint8_t>(0x80u | (coded >> 8)), static_cast<uint8_t>(coded)});
     }
     return shape.take({static_cast<uint8_t>(0xc0u | (coded >> 24)), static_cast<uint8_t>(coded >> 16),
                        static_cast<uint8_t>(coded >> 8), static_cast<uint8_t>(coded)});
+}
+
+static bool take_closed_arg(Shape& shape, uint8_t tag) {
+    if (tag == 29u) return shape.take({0x1d, 0x08});
+    return tag != 0 && shape.take({tag});
+}
+
+// Match both the element kind and its canonical TypeDefOrRefEncoded / GenericInst.
+// A MemberRef must not substitute a base class, another assembly, or a wrong arg.
+static bool matrix_named_element(Shape& shape, Type element) {
+    if (element.kind == Kind::Struct && closed_identity(element.token) && !closed_rank(element.token)) {
+        if (!shape.take({0x15, 0x11}) || !take_coded_token(shape, closed_definition(element.token)))
+            return false;
+        if (closed_pair_value(element.token)) {
+            return shape.take({2}) &&
+                   take_closed_arg(shape, closed_pair_arg_tag(closed_pair_arg0(element.token))) &&
+                   take_closed_arg(shape, closed_pair_arg_tag(closed_pair_arg1(element.token)));
+        }
+        return shape.take({1}) && take_closed_arg(shape, static_cast<uint8_t>((element.token >> 19) & 31u));
+    }
+    const uint8_t tag = element.kind == Kind::Object ? 0x12 : 0x11;
+    return shape.take({tag}) && take_coded_token(shape, element.token);
 }
 
 static bool bind_rectangular(const BindingRequest& request, Call& result) {
@@ -497,7 +516,8 @@ static bool bind_rectangular(const BindingRequest& request, Call& result) {
     if (name != ".ctor" && name != "Get" && name != "Set" && name != "Address") return false;
     Shape spec(request.module, t.blob(t.get(27, row, 0)));
     if (!spec.take({0x14, 8}) && !spec.take({0x14, 10}) && !spec.take({0x14, 11}) &&
-        !spec.take({0x14, 0x11}) && !spec.take({0x14, 0x12}) && !spec.take({0x14, 0x1c})) return false;
+        !spec.take({0x14, 0x11}) && !spec.take({0x14, 0x12}) && !spec.take({0x14, 0x15}) &&
+        !spec.take({0x14, 0x1c})) return false;
     const auto owner = request.module.type(0x1b000000u | row);
     const auto value_rank = struct_matrix_rank(owner);
     if (!rectangular_type(owner) && !value_rank) return false;

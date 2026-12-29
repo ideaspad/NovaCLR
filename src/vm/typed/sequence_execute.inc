@@ -222,22 +222,36 @@
         if (graph.counts() && !graph.checks_presence())
             return source.kind == Kind::Object || source.kind == Kind::IntList;
         const bool element = graph.index_kind() != Kind::Void;
-        if (element && source.kind == Kind::Object) return true;
+        if ((element || graph.is_contains() || graph.is_slice()) && source.kind == Kind::Object) return true;
         if (graph.projects()) {
             if (source.kind == Kind::IntList) return true;
             if (source.kind != Kind::IntEnumerable) return false;
             const auto parent = int_projections_.find(source.bits);
-            return parent != int_projections_.end() && graph.accepts_filter(*parent->second);
+            if (parent != int_projections_.end()) return graph.accepts_filter(*parent->second);
+            if (!graph.is_slice()) return false;
+            const auto node = int_queries_.get(source.bits);
+            const bool repeat = node.op == LinqOp::Repeat;
+            if (!repeat && node.op != LinqOp::Range) return false;
+            const auto count = Value::from(node.argument);
+            const auto first = Value::from(node.source);
+            if (first.kind != Kind::I32 || count.kind != Kind::I32 || !count.bits)
+                site.error(3, "invalid generated sequence");
+            partition = SequencePartition{repeat, first.bits, repeat ? count.bits : first.bits + count.bits};
+            return true;
         }
         // TryGetLast tests OrderedIterator and IList before enumeration.
         // Admit only receivers whose actual interface set is represented.
-        if (!graph.indexed() || source.kind == Kind::Object || source.kind == Kind::IntList) return true;
+        if (!graph.indexed() && !graph.is_contains()) return true;
+        if (source.kind == Kind::Object || source.kind == Kind::IntList) return true;
         if (source.kind != Kind::IntEnumerable) return false;
         const auto projection = int_projections_.find(source.bits);
-        if (projection != int_projections_.end())
+        if (projection != int_projections_.end()) {
+            if (graph.is_contains()) return graph.accepts_contains(*projection->second);
             return !element && (graph.has_predicate() || graph.accepts_first(*projection->second) ||
                                 graph.accepts_single(*projection->second));
-        if (!element && !graph.has_predicate() && !graph.checks_presence() && !graph.single_lookup()) return false;
+        }
+        if (!element && !graph.has_predicate() && !graph.checks_presence() &&
+            !graph.single_lookup() && !graph.is_contains()) return false;
         const auto node = int_queries_.get(source.bits);
         const bool repeat = node.op == LinqOp::Repeat;
         if (!repeat && node.op != LinqOp::Range) return false;
@@ -245,9 +259,9 @@
         const auto first = Value::from(node.source);
         if (first.kind != Kind::I32 || count.kind != Kind::I32 || !count.bits)
             site.error(3, "invalid generated sequence");
-        // Any without a predicate reads only the generator fields through
-        // ICollection<T>.Count. It neither indexes nor walks the sequence.
-        if (!graph.checks_presence() && count.bits > (1u << 20) && (element || graph.single_lookup() || args.at(1).bits))
+        // Any and Contains can inspect a generator without walking it.
+        if (count.bits > (1u << 20) && (element || graph.single_lookup() ||
+                                       (graph.has_predicate() && args.at(1).bits)))
             site.error(7, "generated sequence limit");
         // The end of a range containing Int32.MaxValue wraps in the CLI field.
         partition = SequencePartition{repeat, first.bits, repeat ? count.bits : first.bits + count.bits};
@@ -267,6 +281,14 @@
         LongSequenceView long_view;
         SequenceInput input;
         input.partition = partition;
+        input.list_store = &int_lists_;
+        input.array_store = &storage_;
+        input.caller_plan = &plan_;
+        input.array_statics = state_.arrays.get();
+        if (graph.is_contains() || graph.is_slice()) {
+            if (args.at(1).kind != Kind::I32) site.error(3, "wrong sequence integer argument");
+            input.argument = args[1].integer();
+        }
         if (graph.index_kind() != Kind::Void) {
             if (args.at(1).kind != graph.index_kind()) site.error(3, "wrong sequence index");
             input.index = args[1].bits;
@@ -278,7 +300,7 @@
 #ifdef NOVACLR_BCL_AUDIT
         SequenceServiceSite callback_site;
         if (arg.kind == Kind::Object || arg.kind == Kind::IntEnumerable || arg.kind == Kind::QueryNumbers ||
-            graph.has_selector() || graph.nullable())
+            graph.has_selector() || graph.nullable() || graph.is_contains() || graph.is_slice())
             input.callback_site = &callback_site;
 #endif
         if (graph.writes_count()) {
@@ -286,27 +308,47 @@
             if (address.kind != Kind::ByRef || address.read_only) site.error(3, "invalid count result address");
             input.store_count = [&, address](int32_t count) { write(address, Value::number(count), site); };
         }
-        if ((graph.index_kind() != Kind::Void || graph.counts() || graph.single_lookup()) &&
-            arg.kind == Kind::Object && arg.bits) {
-            const auto* slots = local_cursor::find(plan_, storage_.type(arg.bits));
+        const auto attach_user_object = [&](Value obj, bool want_contains, bool want_indexed) {
+            const auto* slots = local_cursor::find(plan_, storage_.type(obj.bits));
             if (!slots) site.error(3, "unbound element cursor");
-            if (slots->count(local_cursor::Count) && (!graph.single_lookup() || slots->count(local_cursor::Item))) {
+            if (want_contains && slots->count(local_cursor::Contains)) {
+                const auto target = slots->at(local_cursor::Contains);
+                input.collection_contains = [&, obj, target](int32_t needle) {
+                    Storage::CallbackRoot root(storage_, obj.bits);
+                    const auto value = sequence_callback(target, {obj, Value::number(needle)}, site,
+                                                         input.callback_site);
+                    if (value.kind != Kind::I32) site.error(3, "wrong collection contains");
+                    return value.integer();
+                };
+            }
+            if (want_indexed && slots->count(local_cursor::Count) &&
+                (!graph.single_lookup() || slots->count(local_cursor::Item))) {
                 const auto getter = slots->at(local_cursor::Count);
-                input.collection_count = [&, arg, getter] {
-                    Storage::CallbackRoot root(storage_, arg.bits);
-                    const auto value = sequence_callback(getter, {arg}, site, input.callback_site);
+                input.collection_count = [&, obj, getter] {
+                    Storage::CallbackRoot root(storage_, obj.bits);
+                    const auto value = sequence_callback(getter, {obj}, site, input.callback_site);
                     if (value.kind != Kind::I32) site.error(3, "wrong collection count");
                     return value.integer();
                 };
             }
-            if (!graph.counts() && slots->count(local_cursor::Item)) {
+            if (want_indexed && !graph.counts() && slots->count(local_cursor::Item)) {
                 const auto getter = slots->at(local_cursor::Item);
-                input.collection_item = [&, arg, getter](int32_t index) {
-                    Storage::CallbackRoot root(storage_, arg.bits);
-                    const auto value = sequence_callback(getter, {arg, Value::number(index)}, site, input.callback_site);
+                input.collection_item = [&, obj, getter](int32_t index) {
+                    Storage::CallbackRoot root(storage_, obj.bits);
+                    const auto value = sequence_callback(getter, {obj, Value::number(index)}, site,
+                                                         input.callback_site);
                     if (value.kind != Kind::I32) site.error(3, "wrong list item");
                     return value.integer();
                 };
+            }
+        };
+        if (arg.kind == Kind::Object && arg.bits) {
+            if (graph.is_contains()) {
+                attach_user_object(arg, true, false);
+            } else if (graph.is_slice()) {
+                attach_user_object(arg, false, true);
+            } else if (graph.index_kind() != Kind::Void || graph.counts() || graph.single_lookup()) {
+                attach_user_object(arg, false, true);
             }
         }
         // All three delegates enter through the actual Func.Invoke site. Copy
@@ -338,6 +380,7 @@
         // graph. Rebuild the borrowed accessors on each call and reentry.
         const auto attach_array = [&](Value array) {
             if (array.kind != Kind::Array || !array.bits) site.error(3, "invalid projection array");
+            input.array_id = array.bits;
             input.array_length = static_cast<uint32_t>(storage_.length(array.bits));
             input.array_item = [this, array](uint32_t index) {
                 return storage_.element(array.bits, static_cast<int32_t>(index));
@@ -346,39 +389,54 @@
         input.statics = &heap_.sequence_statics;
         input.thread_id = [] { return AppDomainState::managed_thread_id(); };
         input.lookup_switch = [this](const std::u16string& name) { return lookup_switch(name); };
+        Value backing_root{};
         const auto attach_source = [&](Value source) {
             while (source.kind == Kind::IntEnumerable) {
                 const auto found = int_projections_.find(source.bits);
                 if (found == int_projections_.end()) site.error(3, "invalid upstream sequence");
                 if (graph.projects() && !input.upstream) input.upstream = found->second;
                 const auto node = int_queries_.get(source.bits);
-                if (node.op != LinqOp::Where && node.op != LinqOp::Select)
+                if (node.op == LinqOp::Where || node.op == LinqOp::Select) {
+                    input.listeners.push_back({node.op == LinqOp::Where, scalar(Value::from(node.argument))});
+                } else if (node.op != LinqOp::Skip && node.op != LinqOp::Take) {
                     site.error(3, "unexpected projection");
-                input.listeners.push_back({node.op == LinqOp::Where, scalar(Value::from(node.argument))});
+                }
                 const auto parent = Value::from(node.source);
                 if (parent.kind == Kind::IntEnumerable && parent.bits >= source.bits)
                     site.error(3, "cyclic projection");
                 source = parent;
             }
             std::reverse(input.listeners.begin(), input.listeners.end());
+            backing_root = source;
             if (source.kind == Kind::IntList && source.bits) {
                 // Preserve list identity and obtain fresh storage at the actual
                 // field loads. Nothing borrowed here survives a callback or GC.
                 const uint32_t id = source.bits;
                 attach_sequence_list(input, id);
-            } else attach_array(source);
-            input.enumerate = [&, source] { return sequence_query(source, site).enumerate(); };
+                input.enumerate = [&, source] { return sequence_query(source, site).enumerate(); };
+            } else if (source.kind == Kind::Object && source.bits) {
+                attach_user_object(source, false, true);
+                if (!input.collection_item) {
+                    input.enumerate = [&, source] {
+                        return local_int_enumerate<linq::IntEnumerator>(source, site, input.callback_site, true);
+                    };
+                }
+            } else {
+                attach_array(source);
+                input.enumerate = [&, source] { return sequence_query(source, site).enumerate(); };
+            }
         };
         if (graph.projects()) {
-            if (arg.bits) attach_source(arg);
-            if (args[1].bits) {
+            if (arg.bits && !partition) attach_source(arg);
+            if (!graph.is_slice() && args[1].bits) {
                 if (graph.has_predicate()) input.predicate = scalar(args[1]);
                 else input.optional_selector = projector(args[1]);
             }
         } else if ((!graph.has_selector() || !graph.nullable() || graph.returns_double()) && arg.bits) {
-            if (arg.kind == Kind::Array && graph.indexed()) {
+            if (arg.kind == Kind::Array && (graph.indexed() || graph.is_contains())) {
                 attach_array(arg);
-            } else if (arg.kind == Kind::IntList && (graph.has_selector() || graph.indexed() || graph.long_count())) {
+            } else if (arg.kind == Kind::IntList &&
+                       (graph.has_selector() || graph.indexed() || graph.long_count() || graph.is_contains())) {
                 attach_source(arg);
             } else if (arg.kind == Kind::QueryNumbers) {
                 if (arg.bits > numeric_projections_.size()) site.error(3, "invalid numeric sequence");
@@ -393,6 +451,9 @@
                 if (found != int_projections_.end()) {
                     input.projection = found->second;
                     attach_source(arg);
+                    if (LinkedSequence::projection_empty(*input.projection) && !input.array_id) {
+                        input.array_id = storage_.empty_array();
+                    }
                 }
             }
         }
@@ -419,13 +480,17 @@
             else input.selector = scalar(args[1]);
         }
         input.is_null = !arg.bits;
-        if (arg.kind == Kind::Array || arg.kind == Kind::LongArray) input.source = SpanSource::Array;
-        if (arg.kind == Kind::IntList) input.source = SpanSource::List;
+        const Value span_target = backing_root.bits ? backing_root : arg;
+        if (span_target.kind == Kind::Array || span_target.kind == Kind::LongArray) input.source = SpanSource::Array;
+        if (span_target.kind == Kind::IntList) input.source = SpanSource::List;
         input.borrow = [&](SpanSource kind) -> const SpanView& {
             if (view || list_window) site.error(3, "duplicate sequence borrow");
             if (kind == SpanSource::List && input.projection && input.list.identity &&
-                input.list.storage == &int_lists_ && graph.accepts_first(*input.projection)) {
-                list_window = graph.list_filter_span(int_lists_, input.list.identity, remaining_);
+                input.list.storage == &int_lists_ &&
+                (graph.accepts_first(*input.projection) || graph.accepts_contains(*input.projection))) {
+                list_window = LinkedSequence::projection_skip_take_list(*input.projection)
+                    ? int_lists_.array_span(input.list.identity, 0, int_lists_.length(input.list.identity), true)
+                    : graph.list_filter_span(int_lists_, input.list.identity, remaining_);
                 return *list_window;
             }
             if (kind != input.source) site.error(3, "invalid sequence borrow");
@@ -433,11 +498,11 @@
                 // TryGetSpan over a concrete List<T> exposes the current
                 // array and length. In-place writes remain visible. On
                 // growth, the existing array view retains the original storage.
-                if (arg.kind != Kind::IntList || !arg.bits) site.error(3, "invalid predicate source");
-                list_window = int_lists_.array_span(arg.bits, 0, int_lists_.length(arg.bits), true);
+                if (span_target.kind != Kind::IntList || !span_target.bits) site.error(3, "invalid predicate source");
+                list_window = int_lists_.array_span(span_target.bits, 0, int_lists_.length(span_target.bits), true);
                 return *list_window;
             }
-            view.emplace(storage_, int_lists_, arg.kind, arg.bits);
+            view.emplace(storage_, int_lists_, span_target.kind, span_target.bits);
             return view->view();
         };
         input.borrow_long = [&](SpanSource kind) -> const LongSequenceView& {
@@ -452,7 +517,7 @@
         };
         if (!input.enumerate && !input.collection_item && !(graph.counts() && input.collection_count)) input.enumerate = [&] {
             if (arg.kind == Kind::Object)
-                return local_int_enumerate<linq::IntEnumerator>(arg, site, input.callback_site);
+                return local_int_enumerate<linq::IntEnumerator>(arg, site, input.callback_site, true);
             return sequence_query(sequence_source(arg, site), site, input.callback_site).enumerate();
         };
         sequence_services(input, site);
@@ -491,7 +556,25 @@
 #ifdef NOVACLR_BCL_AUDIT
         finish("return", 0x20000u);
 #endif
-        if (projection && !graph.nullable() && !graph.wide()) {
+        if (projection && graph.is_slice()) {
+            SequencePartition created{};
+            if (LinkedSequence::projection_empty(*projection)) {
+                frame.stack.push_back({storage_.empty_array(), Kind::Array});
+            } else if (LinkedSequence::projection_passthrough(*projection)) {
+                frame.stack.push_back(arg);
+            } else if (LinkedSequence::projection_partition(*projection, created)) {
+                const auto count = created.repeat ? created.end_or_count : (created.end_or_count - created.first);
+                const auto id = int_queries_.create(created.repeat ? LinqOp::Repeat : LinqOp::Range,
+                                                    Value::number(static_cast<int32_t>(created.first)).numeric(),
+                                                    Value::number(static_cast<int32_t>(count)).numeric());
+                frame.stack.push_back({id, Kind::IntEnumerable});
+            } else {
+                const auto op = graph.is_skip() ? LinqOp::Skip : LinqOp::Take;
+                const auto id = int_queries_.create(op, arg.numeric(), args[1].numeric());
+                int_projections_.emplace(id, std::move(projection));
+                frame.stack.push_back({id, Kind::IntEnumerable});
+            }
+        } else if (projection && !graph.nullable() && !graph.wide()) {
             const auto op = graph.has_predicate() ? LinqOp::Where : LinqOp::Select;
             const auto id = int_queries_.create(op, arg.numeric(), args[1].numeric());
             int_projections_.emplace(id, std::move(projection));

@@ -33,7 +33,8 @@ constexpr size_t max_assignment_work = 16 * 1024 * 1024;
 }
 
 enum class Effect {
-    None, Load, Store, Constant, Dup, Pop, Unary, Binary, Jump, Test, Compare, Switch, Call, Return, Static
+    None, Load, Store, Constant, Dup, Pop, Unary, Binary, Jump, Test, Compare, Switch, Call, Return, Static,
+    Address, LoadIndirect, StoreIndirect
 };
 
 struct Decoded {
@@ -113,7 +114,14 @@ public:
     }
 
     void transfer(const Decoded& d) {
-        if (current_.empty() || (d.effect != Effect::Load && d.effect != Effect::Store) ||
+        if (current_.empty()) {
+            return;
+        }
+        if (d.effect == Effect::Address && d.op == Op::LoadLocalAddr &&
+            d.operand >= method_.parameter_count) {
+            fail(method_, d.offset, 5, "ldloca requires init_locals");
+        }
+        if ((d.effect != Effect::Load && d.effect != Effect::Store) ||
             d.operand < method_.parameter_count) {
             return;
         }
@@ -237,6 +245,177 @@ public:
         record(slot, kind, il);
     }
 
+    void push_byref(uint32_t slot, uint32_t il, uint8_t element_type, bool read_only) {
+        current_.push_back({slot, Extension::ByRef, il, element_type, read_only});
+    }
+
+    void consume_byref_local_store(uint32_t slot, const Decoded& d, uint8_t expected_elem,
+                                   bool& stored_readonly) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        const auto v = take_value(slot);
+        if (v.kind != Extension::ByRef || v.byref_elem != expected_elem) {
+            fail(method_, d.offset, 5, "incompatible byref local store");
+        }
+        stored_readonly = v.byref_readonly;
+    }
+
+    void consume_load_ind(uint32_t slot, const Decoded& d, Instruction& ins) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        const auto addr = take_value(slot);
+        if (addr.kind != Extension::ByRef) {
+            fail(method_, d.offset, 5, "ldind requires managed byref");
+        }
+        using metadata::ElementType;
+        const auto elem = static_cast<ElementType>(addr.byref_elem);
+        Extension result_ext = Extension::None;
+        bool ok = false;
+        switch (d.operand) {
+        case 0x46: ok = elem == ElementType::I1; break;
+        case 0x47: ok = elem == ElementType::U1 || elem == ElementType::Boolean; break;
+        case 0x48: ok = elem == ElementType::I2; break;
+        case 0x49: ok = elem == ElementType::U2 || elem == ElementType::Char; break;
+        case 0x4a: case 0x4b: ok = elem == ElementType::I4 || elem == ElementType::U4; break;
+        case 0x4c: ok = elem == ElementType::I8 || elem == ElementType::U8; result_ext = Extension::Pair64; break;
+        case 0x4d: ok = elem == ElementType::NativeInt || elem == ElementType::NativeUInt; result_ext = Extension::PairNative; break;
+        case 0x4e: ok = elem == ElementType::R4; result_ext = Extension::Float32; break;
+        case 0x4f: ok = elem == ElementType::R8; result_ext = Extension::Float64; break;
+        default: break;
+        }
+        if (!ok) {
+            fail(method_, d.offset, 5, "incompatible ldind element type");
+        }
+        ins.target = addr.byref_elem;
+        ins.immediate = d.operand;
+        if (result_ext != Extension::None) {
+            record(slot, result_ext, d.offset);
+        }
+    }
+
+    void consume_store_ind(uint32_t slot, const Decoded& d, Instruction& ins) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        const auto val = take_value(slot + 1);
+        const auto addr = take_value(slot);
+        if (addr.kind != Extension::ByRef) {
+            fail(method_, d.offset, 5, "stind requires managed byref");
+        }
+        if (addr.byref_readonly) {
+            fail(method_, d.offset, 5, "stind into readonly byref");
+        }
+        if (val.kind == Extension::ByRef) {
+            fail(method_, d.offset, 5, "cannot store byref indirectly");
+        }
+        using metadata::ElementType;
+        const auto elem = static_cast<ElementType>(addr.byref_elem);
+        bool ok = false;
+        switch (d.operand) {
+        case 0x52:
+            ok = (elem == ElementType::I1 || elem == ElementType::U1 || elem == ElementType::Boolean) &&
+                 val.kind == Extension::None;
+            break;
+        case 0x53:
+            ok = (elem == ElementType::I2 || elem == ElementType::U2 || elem == ElementType::Char) &&
+                 val.kind == Extension::None;
+            break;
+        case 0x54:
+            ok = (elem == ElementType::I4 || elem == ElementType::U4) && val.kind == Extension::None;
+            break;
+        case 0x55:
+            ok = (elem == ElementType::I8 || elem == ElementType::U8) &&
+                 val.kind != Extension::None && !native_width(val.kind) && !floating(val.kind);
+            break;
+        case 0xdf:
+            ok = (elem == ElementType::NativeInt || elem == ElementType::NativeUInt) &&
+                 native_width(val.kind);
+            break;
+        case 0x56:
+            ok = elem == ElementType::R4 && val.kind == Extension::Float32;
+            break;
+        case 0x57:
+            ok = elem == ElementType::R8 && val.kind == Extension::Float64;
+            break;
+        default: break;
+        }
+        if (!ok) {
+            fail(method_, d.offset, 5, "incompatible stind operand or element type");
+        }
+        ins.dst = static_cast<uint32_t>(val.kind);
+        ins.target = addr.byref_elem;
+        ins.immediate = d.operand;
+    }
+
+    void consume_byref_call(uint32_t slot, const Decoded& d, Instruction& ins, const ByRefFunctionSig& sig) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        for (auto i = ins.b; i > 0; --i) {
+            const auto& expected = sig.slots[i];
+            const auto actual = take_value(slot + i - 1);
+            if (expected.byref) {
+                if (actual.kind != Extension::ByRef || actual.byref_elem != expected.element_type) {
+                    fail(method_, d.offset, 5, "incompatible byref call argument");
+                }
+                if (!expected.read_only && actual.byref_readonly) {
+                    fail(method_, d.offset, 5, "cannot pass readonly byref to writable parameter");
+                }
+            } else {
+                if (actual.kind == Extension::ByRef) {
+                    fail(method_, d.offset, 5, "cannot pass byref to value parameter");
+                }
+                if (actual.kind != sig.slot_extension(i)) {
+                    fail(method_, d.offset, 5, "incompatible wide call argument");
+                }
+            }
+        }
+    }
+
+    void consume_byref_return(uint32_t slot, const Decoded& d, const ByRefFunctionSig& sig) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        const auto actual = take_value(slot);
+        if (actual.kind == Extension::ByRef) {
+            fail(method_, d.offset, 5, "cannot return managed byref");
+        }
+        if (actual.kind != sig.slot_extension(0)) {
+            fail(method_, d.offset, 5, "incompatible return value");
+        }
+    }
+
+    void consume_static(uint32_t slot, const Decoded& d, Instruction& ins, Extension expected) {
+        if (pending_ && slot <= pending_->values.back().slot) {
+            finish(d.offset);
+        }
+        const auto source = take(slot);
+        if (expected == Extension::Float64) {
+            if (source != Extension::Float64)
+                fail(method_, d.offset, 5, "expected R8 for double static field");
+            ins.b = static_cast<uint32_t>(Extension::Float64);
+        } else if (expected == Extension::Float32) {
+            if (source != Extension::Float32)
+                fail(method_, d.offset, 5, "expected R4 for float static field");
+            ins.b = 0;
+        } else if (expected == Extension::PairNative) {
+            if (source != Extension::PairNative)
+                fail(method_, d.offset, 5, "expected native integer for native static field");
+            ins.b = static_cast<uint32_t>(Extension::PairNative);
+        } else if (expected == Extension::Pair64) {
+            if (source == Extension::None || native_width(source) || floating(source) ||
+                source == Extension::ByRef)
+                fail(method_, d.offset, 5, "expected I8 for wide static field");
+            ins.b = static_cast<uint32_t>(source);
+        } else {
+            if (source != Extension::None)
+                fail(method_, d.offset, 5, "expected I4 for scalar static field");
+            ins.b = 0;
+        }
+    }
+
     // The common height check has validated every consumed slot. Binary
     // operations must see both types together, before replacing either.
     void consume(uint32_t slot, const Decoded& d, Instruction& ins, WideSignature signature,
@@ -281,7 +460,8 @@ public:
             } else if (ins.immediate == static_cast<uint32_t>(Extension::PairNative)) {
                 if (source != Extension::PairNative)
                     fail(method_, d.offset, 5, "expected native integer for native local");
-            } else if (source == Extension::None || native_width(source) || floating(source)) {
+            } else if (source == Extension::None || native_width(source) || floating(source) ||
+                       source == Extension::ByRef) {
                 fail(method_, d.offset, 5, "expected I8 for wide local");
             }
             ins.immediate = static_cast<uint32_t>(source);
@@ -290,6 +470,9 @@ public:
         const bool wide = !current_.empty() && current_.back().slot >= slot;
         if (d.effect == Effect::Unary && (d.op == Op::Convert || d.op == Op::Nop)) {
             const auto source = take(slot);
+            if (source == Extension::ByRef) {
+                fail(method_, d.offset, 5, "cannot convert managed byref");
+            }
             // conv.i4 and conv.u4 keep the low word unchanged for integers,
             // but convert IEEE-754 floats to I32/U32.
             if (d.op == Op::Nop) {
@@ -344,6 +527,9 @@ public:
         if (d.effect == Effect::Binary || d.effect == Effect::Compare) {
             const auto right = take(slot + 1);
             const auto left = take(slot);
+            if (left == Extension::ByRef || right == Extension::ByRef) {
+                fail(method_, value.origin, 5, "unsupported byref binary operation");
+            }
             if (floating(left) || floating(right)) {
                 if (!floating(left) || !floating(right)) {
                     fail(method_, value.origin, 5, "incompatible wide operands");
@@ -379,17 +565,21 @@ public:
             if (paired(value.kind)) {
                 ins.immediate = wide_operands(value.kind, Extension::None);
             }
-            record(slot + 1, value.kind, value.origin);
+            if (value.kind == Extension::ByRef) {
+                push_byref(slot + 1, value.origin, value.byref_elem, value.byref_readonly);
+            } else {
+                record(slot + 1, value.kind, value.origin);
+            }
         } else if (d.effect == Effect::Test) {
             const auto kind = take(slot);
-            if (floating(kind)) fail(method_, d.offset, 5, "unsupported floating branch");
+            if (floating(kind) || kind == Extension::ByRef) fail(method_, d.offset, 5, "unsupported floating branch");
             ins.immediate = wide_operands(kind, Extension::None);
         } else if (d.effect == Effect::Pop) {
             current_.pop_back();
         } else if (d.effect == Effect::Unary && floating(value.kind) && d.op == Op::Neg) {
             ins.immediate = wide_operands(take(slot), Extension::None);
             record(slot, value.kind, d.offset);
-        } else if (d.effect == Effect::Unary && !floating(value.kind) &&
+        } else if (d.effect == Effect::Unary && !floating(value.kind) && value.kind != Extension::ByRef &&
                    (d.op == Op::Not || (d.op == Op::Neg && (native_pairs_ || !native_width(value.kind))))) {
             // Negating an extended I4 can change its high word. Keep the
             // complete I8 result even when the input had no stored pair.
@@ -416,28 +606,36 @@ private:
         return true;
     }
 
-    Extension take(uint32_t slot) {
-        if (current_.empty() || current_.back().slot != slot) return Extension::None;
-        const auto kind = current_.back().kind;
+    struct Value {
+        uint32_t slot;
+        Extension kind;
+        uint32_t origin;
+        uint8_t byref_elem = 0;
+        bool byref_readonly = false;
+        bool operator==(const Value& other) const noexcept {
+            return slot == other.slot && kind == other.kind &&
+                   byref_elem == other.byref_elem && byref_readonly == other.byref_readonly;
+        }
+    };
+
+    Value take_value(uint32_t slot) {
+        if (current_.empty() || current_.back().slot != slot) return {slot, Extension::None, 0, 0, false};
+        const auto value = current_.back();
         current_.pop_back();
-        return kind;
+        return value;
+    }
+
+    Extension take(uint32_t slot) {
+        return take_value(slot).kind;
     }
 
     void record(uint32_t slot, Extension kind, uint32_t origin) {
         if (kind == Extension::None) return;
         if (paired(kind)) high_words_ = std::max(high_words_, slot + 1);
-        current_.push_back({slot, kind, origin});
+        current_.push_back({slot, kind, origin, 0, false});
     }
 
     uint32_t high_words_ = 0;
-    struct Value {
-        uint32_t slot;
-        Extension kind;
-        uint32_t origin;
-        bool operator==(const Value& other) const noexcept {
-            return slot == other.slot && kind == other.kind;
-        }
-    };
 
     void spend(uint32_t il) {
         if (current_.size() > budget_) fail(method_, il, 7, "wide stack work limit");
@@ -464,9 +662,9 @@ private:
 
 class Decoder {
 public:
-    Decoder(const Image& image, Function& function, bool fields, bool floating)
+    Decoder(const Image& image, Function& function, bool fields, bool floating, bool byref = false)
         : image_(image), method_(*function.method), switches_(function.switches),
-          fields_(fields), floating_(floating) {}
+          fields_(fields), floating_(floating), byref_(byref) {}
 
     std::vector<Decoded> decode() {
         std::vector<Decoded> result;
@@ -495,6 +693,14 @@ private:
         }
         const uint32_t slot = index + (local ? method_.parameter_count : 0);
         return {start_, store ? Effect::Store : Effect::Load, Op::Move, slot};
+    }
+
+    Decoded variable_addr(bool local, uint32_t index) const {
+        if (index >= (local ? method_.local_count : method_.parameter_count)) {
+            fail(method_, start_, 3, local ? "invalid local index" : "invalid argument index");
+        }
+        const uint32_t slot = index + (local ? method_.parameter_count : 0);
+        return {start_, Effect::Address, Op::LoadLocalAddr, slot};
     }
 
     uint32_t relative_target(uint32_t base, int64_t bits, bool short_form) const {
@@ -566,11 +772,25 @@ private:
             constexpr Op tests[] = {Op::Ceq, Op::Cgt, Op::CgtUn, Op::Clt, Op::CltUn};
             return {start_, Effect::Binary, tests[opcode - 0xfe01]};
         }
+        if (opcode >= 0x46 && opcode <= 0x4f) {
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return {start_, Effect::LoadIndirect, Op::LoadIndirect, opcode};
+        }
+        if ((opcode >= 0x52 && opcode <= 0x57) || opcode == 0xdf) {
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return {start_, Effect::StoreIndirect, Op::StoreIndirect, opcode};
+        }
         switch (opcode) {
         case 0x00: return {start_, Effect::None, Op::Nop};
         case 0x0e: return variable(false, false, read(1));
+        case 0x0f:
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return variable_addr(false, read(1));
         case 0x10: return variable(false, true, read(1));
         case 0x11: return variable(true, false, read(1));
+        case 0x12:
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return variable_addr(true, read(1));
         case 0x13: return variable(true, true, read(1));
         case 0x1f: {
             uint32_t bits = read(1);
@@ -602,6 +822,9 @@ private:
         case 0x76:
             if (!floating_) fail(method_, start_, 5, "unsupported IL opcode");
             return {start_, Effect::Unary, Op::Convert, opcode};
+        case 0x7f:
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return {start_, Effect::Address, Op::LoadStaticAddr, read(4)};
         case 0x7e:
         case 0x80:
             if (!fields_) {
@@ -609,8 +832,14 @@ private:
             }
             return {start_, Effect::Static, opcode == 0x7e ? Op::LoadStatic : Op::StoreStatic, read(4)};
         case 0xfe09: return variable(false, false, read(2));
+        case 0xfe0a:
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return variable_addr(false, read(2));
         case 0xfe0b: return variable(false, true, read(2));
         case 0xfe0c: return variable(true, false, read(2));
+        case 0xfe0d:
+            if (!byref_) fail(method_, start_, 5, "unsupported IL opcode");
+            return variable_addr(true, read(2));
         case 0xfe0e: return variable(true, true, read(2));
         default:
             if (opcode == 0x24 || opcode == 0x77 || opcode == 0x78 ||
@@ -629,6 +858,7 @@ private:
     std::vector<std::vector<uint32_t>>& switches_;
     bool fields_;
     bool floating_;
+    bool byref_;
     uint32_t cursor_ = 0;
     uint32_t start_ = 0;
 };
@@ -719,6 +949,8 @@ void reduce_constants(Function& function) {
                        ins.op == Op::Convert || ins.op == Op::LoadStatic ||
                        ins.op == Op::WideConst || ins.op == Op::NativeSize ||
                        ins.op == Op::LoadWideLocal || ins.op == Op::StoreWideLocal ||
+                       ins.op == Op::LoadLocalAddr || ins.op == Op::LoadStaticAddr ||
+                       ins.op == Op::LoadIndirect ||
                        (ins.op >= Op::Move && ins.op <= Op::CltUn)) {
                 // Branches have no destination. A branch-only method can even
                 // have an empty register file.
@@ -749,6 +981,117 @@ bool narrow_graph_word(metadata::ElementType type) noexcept {
 bool integer_word(metadata::ElementType type, bool mixed) noexcept {
     using metadata::ElementType;
     return type == ElementType::I4 || (mixed && (type == ElementType::U4 || narrow_graph_word(type)));
+}
+
+Extension static_field_extension(uint8_t element_type) noexcept {
+    using metadata::ElementType;
+    switch (static_cast<ElementType>(element_type)) {
+    case ElementType::I8: case ElementType::U8: return Extension::Pair64;
+    case ElementType::NativeInt: case ElementType::NativeUInt: return Extension::PairNative;
+    case ElementType::R4: return Extension::Float32;
+    case ElementType::R8: return Extension::Float64;
+    default: return Extension::None;
+    }
+}
+
+bool supported_byref_primitive(metadata::ElementType type) noexcept {
+    using metadata::ElementType;
+    switch (type) {
+    case ElementType::Boolean: case ElementType::Char:
+    case ElementType::I1: case ElementType::U1:
+    case ElementType::I2: case ElementType::U2:
+    case ElementType::I4: case ElementType::U4:
+    case ElementType::I8: case ElementType::U8:
+    case ElementType::R4: case ElementType::R8:
+    case ElementType::NativeInt: case ElementType::NativeUInt:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool parse_byref_signature(const Image& image, const Method& method, ByRefFunctionSig& out) noexcept {
+    out.slots.clear();
+    const auto n = method.parameter_count;
+    if (method.calling_convention || !(method.flags & 0x10u) || (method.impl_flags & 0x20u) ||
+        !method.il_size || method.has_sections || n > max_variable_count ||
+        method.signature_offset > image.bytes.size() ||
+        method.signature_size > image.bytes.size() - method.signature_offset) {
+        return false;
+    }
+    const auto* data = image.bytes.data() + method.signature_offset;
+    const size_t size = method.signature_size;
+    if (size < 3 || data[0] != 0) return false;
+    size_t pos = 1;
+    uint32_t count = 0;
+    if ((data[pos] & 0x80u) == 0) {
+        count = data[pos++];
+    } else if ((data[pos] & 0xc0u) == 0x80u) {
+        if (pos + 2 > size) return false;
+        count = ((static_cast<uint32_t>(data[pos] & 0x3fu) << 8) | data[pos + 1]);
+        pos += 2;
+        if (count < 128) return false;
+    } else if ((data[pos] & 0xe0u) == 0xc0u) {
+        if (pos + 4 > size) return false;
+        count = ((static_cast<uint32_t>(data[pos] & 0x1fu) << 24) |
+                 (static_cast<uint32_t>(data[pos + 1]) << 16) |
+                 (static_cast<uint32_t>(data[pos + 2]) << 8) | data[pos + 3]);
+        pos += 4;
+        if (count < 16384) return false;
+    } else {
+        return false;
+    }
+    if (count != n || pos >= size) return false;
+    const uint8_t ret = data[pos++];
+    if (ret != static_cast<uint8_t>(metadata::ElementType::Void) &&
+        !supported_byref_primitive(static_cast<metadata::ElementType>(ret))) {
+        return false;
+    }
+    out.slots.reserve(static_cast<size_t>(n) + 1);
+    out.slots.push_back({ret, false, false, false});
+    for (uint32_t i = 0; i < n; ++i) {
+        if (pos >= size) {
+            out.slots.clear();
+            return false;
+        }
+        bool is_byref = false;
+        if (data[pos] == static_cast<uint8_t>(metadata::ElementType::ByRef)) {
+            is_byref = true;
+            ++pos;
+            if (pos >= size) {
+                out.slots.clear();
+                return false;
+            }
+        }
+        const uint8_t elem = data[pos++];
+        if (!supported_byref_primitive(static_cast<metadata::ElementType>(elem))) {
+            out.slots.clear();
+            return false;
+        }
+        out.slots.push_back({elem, is_byref, false, false});
+    }
+    if (pos != size) {
+        out.slots.clear();
+        return false;
+    }
+    return true;
+}
+
+bool byref_signature_returns_pair(const Image& image, const Method& method) noexcept {
+    const auto n = method.parameter_count;
+    if (method.calling_convention || !(method.flags & 0x10u) || (method.impl_flags & 0x20u) ||
+        !method.il_size || method.has_sections || n > max_variable_count ||
+        method.signature_offset > image.bytes.size() ||
+        method.signature_size > image.bytes.size() - method.signature_offset) {
+        return false;
+    }
+    const auto* data = image.bytes.data() + method.signature_offset;
+    const size_t size = method.signature_size;
+    const size_t prefix = 1 + (n < 128 ? 1u : n < 16384 ? 2u : 4u);
+    if (size <= prefix || data[0] != 0) return false;
+    if (!paired(static_field_extension(data[prefix]))) return false;
+    ByRefFunctionSig sig;
+    return parse_byref_signature(image, method, sig) && sig.wide(0);
 }
 
 // The image reader checked the calling convention, canonical compressed
@@ -801,6 +1144,25 @@ stack::Kind WideSignature::result_kind() const noexcept {
     }
 }
 
+Extension ByRefFunctionSig::slot_extension(uint32_t slot) const noexcept {
+    if (slot >= slots.size()) return Extension::None;
+    if (slots[slot].byref) return Extension::ByRef;
+    return static_field_extension(slots[slot].element_type);
+}
+
+stack::Kind ByRefFunctionSig::result_kind() const noexcept {
+    if (slots.empty()) return stack::Kind::I32;
+    if (slots[0].element_type == static_cast<uint8_t>(metadata::ElementType::Void)) {
+        return stack::Kind::Void;
+    }
+    switch (slot_extension(0)) {
+    case Extension::Pair64: return stack::Kind::I64;
+    case Extension::PairNative: return stack::Kind::NativeInt;
+    case Extension::Float32: case Extension::Float64: return stack::Kind::Float;
+    default: return stack::Kind::I32;
+    }
+}
+
 WideSignature Function::wide_signature() const noexcept {
     // Generic bodies have their own calling convention. Among all other
     // verified bodies only a wide helper can be neither ABI nor narrow.
@@ -814,17 +1176,45 @@ WideSignature Function::integer_signature() const noexcept {
     return primitive_slots(*image, *method, true);
 }
 
+ByRefFunctionSig Function::byref_signature() const noexcept {
+    if (!image || !method || initializer_body || bootstrap || generic_arity || (method->impl_flags & 0x20u))
+        return {};
+    ByRefFunctionSig sig;
+    if (!parse_byref_signature(*image, *method, sig)) return {};
+    return sig;
+}
+
+bool Function::byref_returns_pair() const noexcept {
+    if (!image || !method || initializer_body || bootstrap || generic_arity || (method->impl_flags & 0x20u))
+        return false;
+    return byref_signature_returns_pair(*image, *method);
+}
+
 class ProgramCompiler {
 public:
     ProgramCompiler(const Image& image, Optimization optimization, const Linker* linker = nullptr,
                     const std::vector<const Image*>* dependencies = nullptr,
-                    IntegerScope scope = IntegerScope::DirectWide)
+                    IntegerScope scope = IntegerScope::DirectWide,
+                    const StaticLinker* static_linker = nullptr,
+                    StaticLayout* static_layout = nullptr,
+                    const ByRefLinker* byref_linker = nullptr,
+                    ByRefLayout* byref_layout = nullptr)
         : image_(image), optimization_(optimization), linker_(linker), wide_dependencies_(dependencies),
-          scope_(scope) {}
+          scope_(scope), static_linker_(static_linker), static_layout_(static_layout),
+          byref_linker_(byref_linker), byref_layout_(byref_layout) {}
 
     Program build(const std::vector<const Method*>& entries, bool generic_leaf = false) {
         if (entries.empty()) {
             throw Error{2, 0, 0, "missing IR entry"};
+        }
+        if (static_layout_) {
+            static_layout_->types.clear();
+            static_layout_->fields.clear();
+            static_layout_->function_type.clear();
+            static_layout_->function_module_type.clear();
+        }
+        if (byref_layout_) {
+            byref_layout_->functions.clear();
         }
         for (const Method* method : entries) {
             if (!method || lookup(image_, method->token) != method) {
@@ -840,8 +1230,16 @@ public:
         Program result;
         for (size_t i = 0; i < pending_.size(); ++i) {
             const auto current = pending_[i];
+            if (static_layout_) {
+                static_layout_->function_type.push_back(unknown);
+                static_layout_->function_module_type.push_back(unknown);
+            }
+            if (byref_layout_) {
+                byref_layout_->functions.emplace_back();
+            }
             try {
-                result.functions.push_back(verify(*current.image, *current.method, current.kind));
+                result.functions.push_back(
+                    verify(*current.image, *current.method, current.kind, static_cast<uint32_t>(i)));
             } catch (Error& error) {
                 if (linker_ && !error.image) {
                     error.image = current.image;
@@ -920,7 +1318,7 @@ public:
     }
 
 private:
-    enum class Body { Scalar, Wide, Initializer, Bootstrap, ClosedI32, GenericLeaf };
+    enum class Body { Scalar, Wide, ByRef, Initializer, Bootstrap, ClosedI32, GenericLeaf };
     struct Definition {
         const Image* image;
         const Method* method;
@@ -979,7 +1377,90 @@ private:
     }
 
     bool mixed_scope() const noexcept {
-        return scope_ == IntegerScope::MixedInteger || scope_ == IntegerScope::FloatGraph;
+        return scope_ == IntegerScope::MixedInteger || scope_ == IntegerScope::FloatGraph ||
+               scope_ == IntegerScope::StaticGraph || scope_ == IntegerScope::ByRefGraph;
+    }
+
+    bool floating_scope() const noexcept {
+        return scope_ == IntegerScope::FloatGraph || scope_ == IntegerScope::StaticGraph ||
+               scope_ == IntegerScope::ByRefGraph;
+    }
+
+    bool static_scope() const noexcept {
+        return scope_ == IntegerScope::StaticGraph || scope_ == IntegerScope::ByRefGraph;
+    }
+
+    bool byref_scope() const noexcept {
+        return scope_ == IntegerScope::ByRefGraph;
+    }
+
+    const ByRefFunctionSig& resolve_byref_sig(const Image& image, const Method& method,
+                                              const Method& caller, uint32_t offset) {
+        const auto found = byref_sigs_.find(&method);
+        if (found != byref_sigs_.end()) return found->second;
+        const auto count = method.parameter_count + 1;
+        if (count > remaining_assignment_work_) fail(caller, offset, 7, "byref signature work limit");
+        remaining_assignment_work_ -= count;
+        ByRefFunctionSig sig;
+        if (!parse_byref_signature(image, method, sig)) {
+            fail(caller, offset, 5, "unsupported byref signature");
+        }
+        if (const auto status = byref_linker_->resolve_params(byref_linker_->user, image, method, sig.slots)) {
+            fail(caller, offset, status, "invalid byref parameter metadata");
+        }
+        if (sig.slots.size() != count || sig.slots[0].byref || sig.slots[0].read_only || sig.slots[0].out_param) {
+            fail(caller, offset, 5, "invalid byref return slot");
+        }
+        for (size_t i = 1; i < sig.slots.size(); ++i) {
+            const auto& slot = sig.slots[i];
+            if ((slot.read_only && slot.out_param) ||
+                ((slot.read_only || slot.out_param) && !slot.byref)) {
+                fail(caller, offset, 5, "invalid byref parameter flags");
+            }
+        }
+        return byref_sigs_.emplace(&method, std::move(sig)).first->second;
+    }
+
+    static Body byref_body_kind(const Method& method, const ByRefFunctionSig& sig) noexcept {
+        if (sig.has_byref() || sig.returns_void()) return Body::ByRef;
+        if (!method.supported && !method.narrow_scalar) return Body::Wide;
+        return Body::Scalar;
+    }
+
+    uint32_t register_static_type(const Method& caller, uint32_t offset, const Image* owner_image,
+                                  uint32_t type_token, uint32_t cctor_fn, uint32_t module_cctor_type,
+                                  bool before_field_init, uint32_t word_count) {
+        auto& types = static_layout_->types;
+        for (uint32_t i = 0; i < types.size(); ++i) {
+            const auto& existing = types[i];
+            if (existing.image != owner_image || existing.type_token != type_token) continue;
+            if (existing.cctor_function != cctor_fn || existing.module_cctor_type != module_cctor_type ||
+                existing.before_field_init != before_field_init || existing.word_count != word_count) {
+                fail(caller, offset, 5, "inconsistent static type layout");
+            }
+            return i;
+        }
+        const auto index = static_cast<uint32_t>(types.size());
+        types.push_back({owner_image, type_token, cctor_fn, module_cctor_type, before_field_init, word_count});
+        return index;
+    }
+
+    uint32_t register_static_field(const Method& caller, uint32_t offset, uint32_t type_index,
+                                   uint32_t field_token, uint32_t word_offset, uint8_t element_type,
+                                   bool init_only) {
+        auto& fields = static_layout_->fields;
+        for (uint32_t i = 0; i < fields.size(); ++i) {
+            const auto& existing = fields[i];
+            if (existing.type_index != type_index || existing.field_token != field_token) continue;
+            if (existing.word_offset != word_offset || existing.element_type != element_type ||
+                existing.init_only != init_only) {
+                fail(caller, offset, 5, "inconsistent static field layout");
+            }
+            return i;
+        }
+        const auto index = static_cast<uint32_t>(fields.size());
+        fields.push_back({type_index, field_token, word_offset, element_type, init_only});
+        return index;
     }
 
     // Ordinary scalar helpers do not reserve a high-word argument suffix.
@@ -999,7 +1480,9 @@ private:
         return true;
     }
 
-    const Method& bind(const Image& image, const Method& caller, const Decoded& d, WideSignature& signature) {
+    const Method& bind(const Image& image, const Method& caller, const Decoded& d,
+                       WideSignature& signature, const ByRefFunctionSig*& byref_sig) {
+        byref_sig = nullptr;
         const Method* target = lookup(image, d.operand);
         if (!target) {
             const uint32_t table = d.operand >> 24;
@@ -1009,8 +1492,17 @@ private:
             fail(caller, d.offset, 3, "invalid call token");
         }
         // MethodDef operands always refer to the dependency's own image.
+        if (byref_scope()) {
+            if (!permits_wide_target(&image) && &image != &image_)
+                fail(caller, d.offset, 5, "unsupported byref bridge helper");
+            if (!accessible_target(image, caller, d.offset, *target, false))
+                fail(caller, d.offset, 5, "inaccessible byref helper");
+            byref_sig = &resolve_byref_sig(image, *target, caller, d.offset);
+            return *target;
+        }
         if (wide_dependencies_) {
-            if (!permits_wide_target(&image)) fail(caller, d.offset, 5, "unsupported wide bridge helper");
+            if (!permits_wide_target(&image) && !(static_scope() && &image == &image_))
+                fail(caller, d.offset, 5, "unsupported wide bridge helper");
             if (bind_graph_scalar(image, caller, d, *target, false)) return *target;
             if (target->narrow_scalar) fail(caller, d.offset, 5, "unsupported wide bridge helper");
         }
@@ -1031,6 +1523,7 @@ private:
         uint32_t immediate;
         uint32_t arity;
         WideSignature signature{};
+        const ByRefFunctionSig* byref_sig = nullptr;
     };
 
     // Tables validates all row indices. Construct it at most once per image.
@@ -1056,7 +1549,7 @@ private:
         for (uint32_t i = 0; i < count; ++i) {
             const auto type = static_cast<metadata::ElementType>(signature.slots[i]);
             const auto pair = signature.pair(i);
-            if (floating(pair) && scope_ != IntegerScope::FloatGraph) return false;
+            if (floating(pair) && !floating_scope()) return false;
             if (pair == Extension::PairNative && !mixed) return false;
             if (paired(pair) || floating(pair)) wide = true;
             else if (!integer_word(type, mixed)) return false;
@@ -1197,7 +1690,12 @@ private:
             fail(caller, d.offset, 4, "linked method does not belong to target image");
         }
         WideSignature signature;
-        if (wide_dependencies_) {
+        const ByRefFunctionSig* byref_sig = nullptr;
+        if (byref_scope()) {
+            if (!accessible_target(*target, caller, d.offset, *method, true))
+                fail(caller, d.offset, 5, "inaccessible byref helper");
+            byref_sig = &resolve_byref_sig(*target, *method, caller, d.offset);
+        } else if (wide_dependencies_) {
             if (!bind_graph_scalar(*target, caller, d, *method, true)) {
                 signature = primitive_slots(*target, *method);
                 if (!signature || !wide_target(*target, caller, d, *method, signature, true))
@@ -1222,8 +1720,10 @@ private:
         }
         if (local_only_.status) throw local_only_;
         resolved_member_ = true;
-        return {Op::Call, enqueue(*target, *method, signature ? Body::Wide : Body::Scalar),
-                d.operand, method->parameter_count, signature};
+        const Body body_kind = byref_sig ? byref_body_kind(*method, *byref_sig)
+                                         : (signature ? Body::Wide : Body::Scalar);
+        return {Op::Call, enqueue(*target, *method, body_kind),
+                d.operand, method->parameter_count, signature, byref_sig};
     }
 
     BoundCall bind_member(const Image& image, const Method& caller, const Decoded& d, uint32_t caller_arity) {
@@ -1328,6 +1828,8 @@ private:
         uint8_t conversion = 0;  // Normalize small integer locals on stloc.
         uint32_t high = unknown;  // Paired local ordinal until the stack peak is known.
         Extension pair = Extension::None;
+        uint8_t element_type = static_cast<uint8_t>(metadata::ElementType::I4);
+        bool byref = false;
     };
 
     struct LocalLayout {
@@ -1336,8 +1838,10 @@ private:
     };
 
     LocalLayout local_layout(const Image& image, const Method& method, Body kind) {
-        if (method.locals_i32 || kind == Body::ClosedI32) return {};
-        if ((kind != Body::Scalar && kind != Body::Wide) || !method.local_count ||
+        if (!byref_scope() && (method.locals_i32 || kind == Body::ClosedI32)) return {};
+        if (!method.local_count) return {};
+        if ((kind != Body::Scalar && kind != Body::Wide && kind != Body::ByRef &&
+             !(static_linker_ && (kind == Body::Initializer || kind == Body::Bootstrap))) ||
             method.local_signature >> 24 != 17) {
             fail(method, 0, 5, "unsupported method, sections or locals");
         }
@@ -1346,9 +1850,45 @@ private:
         try {
             const auto blob = tables.blob(tables.get(17, method.local_signature & 0xffffffu, 0));
             const auto* bytes = image.bytes.data() + blob.offset;
+            const auto count = method.local_count;
+            if (byref_scope()) {
+                const auto nodes = metadata::decode_local_signature_tree(
+                    bytes, blob.size, blob.offset, {tables.count(2), tables.count(1), 0, 0});
+                if (nodes.size() != count) fail(method, 0, 3, "inconsistent byref locals");
+                LocalLayout layout;
+                layout.slots.resize(count);
+                for (size_t i = 0; i < count; ++i) {
+                    const auto& node = nodes[i];
+                    if (node.kind == metadata::ElementType::ByRef) {
+                        if (node.children.size() != 1 || !node.children[0].children.empty() ||
+                            !supported_byref_primitive(node.children[0].kind)) {
+                            fail(method, 0, 5, "unsupported byref local type");
+                        }
+                        layout.slots[i] = Local{0, unknown, Extension::ByRef,
+                                                static_cast<uint8_t>(node.children[0].kind), true};
+                        continue;
+                    }
+                    if (!node.children.empty() || !supported_byref_primitive(node.kind)) {
+                        fail(method, 0, 5, "unsupported byref local type");
+                    }
+                    const auto elem = static_cast<uint8_t>(node.kind);
+                    if (node.kind == metadata::ElementType::I8 || node.kind == metadata::ElementType::U8) {
+                        layout.slots[i] = Local{0, layout.high_words++, Extension::Pair64, elem, false};
+                    } else if (node.kind == metadata::ElementType::NativeInt ||
+                               node.kind == metadata::ElementType::NativeUInt) {
+                        layout.slots[i] = Local{0, layout.high_words++, Extension::PairNative, elem, false};
+                    } else if (node.kind == metadata::ElementType::R8) {
+                        layout.slots[i] = Local{0, layout.high_words++, Extension::Float64, elem, false};
+                    } else if (node.kind == metadata::ElementType::R4) {
+                        layout.slots[i] = Local{0, unknown, Extension::Float32, elem, false};
+                    } else {
+                        layout.slots[i] = Local{conversion(method, elem), unknown, Extension::None, elem, false};
+                    }
+                }
+                return layout;
+            }
             // Only unmodified one-byte primitive types are eligible. The
             // signature reader verifies the canonical compressed count.
-            const auto count = method.local_count;
             const size_t start = 1 + (count < 128 ? 1u : count < 16384 ? 2u : 4u);
             if (blob.size != start + count) {
                 // An optional resolver admits only primitive local signatures.
@@ -1368,9 +1908,9 @@ private:
                 } else if (mixed &&
                            (type == metadata::ElementType::NativeInt || type == metadata::ElementType::NativeUInt)) {
                     layout.slots[i] = Local{0, layout.high_words++, Extension::PairNative};
-                } else if (scope_ == IntegerScope::FloatGraph && type == metadata::ElementType::R8) {
+                } else if (floating_scope() && type == metadata::ElementType::R8) {
                     layout.slots[i] = Local{0, layout.high_words++, Extension::Float64};
-                } else if (scope_ == IntegerScope::FloatGraph && type == metadata::ElementType::R4) {
+                } else if (floating_scope() && type == metadata::ElementType::R4) {
                     layout.slots[i] = Local{0, unknown, Extension::Float32};
                 } else {
                     layout.slots[i].conversion = conversion(method, bytes[start + i]);
@@ -1387,12 +1927,17 @@ private:
 
     void lower(const Image& image, const Method& method, const Decoded& d, uint32_t& height,
                const Function& function, const LocalLayout& locals, WideStack& wide, Instruction& ins,
-               bool next_conv_r4 = false) {
+               const ByRefFunctionSig* current_sig, std::vector<bool>& local_byref_has_readonly,
+               std::vector<bool>& local_byref_loaded_writable, bool next_conv_r4 = false) {
         const uint32_t first_stack = function.frame.stack_begin();
         ins = {d.op, d.offset};
         // A narrow word alongside a paired slot is not marked narrow_scalar
         // by metadata. Project only the declared narrow slots.
         const auto narrow = [&](uint32_t slot) {
+            if (current_sig) {
+                if (slot >= current_sig->slots.size() || current_sig->slots[slot].byref) return false;
+                return narrow_graph_word(static_cast<metadata::ElementType>(current_sig->slots[slot].element_type));
+            }
             if (method.narrow_scalar) return true;
             if (!mixed_scope()) return false;
             const auto signature = function.wide_signature();
@@ -1400,6 +1945,16 @@ private:
         };
         const auto local = [&]() {
             if (d.operand < method.parameter_count) {
+                if (current_sig) {
+                    const auto& ps = current_sig->slots.at(d.operand + 1);
+                    if (ps.byref) return Local{0, unknown, Extension::ByRef, ps.element_type, true};
+                    const auto pair = current_sig->slot_extension(d.operand + 1);
+                    if (paired(pair)) return Local{0, locals.high_words + d.operand, pair, ps.element_type, false};
+                    if (floating(pair)) return Local{0, unknown, pair, ps.element_type, false};
+                    const uint8_t conv = narrow_graph_word(static_cast<metadata::ElementType>(ps.element_type))
+                        ? conversion(method, ps.element_type) : uint8_t{0};
+                    return Local{conv, unknown, Extension::None, ps.element_type, false};
+                }
                 const auto pair = function.wide_signature().pair(d.operand + 1);
                 if (paired(pair)) return Local{0, locals.high_words + d.operand, pair};
                 if (floating(pair)) return Local{0, unknown, pair};
@@ -1427,12 +1982,20 @@ private:
         case Effect::Load:
             ins.a = d.operand;
             ins.dst = push();
-            // Only ldarg can observe an argument in this scalar subset.
-            // Project raw incoming bits and later starg writes identically.
-            if (d.operand < method.parameter_count && narrow(d.operand + 1)) {
-                ins.immediate = signature_conversion(image, method, d.operand + 1);
+            if (current_sig && d.operand < method.parameter_count && current_sig->slots.at(d.operand + 1).byref) {
+                const auto& ps = current_sig->slots[d.operand + 1];
+                wide.push_byref(height - 1, d.offset, ps.element_type, ps.read_only);
+            } else if (d.operand < method.parameter_count && narrow(d.operand + 1)) {
+                ins.immediate = current_sig
+                    ? conversion(method, current_sig->slots[d.operand + 1].element_type)
+                    : signature_conversion(image, method, d.operand + 1);
                 if (ins.immediate) ins.op = Op::Convert;
-            } else if (const auto slot = local(); slot.high != unknown) {
+            } else if (const auto slot = local(); slot.byref) {
+                const uint32_t loc_idx = d.operand - method.parameter_count;
+                const bool ro = local_byref_has_readonly[loc_idx];
+                if (!ro) local_byref_loaded_writable[loc_idx] = true;
+                wide.push_byref(height - 1, d.offset, slot.element_type, ro);
+            } else if (slot.high != unknown) {
                 ins.op = Op::LoadWideLocal;
                 ins.b = slot.high;
                 wide.push_pair(height - 1, d.offset, slot.pair);
@@ -1442,7 +2005,27 @@ private:
             break;
         case Effect::Store: {
             ins.dst = d.operand;
+            if (current_sig && d.operand < method.parameter_count && current_sig->slots.at(d.operand + 1).byref) {
+                fail(method, d.offset, 5, "cannot reassign byref parameter");
+            }
             const auto slot = local();
+            if (slot.byref) {
+                if (height < 1) {
+                    fail(method, d.offset, 3, "IL stack underflow");
+                }
+                --height;
+                bool stored_ro = false;
+                wide.consume_byref_local_store(height, d, slot.element_type, stored_ro);
+                const uint32_t loc_idx = d.operand - method.parameter_count;
+                if (stored_ro) {
+                    if (local_byref_loaded_writable[loc_idx]) {
+                        fail(method, d.offset, 5, "readonly byref stored into writable byref local");
+                    }
+                    local_byref_has_readonly[loc_idx] = true;
+                }
+                ins.a = first_stack + height;
+                break;
+            }
             if (slot.high != unknown) {
                 ins.op = Op::StoreWideLocal;
                 ins.b = slot.high;
@@ -1452,6 +2035,81 @@ private:
                 ins.immediate = slot.conversion;
             }
             ins.a = pop(1, {}, slot.pair == Extension::Float32);
+            break;
+        }
+        case Effect::Address:
+            if (d.op == Op::LoadLocalAddr) {
+                const auto slot = local();
+                if (slot.byref) {
+                    fail(method, d.offset, 5, "cannot take address of byref variable");
+                }
+                ins.a = d.operand;
+                ins.b = slot.high;
+                ins.target = slot.element_type;
+                ins.immediate = d.operand;
+                ins.dst = push();
+                wide.push_byref(height - 1, d.offset, slot.element_type, false);
+            } else {
+                ResolvedStaticField resolved{};
+                if (const auto status = static_linker_->resolve_field(
+                        static_linker_->user, image, method, d.operand, false, resolved)) {
+                    fail(method, d.offset, status, "unsupported linked static field");
+                }
+                if (!resolved.image || (resolved.type_token >> 24) != 2 || (resolved.field_token >> 24) != 4) {
+                    fail(method, d.offset, 5, "invalid linked static field resolution");
+                }
+                if (resolved.image != &image) {
+                    if (!permits_wide_target(resolved.image)) {
+                        fail(method, d.offset, 5, "static field outside named dependencies");
+                    }
+                    resolved_member_ = true;
+                }
+                uint32_t mod_type_idx = unknown;
+                if (resolved.module_cctor) {
+                    const uint32_t mod_fn = bind_initializer(*resolved.image, method,
+                                                             *resolved.module_cctor, "<Module>");
+                    mod_type_idx = register_static_type(method, d.offset, resolved.image,
+                                                        0x02000001u, mod_fn, unknown, false, 0);
+                }
+                uint32_t cctor_fn = unknown;
+                if (resolved.type_cctor) {
+                    cctor_fn = bind_initializer(*resolved.image, method,
+                                                *resolved.type_cctor, resolved.type_cctor->type);
+                }
+                const uint32_t type_idx = register_static_type(
+                    method, d.offset, resolved.image, resolved.type_token, cctor_fn,
+                    mod_type_idx, resolved.before_field_init, resolved.type_word_count);
+                ins.target = register_static_field(method, d.offset, type_idx, resolved.field_token,
+                                                   resolved.word_offset, resolved.element_type,
+                                                   resolved.init_only);
+                ins.immediate = d.operand;
+                const bool in_own_cctor = function.initializer_body &&
+                    resolved.image == &image && resolved.type_cctor == &method;
+                const bool read_only = resolved.init_only && !in_own_cctor;
+                ins.b = read_only ? 1u : 0u;
+                ins.dst = push();
+                wide.push_byref(height - 1, d.offset, resolved.element_type, read_only);
+            }
+            break;
+        case Effect::LoadIndirect: {
+            if (height < 1) {
+                fail(method, d.offset, 3, "IL stack underflow");
+            }
+            const uint32_t addr_slot = height - 1;
+            ins.a = first_stack + addr_slot;
+            ins.dst = ins.a;
+            ins.b = 0;
+            wide.consume_load_ind(addr_slot, d, ins);
+            break;
+        }
+        case Effect::StoreIndirect: {
+            if (height < 2) {
+                fail(method, d.offset, 3, "IL stack underflow");
+            }
+            height -= 2;
+            ins.a = first_stack + height;
+            ins.b = first_stack + height + 1;
+            wide.consume_store_ind(height, d, ins);
             break;
         }
         case Effect::Constant:
@@ -1511,6 +2169,7 @@ private:
             }
             const bool generic = (d.operand >> 24) == 0x2b && linker_ && linker_->generic_i32;
             WideSignature signature;
+            const ByRefFunctionSig* byref_sig = nullptr;
             if ((d.operand >> 24) == 0x0a || generic) {
                 const auto call = generic ? bind_generic(image, method, d, function.generic_arity) :
                                             bind_member(image, method, d, function.generic_arity);
@@ -1519,19 +2178,89 @@ private:
                 ins.immediate = call.immediate;
                 ins.b = call.arity;
                 signature = call.signature;
+                byref_sig = call.byref_sig;
             } else {
-                const auto& callee = bind(image, method, d, signature);
+                const auto& callee = bind(image, method, d, signature, byref_sig);
                 ins.b = callee.parameter_count;
-                ins.target = enqueue(image, callee, signature ? Body::Wide : Body::Scalar);
+                const Body body_kind = byref_sig ? byref_body_kind(callee, *byref_sig)
+                                                 : (signature ? Body::Wide : Body::Scalar);
+                ins.target = enqueue(image, callee, body_kind);
                 ins.immediate = d.operand;
             }
-            ins.a = pop(ins.b, signature);
-            ins.dst = push();
-            if (const auto pair = signature.pair(0); paired(pair) || floating(pair))
-                wide.push_pair(height - 1, d.offset, pair);
+            if (byref_sig) {
+                if (height < ins.b) {
+                    fail(method, d.offset, 3, "IL stack underflow");
+                }
+                height -= ins.b;
+                wide.consume_byref_call(height, d, ins, *byref_sig);
+                ins.a = first_stack + height;
+                if (byref_sig->returns_void()) {
+                    ins.dst = unknown;
+                } else {
+                    ins.dst = push();
+                    if (const auto ext = byref_sig->slot_extension(0); ext != Extension::None) {
+                        wide.push_pair(height - 1, d.offset, ext);
+                    }
+                }
+            } else {
+                ins.a = pop(ins.b, signature);
+                ins.dst = push();
+                if (const auto pair = signature.pair(0); paired(pair) || floating(pair))
+                    wide.push_pair(height - 1, d.offset, pair);
+            }
             break;
         }
         case Effect::Static:
+            if (static_linker_) {
+                ResolvedStaticField resolved{};
+                if (const auto status = static_linker_->resolve_field(
+                        static_linker_->user, image, method, d.operand, d.op == Op::StoreStatic, resolved)) {
+                    fail(method, d.offset, status, "unsupported linked static field");
+                }
+                if (!resolved.image || (resolved.type_token >> 24) != 2 || (resolved.field_token >> 24) != 4) {
+                    fail(method, d.offset, 5, "invalid linked static field resolution");
+                }
+                if (resolved.image != &image) {
+                    if (!permits_wide_target(resolved.image)) {
+                        fail(method, d.offset, 5, "static field outside named dependencies");
+                    }
+                    resolved_member_ = true;
+                }
+                uint32_t mod_type_idx = unknown;
+                if (resolved.module_cctor) {
+                    const uint32_t mod_fn = bind_initializer(*resolved.image, method,
+                                                             *resolved.module_cctor, "<Module>");
+                    mod_type_idx = register_static_type(method, d.offset, resolved.image,
+                                                        0x02000001u, mod_fn, unknown, false, 0);
+                }
+                uint32_t cctor_fn = unknown;
+                if (resolved.type_cctor) {
+                    cctor_fn = bind_initializer(*resolved.image, method,
+                                                *resolved.type_cctor, resolved.type_cctor->type);
+                }
+                const uint32_t type_idx = register_static_type(
+                    method, d.offset, resolved.image, resolved.type_token, cctor_fn,
+                    mod_type_idx, resolved.before_field_init, resolved.type_word_count);
+                ins.target = register_static_field(method, d.offset, type_idx, resolved.field_token,
+                                                   resolved.word_offset, resolved.element_type,
+                                                   resolved.init_only);
+                ins.immediate = d.operand;
+                const auto ext = static_field_extension(resolved.element_type);
+                if (d.op == Op::LoadStatic) {
+                    ins.dst = push();
+                    if (ext != Extension::None) {
+                        wide.push_pair(height - 1, d.offset, ext);
+                    }
+                } else {
+                    if (height < 1) {
+                        fail(method, d.offset, 3, "IL stack underflow");
+                    }
+                    --height;
+                    wide.consume_static(height, d, ins, ext);
+                    ins.a = first_stack + height;
+                }
+                break;
+            }
             if (!function.initializer_body && (d.op == Op::StoreStatic || function.initializer == unknown)) {
                 fail(method, d.offset, 5, "static access outside explicit initialization scope");
             }
@@ -1547,11 +2276,21 @@ private:
             break;
         case Effect::Return:
             if (!function.frame.returns_void()) {
-                const auto ret_sig = function.returns_pair() ||
-                    function.frame.result.kind == stack::Kind::Float
-                    ? function.wide_signature() : WideSignature{};
-                ins.a = pop(1, ret_sig);
-                if (narrow(0)) ins.immediate = signature_conversion(image, method, 0);
+                if (current_sig) {
+                    if (height < 1) {
+                        fail(method, d.offset, 3, "IL stack underflow");
+                    }
+                    --height;
+                    wide.consume_byref_return(height, d, *current_sig);
+                    ins.a = first_stack + height;
+                    if (narrow(0)) ins.immediate = conversion(method, current_sig->slots[0].element_type);
+                } else {
+                    const auto ret_sig = function.returns_pair() ||
+                        function.frame.result.kind == stack::Kind::Float
+                        ? function.wide_signature() : WideSignature{};
+                    ins.a = pop(1, ret_sig);
+                    if (narrow(0)) ins.immediate = signature_conversion(image, method, 0);
+                }
             }
             if (height != 0) {
                 fail(method, d.offset, 3, "nonempty IL stack after ret");
@@ -1560,7 +2299,7 @@ private:
         }
     }
 
-    Function verify(const Image& image, const Method& method, Body kind) {
+    Function verify(const Image& image, const Method& method, Body kind, uint32_t fn_index) {
         if (method.has_sections || (kind == Body::Scalar && !method.supported && !method.narrow_scalar)) {
             fail(method, 0, 5, "unsupported method, sections or locals");
         }
@@ -1587,9 +2326,20 @@ private:
         frame.local_count = method.local_count;
         frame.init_locals = method.init_locals;
         frame.uniform.kind = stack::Kind::I32;
+        const ByRefFunctionSig* current_sig = nullptr;
+        if (byref_scope()) {
+            if (function.initializer_body || function.bootstrap) {
+                byref_layout_->functions[fn_index].slots = {
+                    {static_cast<uint8_t>(metadata::ElementType::Void), false, false, false}};
+            } else {
+                current_sig = &resolve_byref_sig(image, method, method, 0);
+                byref_layout_->functions[fn_index] = *current_sig;
+            }
+        }
         if (!function.initializer_body && !function.bootstrap) {
             frame.result = frame.uniform;
             if (kind == Body::Wide) frame.result.kind = function.wide_signature().result_kind();
+            else if (kind == Body::ByRef && current_sig) frame.result.kind = current_sig->result_kind();
         }
         if (kind == Body::ClosedI32) {
             // The validated generic signature starts with the calling
@@ -1604,23 +2354,55 @@ private:
                 fail(method, 0, 5, "unsupported linked generic arity");
             }
         }
-        if (!function.initializer_body && linker_ && linker_->module_initializer) {
-            if (const auto* init = linker_->module_initializer(linker_->user, image)) {
-                function.module_initializer = bind_initializer(image, method, *init, "<Module>");
+        if (static_linker_) {
+            ResolvedStaticOwner owner{};
+            if (const auto status = static_linker_->resolve_owner(static_linker_->user, image, method, owner)) {
+                fail(method, 0, status, "invalid static owner");
+            }
+            uint32_t mod_type_idx = unknown;
+            if (owner.module_cctor) {
+                const bool is_module_cctor = function.initializer_body && owner.type_token == 0x02000001u;
+                const uint32_t mod_fn = is_module_cctor
+                    ? fn_index : bind_initializer(image, method, *owner.module_cctor, "<Module>");
+                mod_type_idx = register_static_type(method, 0, &image, 0x02000001u, mod_fn, unknown, false, 0);
+                if (!function.initializer_body) {
+                    function.module_initializer = mod_fn;
+                    static_layout_->function_module_type[fn_index] = mod_type_idx;
+                }
+            }
+            if (function.initializer_body) {
+                if (owner.type_token == 0x02000001u) {
+                    static_layout_->function_type[fn_index] = mod_type_idx;
+                } else {
+                    static_layout_->function_type[fn_index] = register_static_type(
+                        method, 0, &image, owner.type_token, fn_index, mod_type_idx,
+                        owner.before_field_init, owner.type_word_count);
+                }
+            } else if (owner.type_cctor) {
+                function.initializer = bind_initializer(image, method, *owner.type_cctor, method.type);
+                static_layout_->function_type[fn_index] = register_static_type(
+                    method, 0, &image, owner.type_token, function.initializer, mod_type_idx,
+                    owner.before_field_init, owner.type_word_count);
+            }
+        } else {
+            if (!function.initializer_body && linker_ && linker_->module_initializer) {
+                if (const auto* init = linker_->module_initializer(linker_->user, image)) {
+                    function.module_initializer = bind_initializer(image, method, *init, "<Module>");
+                }
+            }
+            if (!function.initializer_body && linker_ && linker_->initializer) {
+                if (const auto* init = linker_->initializer(linker_->user, image, method)) {
+                    function.initializer = bind_initializer(image, method, *init, method.type);
+                }
             }
         }
-        if (!function.initializer_body && linker_ && linker_->initializer) {
-            if (const auto* init = linker_->initializer(linker_->user, image, method)) {
-                function.initializer = bind_initializer(image, method, *init, method.type);
-            }
-        }
-        auto decoded = Decoder(image, function, linker_ && linker_->field,
-                               scope_ == IntegerScope::FloatGraph).decode();
+        auto decoded = Decoder(image, function, (linker_ && linker_->field) || static_linker_ != nullptr,
+                               floating_scope(), byref_scope()).decode();
         const uint32_t first_stack = frame.stack_begin();
         const auto block_at = partition(function, decoded);
         // Only potential wide-call participants need full pairs at every
         // I8 producer. Do not bind any call until its block is reachable.
-        bool pairs = kind == Body::Wide || wide_dependencies_;
+        bool pairs = kind == Body::Wide || kind == Body::ByRef || wide_dependencies_;
         function.code.resize(decoded.size());
         for (size_t i = 0; i < decoded.size(); ++i) {
             function.code[i].il_offset = decoded[i].offset;
@@ -1630,6 +2412,8 @@ private:
             }
         }
         WideStack wide(method, remaining_assignment_work_, pairs, mixed_scope());
+        std::vector<bool> local_byref_has_readonly(method.local_count);
+        std::vector<bool> local_byref_loaded_writable(method.local_count);
 
         LocalAssignments assignments(method, function.blocks.size(), remaining_assignment_work_);
         std::vector<uint32_t> work;
@@ -1671,7 +2455,8 @@ private:
                     fail(method, decoded[i].offset, 5, "unsupported generic operation");
                 const bool next_conv_r4 = i + 1 < block.end &&
                     decoded[i + 1].op == Op::Convert && decoded[i + 1].operand == 0x6b;
-                lower(image, method, decoded[i], height, function, locals, wide, function.code[i], next_conv_r4);
+                lower(image, method, decoded[i], height, function, locals, wide, function.code[i],
+                      current_sig, local_byref_has_readonly, local_byref_loaded_writable, next_conv_r4);
                 frame.stack_capacity = std::max(frame.stack_capacity, height);
                 if (optimization_ == Optimization::CopyPropagation && i > block.begin) {
                     forward_copy(function, i, decoded[i].effect, first_stack);
@@ -1699,7 +2484,7 @@ private:
         blocks.erase(std::remove_if(blocks.begin(), blocks.end(),
             [](const Block& block) { return block.entry_height == unknown; }), blocks.end());
         function.verified_stack_capacity_ = frame.stack_capacity;
-        const auto argument_words = kind == Body::Wide ? method.parameter_count : 0u;
+        const auto argument_words = (kind == Body::Wide || kind == Body::ByRef) ? method.parameter_count : 0u;
         function.verified_high_words_ = wide.high_words() + locals.high_words + argument_words;
         function.register_count = frame.register_count();
         if (locals.high_words || argument_words) {
@@ -1707,7 +2492,8 @@ private:
             // contiguous argument slice passed into another activation.
             const auto base = function.register_count + wide.high_words();
             for (auto& ins : function.code) {
-                if (ins.op == Op::LoadWideLocal || ins.op == Op::StoreWideLocal) ins.b += base;
+                if (ins.op == Op::LoadWideLocal || ins.op == Op::StoreWideLocal ||
+                    (ins.op == Op::LoadLocalAddr && ins.b != unknown)) ins.b += base;
             }
         }
         if (optimization_ == Optimization::RedundantConstants) {
@@ -1721,12 +2507,17 @@ private:
     const Linker* linker_;
     const std::vector<const Image*>* wide_dependencies_;
     IntegerScope scope_;
+    const StaticLinker* static_linker_;
+    StaticLayout* static_layout_;
+    const ByRefLinker* byref_linker_;
+    ByRefLayout* byref_layout_;
     bool resolved_member_ = false;
     Error local_only_{};
     size_t remaining_ = max_program_il_bytes;
     size_t remaining_assignment_work_ = max_assignment_work;
     std::vector<Definition> pending_;
     std::unordered_map<const Method*, uint32_t> indices_;
+    std::unordered_map<const Method*, ByRefFunctionSig> byref_sigs_;
     std::unordered_map<const Image*, MemberBindings> members_;
 };
 
@@ -1739,7 +2530,12 @@ bool is_valid_frame(const Function& function) noexcept {
     const auto& frame = function.frame;
     const auto* method = function.method;
     const auto signature = function.wide_signature();
-    const auto argument_words = signature ? frame.argument_count : 0u;
+    ByRefFunctionSig byref_sig;
+    const bool is_byref = !signature && !function.initializer_body && !function.bootstrap &&
+        method && function.image && !method->supported && !method->narrow_scalar && !function.generic_arity &&
+        parse_byref_signature(*function.image, *method, byref_sig) &&
+        (byref_sig.has_byref() || byref_sig.returns_void());
+    const auto argument_words = (signature || is_byref) ? frame.argument_count : 0u;
     if (!method || !function.image || lookup(*function.image, method->token) != method ||
         frame.stack_capacity != function.verified_stack_capacity_ ||
         !frame.valid() || frame.argument_count != method->parameter_count ||
@@ -1753,6 +2549,9 @@ bool is_valid_frame(const Function& function) noexcept {
     }
     if (function.initializer_body || function.bootstrap) {
         return function.initializer_body != function.bootstrap && !frame.argument_count && frame.returns_void();
+    }
+    if (is_byref) {
+        return frame.result.kind == byref_sig.result_kind();
     }
     return frame.result.kind == signature.result_kind();
 }
@@ -1775,13 +2574,47 @@ Program compile_wide_graph(const Image& image, const Method& entry,
                            Optimization optimization, IntegerScope scope) {
     if (dependencies.empty() || !entry.supported || !linker.resolve || linker.optional_resolver ||
         linker.initializer || linker.module_initializer || linker.field || linker.generic_i32 ||
-        linker.declaration)
+        linker.declaration || scope == IntegerScope::StaticGraph || scope == IntegerScope::ByRefGraph)
         throw Error{5, entry.token, 0, "invalid wide bridge scope", &image};
     for (auto it = dependencies.begin(); it != dependencies.end(); ++it) {
         if (!*it || *it == &image || std::find(dependencies.begin(), it, *it) != it)
             throw Error{5, entry.token, 0, "invalid wide bridge dependency", &image};
     }
     return ProgramCompiler(image, optimization, &linker, &dependencies, scope).build({&entry});
+}
+
+Program compile_static_graph(const Image& image, const Method& entry,
+                             const std::vector<const Image*>& dependencies,
+                             const Linker& linker, const StaticLinker& static_linker,
+                             StaticLayout& layout, Optimization optimization) {
+    if (dependencies.empty() || !entry.supported || !linker.resolve || linker.optional_resolver ||
+        linker.initializer || linker.module_initializer || linker.field || linker.generic_i32 ||
+        linker.declaration || !static_linker.resolve_field || !static_linker.resolve_owner)
+        throw Error{5, entry.token, 0, "invalid static graph scope", &image};
+    for (auto it = dependencies.begin(); it != dependencies.end(); ++it) {
+        if (!*it || *it == &image || std::find(dependencies.begin(), it, *it) != it)
+            throw Error{5, entry.token, 0, "invalid static graph dependency", &image};
+    }
+    return ProgramCompiler(image, optimization, &linker, &dependencies, IntegerScope::StaticGraph,
+                           &static_linker, &layout).build({&entry});
+}
+
+Program compile_byref_graph(const Image& image, const Method& entry,
+                            const std::vector<const Image*>& dependencies,
+                            const Linker& linker, const StaticLinker& static_linker,
+                            const ByRefLinker& byref_linker, StaticLayout& static_layout,
+                            ByRefLayout& byref_layout, Optimization optimization) {
+    if (dependencies.empty() || !entry.supported || !linker.resolve || linker.optional_resolver ||
+        linker.initializer || linker.module_initializer || linker.field || linker.generic_i32 ||
+        linker.declaration || !static_linker.resolve_field || !static_linker.resolve_owner ||
+        !byref_linker.resolve_params)
+        throw Error{5, entry.token, 0, "invalid byref graph scope", &image};
+    for (auto it = dependencies.begin(); it != dependencies.end(); ++it) {
+        if (!*it || *it == &image || std::find(dependencies.begin(), it, *it) != it)
+            throw Error{5, entry.token, 0, "invalid byref graph dependency", &image};
+    }
+    return ProgramCompiler(image, optimization, &linker, &dependencies, IntegerScope::ByRefGraph,
+                           &static_linker, &static_layout, &byref_linker, &byref_layout).build({&entry});
 }
 
 Program compile_wide_group(const Image& image, const Method& entry, const std::vector<const Image*>& dependencies,

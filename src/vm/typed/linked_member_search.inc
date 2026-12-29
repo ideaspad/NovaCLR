@@ -14,6 +14,8 @@ constexpr auto member_map = "System.Reflection.CerHashtable`2";
 constexpr auto method_info = "System.Reflection.RuntimeMethodInfo";
 constexpr auto ctor_info = "System.Reflection.RuntimeConstructorInfo";
 constexpr auto property_info = "System.Reflection.RuntimePropertyInfo";
+constexpr auto field_info = "System.Reflection.RuntimeFieldInfo";
+constexpr auto rt_field_info = "System.Reflection.RtFieldInfo";
 constexpr auto ambiguous = "System.Reflection.AmbiguousMatchException";
 constexpr auto range_error = "System.ArgumentOutOfRangeException";
 constexpr auto text_builder = "System.Text.ValueStringBuilder";
@@ -24,6 +26,7 @@ bool managed(const Module& core, const Method& method) {
     const auto& type = method.type;
     if (type == "System.Type")
         return name == "GetMethod" || name == "GetConstructor" || name == "GetProperty" ||
+               name == "GetField" || name == "GetFields" || name == "get_IsInterface" || name == "IsSubclassOf" ||
                name == "get_DefaultBinder" ||
                name == "GetTypeFromHandle" || name == "get_IsValueType" ||
                name == "get_IsPrimitive" || name == "get_IsByRef" || name == "op_Equality" ||
@@ -33,6 +36,8 @@ bool managed(const Module& core, const Method& method) {
     if (type == "System.RuntimeType")
         return name == "GetMethodImpl" || name == "GetMethodImplCommon" || name == "GetConstructorImpl" ||
                name == "GetPropertyImpl" || name == "GetPropertyCandidates" || name == "IsEquivalentTo" ||
+               name == "GetField" || name == "GetFields" || name == "GetFieldCandidates" ||
+               name == "FilterApplyPrefixLookup" ||
                name == "GetMethodCandidates" || name == "GetConstructorCandidates" || name == "FilterHelper" ||
                name == "FilterApplyMethodInfo" || name == "FilterApplyConstructorInfo" ||
                name == "FilterApplyMethodBase" || name == "get_UnderlyingSystemType" ||
@@ -57,6 +62,14 @@ bool managed(const Module& core, const Method& method) {
         return name == "get_BindingFlags" || name == "get_DeclaringType" || name == "get_PropertyType" ||
                name == "GetIndexParameters" || name == "GetIndexParametersSpan" || name == "get_Signature" ||
                name == "get_Name" || name == "ToString";
+    if (type == field_info)
+        return name == "get_BindingFlags" || name == "get_DeclaringType" || name == "ToString";
+    if (type == rt_field_info)
+        return name == "System.IRuntimeFieldInfo.get_Value" || name == "get_FieldType" ||
+               name == "get_Name" || name == "Equals";
+    if (type == "System.Reflection.FieldInfo")
+        return name == "op_Equality" || name == "op_Inequality";
+    if (type == "System.Reflection.Metadata.MetadataUpdater") return name == "get_IsSupported";
     if (type == ctor_info || type == method_info)
         return name == "get_BindingFlags" || name == "GetParametersAsSpan" || name == "FetchNonReturnParameters" ||
                name == "get_DeclaringType" || name == "get_CallingConvention" || name == "get_Signature" ||
@@ -64,7 +77,8 @@ bool managed(const Module& core, const Method& method) {
                name == "get_IsGenericMethod" || name == "get_GenericParameterCount" ||
                name == "System.IRuntimeMethodInfo.get_Value";
     if (type == cache)
-        return name == "GetPropertyList" || name == "GetMethodList" || name == "GetConstructorList" || name == "GetMemberList" ||
+        return name == "GetFieldList" || name == "GetPropertyList" || name == "GetMethodList" ||
+               name == "GetConstructorList" || name == "GetMemberList" ||
                name == "GetMemberCache" || name == "get_TypeCode" || name == "set_TypeCode" ||
                name == "get_IsGlobal" || name == "GetRuntimeType" || name == "GetEnclosingType" ||
                name == "GetName" || name == "GetToString" || name == "ConstructName";
@@ -172,6 +186,7 @@ struct Graph {
     const Method* member_display = nullptr;
     const Method* enum_cctor = nullptr;
     uint32_t enum_types_field = 0;
+    const Method* entry_method = nullptr;
     std::unique_ptr<generic_query::DiagnosticProgram> diagnostics;
     std::unique_ptr<LinkedInterpolation> buffers;
     std::unique_ptr<LinkedInterpolation> signed_format;
@@ -190,7 +205,10 @@ struct Graph {
     uint32_t conversion_token = 0;
     uint32_t list_element = 0;
     uint32_t index_element = 0;
+    uint32_t rt_field_token = 0;
     bool property = false;
+    bool field_mode = false;
+    bool field_list = false;
     std::unique_ptr<LinkedArrayEmpty> empty_indices;
     std::map<uint32_t, uint32_t> arguments;
     size_t bytes = 0;
@@ -246,9 +264,13 @@ struct Graph {
         const auto guard_bytes = bytes;
         const auto& root = definition(token);
         property = root.name == "GetProperty";
+        field_mode = root.name == "GetField" || root.name == "GetFields";
+        field_list = root.name == "GetFields";
+        rt_field_token = linker.types.at(rt_field_info);
         const bool display_only = root.type == "System.Reflection.MethodInfo" && root.name == "MakeGenericMethod";
         require(display_only || (root.type == "System.Type" &&
-                (root.name == "GetMethod" || root.name == "GetConstructor" || property)), "unexpected member entry");
+                (root.name == "GetMethod" || root.name == "GetConstructor" || property || field_mode)),
+                "unexpected member entry");
         const bool ctor = root.name == "GetConstructor";
         int_token = linker.types.at("System.Int32");
         is_negative = &definition(linker.method_named("System.Int32", "IsNegative", {0,1,2,8}));
@@ -261,7 +283,7 @@ struct Graph {
         utf8_ctor = &linker.bind(linker.method_named(md, ".ctor", {0x20,1,1,0xf,1}), 0x73, nullptr, 1);
         utf8_text = &linker.bind(linker.method_named(md, "ToString", {0x20,0,14}), 0x6f, nullptr, 1);
         type_display = &definition(linker.method_named("System.RuntimeType", "ToString", {0x20,0,14}));
-        const auto display_type = property ? property_info : ctor ? ctor_info : method_info;
+        const auto display_type = field_mode ? field_info : property ? property_info : ctor ? ctor_info : method_info;
         member_display = &definition(linker.method_named(display_type, "ToString", {0x20,0,14}));
         bind(*type_display, ctor);
         bind(*member_display, ctor);
@@ -271,10 +293,11 @@ struct Graph {
         require(enum_init.size() >= 2 && enum_init[enum_init.size() - 2].op == 0x80 &&
                 enum_init.back().op == 0x2a, "invalid enum table initializer");
         enum_types_field = enum_init[enum_init.size() - 2].operand;
-        list_element = linker.types.at(property ? "System.Reflection.PropertyInfo" :
+        list_element = linker.types.at(field_mode ? "System.Reflection.FieldInfo" :
+                                       property ? "System.Reflection.PropertyInfo" :
                                        ctor ? "System.Reflection.ConstructorInfo" : "System.Reflection.MethodInfo");
-        if (property) {
-            index_element = linker.types.at("System.Reflection.ParameterInfo");
+        if (property || field_list) {
+            index_element = property ? linker.types.at("System.Reflection.ParameterInfo") : list_element;
             require(!core.classes.at(index_element).value_type, "invalid property index element type");
             const auto empty = linker.method_named("System.Array", "Empty", {0x10, 1, 0, 0x1d, 0x1e, 0});
             empty_indices = std::make_unique<LinkedArrayEmpty>(core, empty, linker.types.at("System.Array"),
@@ -282,7 +305,8 @@ struct Graph {
             bytes += empty_indices->initializer().method->il_size;
         }
         require(!core.classes.at(list_element).value_type, "invalid member vector element type");
-        if (!display_only) bind(root, ctor);
+        entry_method = display_only ? &root : (root.il_size ? &root : &resolve(token, ctor));
+        if (!display_only) bind(*entry_method, ctor);
         for (const auto& edge : calls) {
             const auto& method = *edge.second;
             if (method.type == "System.RuntimeMethodHandle" && method.name == "ConstructInstantiation" &&
@@ -385,6 +409,8 @@ struct Graph {
         std::string_view impl;
         if (m.type == "System.Type" && (m.name == "GetMethodImpl" || m.name == "GetConstructorImpl" ||
             m.name == "GetPropertyImpl" || m.name == "IsEquivalentTo" ||
+            (field_mode && ((m.name == "GetField" && m.parameter_count == 2) ||
+                       (m.name == "GetFields" && m.parameter_count == 1))) ||
             m.name == "IsAssignableFrom" || m.name == "get_UnderlyingSystemType" ||
             m.name == "IsPrimitiveImpl" || m.name == "IsByRefImpl" || m.name == "get_TypeHandle" ||
             m.name == "GetTypeCodeImpl" || m.name == "IsValueTypeImpl" || m.name == "get_BaseType" ||
@@ -394,6 +420,7 @@ struct Graph {
             impl = "System.DefaultBinder";
         if (property && m.type == "System.Reflection.PropertyInfo" &&
             (m.name == "GetIndexParameters" || m.name == "get_PropertyType")) impl = property_info;
+        if (field_mode && m.type == "System.Reflection.FieldInfo" && m.name == "get_FieldType") impl = rt_field_info;
         if (m.type == "System.Reflection.ParameterInfo" && m.name == "get_ParameterType")
             impl = "System.Reflection.RuntimeParameterInfo";
         if (m.type == "System.Object" && m.name == "Equals" && m.parameter_count == 1)
@@ -410,7 +437,9 @@ struct Graph {
             (m.type == "System.Reflection.MemberInfo" && (m.name == "get_DeclaringType" || m.name == "get_Name")) ||
             (m.type == "System.Reflection.MethodInfo" && (m.name == "get_ReturnType" ||
                                                           m.name == "get_GenericParameterCount")))
-            impl = property && m.type == "System.Reflection.MemberInfo" ? property_info :
+            impl = field_mode && m.type == "System.Reflection.MemberInfo"
+                       ? (m.name == "get_Name" ? rt_field_info : field_info) :
+                   property && m.type == "System.Reflection.MemberInfo" ? property_info :
                    ctor ? ctor_info : method_info;
         if (m.type == "System.IRuntimeMethodInfo" && m.name == "get_Value") {
             for (const auto& method : core.image.methods)
@@ -462,6 +491,13 @@ struct Graph {
                     require(ins.constraint || method.type == "System.Type", "unbound binder display slot");
                     const auto owner = ins.constraint ? ins.constraint : runtime_token;
                     const auto& target = lookup(owner, slot.name, slot.signature_offset, slot.signature_size);
+                    overrides.emplace(std::make_pair(method.token, ins.operand), &target);
+                    bind(target, ctor);
+                    continue;
+                }
+                if (field_mode && method.type == "System.Reflection.FieldInfo" && method.name == "op_Equality" &&
+                    slot.type == "System.Object" && slot.name == "Equals" && slot.parameter_count == 1) {
+                    const auto& target = lookup(rt_field_token, "Equals", slot.signature_offset, slot.signature_size);
                     overrides.emplace(std::make_pair(method.token, ins.operand), &target);
                     bind(target, ctor);
                     continue;
@@ -524,7 +560,7 @@ struct Graph {
             const bool move = target.type == "System.Buffer" && target.name == "Memmove";
             const bool probe = target.type == runtime && target.name == "IsReferenceOrContainsReferences";
             if (empty_indices && empty_indices->entry().method == &target) {
-                const bool copy = method.type == span && method.name == "ToArray";
+                const bool copy = (method.type == span || method.type == builder) && method.name == "ToArray";
                 const auto spec = metadata::read_method_spec(core.pe, core.tables, ins.operand, {1, 0});
                 require(spec.arguments.size() == 1, "invalid parameter array arity");
                 const auto& element = spec.arguments.front();
@@ -650,7 +686,8 @@ struct Engine {
     // CerHashtable, filters candidates and applies the binder's overload rules.
     Value descriptors() {
         if (candidates.bits) return candidates;
-        const auto list = request.members(ctor, ignore_case, ctor ? std::u16string_view{} : key_text(cache_key));
+        const bool list_all = ctor || graph.field_list;
+        const auto list = request.members(list_all, ignore_case, list_all ? std::u16string_view{} : key_text(cache_key));
         candidates = allocate(static_cast<uint32_t>(list.size()));
         for (uint32_t i = 0; i < list.size(); ++i) {
             require(members.emplace(list[i].token, list[i]).second, "duplicate private member");
@@ -765,12 +802,26 @@ struct Engine {
                 if (!property_name.bits) property_name = {common.text(request.key).word(), Tag::Text};
                 return property_name;
             }
+            if (graph.field_mode && name == "m_name" && !store) {
+                auto& cached = member_names[owner.bits];
+                if (!cached.bits) {
+                    const auto raw = request.method_name(owner.bits);
+                    std::u16string u16;
+                    u16.reserve(raw.size());
+                    for (unsigned char ch : raw) u16.push_back(static_cast<char16_t>(ch));
+                    cached = {common.text(std::move(u16)).word(), Tag::Text};
+                }
+                return cached;
+            }
             auto& value = name == "m_toString" ? member_displays[owner.bits] : member_names[owner.bits];
             if (store) {
                 require(store->tag == Tag::Text && store->bits, "invalid method text");
                 value = *store;
             }
             return value;
+        }
+        if (graph.field_mode && owner.tag == Tag::Method && name == "m_fieldType" && !store) {
+            return {request.return_type(owner.bits), Tag::Type};
         }
         if (owner.tag == Tag::Exception && store) {
             if (name == "_message") {
@@ -806,7 +857,8 @@ struct Engine {
                 span_data.at(owner.bits) : Value{owner.bits, Tag::UnicodeAddress};
         }
         if (owner.tag == Tag::Cache && ref) {
-            const auto cache_name = graph.property ? "m_propertyInfoCache" :
+            const auto cache_name = graph.field_mode ? "m_fieldInfoCache" :
+                                    graph.property ? "m_propertyInfoCache" :
                                     ctor ? "m_constructorInfoCache" : "m_methodInfoCache";
             require(owner.bits == request.owner && name == cache_name,
                     "invalid cache field");
@@ -814,9 +866,10 @@ struct Engine {
             return {2, Tag::Address};
         }
         if (owner.tag == Tag::Members && owner.bits == request.owner) {
-            if (ref && ctor && name == "m_cacheComplete") return {3, Tag::Address};
-            if (!ref && ctor && name == "m_allMembers") return descriptors();
-            if (ref && !ctor && name == (ignore_case ? "m_cisMemberInfos" : "m_csMemberInfos")) {
+            const bool list_all = ctor || graph.field_list;
+            if (ref && list_all && name == "m_cacheComplete") return {3, Tag::Address};
+            if (!ref && list_all && name == "m_allMembers") return descriptors();
+            if (ref && !list_all && name == (ignore_case ? "m_cisMemberInfos" : "m_csMemberInfos")) {
                 slots[4] = {cache_key, Tag::Map};
                 return {4, Tag::Address};
             }
@@ -848,7 +901,8 @@ struct Engine {
         if (owner.tag == Tag::Cache && name == "m_isGlobal") return {};
         if (owner.tag == Tag::Cache && name == "m_runtimeType") return {owner.bits, Tag::Type};
         if (owner.tag == Tag::Method && name == "m_reflectedTypeCache") return {request.owner, Tag::Cache};
-        if (owner.tag == Tag::Method && name == "m_declaringType") return {request.owner, Tag::Type};
+        if (owner.tag == Tag::Method && name == "m_declaringType")
+            return {graph.field_mode ? request.declaring_type(owner.bits) : request.owner, Tag::Type};
         if (owner.tag == Tag::Method && name == "m_handle") return {owner.bits, Tag::MethodHandle};
         if (owner.tag == Tag::Method && name == "m_signature") return {owner.bits, Tag::Signature};
         if (owner.tag == Tag::Signature && name == "_managedCallingConventionAndArgIteratorFlags")
@@ -879,6 +933,10 @@ struct Engine {
             return {primitive ? 0x60000u : (kind == 0x11 || (kind >= 4 && kind <= 11)) ? 0x40000u : 0u};
         }
         if (owner.tag == Tag::MethodTable && name == "ParentMethodTable") {
+            if (graph.field_mode) {
+                const auto parent = request.parent_type(owner.element);
+                return parent ? table(parent) : Value{};
+            }
             if (owner.element == request.owner)
                 return request.interface_owner ? Value{} : table(static_cast<uint32_t>(Kind::Object));
             if (owner.element == static_cast<uint32_t>(Kind::Object)) return {};
@@ -927,9 +985,16 @@ struct Engine {
             if (a.tag == Tag::TextAddress && name == "Add") return advance_text(a, b.bits);
             if (a.tag == Tag::TextAddress && name == "As") return a;
         }
+        if (type == "System.String" && name == "Concat" && m.parameter_count == 3) {
+            require(a.tag == Tag::Text && b.tag == Tag::Text && c.tag == Tag::Text, "invalid field display concat");
+            std::u16string out = common.string({a.bits, generic_query::Tag::Text});
+            out += common.string({b.bits, generic_query::Tag::Text});
+            out += common.string({c.bits, generic_query::Tag::Text});
+            return {common.text(std::move(out)).word(), Tag::Text};
+        }
         if (type == "System.RuntimeTypeHandle" && name == "IsGenericVariable") {
             require(m.impl_flags == 0x1000 && a.tag == Tag::Type &&
-                    (a.bits == request.owner || a.bits == static_cast<uint32_t>(Kind::Object)),
+                    (graph.field_mode || a.bits == request.owner || a.bits == static_cast<uint32_t>(Kind::Object)),
                     "unsupported hierarchy type");
             return {};  // prepare_search rejects open owners and generic variables.
         }
@@ -1241,11 +1306,13 @@ struct Engine {
         if (method.type == member_cache && method.name == "GetMemberList") {
             ignore_case = args[1].bits == 2;
             cache_key = args[2].bits;
+            const bool list_all = ctor || graph.field_list;
             require(args[0].tag == Tag::Members && args[0].bits == request.owner &&
-                    args[1].bits == (ctor ? 0u : (request.flags & 1u) ? 2u : 1u) &&
-                    (ctor ? !cache_key : args[2].tag == Tag::Text && cache_key ==
+                    args[1].bits == (list_all ? 0u : (request.flags & 1u) ? 2u : 1u) &&
+                    (list_all ? !cache_key : args[2].tag == Tag::Text && cache_key ==
                         (normalized.empty() ? input_key : output_key)) &&
-                    args[3].bits == (graph.property ? 3u : static_cast<uint32_t>(ctor)), "unsupported runtime member cache view");
+                    args[3].bits == (graph.field_mode ? 2u : graph.property ? 3u : static_cast<uint32_t>(ctor)),
+                    "unsupported runtime member cache view");
         }
         if (depth > 24 || depth > options.max_depth)
             throw metadata::ParseError{7, 0, "member search depth"};
@@ -1414,10 +1481,12 @@ struct Engine {
                 const auto& t = graph.core.tables;
                 const auto type = t.string(t.get(2, id & mask, 1));
                 require(type == "RuntimeType" || type == "SignatureType" || type == "MethodInfo" || type == "String" ||
-                        type == "ConstructorInfo", "unbound binder type test");
+                        type == "ConstructorInfo" || type == "RtFieldInfo" || type == "FieldInfo", "unbound binder type test");
                 const bool actual = (value.tag == Tag::Type && type == "RuntimeType") ||
                     (value.tag == Tag::Text && type == "String") ||
-                    (value.tag == Tag::Method && type == (ctor ? "ConstructorInfo" : "MethodInfo"));
+                    (value.tag == Tag::Method &&
+                     (type == (ctor ? "ConstructorInfo" : "MethodInfo") ||
+                      (graph.field_mode && (type == "RtFieldInfo" || type == "FieldInfo"))));
                 push(actual ? value : Value{});
                 break;
             }
@@ -1523,6 +1592,11 @@ struct Engine {
                     push({});
                     break;
                 }
+                if (ins.op == 0x7e && method.type == "System.Reflection.Metadata.MetadataUpdater" &&
+                    method.name == "get_IsSupported") {
+                    push({});
+                    break;
+                }
                 require(method.name == "get_DefaultBinder", "unexpected binder static field");
                 push(ins.op == 0x7e ? slots[1] : Value{1, Tag::Address});
                 break;
@@ -1597,6 +1671,15 @@ struct Engine {
         Args args{};
         args[0] = {request.owner, Tag::Type};
         uint32_t index = 1;
+        if (graph.field_mode) {
+            args[index++] = {request.name ? input_key : 0u, Tag::Text};
+            if (has_flags) args[index++] = {request.flags};
+            require(index == entry.parameter_count + 1u, "unexpected field search arity");
+            const auto value = run(graph.functions.at(entry.token), args, 1);
+            if (!value.bits) return 0;
+            require(value.tag == Tag::Method && members.count(value.bits), "invalid field search result");
+            return request.publish(value.bits);
+        }
         if (!ctor) args[index++] = {request.name ? input_key : 0u, Tag::Text};
         if (has_count) args[index++] = {request.generic_count};
         if (has_flags) args[index++] = {request.flags};
@@ -1617,6 +1700,24 @@ struct Engine {
         if (!value.bits) return 0;
         require(value.tag == Tag::Method && members.count(value.bits), "invalid member search result");
         return request.publish(value.bits);
+    }
+
+    std::vector<uint32_t> execute_list(const Method& entry, bool has_flags) {
+        Args args{};
+        args[0] = {request.owner, Tag::Type};
+        uint32_t index = 1;
+        if (has_flags) args[index++] = {request.flags};
+        require(graph.field_list && index == entry.parameter_count + 1u, "unexpected field list arity");
+        const auto value = run(graph.functions.at(entry.token), args, 1);
+        require(value.tag == Tag::Array, "invalid field list result");
+        const auto& elems = items(value);
+        std::vector<uint32_t> out;
+        out.reserve(elems.size());
+        for (const auto& elem : elems) {
+            require(elem.tag == Tag::Method && members.count(elem.bits), "invalid field list element");
+            out.push_back(request.publish(elem.bits));
+        }
+        return out;
     }
 };
 

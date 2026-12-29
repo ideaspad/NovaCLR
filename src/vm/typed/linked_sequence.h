@@ -12,6 +12,9 @@
 namespace novaclr::vm::typed {
 
 class IntLists;
+class Storage;
+struct Plan;
+class ArrayStatics;
 
 struct SequenceException {
     ir::Error error;
@@ -138,6 +141,16 @@ struct SequenceInput {
     // Public TryGetNonEnumeratedCount writes its managed byref at stind.i4.
     // The caller owns the address and roots for this invocation.
     std::function<void(int32_t)> store_count;
+    // Value operand for Enumerable.Contains or count for Skip / Take.
+    std::optional<int32_t> argument;
+    // Sealed user ICollection<int>.Contains(int), invoked only at callvirt.
+    std::function<int32_t(int32_t)> collection_contains;
+    // Borrowed backing stores for closed CoreLib search / comparer helpers.
+    uint32_t array_id = 0;
+    IntLists* list_store = nullptr;
+    Storage* array_store = nullptr;
+    const Plan* caller_plan = nullptr;
+    ArrayStatics* array_statics = nullptr;
 };
 
 class LinkedSequence final {
@@ -165,10 +178,20 @@ public:
     bool nullable() const noexcept;
     bool projects() const noexcept;
     bool has_predicate() const noexcept;
+    bool is_contains() const noexcept;
+    bool is_skip() const noexcept;
+    bool is_take() const noexcept;
+    bool is_slice() const noexcept;
     bool accepts_filter(const SequenceProjection& source) const noexcept;
     bool accepts_first(const SequenceProjection& source) const noexcept;
     bool single_lookup() const noexcept;
     bool accepts_single(const SequenceProjection& source) const noexcept;
+    bool accepts_contains(const SequenceProjection& source) const noexcept;
+    bool accepts_slice(const SequenceProjection& source) const noexcept;
+    static bool projection_empty(const SequenceProjection& result) noexcept;
+    static bool projection_passthrough(const SequenceProjection& result) noexcept;
+    static bool projection_skip_take_list(const SequenceProjection& result) noexcept;
+    static bool projection_partition(const SequenceProjection& result, SequencePartition& out) noexcept;
     SpanView list_filter_span(IntLists& lists, uint32_t id, uint64_t& fuel) const;
     std::shared_ptr<SequenceProjection> project(const SequenceInput& input, uint64_t& fuel,
                                                 uint32_t depth, Audit audit) const;

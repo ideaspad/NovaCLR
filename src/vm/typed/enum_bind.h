@@ -48,7 +48,38 @@ enum class EnumOperation : uint32_t {
     ToObject, Format, TypeCode, Compare, Equal, Hash, HasFlag, ToString, TryFormat
 };
 
+// Specialization tag for linking virtual Object.ToString on boxed enums
+// through the same pinned CoreLib interpolation registry without altering layouts.
+inline constexpr uint32_t enum_object_tostring_spec = 0x454e554du;
+
+// All five System.Enum formatting entry points (four instance ToString
+// overloads and static Enum.Format) share the pinned CoreLib IL graph.
+inline bool enum_format_member(const Call& call) {
+    if (call.builtin != Builtin::EnumOperation) return false;
+    if (call.id == static_cast<uint32_t>(EnumOperation::ToString)) {
+        return call.signature.instance && call.owner == Type{Kind::Object} &&
+               call.signature.result == Type{Kind::String} && call.signature.parameters.size() <= 2;
+    }
+    if (call.id == static_cast<uint32_t>(EnumOperation::Format)) {
+        return !call.signature.instance && call.owner == Type{} &&
+               call.signature.result == Type{Kind::String} && call.signature.parameters.size() == 3 &&
+               call.signature.parameters[0] == Type{Kind::RuntimeType} &&
+               call.signature.parameters[1] == Type{Kind::Object} &&
+               call.signature.parameters[2] == Type{Kind::String};
+    }
+    return false;
+}
+
+inline bool enum_constrained_format(const Call& call) {
+    return call.builtin == Builtin::EnumOperation &&
+           call.id == static_cast<uint32_t>(EnumOperation::ToString) &&
+           call.signature.instance && call.signature.result == Type{Kind::String} &&
+           (call.owner.kind == Kind::I32 || call.owner.kind == Kind::I64) &&
+           (call.owner.token >> 24) == 2 && call.signature.parameters.size() <= 2;
+}
+
 bool bind_enum(const BindingRequest& request, Call& result);
+bool bind_constrained_enum_format(const Module& module, uint32_t token, uint32_t constraint, Call& result);
 void prepare_enum(const Module& module, Plan& plan, uint32_t token);
 EnumInfo read_enum(const Module& module, uint32_t token);
 // Private formatter boxes can carry a byte-backed enum from a linked image.

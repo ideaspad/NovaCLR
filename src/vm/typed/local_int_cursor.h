@@ -13,16 +13,28 @@ namespace novaclr::vm::typed::local_cursor {
 
 // MethodDef and MemberRef keys in Plan::overrides represent call sites.
 // A TypeDef key represents this sealed receiver's external interface slots.
-enum Slot : uint32_t { Open, Move, Current, Dispose, Count, Item };
+enum Slot : uint32_t { Open, Move, Current, Dispose, Count, Item, Contains };
 using Targets = std::map<uint32_t, uint32_t>;
 
 uint32_t imported_target(const Plan& plan, const Call& call, uint32_t receiver);
+
+inline bool slice_producer(uint32_t id) {
+    return id == static_cast<uint32_t>(LinqOp::Skip) ||
+           id == static_cast<uint32_t>(LinqOp::Take);
+}
+
+inline bool contains_terminal(uint32_t id) {
+    return id == static_cast<uint32_t>(LinqOp::Contains);
+}
 
 inline bool producer(const Call& call) {
     const auto& sig = call.signature;
     if (call.builtin != Builtin::LinqArray || sig.instance || sig.parameters.size() != 2 ||
         sig.parameters.front() != Type{Kind::IntEnumerable}) return false;
     const auto listener = sig.parameters.back();
+    if (slice_producer(call.id))
+        return call.owner == Type{} && sig.result == Type{Kind::IntEnumerable} &&
+               listener == Type{Kind::I32};
     if (call.id == static_cast<uint32_t>(LinqOp::Select) ||
         call.id == static_cast<uint32_t>(LinqOp::Where))
         return call.owner == Type{} && sig.result == Type{Kind::IntEnumerable} &&
@@ -140,6 +152,10 @@ inline bool consumer(const Call& call) {
                sig.parameters.size() == (probe ? 2u : 1u) && sig.parameters[0] == Type{Kind::IntEnumerable} &&
                (!probe || sig.parameters[1] == Type{Kind::ByRef});
     }
+    if (contains_terminal(call.id)) {
+        return call.owner == Type{} && sig.result == Type{Kind::I32} && sig.parameters.size() == 2 &&
+               sig.parameters[0] == Type{Kind::IntEnumerable} && sig.parameters[1] == Type{Kind::I32};
+    }
     if (element_terminal(call.id)) {
         return call.owner == Type{} && sig.result == Type{Kind::I32} && sig.parameters.size() == 2 &&
                sig.parameters[0] == Type{Kind::IntEnumerable} &&
@@ -184,7 +200,7 @@ inline bool int_interface(Shape shape, std::string_view name, uint8_t tag) {
 
 // Either one sealed class implements the entire contract, or a verified
 // GetEnumerator produces a distinct sealed iterator in the same image.
-enum class Role { Combined, Source, Iterator, Indexed, CountOnly };
+enum class Role { Combined, Source, Iterator, Indexed, CountOnly, ContainsOnly };
 
 inline bool implements(const Module& module, uint32_t owner, uint8_t tag, Role role, Targets& targets,
                        bool counted, bool enumeration_only) {
@@ -210,7 +226,7 @@ inline bool implements(const Module& module, uint32_t owner, uint8_t tag, Role r
             dispose |= runtime_type(module, face >> 2, "IDisposable");
         }
     }
-    const bool getters = role == Role::Indexed || role == Role::CountOnly;
+    const bool getters = role == Role::Indexed || role == Role::CountOnly || role == Role::ContainsOnly;
     if (getters) {
         if (!source || !counted || tag != 8) return false;
     } else if (role == Role::Source ? (!source || cursor || move || dispose) :
@@ -224,7 +240,8 @@ inline bool implements(const Module& module, uint32_t owner, uint8_t tag, Role r
         // Only resolve the getters used by this lookup. In particular an
         // explicit setter or enumerator never participates in this lookup.
         const bool item = role == Role::Indexed && name == "get_Item";
-        if (getters && !item && name != "get_Count") continue;
+        const bool contains_slot = role == Role::ContainsOnly && name == "Contains";
+        if (getters && !item && !contains_slot && (role == Role::ContainsOnly || name != "get_Count")) continue;
         // These terminals never inspect a count or an index, including on
         // receivers that implement those interfaces explicitly.
         if (enumeration_only && (parent & 7) == 4) {
@@ -240,7 +257,7 @@ inline bool implements(const Module& module, uint32_t owner, uint8_t tag, Role r
         if ((body & 1) || !row || row > t.count(6)) return false;
         const auto& method = module.image.methods.at(row - 1);
         if (method.token != (0x06000000u | row) || module.owners.at(method.token) != owner ||
-            method.impl_flags || !method.il_size || method.parameter_count != (item ? 1u : 0u) ||
+            method.impl_flags || !method.il_size || method.parameter_count != (item || contains_slot ? 1u : 0u) ||
             method.calling_convention != 0x20)
             return false;
         Shape declaration(module, t.blob(t.get(10, decl >> 1, 2)));
@@ -250,11 +267,16 @@ inline bool implements(const Module& module, uint32_t owner, uint8_t tag, Role r
             if (role == Role::Source || method.flags != 0x1e1 || method.name != "System.IDisposable.Dispose" ||
                 !declaration.end({0x20, 0, 1}) || !signature.end({0x20, 0, 1})) return false;
             slot = Dispose;
-        } else if (counted && (parent & 7) == 4 && name == "get_Count") {
+        } else if (counted && role != Role::ContainsOnly && (parent & 7) == 4 && name == "get_Count") {
             Shape face(module, t.blob(t.get(27, parent >> 3, 0)));
             if (method.flags != 0x9e1 || !int_interface(face, "ICollection`1", 8) ||
                 !declaration.end({0x20, 0, 8}) || !signature.end({0x20, 0, 8})) return false;
             slot = Count;
+        } else if (contains_slot && (parent & 7) == 4) {
+            Shape face(module, t.blob(t.get(27, parent >> 3, 0)));
+            if (method.flags != 0x1e1 || !int_interface(face, "ICollection`1", 8) ||
+                !declaration.end({0x20, 1, 2, 0x13, 0}) || !signature.end({0x20, 1, 2, 8})) return false;
+            slot = Contains;
         } else if (item && (parent & 7) == 4) {
             Shape face(module, t.blob(t.get(27, parent >> 3, 0)));
             if (method.flags != 0x9e1 || !int_interface(face, "IList`1", 8) ||
@@ -290,6 +312,7 @@ inline Targets resolve(const Module& module, uint32_t owner, uint8_t tag = 8, Ro
     if (!implements(module, owner, tag, role, targets, counted, enumeration_only)) return {};
     const bool explicit_count = targets.count(Count) != 0;
     const bool explicit_item = targets.count(Item) != 0;
+    const bool explicit_contains = targets.count(Contains) != 0;
     const bool explicit_close = targets.count(Dispose) != 0;
     const auto& t = module.tables;
     const auto rid = owner & 0xffffffu;
@@ -299,6 +322,11 @@ inline Targets resolve(const Module& module, uint32_t owner, uint8_t tag = 8, Ro
         if ((method.flags & 0x2457u) != 0x46u || method.calling_convention != 0x20 ||
             method.impl_flags || !method.il_size) continue;
         Shape shape(module, t.blob(t.get(6, row, 4)));
+        if (role == Role::ContainsOnly) {
+            if (!explicit_contains && method.name == "Contains" && method.parameter_count == 1 &&
+                shape.end({0x20, 1, 2, 8}) && !targets.emplace(Contains, method.token).second) return {};
+            continue;
+        }
         if (role == Role::CountOnly && method.name != "get_Count") continue;
         if (role == Role::Indexed) {
             if (method.flags != 0x9e6) continue;
@@ -319,6 +347,7 @@ inline Targets resolve(const Module& module, uint32_t owner, uint8_t tag = 8, Ro
         else continue;
         if (!targets.emplace(slot, method.token).second) return {};
     }
+    if (role == Role::ContainsOnly) return targets.size() == 1 && targets.count(Contains) ? targets : Targets{};
     if (role == Role::CountOnly) return targets.size() == 1 && targets.count(Count) ? targets : Targets{};
     if (role == Role::Indexed) return targets.size() == 2 ? targets : Targets{};
     const size_t count = role == Role::Combined ? 4 : (role == Role::Source ? 1 : 3);
@@ -332,19 +361,24 @@ inline const Targets* find(const Plan& plan, uint32_t owner) {
 }
 
 inline bool collection_source(const Module& module, const Plan& plan, uint32_t owner);
+inline bool verified_slots(const Module& module, const Plan& plan, uint32_t owner, Targets required);
 
 inline bool verified(const Module& module, const Plan& plan, uint32_t owner, uint8_t tag = 8) {
     if (owner >> 24 != 2) return false;
     const auto* slots = find(plan, owner);
     if (!slots) return false;
+    const bool has_contains = slots->count(Contains) != 0;
     // An index-only table has no enumerator slots. A six-slot table
     // additionally proves the original combined cursor on this receiver.
     if (slots->count(Item))
-        return tag == 8 && slots->size() == 6 && !resolve(module, owner).empty() &&
+        return tag == 8 && slots->size() == 6u + has_contains && !resolve(module, owner).empty() &&
                collection_source(module, plan, owner);
     // Other consumers keep their original four-slot eligibility when a
-    // separate ElementAt call has also requested the collection's Count.
+    // separate ElementAt or Contains call has also requested collection slots.
     const bool counted = slots->count(Count) != 0;
+    if (has_contains)
+        return tag == 8 && !resolve(module, owner, 8).empty() &&
+               verified_slots(module, plan, owner, resolve(module, owner, 8, Role::Combined, counted));
     if (slots->size() != 4u + counted || (counted && resolve(module, owner, tag).empty()) ||
         *slots != resolve(module, owner, tag, Role::Combined, counted)) return false;
     for (const auto& slot : *slots) {
@@ -472,6 +506,21 @@ inline Targets list_slots(const Module& module, uint32_t owner) {
     return collection_slots(module, owner);
 }
 
+inline Targets contains_slots(const Module& module, uint32_t owner) {
+    const auto kind = range_kind(module, owner);
+    if (kind == Range::Collection || kind == Range::List)
+        return resolve(module, owner, 8, Role::ContainsOnly, true);
+    if (kind == Range::Cursor) return enumeration_slots(module, owner);
+    return {};
+}
+
+inline Targets slice_slots(const Module& module, uint32_t owner) {
+    const auto kind = range_kind(module, owner);
+    if (kind == Range::List) return collection_slots(module, owner);
+    if (kind == Range::Collection || kind == Range::Cursor) return enumeration_slots(module, owner);
+    return {};
+}
+
 inline bool verified_slots(const Module& module, const Plan& plan, uint32_t owner, Targets required) {
     const auto* slots = find(plan, owner);
     if (!slots || required.empty()) return false;
@@ -479,23 +528,34 @@ inline bool verified_slots(const Module& module, const Plan& plan, uint32_t owne
     // each additional slot against its own interface before accepting it.
     if (slots->count(Count) && !required.count(Count))
         required.merge(slots->count(Item) ? collection_slots(module, owner) : count_slots(module, owner));
+    if (slots->count(Contains) && !required.count(Contains))
+        required.merge(contains_slots(module, owner));
     if (slots->count(Open) && !required.count(Open)) required.merge(enumeration_slots(module, owner));
     if (*slots != required) return false;
     const auto iterator = slots->count(Current) ? module.owners.at(slots->at(Current)) : owner;
     for (const auto& slot : *slots) {
-        const auto expected = slot.first == Count || slot.first == Item || slot.first == Open ? owner : iterator;
+        const auto expected = slot.first == Count || slot.first == Item || slot.first == Contains ||
+                              slot.first == Open ? owner : iterator;
         const auto fn = plan.methods.find(slot.second);
         if (fn == plan.methods.end() || fn->second.owner != expected ||
             fn->second.method != &module.image.methods.at((slot.second & 0xffffffu) - 1)) return false;
         const auto& sig = fn->second.signature;
         const auto type = slot.first == Open ? Type{Kind::Object, iterator} : module.signature(slot.second).result;
         if (!sig.instance || sig.result != type) return false;
-        if (slot.first == Item) {
+        if (slot.first == Item || slot.first == Contains) {
             if (type != Type{Kind::I32} || sig.parameters.size() != 1 ||
                 sig.parameters.front() != Type{Kind::I32}) return false;
         } else if (!sig.parameters.empty() || (slot.first == Count && type != Type{Kind::I32})) return false;
     }
     return true;
+}
+
+inline bool contains_source(const Module& module, const Plan& plan, uint32_t owner) {
+    return verified_slots(module, plan, owner, contains_slots(module, owner));
+}
+
+inline bool slice_source(const Module& module, const Plan& plan, uint32_t owner) {
+    return verified_slots(module, plan, owner, slice_slots(module, owner));
 }
 
 inline bool collection_source(const Module& module, const Plan& plan, uint32_t owner) {

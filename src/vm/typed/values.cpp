@@ -45,7 +45,7 @@ const ValueLayout& ValuePool::layout(uint32_t token) {
     try {
         auto built = imported_static_value::imported_value_type(plan_, token)
             ? imported_static_value::imported_layout(Module(*plan_.image), plan_, token)
-            : (token >> 24 == 1
+            : (imported_static_value::projected({Kind::Struct, token})
                 ? imported_static_value::layout(Module(*plan_.image), plan_, token)
                 : imported_static_value::local_layout(*plan_.image, plan_, token));
         const auto& type = built.descriptor();
