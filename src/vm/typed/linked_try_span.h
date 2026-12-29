@@ -7,6 +7,8 @@
 #include <functional>
 #include <vector>
 
+namespace novaclr::metadata { struct TypeNode; }
+
 namespace novaclr::vm::typed {
 
 // Exact runtime type of a checked, non-null IEnumerable<T>. In
@@ -22,6 +24,10 @@ public:
 
     LinkedTrySpan(const Module& linq, const Module& core, const Method& caller,
                   uint32_t operand, const LinkedArguments& scope);
+    // A parent MethodSpec can close an integer projection while also
+    // supplying a non-scalar calculator. Preserve the full type trees.
+    LinkedTrySpan(const Module& linq, const Module& core, const Method& caller,
+                  uint32_t operand, const std::vector<metadata::TypeNode>& method_arguments);
     const Method& target() const noexcept { return *body_.method; }
 
     // borrow runs at the actual conversion/AsSpan call. Keep its owner
@@ -31,6 +37,8 @@ public:
     bool run(SpanSource source, uint64_t& budget, const Borrow& borrow, const Audit& audit = {}) const;
 
 private:
+    void initialize(const Module& linq, const Module& core, const Method& caller,
+                    uint32_t operand, const Method& method, uint8_t element_tag);
     struct Verification;
     struct Edge {
         enum class Op : uint8_t {

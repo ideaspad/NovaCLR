@@ -35,6 +35,9 @@ inline bool span(Shape& sig, bool core, bool readonly, uint8_t variable) {
 // Char uses a separate owner pool. A writable span is backed only by a
 // char array, while read-only views can also borrow UTF-16 string storage.
 constexpr SpanElement string_element{3, {Kind::I32, 3}, Kind::CharArray};
+// Single uses a distinct span address kind but shares the four-byte
+// storage projection. Only the checked snapshot graph is enabled here.
+constexpr SpanElement single_element{12, {Kind::F32}, Kind::SingleArray};
 
 inline bool system(Shape& sig, bool core, std::string_view name) {
     if (!core) return sig.runtime(name);
@@ -238,7 +241,9 @@ bool SpanTransferRequest::parse(const Module& source, uint32_t token, const std:
         if (!spec.take({0x15, 0x11})) return false;
         readonly = spec.runtime("ReadOnlySpan`1");
         if ((!readonly && !spec.runtime("Span`1")) || !spec.take({1})) return false;
-        item = span_transfer_detail::element(spec, method, declaring, true);
+        if (name == "ToArray" && spec.end({span_transfer_detail::single_element.tag}))
+            item = &span_transfer_detail::single_element;
+        else item = span_transfer_detail::element(spec, method, declaring, true);
     }
     if (!item) return false;
     if (name == "Slice" || name == "get_Length") {
@@ -248,7 +253,8 @@ bool SpanTransferRequest::parse(const Module& source, uint32_t token, const std:
         uint8_t count = 0;
         if (linked_span_request(source, token, assembly, count)) return false;
     }
-    if (item->tag == 3 && (name == "op_Implicit" || name == "ToArray")) {
+    if ((item->tag == 3 && name == "op_Implicit") ||
+        ((item->tag == 3 || item == &span_transfer_detail::single_element) && name == "ToArray")) {
         Shape sig(source, t.blob(t.get(10, row, 2)));
         const auto op = name == "ToArray" ? Operation::SpanToArray : Operation::ImplicitArray;
         const uint8_t arity = op == Operation::SpanToArray ? 0 : 1;
@@ -933,6 +939,9 @@ LinkedSpanTransfer::LinkedSpanTransfer(const Module& core, uint32_t owner, const
                                 request.memory() || request.char_transfer() || request.subarray();
     bool valid = character_view && request.element.tag == chars.tag && request.element.scalar == chars.scalar &&
                  request.element.array == chars.array;
+    const auto single = span_transfer_detail::single_element;
+    if (request.span_snapshot() && request.element.tag == single.tag && request.element.scalar == single.scalar &&
+        request.element.array == single.array) valid = true;
     for (const auto& item : span_elements)
         if (!request.text() && request.element.tag == item.tag && request.element.array == item.array &&
             request.element.scalar == item.scalar) valid = true;

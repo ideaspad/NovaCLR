@@ -237,8 +237,8 @@
             case 0x7b: case 0x7c:
                 if (field == G::Dictionary) {
                     const auto view = take(W::View).low();
-                    if (!view || view > maps_.size() || maps_[view - 1].family != map_hash + 3 ||
-                        maps_[view - 1].root != state.root) site.error(3, "invalid dictionary key collection");
+                    if (!view || view > maps_.size() || maps_[view - 1].family != (target == G::KeyContains ? map_hash + 3 : map_wrapper) ||
+                        maps_[view - 1].root != state.root) site.error(3, "invalid dictionary view");
                     push({W::Dictionary, state.root});
                 } else if (field == G::RuntimeClass) {
                     push({W::RuntimeType, take(W::HandleRef).low()});
@@ -348,12 +348,14 @@
         return {find ? PairWord::EntryAddress : PairWord::Number, result.low()};
     }
 
-    void dictionary_lookup_call(Frame& frame, const Instruction& ins, const Call& bound, Location site,
+    bool dictionary_lookup_call(Frame& frame, const Instruction& ins, const Call& bound, Location site,
                                 const DictionaryLookup& graph, DictionaryLookup::Target target) {
         using G = DictionaryLookup;
         using W = LookupWord;
         const bool keys = target == G::KeyContains;
-        const bool result_address = target == G::TryGet;
+        const bool wrapper = target == G::ReadOnlyContains || target == G::ReadOnlyItem ||
+                             target == G::ReadOnlyTryGet;
+        const bool result_address = target == G::TryGet || target == G::ReadOnlyTryGet;
         const auto count = bound.signature.parameters.size();
         if (!bound.signature.instance || count != (result_address ? 2u : 1u) || frame.stack.size() <= count ||
             (ins.op != 0x28 && ins.op != 0x6f) || ins.constraint || bound.method != ins.operand)
@@ -364,7 +366,15 @@
         if (!receiver.bits) site.error(6, "System.NullReferenceException");
         if (receiver.kind != Kind::IntMap || receiver.bits > maps_.size() ||
             frame.stack[base + 1].kind != Kind::I32) site.error(3, "invalid dictionary lookup operands");
-        auto& state = cursor_map(keys ? maps_[receiver.bits - 1].root : receiver.bits, site);
+        const auto& handle = maps_[receiver.bits - 1];
+        if (wrapper) {
+            if (handle.family != map_wrapper || !handle.root || handle.root > maps_.size())
+                site.error(3, "invalid read-only dictionary backing handle");
+            // A sorted or ordered dictionary has a different virtual target.
+            // Resolve this before the first managed event or any byref write.
+            if (maps_[handle.root - 1].family != map_hash) return false;
+        }
+        auto& state = cursor_map(keys || wrapper ? handle.root : receiver.bits, site);
         if (state.buckets.size() != state.capacity || state.links.size() != state.entries.size())
             site.error(3, "invalid dictionary lookup storage");
         if (frames_.size() >= depth_) site.error(7, "dictionary lookup call depth");
@@ -372,7 +382,7 @@
         // argument or local for both, including on a failed lookup.
         const auto output = result_address ? frame.stack.back() : Value{};
         LookupArgs args{};
-        args[0] = {keys ? W::View : W::Dictionary, receiver.bits};
+        args[0] = {keys || wrapper ? W::View : W::Dictionary, receiver.bits};
         args[1] = {W::Number, frame.stack[base + 1].bits};
         if (result_address) args[2] = {W::OutRef};
 #ifdef NOVACLR_BCL_AUDIT
@@ -396,4 +406,5 @@
         }
         leave(false);
 #endif
+        return true;
     }

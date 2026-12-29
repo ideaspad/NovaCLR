@@ -20,9 +20,15 @@ from priority_wasm import CLOCK
 
 HISTORICAL = ("Microsoft.VisualBasic.Core.dll", "System.Runtime.dll", "System.Private.CoreLib.dll")
 JSON_SET = (*HISTORICAL, "System.Memory.dll", "System.Text.Encodings.Web.dll", "System.Text.Json.dll")
-NAMES = (*JSON_SET,
+COLLECTION_SET = (*JSON_SET, "System.Collections.dll")
+LINKED_SET = (*JSON_SET, "System.Threading.Thread.dll", "System.Linq.Expressions.dll",
+         "System.Diagnostics.Tracing.dll", "System.Runtime.InteropServices.dll", "System.Reflection.Metadata.dll")
+THREAD_SET = (*LINKED_SET,
          "System.Collections.dll",
+         "System.Linq.dll",
+         "System.Threading.dll",
          )
+NAMES = (*THREAD_SET, "System.Numerics.Vectors.dll", "System.Runtime.Intrinsics.dll")
 X86 = tuple("win-x86/" + name for name in NAMES)
 MODULE = b"mock web module"
 PAGE_STUB = r"""
@@ -113,7 +119,9 @@ class BrowserFrameworkTests(unittest.TestCase):
             for name in names:
                 (folder / name).write_text(f"{arch}/{name}", encoding="ascii")
             pins[arch] = {name: web.digest(folder / name) for name in names}
-        label = {HISTORICAL: "PINNED", JSON_SET: "JSON_PRIORITY", NAMES: "PRIORITY"}[names]
+        label = {HISTORICAL: "PINNED", JSON_SET: "JSON_PRIORITY",
+                 COLLECTION_SET: "COLLECTION_PRIORITY", LINKED_SET: "LINKED_PRIORITY",
+                 THREAD_SET: "THREAD_PRIORITY", NAMES: "PRIORITY"}[names]
         scoped = patch("priority_framework." + label, pins)
         scoped.start()
         self.addCleanup(scoped.stop)
@@ -145,6 +153,9 @@ class BrowserFrameworkTests(unittest.TestCase):
     def test_capture_and_archive_load_order(self):
         for pins, expected in ((priority_framework.PINNED, HISTORICAL),
                                (priority_framework.JSON_PRIORITY, JSON_SET),
+                               (priority_framework.COLLECTION_PRIORITY, COLLECTION_SET),
+                               (priority_framework.LINKED_PRIORITY, LINKED_SET),
+                               (priority_framework.THREAD_PRIORITY, THREAD_SET),
                                (priority_framework.PRIORITY, NAMES)):
             for arch in ("win-x64", "win-x86"):
                 self.assertEqual(tuple(pins[arch]), expected)
@@ -199,6 +210,27 @@ class BrowserFrameworkTests(unittest.TestCase):
     def test_json_framework_page_and_replay(self):
         self.synthetic_framework(JSON_SET)
         expected = tuple("win-x86/" + name for name in JSON_SET)
+        framework = self.build()
+        self.assertEqual(tuple(framework), expected)
+        self.replay(self.summarize(self.render(framework, expected), framework))
+
+    def test_collection_framework_page_and_replay(self):
+        self.synthetic_framework(COLLECTION_SET)
+        expected = tuple("win-x86/" + name for name in COLLECTION_SET)
+        framework = self.build()
+        self.assertEqual(tuple(framework), expected)
+        self.replay(self.summarize(self.render(framework, expected), framework))
+
+    def test_linked_archive_page_and_replay(self):
+        self.synthetic_framework(LINKED_SET)
+        expected = tuple("win-x86/" + name for name in LINKED_SET)
+        framework = self.build()
+        self.assertEqual(tuple(framework), expected)
+        self.replay(self.summarize(self.render(framework, expected), framework))
+
+    def test_thread_archive_page_and_replay(self):
+        self.synthetic_framework(THREAD_SET)
+        expected = tuple("win-x86/" + name for name in THREAD_SET)
         framework = self.build()
         self.assertEqual(tuple(framework), expected)
         self.replay(self.summarize(self.render(framework, expected), framework))

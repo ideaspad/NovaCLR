@@ -1,0 +1,106 @@
+#nullable disable
+using System;
+using System.Text;
+
+public static class Entry
+{
+    private static int Mix(int h, int v) => unchecked(h * 313 + v);
+
+    private static int HashBytes(ReadOnlySpan<byte> data)
+    {
+        int h = data.Length;
+        for (int i = 0; i < data.Length; ++i) h = Mix(h, data[i]);
+        return h;
+    }
+
+    private static int HashChars(ReadOnlySpan<char> data)
+    {
+        int h = data.Length;
+        for (int i = 0; i < data.Length; ++i) h = Mix(h, data[i]);
+        return h;
+    }
+
+    public static int Utf32BasicAndPreamble(int x)
+    {
+        Encoding e = Encoding.UTF32;
+        string s = x == 0 ? "" :
+                   x == 1 ? "Hello UTF-32!" :
+                   x == -1 ? "caf\u00E9 \u03A9 \u4E2D" :
+                   x < 0 ? "A\U0001F600\U00010000\U0010FFFFz" :
+                   "a\uD800b\uDC00c\U0001F680";
+        int h = Mix(HashBytes(e.GetPreamble()), HashBytes(e.Preamble));
+        byte[] b = e.GetBytes(s);
+        h = Mix(h, e.GetByteCount(s));
+        h = Mix(h, HashBytes(b));
+        h = Mix(h, e.GetCharCount(b));
+        h = Mix(h, HashChars(e.GetString(b)));
+        h = Mix(h, HashChars(e.GetChars(b)));
+        return h;
+    }
+
+    public static int Utf32BigEndianAndStrict(int x)
+    {
+        Encoding be = new UTF32Encoding(true, true, false);
+        Encoding strictLe = new UTF32Encoding(false, false, true);
+        string s = x == 0 ? "" : x > 0 ? "Hi\U0001F600\u03A9" : "caf\u00E9\u4E2D";
+        int h = Mix(HashBytes(be.GetPreamble()), HashBytes(be.Preamble));
+        byte[] bb = be.GetBytes(s);
+        h = Mix(h, HashBytes(bb));
+        h = Mix(h, HashChars(be.GetString(bb)));
+        h = Mix(h, HashBytes(strictLe.GetPreamble()));
+        h = Mix(h, HashBytes(strictLe.GetBytes(s)));
+        try { strictLe.GetBytes("a\uD800b"); return -1; }
+        catch (EncoderFallbackException ex) { h = Mix(h, ex.Index); h = Mix(h, ex.CharUnknown); }
+        try { strictLe.GetString(new byte[] { 0xFF, 0xFF, 0x11, 0x00 }); return -2; }
+        catch (DecoderFallbackException ex) { h = Mix(h, ex.Index); h = Mix(h, ex.BytesUnknown.Length); }
+        return h;
+    }
+
+    public static int GetEncodingByCodeAndName(int x)
+    {
+        int[] pages = [65001, 20127, 1200, 1201, 28591, 12000, 12001];
+        string[] names = ["utf-8", "us-ascii", "utf-16", "utf-16BE", "iso-8859-1", "utf-32", "utf-32BE"];
+        int idx = ((x % 7) + 7) % 7;
+        Encoding e1 = Encoding.GetEncoding(pages[idx]);
+        Encoding e2 = Encoding.GetEncoding(names[idx]);
+        int h = Mix(e1.CodePage, e2.CodePage);
+        h = Mix(h, HashBytes(e1.GetBytes("Hi!")));
+        h = Mix(h, HashBytes(e2.GetBytes("Hi!")));
+        try { Encoding.GetEncoding(-1); return -1; }
+        catch (ArgumentOutOfRangeException) { h = Mix(h, 11); }
+        try { Encoding.GetEncoding(65536); return -2; }
+        catch (ArgumentOutOfRangeException) { h = Mix(h, 13); }
+        try { Encoding.GetEncoding("no-such-encoding-z842"); return -3; }
+        catch (ArgumentException) { h = Mix(h, 17); }
+        try { Encoding.GetEncoding(1252); return -4; }
+        catch (NotSupportedException) { h = Mix(h, 19); }
+        return h;
+    }
+
+    public static int Utf32SpansAndStackalloc(int x)
+    {
+        Encoding e = (x & 1) == 0 ? Encoding.UTF32 : Encoding.GetEncoding(12001);
+        string s = x == 0 ? "" : "A\u00E9\U0001F600";
+        Span<byte> buf = stackalloc byte[32];
+        int bc = e.GetByteCount(s.AsSpan());
+        int bw = e.GetBytes(s.AsSpan(), buf);
+        bool ok = e.TryGetBytes(s.AsSpan(), buf.Slice(0, bc), out int tbw);
+        bool bad = e.TryGetBytes("ABCD".AsSpan(), buf.Slice(0, 4), out int fbw);
+        int h = Mix(bc, bw);
+        h = Mix(h, ok ? 1 : 0);
+        h = Mix(h, tbw);
+        h = Mix(h, bad ? 1 : 0);
+        h = Mix(h, fbw);
+        h = Mix(h, HashChars(e.GetString(buf.Slice(0, bw))));
+        return h;
+    }
+
+    public static void Main()
+    {
+        int[] xs = [0, 1, -1, int.MinValue, int.MaxValue];
+        Console.WriteLine("Entry\tUtf32BasicAndPreamble\t" + string.Join("\t", Array.ConvertAll(xs, Utf32BasicAndPreamble)));
+        Console.WriteLine("Entry\tUtf32BigEndianAndStrict\t" + string.Join("\t", Array.ConvertAll(xs, Utf32BigEndianAndStrict)));
+        Console.WriteLine("Entry\tGetEncodingByCodeAndName\t" + string.Join("\t", Array.ConvertAll(xs, GetEncodingByCodeAndName)));
+        Console.WriteLine("Entry\tUtf32SpansAndStackalloc\t" + string.Join("\t", Array.ConvertAll(xs, Utf32SpansAndStackalloc)));
+    }
+}

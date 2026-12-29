@@ -2,6 +2,7 @@
 #define NOVACLR_VM_TYPED_INSTANCE_IMPORTS_H
 
 #include "vm/typed/plan.h"
+#include "vm/typed/dynamic_variance.h"
 #include "vm/typed/instance_method_key.h"
 #include "vm/typed/imported_closure.h"
 #include "vm/typed/imported_instance.h"
@@ -169,6 +170,7 @@ public:
     void retain(Plan& plan, uint32_t key);
     void accessors(Plan& plan, bool write);
     void reflected_fields(Plan& plan);
+    void constructors(Plan& plan);
     struct GenericOverride {
         uint32_t operand;
         uint32_t receiver;
@@ -184,6 +186,7 @@ public:
     bool value_field(Plan& plan, Instruction& ins);
     std::vector<uint32_t> expand(Plan& plan, size_t& remaining_il, size_t& remaining_data, bool rebind, size_t& sites);
     void finish(Plan& plan, size_t& remaining_maps, const std::set<uint32_t>& static_values);
+    void check_contract_fault(uint32_t spec) const;
 
 private:
     // TypeRef -> defining module and TypeDef. Not an instance layout.
@@ -277,6 +280,8 @@ private:
     const Owner* owner(uint32_t member) const;
     uint32_t bind_method(Foreign& foreign, uint32_t token, bool address = false, bool callback = false,
                          const Signature* contract = nullptr);
+    bool ctor_method_supported(const Foreign& foreign, const Method& method) const;
+    uint32_t bind_ctor(Foreign& foreign, uint32_t token);
     void virtual_address(Plan& plan, Foreign& foreign, uint32_t token, uint32_t member);
     uint32_t bind_field(Foreign& foreign, uint32_t token, Plan& plan);
     void virtual_call(Plan& plan, Foreign& foreign, uint32_t token, uint32_t member,
@@ -305,6 +310,7 @@ private:
     size_t member_budget_ = 1u << 20;
     uint32_t pending_accessors_ = 3;
     bool reflected_fields_ = false;
+    bool ctor_imported_ = false;
     size_t discovery_budget_ = 1u << 20;
 };
 

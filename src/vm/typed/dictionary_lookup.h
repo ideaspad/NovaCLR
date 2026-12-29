@@ -13,7 +13,8 @@ struct DictionaryLookup {
         TryGet, Contains, KeyContains, Item, Find, Bucket, FastMod, FromHandle, ValueType, Hash, IntHash,
         DefaultComparer, Equal, NullEntry, NullValue, IsNull, Missing, MissingError, MissingText,
         Concurrent, ConcurrentText, ValueTypeImpl, GetNative, NativeCtor, Descriptor, AsTable, TableValueType,
-        KeepAlive, AsRef, AsPointer, Resource, Format, NewKey, NewInvalid, Size
+        KeepAlive, ReadOnlyContains, ReadOnlyItem, ReadOnlyTryGet,
+        AsRef, AsPointer, Resource, Format, NewKey, NewInvalid, Size
     };
     enum Field : uint8_t {
         None, Buckets, Entries, Comparer, Multiplier, EntryHash, EntryKey, EntryNext, EntryValue,
@@ -38,6 +39,11 @@ struct DictionaryLookup {
         if (call.builtin != Builtin::IntMap) return Size;
         const auto op = static_cast<MapOp>(call.id);
         if (call.owner == Type{Kind::IntMap, map_hash + 3} && op == MapOp::ContainsKey) return KeyContains;
+        if (call.owner == Type{Kind::IntMap, map_wrapper}) {
+            if (op == MapOp::TryGet) return ReadOnlyTryGet;
+            if (op == MapOp::ContainsKey) return ReadOnlyContains;
+            if (op == MapOp::Lookup) return ReadOnlyItem;
+        }
         if (call.owner != Type{Kind::IntMap, map_hash}) return Size;
         if (op == MapOp::TryGet) return TryGet;
         if (op == MapOp::ContainsKey) return Contains;

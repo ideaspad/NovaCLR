@@ -20,10 +20,10 @@ constexpr size_t nested_class = 41;
 constexpr size_t generic_param = 42;
 constexpr size_t max_data_bytes = 1024 * 1024;
 
-enum class DataKind { Octets, I32, CoreU32, CoreOctets, CoreU64 };
+enum class DataKind { Octets, I32, CoreU16, CoreU32, CoreOctets, CoreU64 };
 
 bool core_data(DataKind kind) {
-    return kind == DataKind::CoreU32 || kind == DataKind::CoreOctets || kind == DataKind::CoreU64;
+    return kind == DataKind::CoreU16 || kind == DataKind::CoreU32 || kind == DataKind::CoreOctets || kind == DataKind::CoreU64;
 }
 
 bool byte_data(DataKind kind) {
@@ -150,6 +150,7 @@ size_t storage_size(const PeView& pe, const Tables& tables, uint32_t rid, DataKi
     // The fieldless value type has no member offsets to reinterpret.
     // Validate the actual RVA and byte count below.
     if (kind == DataKind::CoreU64 ? pack != 8
+        : kind == DataKind::CoreU16 ? pack != 2
         : kind == DataKind::Octets ? (pack != 1 && pack != 2 && pack != 4 && pack != 8)
         : (pack != 1 && pack != 4)) {
         const bool valid = pack <= 128 && (pack & (pack - 1)) == 0;
@@ -157,7 +158,7 @@ size_t storage_size(const PeView& pe, const Tables& tables, uint32_t rid, DataKi
     }
     const size_t size = tables.get(class_layout, layout, 1);
     const size_t at = tables.offset(class_layout, layout, 1);
-    if (!size || (!byte_data(kind) && size % (kind == DataKind::CoreU64 ? 8 : 4) != 0)) {
+    if (!size || (!byte_data(kind) && size % (kind == DataKind::CoreU64 ? 8 : kind == DataKind::CoreU16 ? 2 : 4) != 0)) {
         throw ParseError{3, at, "invalid field data size"};
     }
     if (size > max_data_bytes) {
@@ -193,7 +194,7 @@ FileRange data_extent(const PeView& pe, const Tables& tables, uint32_t field_tok
     const size_t offset = tables.offset(field_rva, row, 0);
     const auto rva = tables.get(field_rva, row, 0);
     const auto mapped = pe.map_payload_rva(rva, offset, "invalid FieldRVA");
-    const auto alignment = kind == DataKind::CoreU64 ? 8u : byte_data(kind) ? 1u : 4u;
+    const auto alignment = kind == DataKind::CoreU64 ? 8u : kind == DataKind::CoreU16 ? 2u : byte_data(kind) ? 1u : 4u;
     if (rva % alignment || size > mapped.size) {
         throw ParseError{3, offset, "misaligned or truncated field data"};
     }
@@ -246,6 +247,16 @@ std::vector<int32_t> read_i32_data(const PeView& pe, const Tables& tables, uint3
         // Avoid implementation-defined conversion of out-of-range unsigned values.
         result[i] = bits <= INT32_MAX ? static_cast<int32_t>(bits)
                                       : -1 - static_cast<int32_t>(~bits);
+    }
+    return result;
+}
+
+std::vector<uint16_t> read_core_u16_data(const PeView& pe, const Tables& tables, uint32_t field_token) {
+    const auto mapped = data_extent(pe, tables, field_token, DataKind::CoreU16);
+    const ByteReader reader(pe.bytes(), mapped);
+    std::vector<uint16_t> result(mapped.size / 2);
+    for (size_t i = 0; i < result.size(); ++i) {
+        result[i] = reader.read16(mapped.offset + i * 2);
     }
     return result;
 }

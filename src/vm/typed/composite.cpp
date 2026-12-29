@@ -267,9 +267,12 @@ CompositePattern Composites::parse(uint32_t source, const StringPool& pool) {
 }
 
 uint32_t Composites::create(uint32_t source, const StringPool& pool) {
-    auto pattern = parse(source, pool);
+    return store(parse(source, pool), pool);
+}
+
+uint32_t Composites::store(CompositePattern pattern, const StringPool& pool) {
     const auto charge = sizeof(CompositePattern) + pattern.items.capacity() * sizeof(CompositeItem) +
-                        pool.text(source).size() * sizeof(char16_t);
+                        pool.text(pattern.source).size() * sizeof(char16_t);
     if (charge > remaining_ || patterns_.size() >= 65536) exhausted();
     patterns_.push_back(std::move(pattern));
     remaining_ -= charge;

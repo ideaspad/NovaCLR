@@ -383,13 +383,20 @@ inline uint32_t local_vector_element(uint32_t id) {
 // argument restriction used to pack generic instance and field identities.
 // Keep foreign bases and special framework layouts out of this projection.
 inline bool vector_reference_argument(const std::map<uint32_t, Class>& classes, uint32_t token) {
-    const auto& info = classes.at(token);
-    if (info.generic) return false;
+    const auto found = classes.find(token);
+    if (found == classes.end()) return false;
+    const auto& info = found->second;
+    if (info.generic || info.value_type || info.delegate) return false;
     if (info.is_interface) return true;
-    if (info.abstract || !info.instance_supported) return false;
-    auto* current = &info;
-    while ((current->base >> 24) == 2) current = &classes.at(current->base);
-    return current->extends_object;
+    if (!info.instance_supported) return false;
+    const auto* current = &info;
+    for (size_t depth = 0; depth < 64; ++depth) {
+        if (current->extends_object) return true;
+        const auto next = classes.find(current->base);
+        if (next == classes.end() || !next->second.instance_supported) return false;
+        current = &next->second;
+    }
+    return false;
 }
 
 inline Type local_reference_vector(const std::map<uint32_t, Class>& classes, uint32_t token) {
@@ -423,9 +430,9 @@ inline uint32_t reference_element(uint32_t id) {
 // inheritance cycles and computed each definition's full interface closure.
 template <class Lookup>
 inline bool vector_element_match(uint32_t target, uint32_t source, Lookup lookup) {
-    if ((target >> 24) != 2) return false;
+    if (!target || !source) return false;
     if (closed_identity(source) && !closed_rank(source)) source = closed_definition(source);
-    while ((source >> 24) == 2) {
+    for (size_t depth = 0; depth < 64 && source; ++depth) {
         if (source == target) return true;
         const auto* info = lookup(source);
         if (!info) return false;
@@ -436,6 +443,12 @@ inline bool vector_element_match(uint32_t target, uint32_t source, Lookup lookup
 }
 
 inline bool vector_assignable(const Module& module, uint32_t target, uint32_t source) {
+    if (module.classes.count(target) && module.classes.count(source)) {
+        return vector_element_match(target, source, [&](uint32_t key) -> const Class* {
+            const auto found = module.classes.find(key);
+            return found == module.classes.end() ? nullptr : &found->second;
+        });
+    }
     const auto* image = &module;
     if ((target >> 24) == 1) {
         const auto* to = ImportedClosure::array_element(module, target);
@@ -515,6 +528,9 @@ inline Type array_type_spec(const Module& module, uint32_t token) {
         const auto element = spec.type.children.at(0).type_token;
         if (const auto* ref = ImportedClosure::array_element(module, element))
             return imported_vector(ref->canonical);
+        if ((element >> 24) == 1 && module.classes.count(element) &&
+            vector_reference_argument(module.classes, element))
+            return imported_vector(element);
         if ((element >> 24) != 2) return {};
         return local_reference_vector(module.classes, element);
     }

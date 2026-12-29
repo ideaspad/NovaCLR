@@ -1,5 +1,56 @@
 # 联合构建与原版执行复验
 
+<!-- NY23 verification -->
+## NY23 开发快照  2026-12-29
+
+### 变更范围
+
+基于 NY22 恢复 z809、z812、z815、z818、z823、z826、z827、z828、z829、z830、z832、z833、z835、z836、z837、z838、z839、z840、z841、z842，追加 z844 至 z849。涉及宽整数、内存视图、同步、集合、流、跨模块反射、类型绑定、平台信息与语言用例。未修改公开 ABI。已集成的工作项仍需按各自的完整验收标准判定。
+
+### Windows x64 复验
+
+MSVC 19.44，Ninja Release，.NET SDK 10.0.403，Microsoft.NETCore.App 10.0.14。微软程序仅提供独立期望值。使用新的构建目录，从 x64 开发环境执行下列命令。保留 Ninja 的宿主对象文件供内存重载验证。脚本默认逐组保留结果，任一组出错会返回非零。
+
+~~~powershell
+$build = Join-Path $env:TEMP ('nclr-build-' + [guid]::NewGuid())
+$out = Join-Path $env:TEMP ('nclr-proof-' + [guid]::NewGuid())
+$fx = Join-Path $env:ProgramFiles 'dotnet/shared/Microsoft.NETCore.App/10.0.14'
+cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DNOVACLR_COMPAT_TESTS=ON -DNOVACLR_AOT_TESTS=ON -DNOVACLR_CSHARP14_STRICT=ON -DNOVACLR_CORELIB_TESTS=ON -DNOVACLR_DHE_TESTS=ON -DNOVACLR_AOT_REFS=ON -DNOVACLR_SDK_EXTENSIONS=ON -DNOVACLR_NUMERICS_AVX2=OFF
+if ($LASTEXITCODE) { throw 'configure failed' }
+cmake --build $build --target novaclr priority_plain compat_priority bcl_audit_host bcl_core_signature novaclr_aotc novaclr_aot_bridge
+if ($LASTEXITCODE) { throw 'build failed' }
+python -B tests/compat/verify_runtime_resumed.py --build $build --runtime $fx --out $out
+~~~
+
+[20 组复验入口](../../tests/compat/verify_runtime_resumed.py) 可用 --group 指定单项。框架清单见 [Priority 说明](../../tests/compat/priority/README.txt)。普通回放和带轨迹回放必须使用同一应用、输入和依赖。原来的三、六、七、十一和十四件离线记录保留独立的顺序与摘要校验。新增 System.Numerics.Vectors 和 System.Runtime.Intrinsics 供 System.Linq 的 Sum 与 Min 调用。
+
+### 联编观测与未完成项
+
+证据相对目录为 F:/nclr-build/cx32a。下列结果属于各自的候选，不作跨版本累计。
+
+| 版本及输入 | 实测结果 |
+| --- | --- |
+| NY22，七件，普通宿主 | ny22_work/joint22c-full 的 7,213 个方法中 7,188 个完全通过，25 个方法的 123 行不同。除历史 108 行，另有 Grouping32 的 15 行调用栈差异。 |
+| NY23B，十一件，原 44 项 | ny23_work/testB/prior.log 中普通与跟踪两个宿主、正序和逆序各 44 项、220 行通过。z844 至 z849 的独立联编脚本均返回 0。 |
+| NY23B，C# 14 新矩阵 | ny23_work/testB/838.log 记录 Release 和 Debug 夹具各 17 个方法，每个方法 5 个输入，三宿主共 510 次比对通过。另测锁、降级拒绝和过期句柄。 |
+| NY23B，十四件，普通宿主 | ny23_work/bfull 记录 7,164 个方法全部通过，49 个方法的 229 行不同。包含 LINQ、流、反射、窄整数与集合枚举。依赖发生变化，不能由 44 项通过推断全量通过。 |
+| NY23C，后续候选 | 复合修正涵盖字段导入、静态 ToHashSet 分派、流状态、构造器查询、原子操作与枚举校验。16 件清单的浏览器离线测试 10 项通过，详见 deliveryNY21-23/offline16.log。尚未取得该版本所有运行时门槛通过的证据。 |
+
+z832 的旧测试将已支持的带库 HasFlag 预期为拒绝。候选改为既查缺库拒绝，也查加载后实际值与托管事件。z839 的正式范围为已经联编的三个方法、15 个输入，额外只读视图与字典实验尚未完整验证。历史 Priority 索引和覆盖率预检仍需使用同一批输入完整复采。未据此认定完整的 32 位、Web 运行时或发布验收通过。
+
+### NY23C 提交前抽查
+
+MSVC Release 的运行时库、普通、跟踪、审计宿主、核心签名工具及 AOT 编译器与桥接库完成联编，见 ny23_work/buildC.log。加载十六件依赖，普通与跟踪宿主正序和逆序复跑原 44 个方法，每组通过 220 行，见 ny23_work/testC/prior.log。
+
+另取 NY21、NY22 七件和 NY23B 十四件失败方法的并集，按原用例次序对相同 Priority.dll 进行普通宿主抽查。共 93 个方法、465 行，83 个方法完全通过，40 行失败。输入见 deliveryNY21-23/regression23.tsv，日志见 deliveryNY21-23/focused23/forward。以下为尚需复现和修复的范围。
+
+- Linq20Cases.Sets、Linq21Cases 的 Edges、PartitionAccess、Roots，以及 StackQueue25Cases 的 CrossCopy、Live、Sequences 共 35 行返回 status=3，诊断为 invalid typed execution index。
+- StringCases 的 FoldCompare、FoldEqual、InvariantIdentity 共 5 行虽返回 status=0，实际值与微软参照不符。需核查大小写折叠与比较语义，不能只按宿主返回码判定结果。
+
+以上为失败集合复跑，十六件配置的全量 7,213 项未验收。
+
+<!-- end NY23 -->
+
 <!-- NY22 verification -->
 ## NY22 集成及 NY21 扩大复验  2026-12-29
 

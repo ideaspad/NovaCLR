@@ -22,6 +22,10 @@ SITES = NAMES + ["Window"]
 METHODS = {
     "0A000007": ("06001951", 15), "0A000011": ("0600194F", 10),
     "0A000012": ("0600194D", 10), "0A000013": ("0600194E", 5), "0A000018": ("06001950", 15),
+    # Identity, Endpoints, CopyAndAlias and Nested each call AsMemory(string).
+    # Identity calls the bounded overload twice, RefMemory and Snapshot once.
+    "0A000008": ("06001952", 20), "0A00000C": ("06001955", 20),
+    "0A000022": ("06004845", 5),  # CopyAndAlias calls Replace(char, char).
     "0A000009": ("06001CCA", 25), "0A000019": ("06001CC9", 10), "0A00000A": ("06001CCB", 95),
     "0A00000E": ("06001CD9", 80), "0A000014": ("06001CEA", 5), "0A000021": ("06001CE9", 5),
     "0A00001C": ("0600480A", 15), "0A00001B": ("060047ED", 10), "0A00001D": ("060047E9", 15),
@@ -76,6 +80,12 @@ def evidence(caller, core, dispatch, events):
     for edge, expected in {
         ("06001950", "06001CBA", "enter"): 15,
         ("06001951", "060009BF", "enter"): 15,
+        ("06001952", "060009E2", "enter"): 20,
+        ("06001952", "06001CC2", "enter"): 20,
+        ("06001955", "060009E2", "enter"): 20,
+        ("06001955", "06001CC2", "enter"): 20,
+        ("06004845", "060047E5", "enter"): 5,
+        ("06004845", "06004846", "enter"): 5,
         ("06001CCB", "060009BF", "enter"): 60,
         ("06001CCB", "06007BA9", "service"): 25,
         ("06001CCB", "06001CD8", "enter"): 95,

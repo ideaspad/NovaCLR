@@ -1,5 +1,6 @@
 #include "vm/typed/storage.h"
 #include "vm/typed/linked_linked_list.h"
+#include "vm/typed/linked_sorted_set.h"
 #include "vm/typed/imported_static_value.h"
 #include "vm/typed/array_statics.h"
 #include "vm/typed/boxed_address.h"
@@ -42,7 +43,8 @@ constexpr std::size_t inheritance_limit = 64;  // Same bound as Module::validate
 
 bool reference(Kind kind) {
     return kind == Kind::Object || kind == Kind::Array || kind == Kind::ObjectArray ||
-           kind == Kind::Stopwatch || kind == Kind::LinkedList || kind == Kind::LinkedListNode;
+           kind == Kind::Stopwatch || kind == Kind::LinkedList || kind == Kind::LinkedListNode ||
+           kind == Kind::SortedSet || kind == Kind::IntSortedSet || kind == Kind::SortedSetReverse;
 }
 
 // Plan::classes includes one synthetic descriptor for each closed
@@ -73,6 +75,7 @@ uint32_t field_width(Type type) {
     switch (type.kind) {
     case Kind::IntList:
     case Kind::LinkedList: case Kind::LinkedListNode:
+    case Kind::SortedSet: case Kind::IntSortedSet: case Kind::SortedSetReverse:
     case Kind::Object: case Kind::Array: case Kind::ObjectArray: case Kind::WeakTarget:
     case Kind::Stopwatch:
     case Kind::LazyRef:
@@ -980,6 +983,9 @@ Storage::ObjectElement Storage::read_object_slot(uint32_t ref, std::size_t offse
     if (is_linked_list_gc_tag(tag)) return {id, Kind::LinkedList};
     if (is_linked_node_gc_tag(tag)) return {id, Kind::LinkedListNode};
     if (tag == lazy_wrapper_tag) return {read_word(heap_, id, 2 * sizeof(gc::RefSlot)), Kind::LazyRef};
+    if (is_sorted_set_gc_tag(tag)) return {id, Kind::SortedSet};
+    if (is_sorted_rev_gc_tag(tag)) return {id, Kind::SortedSetReverse};
+    if (is_sorted_boxed_enum_gc_tag(tag)) return {id, Kind::SortedSetStringEnum};
     return {id, is_array(id) ? Kind::Array : Kind::Object};
 }
 
@@ -995,6 +1001,8 @@ void Storage::set_object_element(uint32_t ref, int32_t index, ObjectElement valu
     if (value.kind != Kind::Object && value.kind != Kind::Array && value.kind != Kind::String &&
         value.kind != Kind::Stopwatch &&
         value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode &&
+        value.kind != Kind::SortedSet && value.kind != Kind::SortedSetReverse &&
+        value.kind != Kind::SortedSetStringEnum &&
         !(value.kind == Kind::Null && !value.bits)) {
         throw StorageError{5, "unsupported object array element"};
     }
@@ -1020,7 +1028,9 @@ uint32_t Storage::set_exception_element(uint32_t ref, int32_t index) {
 uint32_t Storage::write_object_slot(uint32_t ref, std::size_t offset, ObjectElement value) {
     if (value.bits && value.kind != Kind::Object && value.kind != Kind::Array &&
         value.kind != Kind::String && value.kind != Kind::Stopwatch &&
-        value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode)
+        value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode &&
+                value.kind != Kind::SortedSet && value.kind != Kind::SortedSetReverse &&
+                value.kind != Kind::SortedSetStringEnum)
         throw StorageError{5, "unsupported Object slot value"};
     const auto text = value.kind == Kind::String ? value.bits : 0;
     if (value.bits && !text) {
@@ -1251,14 +1261,21 @@ bool Storage::array_accepts(uint32_t ref, uint32_t expected) const {
     if (!target || !source) return false;
     if ((target >> 24) == 1) {
         const auto* linked = linked_arrays_ ? linked_arrays_->gc_array(ref) : nullptr;
-        if (!linked || (source >> 24) != 1) return false;
-        const auto& views = linked->projections.at(image_).views;
-        return std::binary_search(views.begin(), views.end(), expected);
+        if (linked && (source >> 24) == 1) {
+            const auto& views = linked->projections.at(image_).views;
+            return std::binary_search(views.begin(), views.end(), expected);
+        }
     }
     return vector_element_match(target, source, [&](uint32_t key) -> const Class* {
         const auto found = classes_.find(key);
         return found == classes_.end() ? nullptr : &found->second.type;
     });
+}
+
+std::vector<uint32_t> Storage::sorted_set_edges(uint32_t id, uint32_t tag) const {
+    std::vector<uint32_t> out;
+    SortedSetStorage::visit_gc_references(*this, id, tag, [&](uint32_t child) { out.push_back(child); });
+    return out;
 }
 
 bool Storage::accepts(Type expected, uint32_t ref) const {
@@ -1272,6 +1289,15 @@ bool Storage::accepts(Type expected, uint32_t ref) const {
         return is_array(ref);
     }
     auto actual = type(ref);
+    if (expected.kind == Kind::SortedSet) {
+        return is_sorted_set_gc_tag(actual) && sorted_set_tag_element(actual) == expected.token;
+    }
+    if (expected.kind == Kind::IntSortedSet) {
+        return is_sorted_set_gc_tag(actual) && sorted_set_tag_element(actual) == 8u;
+    }
+    if (expected.kind == Kind::SortedSetReverse) {
+        return is_sorted_rev_gc_tag(actual);
+    }
     if (!expected.token) {
         return true;
     }

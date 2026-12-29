@@ -392,8 +392,61 @@ public:
     }
     const metadata::Method& imported_method(uint32_t id) const {
         const auto& m = info(id);
-        if (category(m) != method) throw StorageError{3, "invalid imported accessor"};
+        if (category(m) != method && category(m) != ctor) throw StorageError{3, "invalid imported accessor"};
         return imports_.image(m.owner).image.methods.at(row(m.metadata_token) - 1);
+    }
+    struct CtorMeta {
+        uint32_t owner = 0;
+        uint32_t flags = 0;
+        uint32_t raw_token = 0;
+        bool is_static = false;
+        const Module* module = nullptr;
+    };
+    std::vector<uint32_t> declared_ctors(const Tables& local, uint32_t type_id) {
+        std::vector<uint32_t> ids;
+        if (imported_type(type_id)) {
+            const auto& img = imports_.image(type_id);
+            index(img.tables, &img);
+            const auto owner = imports_.definition(type_id);
+            const auto group = declared_.find(owner);
+            if (group != declared_.end()) {
+                for (const auto id : group->second) {
+                    charge(8);
+                    if (category(info(id)) == ctor) ids.push_back(id);
+                }
+            }
+            return ids;
+        }
+        index(local);
+        const auto group = declared_.find(type_id);
+        if (group != declared_.end()) {
+            for (const auto id : group->second) {
+                charge(8);
+                if (category(info(id)) == ctor) ids.push_back(id);
+            }
+        }
+        return ids;
+    }
+    CtorMeta ctor_meta(const Tables& local, uint32_t id) {
+        if (!imported_member(id)) index(local);
+        const auto& m = info(id);
+        if (category(m) != ctor) throw StorageError{3, "invalid reflected constructor"};
+        return {m.owner, m.flags, m.metadata_token, m.name == ".cctor",
+                imported_member(id) ? &imports_.image(m.owner) : nullptr};
+    }
+    uint32_t resolve_named_param(const Plan& plan, uint32_t owner_scope, uint32_t token_id) {
+        const auto tag = token_id >> 24;
+        if (tag != 1 && tag != 2) throw StorageError{5, "unsupported reflected constructor parameter type"};
+        const auto coded = (row(token_id) << 2) | (tag == 1u);
+        if (imported_type(owner_scope) || (tag == 1u && !plan.literal_type_names.count(token_id)))
+            return imports_.named(plan, owner_scope, coded);
+        return local_type(coded, plan);
+    }
+    uint64_t publish_ctor_handle(uint32_t source, uint32_t id) const {
+        return id ? identity(id, source) : 0u;
+    }
+    uint32_t ctor_array(uint32_t source, const std::vector<uint32_t>& ids, FieldRefs& fields) {
+        return static_cast<uint32_t>(list(ctor, source, ids, fields).bits);
     }
     struct MethodView {
         const Image& image;
@@ -539,7 +592,12 @@ public:
             return {Kind::I32, image.classes.at(owner).generic};
         case properties::Id::ContainsGenericParameters: case properties::Id::IsGenericTypeDefinition:
         case properties::Id::IsCollectible: return {Kind::I32, 0};
-        default: throw StorageError{5, "unsupported registered type property"};
+        case properties::Id::TypeAttributes: return {Kind::I32, image.classes.at(owner).attributes};
+        default: {
+            const auto flag = properties::local_flag(op, image.classes.at(owner), false);
+            if (flag >= 0) return {Kind::I32, static_cast<uint32_t>(flag)};
+            throw StorageError{5, "unsupported registered type property"};
+        }
         }
     }
     uint32_t base(const Plan& plan, const metadata::PeView& pe, const Tables& tables, uint32_t source) {

@@ -1,4 +1,5 @@
 #include "vm/typed/value_tuple.h"
+#include "vm/typed/linked_linq_setops.h"
 
 #include "vm/typed/bind_extension.h"
 #include "vm/typed/isa_shape.h"
@@ -44,6 +45,14 @@ uint8_t mixed_owner(const Module& module, uint32_t parent) {
     return shape.end() ? tag : 0;
 }
 
+Type linq_pair_owner(const Module& module, uint32_t parent) {
+    const auto rid = parent >> 3;
+    if ((parent & 7) != 4 || !rid || rid > module.tables.count(27)) return {};
+    Shape shape(module, module.tables.blob(module.tables.get(27, rid, 0)));
+    const auto pair = linq_setops::match_pair_shape(shape, false);
+    return (pair != linq_setops::Elem::Int && shape.end()) ? linq_setops::elem_value_type(pair) : Type{};
+}
+
 bool factory(const BindingRequest& request, Call& result) {
     if (request.method_arity > tuple_limit || request.instantiated != (request.method_arity != 0)) return false;
     const auto n = static_cast<uint8_t>(request.method_arity);
@@ -85,6 +94,12 @@ bool bind_value_tuple(const BindingRequest& request, Call& result) {
                       request.token, Builtin::ValueTuple, id(ValueTupleOp::Ctor)};
             return true;
         }
+        if (const auto pair = linq_pair_owner(request.module, request.parent); pair.kind == Kind::ValueTuple) {
+            if (!request.shape.end({0x20, 2, 1, 0x13, 0, 0x13, 1})) return false;
+            result = {{{}, {linq_setops::tuple_field(pair, 0), linq_setops::tuple_field(pair, 1)}, true}, pair,
+                      request.token, Builtin::ValueTuple, id(ValueTupleOp::Ctor)};
+            return true;
+        }
     }
     const auto n = closed_tuple_arity(request.module, request.parent, true);
     if (!n && !request.runtime_owner(names[0])) return false;
@@ -120,6 +135,11 @@ bool bind_value_tuple_field(const Module& module, uint32_t token, Call& result) 
     if (index < 2 && (parent & 7) == 4) {
         if (const auto tag = mixed_owner(module, parent)) {
             result = {{mixed_field(tag, index), {}, true}, {Kind::ValueTuple, tag},
+                      token, Builtin::ValueTupleField, index};
+            return true;
+        }
+        if (const auto pair = linq_pair_owner(module, parent); pair.kind == Kind::ValueTuple) {
+            result = {{linq_setops::tuple_field(pair, index), {}, true}, pair,
                       token, Builtin::ValueTupleField, index};
             return true;
         }

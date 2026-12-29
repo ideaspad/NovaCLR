@@ -21,6 +21,7 @@ enum class InlineArrayOp : uint32_t {
 
 bool task_inline_type(const Module& module, uint32_t type);
 bool bind_task_inline(const Module& module, uint32_t token, Call& result);
+bool bind_user_inline_array(const Module& module, uint32_t token, Call& result);
 bool bind_task_span(const BindingRequest& request, Call& result);
 
 uint32_t inline_array_capacity(const Module& module, uint32_t type);

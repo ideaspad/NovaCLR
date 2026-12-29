@@ -15,7 +15,7 @@
 
 namespace novaclr::vm::typed {
 
-enum class ReferenceField : uint8_t { None, Object, String, Array, Local, Delegate, Unsupported, WeakTarget, ReferenceVector };
+enum class ReferenceField : uint8_t { None, Object, String, Array, Local, Delegate, Unsupported, WeakTarget, ReferenceVector, Span };
 
 struct ValueMember {
     uint32_t token;
@@ -48,6 +48,7 @@ public:
     bool pool_storage() const noexcept;     // Includes non-overlapping managed slots.
     bool array_storage() const noexcept;    // Checked local structs, excluding enums.
     bool static_storage() const noexcept;   // Every nested reference has image lifetime.
+    bool byref_like() const noexcept;       // Marked with [IsByRefLike] (ref struct).
     const ValueMember* member(uint32_t field_token) const noexcept;
     bool matches(const ValueLayout& other) const noexcept;
 

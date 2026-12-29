@@ -133,7 +133,7 @@ inline bool bind_layout(const BindingRequest& req, Call& result, uint32_t type =
     return object.end({0, 1, 8, 0x1c}) && emit(object_size, integer, {{Kind::Object}});
 }
 
-inline bool bind(const BindingRequest& req, Call& result, uint32_t second = 0) {
+inline bool bind(const BindingRequest& req, Call& result, uint32_t second = 0, Type target_type = {}) {
     if (!req.runtime_owner("Unsafe", "System.Runtime.CompilerServices")) return false;
     const auto name = req.name;
     auto sig = req.shape;
@@ -158,10 +158,31 @@ inline bool bind(const BindingRequest& req, Call& result, uint32_t second = 0) {
         if (name == "SizeOf" && sig.end({0x10, 1, 0, 8})) return emit(Op::Size, integer, {});
         if (name == "As" && sig.end({0x10, 1, 1, 0x1e, 0, 0x1c}))
             return emit(Op::ObjectAs, {tag == 0x0e ? Kind::String : Kind::Object}, {{Kind::Object}});
+        const Type ref_addr{Kind::ReferenceAddress, tag == 0x0e ? 0u : static_cast<uint32_t>(Kind::Object)};
+        if (name == "NullRef" && sig.end({0x10, 1, 0, 0x10, 0x1e, 0}))
+            return emit(Op::Null, ref_addr, {});
+        if (name == "IsNullRef" && sig.end({0x10, 1, 1, 2, 0x10, 0x1e, 0}))
+            return emit(Op::IsNull, integer, {ref_addr});
+    }
+    if (req.instantiated && req.method_arity == 1 && target_type.kind == Kind::Object && target_type.token) {
+        const Type ref_addr{Kind::ReferenceAddress, target_type.token};
+        if (name == "NullRef" && sig.end({0x10, 1, 0, 0x10, 0x1e, 0}))
+            return emit(Op::Null, ref_addr, {});
+        if (name == "IsNullRef" && sig.end({0x10, 1, 1, 2, 0x10, 0x1e, 0}))
+            return emit(Op::IsNull, integer, {ref_addr});
     }
     if (!req.instantiated || !width(tag)) return false;
     const Type address{tag == 5 ? Kind::ByteAddress : Kind::ByRef};
     const bool numeric_ref = tag == 5 || tag == 8;
+    const Type any_address = [&]() -> Type {
+        if (tag == 5) return {Kind::ByteAddress};
+        if (tag == 3) return {Kind::CharAddress};
+        if (tag == 8) return {Kind::ByRef};
+        if (tag == 2 || tag == 4 || tag == 6 || tag == 7 || tag == 9) return {Kind::ByRef, tag};
+        if (tag == 12) return {Kind::NativeAddress, 12u};
+        if (tag == 13) return {Kind::NativeAddress, 13u};
+        return {Kind::NativeAddress, 0u};
+    }();
     if (req.method_arity == 2) {
         if (!width(second)) return false;
         if (name == "BitCast" && sig.end({0x10, 2, 1, 0x1e, 1, 0x1e, 0}))
@@ -178,11 +199,11 @@ inline bool bind(const BindingRequest& req, Call& result, uint32_t second = 0) {
         return emit(Op::Read, scalar(tag), {byte_ref});
     if (name == "WriteUnaligned" && sig.end({0x10, 1, 2, 1, 0x10, 5, 0x1e, 0}))
         return emit(Op::Write, {}, {byte_ref, scalar(tag)});
-    if (!numeric_ref) return false;
     if (name == "NullRef" && sig.end({0x10, 1, 0, 0x10, 0x1e, 0}))
-        return emit(Op::Null, address, {});
+        return emit(Op::Null, any_address, {});
     if (name == "IsNullRef" && sig.end({0x10, 1, 1, 2, 0x10, 0x1e, 0}))
-        return emit(Op::IsNull, integer, {address});
+        return emit(Op::IsNull, integer, {any_address});
+    if (!numeric_ref) return false;
     if (name == "Unbox" && tag == 8 && sig.end({0x10, 1, 1, 0x10, 0x1e, 0, 0x1c}))
         return emit(Op::Unbox, address, {{Kind::Object}});
     if (name == "AsRef" && sig.end({0x10, 1, 1, 0x10, 0x1e, 0, 0x10, 0x1e, 0}))

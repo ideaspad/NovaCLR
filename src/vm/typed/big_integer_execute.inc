@@ -1,3 +1,26 @@
+    big_integer::Int big_integer_read_int(uint32_t handle) {
+        if ((handle & 0x80000000u) == 0) return big_values_.get(handle);
+        const auto idx = (handle & 0x7fffffffu) - 1u;
+        const auto bv = linked_big_values_.at(idx);
+        big_integer::Int out;
+        if (bv.bits_ref == 0) {
+            if (bv.sign == 0) return out;
+            out.negative = bv.sign < 0;
+            out.words.push_back(bv.sign < 0 ? static_cast<uint32_t>(0u - static_cast<uint32_t>(bv.sign))
+                                            : static_cast<uint32_t>(bv.sign));
+            return out;
+        }
+        if (!storage_.alive(bv.bits_ref)) throw StorageError{3, "dangling BigInteger limb array"};
+        const auto len = storage_.length(bv.bits_ref);
+        big_values_.spend(static_cast<size_t>(len));
+        out.words.reserve(static_cast<size_t>(len));
+        for (int32_t i = 0; i < len; ++i)
+            out.words.push_back(static_cast<uint32_t>(storage_.element(bv.bits_ref, i)));
+        out.negative = bv.sign < 0;
+        out.trim();
+        return out;
+    }
+
     big_integer::Int big_integer_input(char code, Value source) {
         using namespace big_integer;
         if (code == 'C') {
@@ -5,7 +28,7 @@
             if (z.imag() != 0) big_integer::overflow();
             return big_integer::from_binary64(complex_number::pack(z.real()));
         }
-        if (code == 'B') return big_values_.get(source.bits);
+        if (code == 'B') return big_integer_read_int(source.bits);
         if (code == 'f' || code == 'd' || code == 'e') {
             auto number = source.numeric();
             if (code == 'e') number = {Kind::F32, widen_half(source.bits)};
@@ -113,7 +136,7 @@
         if (operation == BigOp::One || operation == BigOp::MinusOne) return store(small(1, operation == BigOp::MinusOne));
         if (spec.instance && (receiver.kind != Kind::BigAddress || !receiver.frame))
             site.error(3, "invalid BigInteger receiver");
-        const Int a = spec.instance ? big_values_.get(slot(receiver, site).bits) : get(0);
+        const Int a = spec.instance ? big_integer_read_int(slot(receiver, site).bits) : get(0);
         switch (operation) {
         case BigOp::To: return big_integer_cast(a, spec.result);
         case BigOp::Sign: return Value::number(a.sign());

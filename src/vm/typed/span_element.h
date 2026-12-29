@@ -13,12 +13,13 @@ struct SpanElement {
     Kind array;
     Type span(bool readonly) const {
         if (tag == 5) return {readonly ? Kind::ReadOnlyByteSpan : Kind::ByteSpan};
+        if (tag == 12) return {readonly ? Kind::ReadOnlySingleSpan : Kind::SingleSpan};
         if (tag == 8 || tag == 9)
             return {readonly ? Kind::ReadOnlySpan : Kind::Span, tag == 9 ? 9u : 0u};
         return {readonly ? Kind::ReadOnlyNumericSpan : Kind::NumericSpan, tag};
     }
     uint32_t width() const {
-        return tag == 5 ? 1u : tag == 8 || tag == 9 ? 4u : numeric_span_width(tag);
+        return tag == 5 ? 1u : tag == 8 || tag == 9 || tag == 12 ? 4u : numeric_span_width(tag);
     }
 };
 

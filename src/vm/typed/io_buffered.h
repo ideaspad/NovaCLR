@@ -187,6 +187,17 @@ public:
         get(id);
         return (id & wrapper) != 0;
     }
+    uint32_t allocate_linked() {
+        if (states_.size() >= 4096) throw StorageError{7, "buffered stream limit"};
+        states_.push_back({0, 0, 0, false, {}});
+        return tag | static_cast<uint32_t>(states_.size());
+    }
+    uint32_t unwrap_sync(uint32_t id) const {
+        if ((id & wrapper) == 0) return id;
+        const auto i = id & ~(tag | wrapper);
+        if (!i || i > wrappers_.size()) throw StorageError{3, "invalid buffered stream wrapper"};
+        return wrappers_[i - 1];
+    }
     uint32_t allocate_wrapper() { return StreamWrapperSlots::allocate(wrappers_, tag | wrapper); }
     void store_wrapper(uint32_t self, uint32_t inner) {
         if (is_synchronized(inner)) throw StorageError{3, "nested buffered stream wrapper"};

@@ -84,12 +84,14 @@
         LinearInt = 4,
         IntQuery = 5,
         StringArray = 6,
-        StringList = 7
+        StringList = 7,
+        SortedInt,
+        SortedReverseInt
     };
 
     static constexpr uint32_t string_hash_set_tag = 0x53480001u;
 
-    static HSWord hs_enumerable_word(Value v, bool is_string, Location site) {
+    HSWord hs_enumerable_word(Value v, bool is_string, Location site) {
         if (!v.bits || v.kind == Kind::Null) return {HSWord::Null, 0};
         if (is_string) {
             if (v.kind == Kind::StringList && v.index == string_hash_set_tag)
@@ -106,6 +108,14 @@
             return {HSWord::Enumerable, v.bits, static_cast<uint32_t>(HSEnumKind::IntArray)};
         if (v.kind == Kind::IntList)
             return {HSWord::Enumerable, v.bits, static_cast<uint32_t>(HSEnumKind::IntList)};
+        if (v.kind == Kind::SortedSet || v.kind == Kind::SortedSetReverse) {
+            const auto tag = storage_.type(v.bits);
+            if (v.kind == Kind::SortedSet && (tag == sorted_set_int_tag || tag == sorted_subset_int_tag))
+                return {HSWord::Enumerable, v.bits, static_cast<uint32_t>(HSEnumKind::SortedInt)};
+            if (v.kind == Kind::SortedSetReverse && tag == sorted_rev_int_tag)
+                return {HSWord::Enumerable, v.bits, static_cast<uint32_t>(HSEnumKind::SortedReverseInt)};
+            site.error(3, "invalid SortedSet<int> enumerable handle");
+        }
         if (linear_container(v.kind))
             return {HSWord::Enumerable, v.bits, static_cast<uint32_t>(HSEnumKind::LinearInt),
                     static_cast<uint32_t>(v.kind)};
@@ -118,6 +128,7 @@
         if (w.role == HSWord::Set && w.bits) return true;
         if (w.role != HSWord::Enumerable || !w.bits) return false;
         switch (static_cast<HSEnumKind>(w.aux)) {
+        case HSEnumKind::SortedInt:
         case HSEnumKind::IntArray:
         case HSEnumKind::IntList:
         case HSEnumKind::StringArray:
@@ -141,6 +152,20 @@
         }
         if (w.role != HSWord::Enumerable || !w.bits) site.error(6, "System.NullReferenceException");
         switch (static_cast<HSEnumKind>(w.aux)) {
+        case HSEnumKind::SortedInt: {
+            // A live view may need to refresh its count through TreeSubSet.VersionCheck.
+            using namespace sorted_set_exec;
+            const auto* graph = plan_.dependencies ? plan_.dependencies->sorted_set_graph(8u) : nullptr;
+            if (!graph) site.error(3, "missing SortedSet<int> graph for hash source");
+            if (frames_.size() >= depth_) site.error(7, "SortedSet count call depth limit");
+            SortedSetRunner runner{*graph, storage_, strings_, int_lists_, remaining_,
+                                   depth_ - static_cast<uint32_t>(frames_.size()), {}};
+            try {
+                return runner.run_frame(LinkedSortedSet::SetGetCount, {SVal::gc_ref(w.low())}).s32();
+            } catch (const RaisedExc& ex) {
+                site.error(6, ex.data.reason);
+            }
+        }
         case HSEnumKind::IntArray: return storage_.length(w.low());
         case HSEnumKind::IntList: return int_lists_.length(w.low());
         case HSEnumKind::LinearInt: return int_lists_.linear_length(w.low());
@@ -172,6 +197,15 @@
             }
         } else {
             switch (static_cast<HSEnumKind>(src.aux)) {
+            case HSEnumKind::SortedInt:
+            case HSEnumKind::SortedReverseInt: {
+                const auto kind = static_cast<HSEnumKind>(src.aux) == HSEnumKind::SortedInt
+                    ? Kind::SortedSet : Kind::SortedSetReverse;
+                const auto items = materialize_sorted_int_sequence({src.low(), kind}, site);
+                cur.items.reserve(items.size());
+                for (int32_t item : items) cur.items.push_back(static_cast<uint32_t>(item));
+                break;
+            }
             case HSEnumKind::IntArray: {
                 const auto n = storage_.length(src.low());
                 cur.items.reserve(static_cast<size_t>(n));

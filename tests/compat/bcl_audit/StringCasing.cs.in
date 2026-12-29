@@ -1,0 +1,319 @@
+using System;
+
+public static class Entry
+{
+    private const StringComparison Ord = StringComparison.Ordinal;
+    private const StringComparison Fold = StringComparison.OrdinalIgnoreCase;
+
+    private static int Hash(string s)
+    {
+        if (s == null) return -999;
+        int h = s.Length;
+        for (int i = 0; i < s.Length; ++i)
+            h = unchecked(h * 31 + s[i]);
+        return h;
+    }
+
+    private static string CaseText(int x)
+    {
+        if (x == 0) return "";
+        if (x == 1) return "Hello, World! 0123\0xyz";
+        if (x == -1) return "iI\u0130\u0131 caf\u00e9 CAF\u00c9 \u00df\u1e9e";
+        if (x < 0) return "\u03b1\u03b2\u03b3\u03c2\u03a3\u03c3 \u043f\u0440\u0438\u0432\u0435\u0442 \u041f\u0420\u0418\u0412\u0415\u0422";
+        return "\uDC00\U00010400\U00010428\uD800\U0001E921\U0001E943";
+    }
+
+    public static int UpperLower(int x)
+    {
+        string s = CaseText(x);
+        string u = s.ToUpperInvariant();
+        string l = s.ToLowerInvariant();
+        string asciiUp = "ALREADY_UPPER_123";
+        string asciiLo = "already_lower_123";
+        int id = ((object)asciiUp == (object)asciiUp.ToUpperInvariant() ? 1 : 0)
+               | ((object)asciiLo == (object)asciiLo.ToLowerInvariant() ? 2 : 0)
+               | ("i".ToUpperInvariant() == "I" && "I".ToLowerInvariant() == "i" ? 4 : 0)
+               | ("\u0130".ToLowerInvariant() == "\u0130" && "\u0131".ToUpperInvariant() == "\u0131" ? 8 : 0);
+        return unchecked(Hash(u) * 131 + Hash(l) * 17 + id);
+    }
+
+    public static int EqualsBasic(int x)
+    {
+        string a = x == 0 ? "AbCdEfGhIjKlMnOpQrStUvWxYz"
+                 : x == 1 ? "caf\u00e9-\u03b1\u03b2-\u043f\u0440\u0438\u0432\u0435\u0442"
+                 : x == -1 ? "iI\u0130\u0131\u017f"
+                 : x < 0 ? "\U00010400abc\U00010428"
+                 : "";
+        string b = x == 0 ? "abcdefghijklmnopqrstuvwxyz"
+                 : x == 1 ? "CAF\u00c9-\u0391\u0392-\u041f\u0420\u0418\u0412\u0415\u0422"
+                 : x == -1 ? "Ii\u0130\u0131\u017f"
+                 : x < 0 ? "\U00010428ABC\U00010400"
+                 : "";
+        string c = x == 0 ? "AbCdEfGhIjKlMnOpQrStUvWxY!"
+                 : x == 1 ? "CAF\u00c9-\u0391\u0392-\u041f\u0420\u0418\u0412\u0415\u0423"
+                 : x == -1 ? "iiI\u0131\u017f"
+                 : x < 0 ? "\U00010428ABD\U00010400"
+                 : "x";
+        int r = 0;
+        r |= (a.Equals(b, Fold) ? 1 : 0);
+        r |= (string.Equals(a, b, Fold) ? 2 : 0);
+        r |= (a.Equals(b, Ord) ? 4 : 0);
+        r |= (string.Equals(a, b, Ord) ? 8 : 0);
+        r |= (a.Equals(a, Fold) ? 16 : 0);
+        r |= (string.Equals(a, c, Fold) ? 32 : 0);
+        r |= (a.Equals(c, Fold) ? 64 : 0);
+        r |= (string.Equals(null, null, Fold) ? 128 : 0);
+        r |= (string.Equals(a, null, Fold) ? 256 : 0);
+        r |= (string.Equals(null, b, Ord) ? 512 : 0);
+        r |= (a.Equals(null, Fold) ? 1024 : 0);
+        // Short ASCII lengths (1, 2, 3, 5, 7) to cover all EqualsIgnoreCase_Scalar tail paths
+        r |= ("a".Equals("A", Fold) ? 2048 : 0);
+        r |= ("ab".Equals("AB", Fold) ? 4096 : 0);
+        r |= ("abc".Equals("ABC", Fold) ? 8192 : 0);
+        r |= ("aBcDe".Equals("AbCdE", Fold) ? 16384 : 0);
+        r |= ("aBcDeFg".Equals("AbCdEfG", Fold) ? 32768 : 0);
+        r |= ("\u017f".Equals("S", Fold) ? 65536 : 0);
+        return r;
+    }
+
+    public static int CompareBasic(int x)
+    {
+        string a = x == 0 ? "Hello_World_0123456789_abc"
+                 : x == 1 ? "caf\u00e9\u03b1\u043f"
+                 : x == -1 ? "iI\u0130\u0131"
+                 : x < 0 ? "\U00010428\U00010400"
+                 : "abc";
+        string b = x == 0 ? "hello_world_0123456789_ABD"
+                 : x == 1 ? "CAF\u00c9\u0391\u041f"
+                 : x == -1 ? "ii\u0131\u0130"
+                 : x < 0 ? "\U00010400\U00010428"
+                 : "abcd";
+        int h = 0;
+        h = unchecked(h * 31 + string.Compare(a, b, Fold));
+        h = unchecked(h * 31 + string.Compare(a, b, Ord));
+        h = unchecked(h * 31 + string.Compare(a, a, Fold));
+        h = unchecked(h * 31 + string.Compare(null, null, Fold));
+        h = unchecked(h * 31 + string.Compare(null, b, Fold));
+        h = unchecked(h * 31 + string.Compare(a, null, Ord));
+        h = unchecked(h * 31 + string.Compare(a, 1, b, 1, 3, Fold));
+        h = unchecked(h * 31 + string.Compare(a, 1, b, 1, 3, Ord));
+        h = unchecked(h * 31 + string.Compare(a, 0, b, 0, 100, Fold));
+        h = unchecked(h * 31 + string.Compare(a, 0, b, 0, 0, Fold));
+        h = unchecked(h * 31 + string.Compare(null, 5, b, 5, 1, Fold));
+        // Unmatched surrogate vs surrogate pair ordering (exercises InvariantModeCasing.GetScalar)
+        int surrCmp = string.Compare("\U00010400", "\uD801", Fold);
+        h = unchecked(h * 31 + (surrCmp < 0 ? -1 : surrCmp > 0 ? 1 : 0));
+        return h;
+    }
+
+    public static int StartsEnds(int x)
+    {
+        string s = x == 0 ? "Prefix-Middle-Suffix"
+                 : x == 1 ? "Caf\u00e9-\u03b1\u03b2\u03b3-\u041f\u0440\u0438\u0432\u0435\u0442"
+                 : x == -1 ? "\u0130stanbul-iI-\u0131"
+                 : x < 0 ? "\U00010400mid\U00010428"
+                 : "";
+        string pre = x == 0 ? "pReFiX"
+                   : x == 1 ? "cAF\u00c9"
+                   : x == -1 ? "\u0130STANBUL"
+                   : x < 0 ? "\U00010428MID"
+                   : "";
+        string suf = x == 0 ? "sUfFiX"
+                   : x == 1 ? "\u043f\u0420\u0438\u0412\u0435\u0422"
+                   : x == -1 ? "Ii-\u0131"
+                   : x < 0 ? "MID\U00010400"
+                   : "x";
+        int r = 0;
+        r |= (s.StartsWith(pre, Fold) ? 1 : 0);
+        r |= (s.StartsWith(pre, Ord) ? 2 : 0);
+        r |= (s.StartsWith("", Fold) ? 4 : 0);
+        r |= (s.StartsWith(s, Ord) ? 8 : 0);
+        r |= (s.EndsWith(suf, Fold) ? 16 : 0);
+        r |= (s.EndsWith(suf, Ord) ? 32 : 0);
+        r |= (s.EndsWith("", Fold) ? 64 : 0);
+        r |= (s.EndsWith(s, Fold) ? 128 : 0);
+        r |= ("a".StartsWith("ab", Fold) ? 256 : 0);
+        r |= ("a".EndsWith("ab", Ord) ? 512 : 0);
+        r |= ("x".StartsWith("x", Ord) ? 1024 : 0);
+        return r;
+    }
+
+    public static int ContainsSearch(int x)
+    {
+        string s = x == 0 ? "The Quick Brown Fox 123-456"
+                 : x == 1 ? "aaCaf\u00e9bb\u03c2\u03a3\u03c3cc\u043f\u0440\u0438\u0432\u0435\u0442"
+                 : x == -1 ? "turkish i I \u0130 \u0131 \u017f s"
+                 : x < 0 ? "xx\U00010428\U00010400yy\U00010428"
+                 : "";
+        string needle = x == 0 ? "bRoWn"
+                      : x == 1 ? "CAF\u00c9"
+                      : x == -1 ? "\u0130 \u0131"
+                      : x < 0 ? "\U00010400\U00010428"
+                      : "";
+        char ch = x == 0 ? 'q'
+                : x == 1 ? '\u00c9'
+                : x == -1 ? 'I'
+                : x < 0 ? 'Y'
+                : '-';
+        int h = 0;
+        h = unchecked(h * 17 + (s.Contains(needle, Fold) ? 1 : 0));
+        h = unchecked(h * 17 + (s.Contains(needle, Ord) ? 1 : 0));
+        h = unchecked(h * 17 + (s.Contains(ch, Fold) ? 1 : 0));
+        h = unchecked(h * 17 + (s.Contains(ch, Ord) ? 1 : 0));
+        h = unchecked(h * 17 + (s.Contains('3', Fold) ? 1 : 0));
+        h = unchecked(h * 17 + s.IndexOf(ch, Fold));
+        h = unchecked(h * 17 + s.IndexOf(ch, Ord));
+        h = unchecked(h * 17 + s.IndexOf('-', Fold));
+        h = unchecked(h * 17 + s.IndexOf(needle, Fold));
+        h = unchecked(h * 17 + s.IndexOf(needle, Ord));
+        int half = s.Length / 2;
+        h = unchecked(h * 17 + s.IndexOf(needle, half, Fold));
+        h = unchecked(h * 17 + s.IndexOf(needle, 0, half, Fold));
+        h = unchecked(h * 17 + s.IndexOf(needle, 0, s.Length, Ord));
+        return h;
+    }
+
+    public static int LastIndexSearch(int x)
+    {
+        string s = x == 0 ? "abABabABcdCD"
+                 : x == 1 ? "\u00e9X\u00c9x\u03b1\u0391\u043f\u041f"
+                 : x == -1 ? "iI\u0130\u0131iI"
+                 : x < 0 ? "\U00010400a\U00010428A\U00010400"
+                 : "";
+        string needle = x == 0 ? "AB"
+                      : x == 1 ? "\u00c9X"
+                      : x == -1 ? "ii"
+                      : x < 0 ? "\U00010428a"
+                      : "";
+        int h = 0;
+        h = unchecked(h * 19 + s.LastIndexOf(needle, Fold));
+        h = unchecked(h * 19 + s.LastIndexOf(needle, Ord));
+        int len = s.Length;
+        h = unchecked(h * 19 + s.LastIndexOf(needle, len, Fold));
+        h = unchecked(h * 19 + s.LastIndexOf(needle, len, Ord));
+        if (len > 1)
+        {
+            h = unchecked(h * 19 + s.LastIndexOf(needle, len - 2, Fold));
+            h = unchecked(h * 19 + s.LastIndexOf(needle, len - 1, len - 1, Fold));
+            h = unchecked(h * 19 + s.LastIndexOf(needle, len - 1, len - 1, Ord));
+        }
+        else
+        {
+            h = unchecked(h * 19 + s.LastIndexOf(needle, -1, Fold));
+            h = unchecked(h * 19 + s.LastIndexOf(needle, 0, 0, Fold));
+            h = unchecked(h * 19 + s.LastIndexOf("x", 0, 0, Ord));
+        }
+        return h;
+    }
+
+    public static int ErrorsNullAndComp(int x)
+    {
+        StringComparison bad = (StringComparison)(x == 0 ? -1 : x == 1 ? 6 : x == -1 ? 99 : x < 0 ? int.MinValue : int.MaxValue);
+        int code = 0;
+        try { _ = "abc".StartsWith(null, Fold); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 1 : -1000); }
+        try { _ = "abc".EndsWith(null, Fold); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 2 : -1000); }
+        try { _ = "abc".Contains((string)null, Fold); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 4 : -1000); }
+        try { _ = "abc".IndexOf((string)null, Fold); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 8 : -1000); }
+        try { _ = "abc".LastIndexOf((string)null, Fold); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 16 : -1000); }
+        try { _ = "abc".IndexOf((string)null, bad); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 32 : -1000); }
+        try { _ = "abc".LastIndexOf((string)null, bad); }
+        catch (ArgumentNullException e) { code += (e.ParamName == "value" ? 64 : -1000); }
+        try { _ = string.Equals("a", "b", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" && e.Message.Length > 20 ? 128 : -1000); }
+        try { _ = "a".Equals("a", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" && e.Message.Length > 20 ? 256 : -1000); }
+        try { _ = string.Compare("a", "b", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" && e.Message.Length > 20 ? 512 : -1000); }
+        try { _ = string.Compare(null, 0, null, 0, 0, bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" && e.Message.Length > 20 ? 1024 : -1000); }
+        try { _ = "abc".StartsWith("a", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 2048 : -1000); }
+        try { _ = "abc".EndsWith("c", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 4096 : -1000); }
+        try { _ = "abc".Contains("a", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 8192 : -1000); }
+        try { _ = "abc".Contains('a', bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 16384 : -1000); }
+        try { _ = "abc".IndexOf('a', bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 32768 : -1000); }
+        try { _ = "abc".LastIndexOf("a", bad); }
+        catch (ArgumentException e) { code += (e.ParamName == "comparisonType" ? 65536 : -1000); }
+        return code;
+    }
+
+    public static int ErrorsRangeAndNullRecv(int x)
+    {
+        int code = 0;
+        try { _ = string.Compare("abc", 0, "abc", 0, -1, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "length" && e.ActualValue is int v && v == -1 && e.Message.Length > 20 ? 1 : -1000); }
+        try { _ = string.Compare("abc", -1, "abc", 0, 1, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "indexA" && e.Message.Length > 20 ? 2 : -1000); }
+        try { _ = string.Compare("abc", 0, "abc", 5, 1, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "indexB" && e.Message.Length > 20 ? 4 : -1000); }
+        try { _ = "abc".IndexOf("a", 5, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "startIndex" && e.Message.Length > 20 ? 8 : -1000); }
+        try { _ = "abc".IndexOf("a", 1, 5, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "count" && e.Message.Length > 20 ? 16 : -1000); }
+        try { _ = "abc".LastIndexOf("a", 5, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "startIndex" && e.Message.Length > 20 ? 32 : -1000); }
+        try { _ = "abc".LastIndexOf("a", 1, 5, Fold); }
+        catch (ArgumentOutOfRangeException e) { code += (e.ParamName == "count" && e.Message.Length > 20 ? 64 : -1000); }
+        string nil = null;
+        try { _ = nil.ToUpperInvariant(); } catch (NullReferenceException) { code += 128; }
+        try { _ = nil.ToLowerInvariant(); } catch (NullReferenceException) { code += 256; }
+        try { _ = nil.StartsWith("a", Fold); } catch (NullReferenceException) { code += 512; }
+        try { _ = nil.IndexOf('a', Fold); } catch (NullReferenceException) { code += 1024; }
+        return code ^ (x & 1);
+    }
+
+    public static int GcRooting(int x)
+    {
+        string dyn1 = string.Concat("Caf\u00e9_", x == 0 ? "alpha_\u03b1" : "beta_\u043f");
+        string dyn2 = string.Concat("CAF\u00c9_", x == 0 ? "ALPHA_\u0391" : "BETA_\u041f");
+        string up = dyn1.ToUpperInvariant();
+        string lo = dyn2.ToLowerInvariant();
+        GC.Collect();
+        int r = 0;
+        if (up.Equals(dyn2, Ord)) r |= 1;
+        if (lo.Equals(dyn1, Fold)) r |= 2;
+        if (string.Compare(up, lo, Fold) == 0) r |= 4;
+        if (up.StartsWith("caf\u00e9_", Fold)) r |= 8;
+        if (lo.EndsWith(x == 0 ? "ALPHA_\u0391" : "BETA_\u041f", Fold)) r |= 16;
+        if (up.IndexOf(lo, Fold) == 0) r |= 32;
+        if (lo.LastIndexOf(up, Fold) == 0) r |= 64;
+        if (up.Contains(x == 0 ? '\u03b1' : '\u043f', Fold)) r |= 128;
+        GC.Collect();
+        return unchecked(Hash(up) * 31 + Hash(lo) + r);
+    }
+
+    public static void Main()
+    {
+        int[] inputs = { 0, 1, -1, int.MinValue, int.MaxValue };
+        void Row(string name, Func<int, int> fn)
+        {
+            Console.Write("Entry\t");
+            Console.Write(name);
+            foreach (int x in inputs)
+            {
+                Console.Write('\t');
+                Console.Write(fn(x));
+            }
+            Console.Write('\n');
+        }
+        Row("UpperLower", UpperLower);
+        Row("EqualsBasic", EqualsBasic);
+        Row("CompareBasic", CompareBasic);
+        Row("StartsEnds", StartsEnds);
+        Row("ContainsSearch", ContainsSearch);
+        Row("LastIndexSearch", LastIndexSearch);
+        Row("ErrorsNullAndComp", ErrorsNullAndComp);
+        Row("ErrorsRangeAndNullRecv", ErrorsRangeAndNullRecv);
+        Row("GcRooting", GcRooting);
+    }
+}

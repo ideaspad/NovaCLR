@@ -1,5 +1,6 @@
 #include "vm/typed/basic_runtime.h"
 #include "vm/typed/atomic_access.h"
+#include "vm/typed/enum_bind.h"
 #include "vm/typed/ambient.h"
 #include "vm/typed/array_handle.h"
 #include "vm/typed/sync_primitive.h"
@@ -74,7 +75,6 @@
 #include "vm/typed/delegate_bind.h"
 #include "vm/typed/dependency_resolver.h"
 #include "vm/typed/dynamic_bind.h"
-#include "vm/typed/enum_bind.h"
 #include "vm/typed/exception_extra.h"
 #include "vm/typed/field_ref.h"
 #include "vm/typed/guid_value.h"
@@ -92,6 +92,7 @@
 #include "vm/typed/late_binding.h"
 #include "vm/typed/linq.h"
 #include "vm/typed/grouping.h"
+#include "vm/typed/linked_linq_setops.h"
 #include "vm/typed/list_value.h"
 #include "vm/typed/int_map.h"
 #include "vm/typed/math_scalar.h"
@@ -694,6 +695,9 @@ Call external_call(const Module& module, uint32_t token, uint32_t caller, uint32
             if (element == Element::Char && (bind_char_span(request, result) || bind_memory_view(request, result))) {
                 return result;
             }
+            if (element == Element::Object && bind_memory_view(request, result)) {
+                return result;
+            }
             if (element == Element::String && name == "CastUp" && bind_reference_span(request, result)) {
                 return result;
             }
@@ -722,7 +726,8 @@ Call external_call(const Module& module, uint32_t token, uint32_t caller, uint32
     if (array_handle::bind(request, result)) return result;
     if (bind_value_tuple(request, result) || bind_tuple(request, result) ||
         bind_array_callback(request, result) || bind_array_extension(request, result) ||
-        bind_spans(request, result) || bind_linq_value(request, result)) {
+        bind_spans(request, result) || bind_linq_value(request, result) ||
+        linq_setops::bind_interface_call(request, result)) {
         return result;
     }
     if (bind_bit_collections(request, result)) return result;
@@ -1422,14 +1427,38 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
             if (row && row <= tables.count(member_ref)) {
                 const auto parent = tables.get(member_ref, row, 0);
                 const auto method = tables.string(tables.get(member_ref, row, 1));
-                if (method_arity == 1 && (method == "CompareExchange" || method == "Exchange") &&
-                    (first.kind == Element::Class || first.kind == Element::GenericInst) && (parent & 7u) == 1 &&
-                    assembly_type_ref(module, parent >> 3, "Interlocked", "System.Threading", atomic_threading_assembly)) {
+                if (method_arity == 1 && (parent & 7u) == 1 &&
+                    (((method == "CompareExchange" || method == "Exchange") &&
+                      assembly_type_ref(module, parent >> 3, "Interlocked", "System.Threading", atomic_threading_assembly)) ||
+                     ((method == "Read" || method == "Write") &&
+                      assembly_type_ref(module, parent >> 3, "Volatile", "System.Threading", atomic_threading_assembly))) &&
+                    (first.kind == Element::Class || first.kind == Element::GenericInst ||
+                     first.kind == Element::ValueType || first.kind == Element::SzArray)) {
                     // Match the complete MethodSpec argument to the same identity
-                    // used by the field, local signature and delegate constructor.
+                    // used by the field, local signature, enum, struct, array, or delegate.
                     Type type;
+                    uint8_t enum_tag = 0;
                     if (first.kind == Element::Class) {
                         type = module.type(first.type_token);
+                    } else if (first.kind == Element::ValueType) {
+                        enum_tag = enum_storage_tag(module, first.type_token);
+                        if (enum_tag) type = {enum_tag >= 10u ? Kind::I64 : Kind::I32, first.type_token};
+                        else type = module.type(first.type_token);
+                    } else if (first.kind == Element::SzArray) {
+                        const auto blob = spec.origin.signature;
+                        Shape arr_shape(module, {first.file_offset, blob.offset + blob.size - first.file_offset});
+                        if (arr_shape.take({0x1d})) {
+                            if (arr_shape.end({8})) type = {Kind::Array};
+                            else if (arr_shape.end({0x0e})) type = {Kind::StringArray};
+                            else if (arr_shape.end({0x1c})) type = {Kind::ObjectArray};
+                            else if (arr_shape.end({5})) type = {Kind::ByteArray};
+                            else if (arr_shape.end({3})) type = {Kind::CharArray};
+                            else if (arr_shape.end({10})) type = {Kind::LongArray};
+                            else if (arr_shape.end({11})) type = {Kind::ULongArray};
+                            else if (arr_shape.end({12})) type = {Kind::SingleArray};
+                            else if (arr_shape.end({13})) type = {Kind::DoubleArray};
+                            else if (arr_shape.end({9})) type = {Kind::U32Array};
+                        }
                     } else {
                         const auto blob = spec.origin.signature;
                         type = delegate_spec(module, first.file_offset, blob.offset + blob.size);
@@ -1440,7 +1469,7 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
                         Shape(module, tables.blob(tables.get(member_ref, row, 2))),
                         true, int_context, method_arity, static_cast<uint8_t>(first.kind)};
                     Call projected;
-                    if (bind_atomic_access(request, projected, type)) return projected;
+                    if (bind_atomic_access(request, projected, type, enum_tag)) return projected;
                 }
                 if ((parent & 7u) == 1 && (method == "SizeOf" || method == "OffsetOf" ||
                     method == "IsReferenceOrContainsReferences" ||
@@ -1452,7 +1481,10 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
                     Call projected;
                     if (checked_reference::bind_layout(request, projected, first.type_token)) return projected;
                     const auto second = method_arity == 2 ? static_cast<uint8_t>(spec.arguments[1].kind) : 0;
-                    if (checked_reference::bind(request, projected, second)) return projected;
+                    Type target_type;
+                    if (method_arity == 1 && first.kind == Element::Class && (first.type_token >> 24) == 2)
+                        target_type = module.type(first.type_token);
+                    if (checked_reference::bind(request, projected, second, target_type)) return projected;
                 }
             }
         }
@@ -1472,6 +1504,11 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
                     if (bind_task_value(request, projected)) return projected;
                 }
             }
+        }
+        if (external && !spec.arguments.empty()) {
+            Call projected;
+            if (linq_setops::bind_method_spec(module, token, spec.method_token, spec.arguments, projected))
+                return projected;
         }
         // VectorN.As<TFrom,TTo> preserves both substitutions. Do not relax
         // the general two-argument MethodSpec rules for unrelated methods.
@@ -1503,6 +1540,11 @@ Call bind_call(const Module& module, uint32_t token, uint32_t caller, bool int_c
                 return projected;
             if (spec.arguments[1].kind == Element::GenericInst || spec.arguments[1].kind == Element::Class)
                 fail(token, 0, 5, "unsupported inline task array");
+        }
+        if (!external && method_arity == 2 &&
+            (first.kind == Element::ValueType || first.kind == Element::GenericInst)) {
+            Call projected;
+            if (bind_user_inline_array(module, token, projected)) return projected;
         }
         if (external && method_arity == 1 && (first.kind == Element::I4 || first.kind == Element::String ||
             first.kind == Element::Object || first.kind == Element::Class) &&

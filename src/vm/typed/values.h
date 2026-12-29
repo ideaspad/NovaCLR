@@ -43,6 +43,10 @@ public:
     ValueReference read_ref(uint32_t id, uint32_t field);
     ValueReference inspect_ref(uint32_t id, uint32_t field);
     void write_ref(uint32_t id, uint32_t field, ValueReference value);
+    uint32_t read_span_index(uint32_t id, uint32_t field);
+    void write_span_index(uint32_t id, uint32_t field, uint32_t index);
+    void append_span_indices(const std::set<uint32_t>& owners, std::vector<uint32_t>& out) const;
+    bool is_byref_like(uint32_t type_token);
     uint32_t read_value(uint32_t id, uint32_t field);
     void write_value(uint32_t id, uint32_t field, uint32_t source);
     uint32_t field_address(uint32_t id, uint32_t field);
@@ -86,7 +90,7 @@ private:
     const ValueLayout& layout(uint32_t token);
     Record record(uint32_t id) const;
     const Array& array(uint32_t id) const;
-    enum class Access { Scalar, Nested, Reference };
+    enum class Access { Scalar, Nested, Reference, Span };
     const ValueMember& member(uint32_t id, uint32_t field, Access access);
     uint64_t load(uint32_t id, const ValueMember& slot);
     void store(uint32_t id, const ValueMember& slot, uint64_t bits);

@@ -3,6 +3,7 @@
 
 #include "metadata/image.h"
 #include "vm/typed/array_identity.h"
+#include "vm/typed/dynamic_variance.h"
 #include "vm/typed/numeric_query.h"
 #include "vm/typed/linked_type_query.h"
 #include "vm/typed/plan.h"
@@ -320,10 +321,24 @@ inline int relation(const Plan& plan, Id op, uint32_t left, uint32_t right) {
     if (target == source) return op != Id::Subclass;
     if (!source || !target) return 0;
     // Closed generic TypeSpecs may carry aliases or variance. Token inequality
-    // alone is insufficient to decide those cases.
-    if ((source >> 24) == 0x1b || (target >> 24) == 0x1b) return -1;
-    if (op == Id::Equals || op == Id::Equivalent) return 0;
+    // alone is insufficient to decide unprojected cases.
+    if (((source >> 24) == 0x1b && !plan.classes.count(source)) ||
+        ((target >> 24) == 0x1b && !plan.classes.count(target))) return -1;
+    if (op == Id::Equals || op == Id::Equivalent) {
+        if ((target >> 24) == 0x1b && (source >> 24) == 0x1b) {
+            return dynamic_variance::class_assignable(plan.classes, target, source) &&
+                   dynamic_variance::class_assignable(plan.classes, source, target) ? 1 : 0;
+        }
+        return 0;
+    }
     if (target == static_cast<uint32_t>(Kind::Object)) return 1;
+    if ((target >> 24) == 0x1b && plan.classes.count(target) && plan.classes.at(target).is_interface) {
+        if (op == Id::Subclass) return 0;
+        if (dynamic_variance::array_handle_implements(plan, target, source)) return 1;
+        if (plan.classes.count(source))
+            return dynamic_variance::class_assignable(plan.classes, target, source) ? 1 : 0;
+        return 0;
+    }
     if (registered_type(source) || registered_type(target)) {
         if (target == static_cast<uint32_t>(Kind::SystemArray)) return registered_rank(source) != 0;
         // A value type cannot inherit from another concrete value type.
@@ -344,16 +359,19 @@ inline int relation(const Plan& plan, Id op, uint32_t left, uint32_t right) {
             return found == plan.classes.end() ? nullptr : &found->second;
         });
     }
-    if (local_vector_element(source) || local_vector_element(target)) {
-        if (target == static_cast<uint32_t>(Kind::SystemArray)) return local_vector_element(source) != 0;
+    if (named_vector_element(source) || named_vector_element(target)) {
+        if (target == static_cast<uint32_t>(Kind::SystemArray)) return named_vector_element(source) != 0;
         if (op == Id::Subclass) return 0;
-        if (target == static_cast<uint32_t>(Kind::ObjectArray)) return local_vector_element(source) != 0;
-        const auto face = local_vector_element(target);
+        if (target == static_cast<uint32_t>(Kind::ObjectArray)) return named_vector_element(source) != 0;
+        const auto face = named_vector_element(target);
         const auto element = reference_element(source);
         if (!face || !element) return 0;
         // Generic value-type arrays do not box their elements on conversion.
         if (closed_identity(element) && !plan.classes.at(closed_definition(element)).extends_object) return 0;
-        return local_interface_match(plan.classes, face, element);
+        return vector_element_match(face, element, [&](uint32_t key) -> const Class* {
+            const auto found = plan.classes.find(key);
+            return found == plan.classes.end() ? nullptr : &found->second;
+        }) ? 1 : 0;
     }
     if (closed_identity(source) || closed_identity(target)) {
         const auto rank = closed_rank(source);
@@ -414,13 +432,12 @@ inline int relation(const Plan& plan, Id op, uint32_t left, uint32_t right) {
     if (target == static_cast<uint32_t>(Kind::NullableInt)) {
         return op != Id::Subclass && source == static_cast<uint32_t>(Kind::I32);
     }
-    if ((target >> 24) == 2) {
-        if ((source >> 24) != 2) return 0;
+    if (plan.classes.count(target) && ((target >> 24) == 2 || (target >> 24) == 1 || (target >> 24) == 0xe1)) {
+        if (!plan.classes.count(source)) return 0;
         if (plan.classes.at(target).is_interface) {
-            const auto& interfaces = plan.classes.at(source).interfaces;
-            return op != Id::Subclass && std::binary_search(interfaces.begin(), interfaces.end(), target);
+            return op != Id::Subclass && dynamic_variance::class_assignable(plan.classes, target, source);
         }
-        while ((source >> 24) == 2) {
+        for (size_t depth = 0; depth < plan.classes.size() && source && plan.classes.count(source); ++depth) {
             source = plan.classes.at(source).base;
             if (target == source) return 1;
         }

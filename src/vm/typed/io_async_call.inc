@@ -1,6 +1,15 @@
     // Existing stream adapters own all mutation. The projected overloads run
     // to completion in this invocation and never schedule host I/O.
     Value io_completion(const Call& call, Value receiver, const std::vector<Value>& args, Location site) {
+        return io_completion_with(call, receiver, args, site,
+            [&](const Call& operation, const std::vector<Value>& inputs) {
+                return builtin(operation, receiver, inputs, site);
+            });
+    }
+
+    template<class Dispatch>
+    Value io_completion_with(const Call& call, Value receiver, const std::vector<Value>& args,
+                             Location site, Dispatch&& dispatch) {
         namespace projected = io_record::completion;
         Call operation = call;
         operation.id &= 0xffffu;
@@ -60,7 +69,7 @@
         operation.signature.result = reads ? Type{Kind::I32} : Type{};
         Value result{};
         try {
-            result = builtin(operation, receiver, inputs, site);
+            result = dispatch(operation, inputs);
         } catch (const Raised& failure) {
             const auto type = std::string_view(failure.error.reason);
             if (type == "System.ObjectDisposedException" &&

@@ -130,8 +130,18 @@ enum class LinkedTaskOp : uint32_t {
     InitToken, InitResult, Pending, Canceled, SetFault, SetCanceled, Result, FromResult
 };
 
-// A private address to the signed two-word value under construction.
+// A private address to the signed or unsigned two-word value under construction.
 inline constexpr Type linked_int128_address{Kind::NativeAddress, 0x102u};
+inline constexpr Type linked_uint128_address{Kind::NativeAddress, 0x103u};
+inline constexpr Type linked_wide_int_span{Kind::LinkedU32Span, 0x109u};
+inline constexpr Type linked_wide_ro_span{Kind::LinkedU32Span, 0x119u};
+inline constexpr Type linked_wide_span_address{Kind::LinkedU32SpanAddress, 0x109u};
+inline constexpr Type linked_wide_ro_span_address{Kind::LinkedU32SpanAddress, 0x119u};
+inline constexpr Type linked_wide_u4_ref{Kind::LinkedU32Reference, 0x109u};
+inline constexpr Type linked_wide_ro_u4_ref{Kind::LinkedU32Reference, 0x119u};
+inline constexpr uint8_t linked_int128_tag = 0x91;
+inline constexpr uint8_t linked_uint128_tag = 0x92;
+inline constexpr uint8_t linked_wide_span_tag = 0x99;
 struct LinkedInt128Fields {
     uint32_t low = 0;
     uint32_t high = 0;
@@ -265,7 +275,8 @@ enum class LinkedKind {
     StringPointer, StringPoolCall, SkipInitialization, ReinterpretUnsigned, StreamMemory, StringSlice,
     ThreadHandle, GetCurrentThread,
     ThreadStateQuery, JsonSpanCall, JsonEscapedText, JsonCopyValue,
-    ThreadYield, ThreadSleep, ThreadSpin, RangeComparer, StreamWork, JsonStringValue, StreamApm, GCCollect
+    ThreadYield, ThreadSleep, ThreadSpin, RangeComparer, StreamWork, JsonStringValue, StreamApm, GCCollect,
+    WriteUnalignedU4, ClearU4Span, AsByteReference, RandomBytes, WideBox
 };
 
 inline bool linked_monitor_service(LinkedKind kind) {
@@ -293,7 +304,7 @@ enum class LinkedField {
     StreamExposable, ExceptionMessage, ExceptionCode, ExceptionResult,
     OffsetMinutes, OffsetDate, OffsetDateData, WideLower, WideUpper, TimeSpanMaximum, DecimalStatic,
     Int128Low, Int128High, ManagedThreadId, StringHandlePointer, SynchronizedStream, CurrentThread,
-    ThreadIdentity, ThreadHandleValue, NativeZero, ExceptionInner
+    ThreadIdentity, ThreadHandleValue, NativeZero, ExceptionInner, HashSeed
 };
 
 inline bool linked_wide_integer(Kind kind) {
@@ -878,8 +889,119 @@ struct LinkedFunction {
         if (receiver == Type{Kind::TimeSpanAddress}) return Kind::TimeSpan;
         if (receiver == Type{Kind::DateOnlyAddress}) return Kind::DateOnly;
         if (receiver == Type{Kind::TimeOnlyAddress}) return Kind::TimeOnly;
-        if (receiver == linked_int128_address) return Kind::Int128Bits;
+        if (receiver == linked_int128_address && function.method && function.method->name == ".ctor")
+            return Kind::Int128Bits;
         return Kind::Void;
+    }
+
+    Kind wide_int_kind() const {
+        if (!arguments.empty() || !slots.signature.instance) return Kind::Void;
+        if (receiver == linked_int128_address) return Kind::Int128Bits;
+        if (receiver == linked_uint128_address) return Kind::UInt128Bits;
+        return Kind::Void;
+    }
+
+    bool wide_int_receiver() const { return wide_int_kind() != Kind::Void; }
+
+    bool wide_int_ctor() const {
+        return wide_int_receiver() && function.method && function.method->name == ".ctor" &&
+               slots.result == 1 && slots.signature.result == Type{};
+    }
+
+    bool wide_int_object_argument() const {
+        return wide_int_receiver() && (slots.result == 2 || slots.result == 8) &&
+               slots.parameters.size() == 1 && slots.parameters.front() == 0x1c &&
+               slots.signature.parameters.size() == 1 && slots.signature.parameters.front() == Type{Kind::Object};
+    }
+
+    bool wide_int_typed_compare() const {
+        return wide_int_receiver() && (slots.result == 2 || slots.result == 8) &&
+               slots.parameters.size() == 1 && slots.parameters.front() == 0x11 &&
+               slots.signature.parameters.size() == 1 &&
+               slots.signature.parameters.front() == Type{wide_int_kind()};
+    }
+
+    bool wide_int_owner_method() const {
+        return function.method && module && linked_core_module(*module) &&
+               (function.method->type == "System.Int128" || function.method->type == "System.UInt128");
+    }
+
+    bool wide_int_static() const {
+        return !slots.signature.instance && receiver == Type{} && arguments.empty() &&
+               (wide_int_owner_method() ||
+                (function.method && module && linked_core_module(*module) &&
+                 ((function.method->type == "System.Math" &&
+                   (function.method->name == "BigMul" && slots.result == 0x11 &&
+                    slots.signature.result == Type{Kind::UInt128Bits})) ||
+                  // Only the parameterless throw helpers belong to this graph.
+                  // Stream and Task use overloads with ExceptionArgument/ExceptionResource.
+                  (function.method->type == "System.Math" && !function.method->parameter_count &&
+                   function.method->name == "ThrowNegateTwosCompOverflow") ||
+                  (function.method->type == "System.ThrowHelper" && !function.method->parameter_count &&
+                   (function.method->name == "ThrowOverflowException" ||
+                    function.method->name == "ThrowDivideByZeroException" ||
+                    function.method->name == "ThrowArgumentOutOfRangeException" ||
+                    function.method->name == "ThrowIndexOutOfRangeException")))));
+    }
+
+    bool wide_int_div_slow() const {
+        return wide_int_owner_method() && !slots.signature.instance &&
+               function.method->type == "System.UInt128" &&
+               (function.method->name == "<op_Division>g__DivideSlow|110_2" ||
+                function.method->name == "<op_Division>g__AddDivisor|110_0" ||
+                function.method->name == "<op_Division>g__DivideGuessTooBig|110_1" ||
+                function.method->name == "<op_Division>g__SubtractDivisor|110_3");
+    }
+
+    bool wide_int_span() const {
+        return module && linked_core_module(*module) && !borrow &&
+               arguments.declaring.size() == 1 && arguments.declaring.front() == linked_wide_span_tag &&
+               arguments.method.empty() && arguments.enum_types.empty() && function.method &&
+               (function.method->type == "System.Span`1" || function.method->type == "System.ReadOnlySpan`1");
+    }
+
+    bool wide_int_span_ctor() const {
+        return wide_int_span() && function.signature.instance && function.method->name == ".ctor";
+    }
+
+    bool wide_int_span_receiver() const {
+        return wide_int_span() && function.signature.instance &&
+               (receiver == linked_wide_span_address || receiver == linked_wide_ro_span_address);
+    }
+
+    bool wide_int_tuple_ctor() const {
+        return slots.signature.instance && arguments.declaring.size() == 2 && arguments.method.empty() &&
+               arguments.enum_types.empty() && arguments.declaring[0] == arguments.declaring[1] &&
+               (arguments.declaring[0] == linked_int128_tag || arguments.declaring[0] == linked_uint128_tag) &&
+               function.method && function.method->type == "System.ValueTuple`2" &&
+               function.method->name == ".ctor" && module && linked_core_module(*module);
+    }
+
+    bool wide_int_min_max() const {
+        return function.method && module && linked_core_module(*module) &&
+               function.method->type == "System.Math" && function.method->name == "ThrowMinMaxException" &&
+               slots.parameters.size() == 2 && slots.parameters[0] == slots.parameters[1] &&
+               (slots.parameters[0] == linked_int128_tag || slots.parameters[0] == linked_uint128_tag);
+    }
+
+    bool wide_int_hash_combine() const {
+        return function.method && module && linked_core_module(*module) &&
+               function.method->type == "System.HashCode" && function.method->name == "Combine" &&
+               arguments.declaring.empty() && arguments.method.size() == 2 &&
+               arguments.method[0] == 11 && arguments.method[1] == 11;
+    }
+
+    bool wide_int_hash_helper() const {
+        return function.method && module && linked_core_module(*module) &&
+               function.method->type == "System.HashCode" &&
+               (function.method->name == "MixEmptyState" || function.method->name == "QueueRound" ||
+                function.method->name == "MixFinal" || function.method->name == "GenerateGlobalSeed" ||
+                function.method->name == ".cctor");
+    }
+
+    bool wide_int_call() const {
+        return wide_int_receiver() || wide_int_static() || wide_int_span() ||
+               wide_int_tuple_ctor() || wide_int_min_max() || wide_int_hash_combine() || wide_int_hash_helper();
     }
 
     bool time_receiver() const { return time_kind() != Kind::Void; }
@@ -1800,6 +1922,7 @@ bool linked_json_member(const metadata::MemberIdentity& ref);
 bool linked_json_ctor(const Module& source, uint32_t member, const Module& target, const Method& method);
 bool linked_json_result(const Module& source, uint32_t member, const Module& target, const Method& method);
 bool linked_time_candidate(const metadata::MemberIdentity& ref);
+bool linked_wide_int_candidate(const metadata::MemberIdentity& ref, const metadata::Tables* tables = nullptr);
 bool linked_time_constructor(const LinkedFunction& body, const Instruction& ins, const LinkedFunction& target);
 bool linked_string_order(const metadata::MemberIdentity& ref);
 bool linked_string_instance(const metadata::MemberIdentity& ref);

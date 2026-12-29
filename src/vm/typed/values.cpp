@@ -10,6 +10,20 @@
 namespace novaclr::vm::typed {
 namespace {
 
+bool bound_span(Type type) {
+    switch (type.kind) {
+    case Kind::Span: case Kind::ReadOnlySpan:
+    case Kind::ByteSpan: case Kind::ReadOnlyByteSpan:
+    case Kind::CharSpan: case Kind::ReadOnlyCharSpan:
+    case Kind::SingleSpan: case Kind::ReadOnlySingleSpan:
+    case Kind::NumericSpan: case Kind::ReadOnlyNumericSpan:
+    case Kind::ReadOnlyStringSpan: case Kind::ReadOnlyObjectSpan:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool bound_reference(ReferenceField field, Type type) {
     switch (field) {
     case ReferenceField::Object: return type.kind == Kind::Object && !type.token;
@@ -80,6 +94,9 @@ uint32_t ValuePool::new_array(uint32_t type_token, int32_t length) {
         throw StorageError{6, "System.OverflowException"};
     }
     const auto& element = layout(type_token);
+    if (element.byref_like()) {
+        throw StorageError{3, "cannot create array of byref-like value type"};
+    }
     if (!element.array_storage()) {
         throw StorageError{5, "unsupported value array element layout"};
     }
@@ -296,6 +313,9 @@ uint32_t ValuePool::clone(uint32_t id) {
 }
 
 uint32_t ValuePool::new_box(uint32_t type_token) {
+    if (layout(type_token).byref_like()) {
+        throw StorageError{3, "cannot box byref-like value type"};
+    }
     charge(2 * sizeof(uint32_t));
     const auto result = create(type_token);
     boxes_.push_back(result);
@@ -309,6 +329,10 @@ uint32_t ValuePool::box(uint32_t id) {
     return result;
 }
 
+bool ValuePool::is_byref_like(uint32_t type_token) {
+    return layout(type_token).byref_like();
+}
+
 const ValueMember& ValuePool::member(uint32_t id, uint32_t field, Access access) {
     const auto declared = plan_.fields.find(field);
     if (!id && declared == plan_.fields.end()) {
@@ -316,8 +340,10 @@ const ValueMember& ValuePool::member(uint32_t id, uint32_t field, Access access)
     }
     const auto& owner = id ? *record(id).layout : layout(declared->second.owner);
     const auto* member = owner.member(field);
+    const bool is_span = member && member->reference == ReferenceField::Span;
+    const bool is_ref = member && member->reference != ReferenceField::None && !is_span;
     if (!member || (member->nested_type != 0) != (access == Access::Nested) ||
-        (member->reference != ReferenceField::None) != (access == Access::Reference) ||
+        is_ref != (access == Access::Reference) || is_span != (access == Access::Span) ||
         (declared != plan_.fields.end() && (declared->second.is_static ||
          declared->second.owner != owner.descriptor().token))) {
         throw StorageError{3, "invalid value field or field type"};
@@ -325,6 +351,10 @@ const ValueMember& ValuePool::member(uint32_t id, uint32_t field, Access access)
     if (access == Access::Reference && (declared == plan_.fields.end() ||
         member->size != sizeof(gc::RefSlot) || !bound_reference(member->reference, declared->second.type))) {
         throw StorageError{3, "unbound or inconsistent reference field"};
+    }
+    if (access == Access::Span && (declared == plan_.fields.end() ||
+        member->size != 8 || !owner.byref_like() || !bound_span(declared->second.type))) {
+        throw StorageError{3, "unbound or inconsistent span field"};
     }
     return *member;
 }
@@ -363,10 +393,44 @@ ValueReference ValuePool::read_ref(uint32_t id, uint32_t field) {
 ValueReference ValuePool::inspect_ref(uint32_t id, uint32_t field) {
     if (!id) return {};
     const auto* slot = record(id).layout->member(field);
-    if (!slot || slot->reference == ReferenceField::None || slot->size != sizeof(gc::RefSlot)) {
+    if (!slot || slot->reference == ReferenceField::None || slot->reference == ReferenceField::Span ||
+        slot->size != sizeof(gc::RefSlot)) {
         throw StorageError{3, "invalid inspected reference field"};
     }
     return decode_reference(load(id, *slot));
+}
+
+uint32_t ValuePool::read_span_index(uint32_t id, uint32_t field) {
+    return static_cast<uint32_t>(load(id, member(id, field, Access::Span)));
+}
+
+void ValuePool::write_span_index(uint32_t id, uint32_t field, uint32_t index) {
+    store(id, member(id, field, Access::Span), index);
+}
+
+void ValuePool::append_span_indices(const std::set<uint32_t>& owners, std::vector<uint32_t>& out) const {
+    const auto scan_layout = [&](const auto& self, const ValueLayout& layout, const uint8_t* bytes, size_t depth) -> void {
+        if (!layout.byref_like() || depth >= 64) return;
+        for (const auto& field : layout.descriptor().fields) {
+            const auto* m = layout.member(field.token);
+            if (!m) continue;
+            if (m->reference == ReferenceField::Span) {
+                uint32_t idx = 0;
+                for (uint32_t i = 0; i < 4; ++i) idx |= uint32_t{bytes[m->offset + i]} << (8 * i);
+                if (idx) out.push_back(idx);
+            } else if (m->nested_type) {
+                const auto nested = layouts_.find(m->nested_type);
+                if (nested != layouts_.end()) self(self, nested->second, bytes + m->offset, depth + 1);
+            }
+        }
+    };
+    for (const auto owner : owners) {
+        if (!owner || owner > array_tag) continue;
+        const auto rec = record(owner);
+        if (rec.layout->byref_like()) {
+            scan_layout(scan_layout, *rec.layout, pages_[rec.page].data() + rec.offset, 0);
+        }
+    }
 }
 
 ValueReference ValuePool::decode_reference(uint64_t bits) const {

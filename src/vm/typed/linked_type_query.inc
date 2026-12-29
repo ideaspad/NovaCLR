@@ -2104,6 +2104,12 @@ struct Runner {
         if (properties::nullable_element(plan, id) || id == nullable_definition_id) return 1;
         if (const auto* info = registered(id)) return info->module ? info->module : info->framework ? 1u : 2u;
         if (definition(id) || plan.classes.count(id)) return 2;
+        if (id >> 24 == 1 && plan.literal_type_names.count(id)) {
+            require(plan.dependencies && plan.image, "missing literal metadata provider");
+            uint32_t scope = 0;
+            plan.dependencies->framework_type(*plan.image, id, image, &scope);
+            return scope;
+        }
         if (projected_kind_id(id) || plan.literal_type_names.count(id) || exception_definition(id)) return 1;
         throw metadata::ParseError{5, 0, "unsupported runtime module"};
     }
@@ -2620,8 +2626,9 @@ struct Runner {
             return {concrete(first, Tag::Module), Tag::Import};
         case Action::ReadNamespace: {
             const auto source = concrete(first, Tag::Import);
-            require(source == 1 || (source == 2 && plan.image), "invalid namespace module");
-            const metadata::PeView pe(source == 1 ? image.bytes : plan.image->bytes);
+            const auto* declaring = module_image(source);
+            require(declaring, "invalid namespace module");
+            const metadata::PeView pe(declaring->bytes);
             const metadata::Tables rows(pe);
             const auto row = second.word() & mask;
             require(second.bits >> 24 == 2 && row && row <= rows.count(2), "invalid namespace TypeDef");
@@ -2714,8 +2721,10 @@ struct Runner {
                 return {token};
             }
             if (plan.dependencies && plan.image) {
-                if (id >> 24 == 1 && plan.literal_type_names.count(id))
-                    return {plan.dependencies->framework_type(*plan.image, id, image)};
+                if (id >> 24 == 1 && plan.literal_type_names.count(id)) {
+                    uint32_t scope = 0;
+                    return {plan.dependencies->framework_type(*plan.image, id, image, &scope)};
+                }
                 std::string_view name;
                 if (id == static_cast<uint32_t>(Kind::SystemArray)) name = "System.Array";
                 else if (id == static_cast<uint32_t>(Kind::IntList) ||
@@ -2824,22 +2833,41 @@ struct Runner {
             const auto id = native_id(first);
             require(!parameter(id), "type parameter requires its variable owner");
             const auto base = definition(id);
-            if (const auto* ref = registered(id); ref && ref->module) {
-                const auto* declaring = module_image(ref->module);
-                require(declaring && plan.image, "missing enclosing module");
+            // A literal nested TypeRef has no local Class record. Resolve
+            // its actual TypeDef and read NestedClass from that same module.
+            uint32_t scope = 0;
+            uint32_t token = 0;
+            if (const auto* ref = registered(id); ref && (ref->module || ref->framework)) {
+                scope = ref->module ? ref->module : 1u;
+                token = ref->metadata_owner;
+            } else if (const auto name = plan.literal_type_names.find(id);
+                       name != plan.literal_type_names.end() && std::get<0>(name->second).find('+') != std::string::npos) {
+                require(plan.dependencies && plan.image, "missing nested type provider");
+                token = plan.dependencies->framework_type(*plan.image, id, image, &scope);
+            }
+            if (scope) {
+                const auto* declaring = module_image(scope);
+                require(declaring && plan.image && plan.dependencies, "missing enclosing module");
                 const metadata::PeView pe(declaring->bytes);
                 const metadata::Tables tables(pe);
+                const auto child = token & mask;
+                require(token >> 24 == 2 && child && child <= tables.count(2), "invalid nested TypeDef");
+                uint32_t parent = 0;
                 for (uint32_t row = 1; row <= tables.count(41); ++row) {
-                    if (tables.get(41, row, 0) != (ref->metadata_owner & mask)) continue;
-                    const auto owner = 0x02000000u | tables.get(41, row, 1);
-                    return {table_id(plan.dependencies->reflected_declaration(*plan.image, *declaring, owner))};
+                    if (tables.get(41, row, 0) != child) continue;
+                    require(!parent, "ambiguous enclosing type");
+                    parent = tables.get(41, row, 1);
+                    require(parent && parent != child && parent <= tables.count(2), "invalid enclosing type");
                 }
-                return {};
+                if (!parent) {
+                    require(!plan.literal_type_names.count(id), "missing external nested type");
+                    return {};
+                }
+                const auto owner = 0x02000000u | parent;
+                return {table_id(plan.dependencies->reflected_declaration(*plan.image, *declaring, owner))};
             }
             const auto item = plan.classes.find(base ? base : id);
             if (item != plan.classes.end()) return {table_id(item->second.enclosing)};
-            if (const auto name = plan.literal_type_names.find(id); name != plan.literal_type_names.end())
-                require(std::get<0>(name->second).find('+') == std::string::npos, "unsupported external nested type");
             return {};
         }
         case Action::Element:

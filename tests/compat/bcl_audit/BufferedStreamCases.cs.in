@@ -1,0 +1,716 @@
+using System;
+using System.IO;
+using System.Runtime.CompilerServices;
+
+internal sealed class TrackingStream : Stream
+{
+    private int[] _data;
+    private int _len;
+    private int _pos;
+    private bool _canRead;
+    private bool _canWrite;
+    private bool _canSeek;
+    private bool _closed;
+
+    public int ReadCalls;
+    public int WriteCalls;
+    public int FlushCalls;
+    public int SeekCalls;
+    public int SetLengthCalls;
+    public int DisposeCalls;
+    public int LastReadCount;
+    public int LastWriteCount;
+    public bool ThrowOnFlush;
+    public WeakReference LastBufferWeak;
+
+    public TrackingStream(int capacity, bool canRead, bool canWrite, bool canSeek)
+    {
+        _data = new int[capacity];
+        _len = 0;
+        _pos = 0;
+        _canRead = canRead;
+        _canWrite = canWrite;
+        _canSeek = canSeek;
+    }
+
+    public TrackingStream(byte[] seed, bool canRead, bool canWrite, bool canSeek)
+    {
+        _data = new int[seed.Length + 64];
+        for (int i = 0; i < seed.Length; ++i) _data[i] = seed[i];
+        _len = seed.Length;
+        _pos = 0;
+        _canRead = canRead;
+        _canWrite = canWrite;
+        _canSeek = canSeek;
+    }
+
+    public byte[] Snapshot()
+    {
+        var copy = new byte[_len];
+        for (int i = 0; i < _len; ++i) copy[i] = (byte)_data[i];
+        return copy;
+    }
+
+    public override bool CanRead => !_closed && _canRead;
+    public override bool CanWrite => !_closed && _canWrite;
+    public override bool CanSeek => !_closed && _canSeek;
+
+    public override long Length
+    {
+        get
+        {
+            if (_closed) throw new ObjectDisposedException("TrackingStream");
+            if (!_canSeek) throw new NotSupportedException("Unseekable");
+            return _len;
+        }
+    }
+
+    public override long Position
+    {
+        get
+        {
+            if (_closed) throw new ObjectDisposedException("TrackingStream");
+            if (!_canSeek) throw new NotSupportedException("Unseekable");
+            return _pos;
+        }
+        set
+        {
+            if (_closed) throw new ObjectDisposedException("TrackingStream");
+            if (!_canSeek) throw new NotSupportedException("Unseekable");
+            if (value < 0) throw new ArgumentOutOfRangeException("value");
+            _pos = (int)value;
+        }
+    }
+
+    public override void Flush()
+    {
+        FlushCalls++;
+        if (_closed) throw new ObjectDisposedException("TrackingStream");
+        if (ThrowOnFlush) throw new InvalidOperationException("flush boom");
+    }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        ReadCalls++;
+        LastReadCount = count;
+        if (buffer != null) LastBufferWeak = new WeakReference(buffer);
+        if (_closed) throw new ObjectDisposedException("TrackingStream");
+        if (!_canRead) throw new NotSupportedException("Unreadable");
+        int avail = _len - _pos;
+        if (avail <= 0) return 0;
+        int n = count < avail ? count : avail;
+        for (int i = 0; i < n; ++i) buffer[offset + i] = (byte)_data[_pos + i];
+        _pos += n;
+        return n;
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        WriteCalls++;
+        LastWriteCount = count;
+        if (buffer != null) LastBufferWeak = new WeakReference(buffer);
+        if (_closed) throw new ObjectDisposedException("TrackingStream");
+        if (!_canWrite) throw new NotSupportedException("Unwritable");
+        int need = _pos + count;
+        if (need > _data.Length)
+        {
+            var grown = new int[need * 2];
+            for (int i = 0; i < _len; ++i) grown[i] = _data[i];
+            _data = grown;
+        }
+        for (int i = 0; i < count; ++i) _data[_pos + i] = buffer[offset + i];
+        _pos += count;
+        if (_pos > _len) _len = _pos;
+    }
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        SeekCalls++;
+        if (_closed) throw new ObjectDisposedException("TrackingStream");
+        if (!_canSeek) throw new NotSupportedException("Unseekable");
+        long next = origin == SeekOrigin.Begin ? offset
+                  : origin == SeekOrigin.Current ? _pos + offset
+                  : _len + offset;
+        if (next < 0) throw new IOException("seek before begin");
+        _pos = (int)next;
+        return _pos;
+    }
+
+    public override void SetLength(long value)
+    {
+        SetLengthCalls++;
+        if (_closed) throw new ObjectDisposedException("TrackingStream");
+        if (!_canSeek || !_canWrite) throw new NotSupportedException("SetLength unsupported");
+        if (value < 0) throw new ArgumentOutOfRangeException("value");
+        int v = (int)value;
+        if (v > _data.Length)
+        {
+            var grown = new int[v * 2];
+            for (int i = 0; i < _len; ++i) grown[i] = _data[i];
+            _data = grown;
+        }
+        if (v > _len)
+        {
+            for (int i = _len; i < v; ++i) _data[i] = 0;
+        }
+        _len = v;
+        if (_pos > _len) _pos = _len;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        DisposeCalls++;
+        _closed = true;
+        base.Dispose(disposing);
+    }
+}
+
+internal sealed class SpanTrackingStream : Stream
+{
+    private int[] _data;
+    private int _len;
+    private int _pos;
+    private bool _closed;
+
+    public int SpanReadCalls;
+    public int SpanWriteCalls;
+    public int ArrayReadCalls;
+    public int ArrayWriteCalls;
+
+    public SpanTrackingStream(int capacity)
+    {
+        _data = new int[capacity];
+    }
+
+    public override bool CanRead => !_closed;
+    public override bool CanWrite => !_closed;
+    public override bool CanSeek => !_closed;
+    public override long Length => _len;
+    public override long Position
+    {
+        get => _pos;
+        set => _pos = (int)value;
+    }
+
+    public override void Flush() { }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        ArrayReadCalls++;
+        int avail = _len - _pos;
+        if (avail <= 0) return 0;
+        int n = count < avail ? count : avail;
+        for (int i = 0; i < n; ++i) buffer[offset + i] = (byte)_data[_pos + i];
+        _pos += n;
+        return n;
+    }
+
+    public override int Read(Span<byte> buffer)
+    {
+        SpanReadCalls++;
+        int avail = _len - _pos;
+        if (avail <= 0) return 0;
+        int n = buffer.Length < avail ? buffer.Length : avail;
+        for (int i = 0; i < n; ++i) buffer[i] = (byte)_data[_pos + i];
+        _pos += n;
+        return n;
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        ArrayWriteCalls++;
+        int need = _pos + count;
+        if (need > _data.Length)
+        {
+            var grown = new int[need * 2];
+            for (int i = 0; i < _len; ++i) grown[i] = _data[i];
+            _data = grown;
+        }
+        for (int i = 0; i < count; ++i) _data[_pos + i] = buffer[offset + i];
+        _pos += count;
+        if (_pos > _len) _len = _pos;
+    }
+
+    public override void Write(ReadOnlySpan<byte> buffer)
+    {
+        SpanWriteCalls++;
+        int need = _pos + buffer.Length;
+        if (need > _data.Length)
+        {
+            var grown = new int[need * 2];
+            for (int i = 0; i < _len; ++i) grown[i] = _data[i];
+            _data = grown;
+        }
+        for (int i = 0; i < buffer.Length; ++i) _data[_pos + i] = buffer[i];
+        _pos += buffer.Length;
+        if (_pos > _len) _len = _pos;
+    }
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        long next = origin == SeekOrigin.Begin ? offset
+                  : origin == SeekOrigin.Current ? _pos + offset
+                  : _len + offset;
+        _pos = (int)next;
+        return _pos;
+    }
+
+    public override void SetLength(long value)
+    {
+        _len = (int)value;
+        if (_pos > _len) _pos = _len;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        _closed = true;
+        base.Dispose(disposing);
+    }
+}
+
+public static class Entry
+{
+    public static int MemoryLifecycle(int x)
+    {
+        int acc = 17;
+        int seed = x & 0x3f;
+        var ms = new MemoryStream();
+        using (var bsDef = new BufferedStream(ms))
+        {
+            if (!object.ReferenceEquals(bsDef.UnderlyingStream, ms)) return -1;
+            if (bsDef.BufferSize != 4096) return -2;
+            if (!bsDef.CanRead || !bsDef.CanWrite || !bsDef.CanSeek) return -3;
+            bsDef.WriteByte((byte)(seed + 1));
+            bsDef.Write(new byte[] { (byte)(seed + 2), (byte)(seed + 3), (byte)(seed + 4) }, 0, 3);
+            if (bsDef.Position != 4 || bsDef.Length != 4) return -4;
+            bsDef.Flush();
+            if (ms.Length != 4 || ms.Position != 4) return -5;
+            if (bsDef.Seek(1, SeekOrigin.Begin) != 1) return -6;
+            int b1 = bsDef.ReadByte();
+            var tmp = new byte[4];
+            int n = bsDef.Read(tmp, 1, 2);
+            if (b1 != (byte)(seed + 2) || n != 2 || tmp[1] != (byte)(seed + 3) || tmp[2] != (byte)(seed + 4)) return -7;
+            bsDef.SetLength(6);
+            if (bsDef.Length != 6) return -8;
+            bsDef.Position = 0;
+            var exact = new byte[6];
+            bsDef.ReadExactly(exact, 0, 6);
+            if (exact[0] != (byte)(seed + 1) || exact[4] != 0 || exact[5] != 0) return -9;
+            acc = acc * 31 + b1 + tmp[1] + tmp[2] + exact[0];
+        }
+        // ms should now be closed by using(bsDef)
+        if (ms.CanRead || ms.CanWrite) return -10;
+
+        // CopyTo & WriteTo between MemoryStream and BufferedStream
+        var srcMs = new MemoryStream(new byte[] { (byte)(seed + 10), (byte)(seed + 11), (byte)(seed + 12), (byte)(seed + 13), (byte)(seed + 14) });
+        var dstMs = new MemoryStream();
+        var dstBs = new BufferedStream(dstMs, 8);
+        srcMs.CopyTo(dstBs);
+        dstBs.Flush();
+        if (dstMs.Length != 5) return -11;
+        var dstMs2 = new MemoryStream();
+        var dstBs2 = new BufferedStream(dstMs2, 8);
+        srcMs.WriteTo(dstBs2);
+        dstBs2.Flush();
+        if (dstMs2.Length != 5) return -12;
+
+        // BufferedStream.CopyTo(MemoryStream) & CopyTo(MemoryStream, int)
+        dstBs.Position = 1;
+        var outMs = new MemoryStream();
+        dstBs.CopyTo(outMs);
+        var outArr = outMs.ToArray();
+        if (outArr.Length != 4 || outArr[0] != (byte)(seed + 11) || outArr[3] != (byte)(seed + 14)) return -13;
+
+        dstBs.Position = 0;
+        var outMs2 = new MemoryStream();
+        dstBs.CopyTo(outMs2, 4);
+        var outArr2 = outMs2.ToArray();
+        if (outArr2.Length != 5 || outArr2[0] != (byte)(seed + 10)) return -14;
+
+        // Close()
+        dstBs.Close();
+        dstBs2.Close();
+        if (dstBs.CanRead || dstBs.UnderlyingStream != null) return -15;
+        return (acc * 31 + outArr[0] + outArr2[4]) & 0x7fffffff;
+    }
+
+    public static int DerivedCoalescingAndModes(int x)
+    {
+        int seed = x & 0x3f;
+        var ts = new TrackingStream(32, true, true, true);
+        var bs = new BufferedStream(ts, 8);
+        if (!object.ReferenceEquals(bs.UnderlyingStream, ts)) return -1;
+        if (bs.BufferSize != 8) return -2;
+
+        // 1. Small writes coalesced in buffer without calling underlying Write
+        bs.Write(new byte[] { (byte)(seed + 1), (byte)(seed + 2), (byte)(seed + 3) }, 0, 3);
+        bs.Write(new byte[] { (byte)(seed + 4), (byte)(seed + 5), (byte)(seed + 6) }, 0, 3);
+        int wcAfter6 = ts.WriteCalls; // 0
+        // Next write of 3 bytes fills/flushes buffer (6+3=9 <= 2*8)
+        bs.Write(new byte[] { (byte)(seed + 7), (byte)(seed + 8), (byte)(seed + 9) }, 0, 3);
+        int wcAfter9 = ts.WriteCalls;
+        // Large write of 16 bytes (>= 2*8) bypasses buffer after flushing
+        var big = new byte[16];
+        for (int i = 0; i < 16; ++i) big[i] = (byte)(seed + 20 + i);
+        bs.Write(big, 0, 16);
+        int wcAfterBig = ts.WriteCalls;
+        int lastBigLen = ts.LastWriteCount;
+
+        // 2. Write-to-read mode transition: single byte buffered, then seek/read flushes it
+        bs.WriteByte((byte)(seed + 99));
+        int wcBeforePos = ts.WriteCalls;
+        if (bs.Position != 26) return -3;
+        bs.Seek(0, SeekOrigin.Begin);
+        int wcAfterSeek = ts.WriteCalls;
+        int rc0 = ts.ReadCalls;
+
+        // 3. Read buffering & Seek reuse inside read buffer
+        var rbuf = new byte[2];
+        if (bs.Read(rbuf, 0, 2) != 2) return -4;
+        int rcAfter2 = ts.ReadCalls; // 1 (prefetched 8 bytes)
+        if (bs.Read(rbuf, 0, 2) != 2) return -5;
+        int rcAfter4 = ts.ReadCalls; // still 1
+        // Seek backward inside read buffer -> reuses buffer without re-reading
+        if (bs.Seek(-2, SeekOrigin.Current) != 2) return -6;
+        int bAt2 = bs.ReadByte();
+        int rcAfterReuse = ts.ReadCalls; // still 1
+        // Seek forward outside read buffer -> invalidates read buffer
+        if (bs.Seek(20, SeekOrigin.Begin) != 20) return -7;
+        int bAt20 = bs.ReadByte();
+        int rcAfterFarSeek = ts.ReadCalls; // 2
+
+        // 4. Read-to-write transition: ClearReadBufferBeforeWrite seeks back unread bytes
+        int seekBeforeSwitch = ts.SeekCalls;
+        bs.WriteByte((byte)(seed + 77));
+        int seekAfterSwitch = ts.SeekCalls;
+        bs.Flush();
+        var snap = ts.Snapshot();
+        if (snap.Length != 26 || snap[0] != (byte)(seed + 1) || snap[21] != (byte)(seed + 77) || snap[25] != (byte)(seed + 99))
+            return -8;
+        bs.Dispose();
+        if (ts.DisposeCalls != 1 || bs.UnderlyingStream != null) return -9;
+
+        // 5. Nested try/finally EH in BufferedStream.Dispose(bool) when Flush throws!
+        var tsErr = new TrackingStream(16, true, true, true);
+        tsErr.ThrowOnFlush = true;
+        var bsErr = new BufferedStream(tsErr, 8);
+        bsErr.WriteByte(42);
+        int caughtFlush = 0;
+        try
+        {
+            bsErr.Dispose();
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (ex.Message == "flush boom") caughtFlush = 1;
+        }
+        if (caughtFlush != 1) return -10;
+        if (tsErr.DisposeCalls != 1) return -11;
+        if (bsErr.UnderlyingStream != null || bsErr.CanRead || bsErr.CanWrite) return -12;
+        int caughtPostDisp = 0;
+        try
+        {
+            bsErr.ReadByte();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            if (ex.HResult == unchecked((int)0x80131622) && ex.Message.Contains("closed Stream"))
+                caughtPostDisp = 1;
+        }
+        if (caughtPostDisp != 1) return -13;
+
+        int h = 23;
+        h = h * 31 + wcAfter6;
+        h = h * 31 + wcAfter9;
+        h = h * 31 + wcAfterBig;
+        h = h * 31 + lastBigLen;
+        h = h * 31 + wcBeforePos;
+        h = h * 31 + wcAfterSeek;
+        h = h * 31 + rc0;
+        h = h * 31 + rcAfter2;
+        h = h * 31 + rcAfter4;
+        h = h * 31 + bAt2;
+        h = h * 31 + rcAfterReuse;
+        h = h * 31 + bAt20;
+        h = h * 31 + rcAfterFarSeek;
+        h = h * 31 + (seekAfterSwitch - seekBeforeSwitch);
+        h = h * 31 + snap[25];
+        return h & 0x7fffffff;
+    }
+
+    public static int SpanStackAndPolymorphic(int x)
+    {
+        int seed = x & 0x3f;
+        // 1. stackalloc Span<byte> / ReadOnlySpan<byte> over BufferedStream(MemoryStream)
+        Span<byte> stackW = stackalloc byte[12];
+        for (int i = 0; i < 12; ++i) stackW[i] = (byte)(seed + i);
+        var ms = new MemoryStream();
+        using var bs1 = new BufferedStream(ms, 8);
+        bs1.Write((ReadOnlySpan<byte>)stackW.Slice(0, 5));
+        bs1.Write((ReadOnlySpan<byte>)stackW.Slice(5, 7));
+        bs1.Position = 0;
+        Span<byte> stackR = stackalloc byte[12];
+        bs1.ReadExactly(stackR.Slice(0, 6));
+        int got = bs1.ReadAtLeast(stackR.Slice(6, 6), 4, true);
+        if (got != 6) return -1;
+        for (int i = 0; i < 12; ++i)
+            if (stackR[i] != (byte)(seed + i)) return -2;
+
+        // 2. Span over BufferedStream(TrackingStream) (no Span override -> CoreLib Stream.Read/Write(Span) via ArrayPool!)
+        var ts = new TrackingStream(32, true, true, true);
+        using var bs2 = new BufferedStream(ts, 4);
+        bs2.Write((ReadOnlySpan<byte>)stackW); // large write bypasses buffer -> Stream.Write(ReadOnlySpan)
+        bs2.Position = 0;
+        Span<byte> stackR2 = stackalloc byte[12];
+        int r2 = bs2.Read(stackR2);
+        if (r2 != 12) return -3;
+        for (int i = 0; i < 12; ++i)
+            if (stackR2[i] != (byte)(seed + i)) return -4;
+
+        // 3. Span over BufferedStream(SpanTrackingStream) (WITH Span override -> direct callback!)
+        var sts = new SpanTrackingStream(32);
+        using var bs3 = new BufferedStream(sts, 4);
+        bs3.Write((ReadOnlySpan<byte>)stackW);
+        bs3.Position = 0;
+        Span<byte> stackR3 = stackalloc byte[12];
+        int r3 = bs3.Read(stackR3);
+        if (r3 != 12 || sts.SpanWriteCalls == 0 || sts.SpanReadCalls == 0) return -5;
+        for (int i = 0; i < 12; ++i)
+            if (stackR3[i] != (byte)(seed + i)) return -6;
+
+        // 4. Nested BufferedStream(BufferedStream(TrackingStream)) + polymorphic Stream local + CopyTo
+        var tsNested = new TrackingStream(32, true, true, true);
+        Stream innerBs = new BufferedStream(tsNested, 4);
+        Stream outerBs = new BufferedStream(innerBs, 8);
+        outerBs.Write((ReadOnlySpan<byte>)stackW.Slice(0, 10));
+        outerBs.Position = 0;
+        var tsDest = new TrackingStream(32, true, true, true);
+        using var bsDest = new BufferedStream(tsDest, 6);
+        outerBs.CopyTo(bsDest, 4);
+        bsDest.Flush();
+        var copied = tsDest.Snapshot();
+        if (copied.Length != 10 || copied[0] != (byte)seed || copied[9] != (byte)(seed + 9)) return -7;
+        outerBs.Dispose();
+        if (tsNested.DisposeCalls != 1) return -8;
+
+        // 5. Stream.Synchronized(BufferedStream)
+        var msSync = new MemoryStream();
+        var bsSync = new BufferedStream(msSync, 8);
+        Stream synced = Stream.Synchronized(bsSync);
+        synced.Write(new byte[] { (byte)(seed + 50), (byte)(seed + 51) }, 0, 2);
+        synced.Position = 0;
+        int sb0 = synced.ReadByte();
+        int sb1 = synced.ReadByte();
+        if (sb0 != (byte)(seed + 50) || sb1 != (byte)(seed + 51)) return -9;
+        synced.Close();
+
+        return ((stackR[11] + stackR2[10] + stackR3[9] + copied[5] + sb0 + sb1 + sts.SpanReadCalls + sts.SpanWriteCalls) & 0x7fffffff);
+    }
+
+    public static int ExactExceptionsAndRecovery(int x)
+    {
+        int mask = 0;
+        int seed = x & 0x3f;
+
+        // 1. ArgumentNullException("stream")
+        try { _ = new BufferedStream(null); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "stream") mask |= 1 << 0; }
+
+        // 2. ArgumentOutOfRangeException("bufferSize") for 0 and -5
+        var ms = new MemoryStream();
+        try { _ = new BufferedStream(ms, 0); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "bufferSize") mask |= 1 << 1; }
+        try { _ = new BufferedStream(ms, -5); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "bufferSize") mask |= 1 << 2; }
+
+        // 3. Closed underlying stream in ctor -> ObjectDisposedException
+        var closedMs = new MemoryStream();
+        closedMs.Dispose();
+        try { _ = new BufferedStream(closedMs, 8); }
+        catch (ObjectDisposedException ex)
+        {
+            if (ex.HResult == unchecked((int)0x80131622) && ex.Message.Contains("closed Stream"))
+                mask |= 1 << 3;
+        }
+
+        // 4. Buffer / offset / count / destination validation on live BufferedStream
+        var bs = new BufferedStream(ms, 8);
+        var buf = new byte[5];
+        try { bs.Read(null, 0, 1); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "buffer") mask |= 1 << 4; }
+        try { bs.Write(null, 0, 1); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "buffer") mask |= 1 << 5; }
+        try { bs.Read(buf, -1, 1); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "offset") mask |= 1 << 6; }
+        try { bs.Read(buf, 0, -1); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "count") mask |= 1 << 7; }
+        try { bs.Write(buf, 3, 4); }
+        catch (ArgumentException) { mask |= 1 << 8; }
+        try { bs.CopyTo(null); }
+        catch (ArgumentNullException ex) { if (ex.ParamName == "destination") mask |= 1 << 9; }
+        try { bs.CopyTo(new MemoryStream(), 0); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "bufferSize") mask |= 1 << 10; }
+        try { bs.Position = -1; }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "value") mask |= 1 << 11; }
+        try { bs.SetLength(-1); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "value") mask |= 1 << 12; }
+
+        // 5. Recovery: bs is still completely usable after all validation exceptions!
+        bs.Write(new byte[] { (byte)(seed + 1), (byte)(seed + 2), (byte)(seed + 3) }, 0, 3);
+        bs.Position = 0;
+        var rec = new byte[3];
+        bs.ReadExactly(rec, 0, 3);
+        if (rec[0] == (byte)(seed + 1) && rec[2] == (byte)(seed + 3)) mask |= 1 << 13;
+
+        // 6. EndOfStreamException & ReadAtLeast(throwOnEndOfStream: false)
+        bs.Position = 1;
+        Span<byte> shortSpan = stackalloc byte[4];
+        int atLeast = bs.ReadAtLeast(shortSpan, 4, false);
+        if (atLeast == 2) mask |= 1 << 14;
+        bs.Position = 1;
+        try { bs.ReadExactly(shortSpan); }
+        catch (EndOfStreamException ex) { if (ex.HResult == unchecked((int)0x80070026)) mask |= 1 << 15; }
+        try { bs.ReadAtLeast(shortSpan, -1, true); }
+        catch (ArgumentOutOfRangeException ex) { if (ex.ParamName == "minimumBytes") mask |= 1 << 16; }
+
+        // 7. Non-seekable / unreadable / unwritable NotSupportedException
+        var nsRead = new TrackingStream(new byte[] { 10, 20, 30, 40 }, true, true, false);
+        var bsNs = new BufferedStream(nsRead, 8);
+        try { _ = bsNs.Length; } catch (NotSupportedException) { mask |= 1 << 17; }
+        try { _ = bsNs.Position; } catch (NotSupportedException) { mask |= 1 << 18; }
+        try { bsNs.Seek(0, SeekOrigin.Begin); } catch (NotSupportedException) { mask |= 1 << 19; }
+        try { bsNs.SetLength(2); } catch (NotSupportedException) { mask |= 1 << 20; }
+        // Read 1 byte into buffer (3 unread remain), then Write -> cannot seek back on non-seekable!
+        if (bsNs.ReadByte() != 10) return -21;
+        try { bsNs.WriteByte(99); } catch (NotSupportedException) { mask |= 1 << 21; }
+
+        var roTs = new TrackingStream(new byte[] { 5, 6 }, true, false, true);
+        var bsRo = new BufferedStream(roTs, 8);
+        try { bsRo.WriteByte(1); } catch (NotSupportedException) { mask |= 1 << 22; }
+
+        var woTs = new TrackingStream(8, false, true, true);
+        var bsWo = new BufferedStream(woTs, 8);
+        try { bsWo.ReadByte(); } catch (NotSupportedException) { mask |= 1 << 23; }
+
+        // 8. Disposed operations -> ObjectDisposedException
+        bs.Dispose();
+        try { bs.Flush(); }
+        catch (ObjectDisposedException ex) { if (ex.HResult == unchecked((int)0x80131622)) mask |= 1 << 24; }
+        try { bs.WriteByte(1); }
+        catch (ObjectDisposedException ex) { if (ex.HResult == unchecked((int)0x80131622)) mask |= 1 << 25; }
+        try { _ = bs.Length; }
+        catch (ObjectDisposedException ex) { if (ex.HResult == unchecked((int)0x80131622)) mask |= 1 << 26; }
+
+        // 9. NullReferenceException on null BufferedStream / Stream receiver
+        BufferedStream nullBs = null;
+        try { _ = nullBs.BufferSize; } catch (NullReferenceException) { mask |= 1 << 27; }
+        Stream nullSt = null;
+        try { _ = nullSt.ReadByte(); } catch (NullReferenceException) { mask |= 1 << 28; }
+
+        return mask ^ (seed & 0xf);
+    }
+
+    private sealed class WeakBox
+    {
+        public WeakReference StreamRef;
+        public WeakReference BufRef;
+        public WeakReference BsRef;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Stream CreateRootedTracking(int seed, WeakBox box)
+    {
+        var ts = new TrackingStream(new byte[] { (byte)(seed + 1), (byte)(seed + 2), (byte)(seed + 3), (byte)(seed + 4) }, true, true, true);
+        box.StreamRef = new WeakReference(ts);
+        var bs = new BufferedStream(ts, 8);
+        _ = bs.ReadByte(); // Allocates _buffer and passes it to TrackingStream.Read!
+        box.BufRef = ts.LastBufferWeak;
+        ts.LastBufferWeak = null;
+        return bs;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Stream CreateRootedMemory(int seed, WeakBox box)
+    {
+        var ms = new MemoryStream(new byte[] { (byte)(seed + 5), (byte)(seed + 6) });
+        box.StreamRef = new WeakReference(ms);
+        var bs = new BufferedStream(ms, 8);
+        _ = bs.ReadByte();
+        return bs;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CreateUnreferenced(int seed, WeakBox box)
+    {
+        var ts = new TrackingStream(new byte[] { (byte)(seed + 7), (byte)(seed + 8), (byte)(seed + 9) }, true, true, true);
+        box.StreamRef = new WeakReference(ts);
+        var bs = new BufferedStream(ts, 8);
+        box.BsRef = new WeakReference(bs);
+        _ = bs.ReadByte();
+        box.BufRef = ts.LastBufferWeak;
+        ts.LastBufferWeak = null;
+    }
+
+    public static int GcRootsLifecycle(int x)
+    {
+        int seed = x & 0x3f;
+        int bits = 0;
+
+        // 1. Live BufferedStream roots BOTH _stream (TrackingStream) and _buffer (byte[])
+        var box1 = new WeakBox();
+        var bs1 = CreateRootedTracking(seed, box1);
+        GC.Collect(2, GCCollectionMode.Forced, true);
+        if (box1.StreamRef.IsAlive) bits |= 1 << 0;
+        if (box1.BufRef != null && box1.BufRef.IsAlive) bits |= 1 << 1;
+        // Read another byte from _buffer to prove it survived GC intact
+        if (bs1.ReadByte() == (byte)(seed + 2)) bits |= 1 << 2;
+        GC.KeepAlive(bs1);
+
+        // 2. Dispose() unroots _stream while bs1 itself is still alive!
+        bs1.Dispose();
+        GC.Collect(2, GCCollectionMode.Forced, true);
+        if (!box1.StreamRef.IsAlive) bits |= 1 << 3;
+        GC.KeepAlive(bs1);
+
+        // 3. Live BufferedStream roots MemoryStream _stream, Dispose() unroots it
+        var box2 = new WeakBox();
+        var bs2 = CreateRootedMemory(seed, box2);
+        GC.Collect(2, GCCollectionMode.Forced, true);
+        if (box2.StreamRef.IsAlive) bits |= 1 << 4;
+        if (bs2.ReadByte() == (byte)(seed + 6)) bits |= 1 << 5;
+        bs2.Dispose();
+        GC.Collect(2, GCCollectionMode.Forced, true);
+        if (!box2.StreamRef.IsAlive) bits |= 1 << 6;
+        GC.KeepAlive(bs2);
+
+        // 4. Unreferenced BufferedStream (without Dispose) allows bs, _stream, and _buffer to be collected!
+        var box3 = new WeakBox();
+        CreateUnreferenced(seed, box3);
+        GC.Collect(2, GCCollectionMode.Forced, true);
+        if (!box3.BsRef.IsAlive) bits |= 1 << 7;
+        if (!box3.StreamRef.IsAlive) bits |= 1 << 8;
+        if (box3.BufRef != null && !box3.BufRef.IsAlive) bits |= 1 << 9;
+
+        return bits ^ (seed & 0x7);
+    }
+
+    public static void Main()
+    {
+        int[] inputs = { 0, 1, -1, int.MinValue, int.MaxValue };
+        var entries = new (string Name, Func<int, int> Fn)[]
+        {
+            ("MemoryLifecycle", MemoryLifecycle),
+            ("DerivedCoalescingAndModes", DerivedCoalescingAndModes),
+            ("SpanStackAndPolymorphic", SpanStackAndPolymorphic),
+            ("ExactExceptionsAndRecovery", ExactExceptionsAndRecovery),
+            ("GcRootsLifecycle", GcRootsLifecycle),
+        };
+        foreach (var (name, fn) in entries)
+        {
+            Console.Write("Entry\t" + name);
+            foreach (int v in inputs)
+                Console.Write("\t" + fn(v));
+            Console.WriteLine();
+        }
+    }
+}

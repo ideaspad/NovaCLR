@@ -134,29 +134,15 @@ def run_oracle(dll, expected_names):
 
 def verified_vcalls(core, managed_path):
     """Collect and PE-verify every same-image virtual/constrained call in managed.tsv."""
+    from enum_parse import discover_pe_bindings
     rows = [line.split("\t") for line in managed_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    vcalls = set()
-    for r in rows:
-        if len(r) == 9 and r[8] in ("enter", "return", "unwind") and r[1] == r[5] == CORE:
-            if r[4].startswith("06") and r[4] != r[6]:
-                vcalls.add(tuple(r[1:8]))
-    for src, caller, site, operand, tgt, impl, full_name in sorted(vcalls):
-        require(src == tgt == CORE, "non-CoreLib local virtual call")
-        raw = bytes.fromhex(core.site(caller, site, operand)[0])
-        slot = core.method(operand)
-        target = core.method(impl)
-        # callvirt (0x6f) with optional constrained. (0xfe16 + 4-byte token)
-        ok_prefix = raw[:-4] == b"\x6f" or (len(raw) == 11 and raw[:2] == b"\xfe\x16" and raw[6] == 0x6f)
-        name_ok = slot.name == target.name or target.name == f"{slot.owner}.{slot.name}"
-        require(ok_prefix and name_ok and slot.signature == target.signature and
-                (slot.flags & 0x40) != 0 and target.ordinary_il() and target.full_name == full_name,
-                f"invalid virtual call edge: {caller} {site} {operand} -> {impl} ({full_name})")
-    return vcalls, rows
+    vcalls, activations = discover_pe_bindings(core, rows)
+    return vcalls, activations, rows
 
 
 def audit_managed(core, managed_path, dispatch_path, label):
-    vcalls, rows = verified_vcalls(core, managed_path)
-    frames = list(parse_events(rows, virtual_calls=vcalls))
+    vcalls, activations, rows = verified_vcalls(core, managed_path)
+    frames = list(parse_events(rows, virtual_calls=vcalls, activations=activations))
     roots = Counter((f.row[6], f.row[7]) for f in frames)
     outcomes = Counter(f.outcome for f in frames)
     events = Counter()
@@ -233,10 +219,13 @@ def run_refusals(hosts, fx, out, caller, oracle, core):
     expected, _ = run_oracle(refusal_dll, methods)
     require(expected["BadUnbox"] == list(INPUTS), "unexpected reference enum round trip")
     controls = {
-        "BadHasFlag": ("06000002", "IL_000E", "unsupported use of boxed enum storage"),
         "BadJoin": ("06000004", "IL_0012", "ambiguous boxed enum storage at join"),
         "BadLocalJoin": ("06000005", "IL_0018", "ambiguous boxed enum storage at join"),
     }
+    # HasFlag on boxed RefLong values now executes linked IL. Without the implementation
+    # the same code must still fail before executing the caller or emitting any events.
+    expect_refuse("has-flag-no-core", ["BadHasFlag"], [fx[0]], refusal_dll, expected)
+    require(expected["BadHasFlag"] == [x & 1 for x in INPUTS], "wrong reference HasFlag values")
     groups = [(f"isolated_{name}", (name,)) for name in methods[:-1]]
     groups.append(("refusal_recovery", methods))
     records = {}
@@ -274,7 +263,7 @@ def run_refusals(hosts, fx, out, caller, oracle, core):
                 errors.append(f"Entry::{name} input={arg} expected={value} actual=-2147483648 status=5")
                 errors.append(f"  invoke: 0x{token} {site}: {reason} [EnumFormatRefusal.dll!Entry.{name}]")
         require(stderr.decode().splitlines() == errors, f"{label}: wrong refusal diagnostics: {stderr[:500]!r}")
-        if "Recovery" not in names:
+        if "Recovery" not in names and "BadHasFlag" not in names:
             require(not dispatch.read_bytes() and not managed.read_bytes(),
                     f"{label}: standalone control unexpectedly dispatched")
             print(f"PASS {label}: {len(INPUTS)} rows, status={5 if rejected else 0}, zero traces/frames",
@@ -282,15 +271,23 @@ def run_refusals(hosts, fx, out, caller, oracle, core):
             continue
 
         trace = [line.split("\t") for line in dispatch.read_text(encoding="utf-8").splitlines()]
-        require(all(len(r) == 6 and r[2] != "1009F" and r[4] == "Entry::Recovery" for r in trace),
-                f"{label}: unexpected dispatch or legacy formatting")
-        vcalls, events = verified_vcalls(core, managed)
-        frames = list(parse_events(events, virtual_calls=vcalls))
-        require(all(f.row[0] == "Entry::Recovery" for f in frames) and
-                sum(f.row[6] == "06000502" for f in frames) == len(INPUTS),
-                f"{label}: recovery missing Enum.ToString(string) roots or a refused case executed")
-        print(f"PASS {label}: BadHasFlag, BadJoin and BadLocalJoin refused before execution, BadUnbox and Recovery "
-              f"matched .NET in one context ({len(frames)} frames)", flush=True)
+        allowed = {"Entry::BadHasFlag"}
+        if "Recovery" in names:
+            allowed.add("Entry::Recovery")
+        require(all(len(r) == 6 and r[2] != "1009F" and r[4] in allowed for r in trace),
+                f"{label}: unexpected dispatch or legacy enum path")
+        vcalls, activations, events = verified_vcalls(core, managed)
+        frames = list(parse_events(events, virtual_calls=vcalls, activations=activations))
+        require(all(f.row[0] in allowed for f in frames), f"{label}: refused case executed")
+        flags = [f for f in frames if f.row[0] == "Entry::BadHasFlag"]
+        require(len(flags) == len(INPUTS) and all(
+                f.row[1] == digest(refusal_dll) and f.row[2:4] == ("06000002", "IL_000E") and
+                f.row[5:] == (CORE, "060004E2", "System.Enum::HasFlag") and f.outcome == "return"
+                for f in flags), f"{label}: missing or incorrect Enum.HasFlag IL")
+        if "Recovery" in names:
+            require(sum(f.row[0] == "Entry::Recovery" and f.row[6] == "06000502" for f in frames) ==
+                    len(INPUTS), f"{label}: recovery missing Enum.ToString(string) roots")
+        print(f"PASS {label}: accepted {accepted}, rejected {rejected}, {len(frames)} frames", flush=True)
 
 
 def run_enums_regression(hosts, fx, out, core):
@@ -315,8 +312,8 @@ def run_enums_regression(hosts, fx, out, core):
             outputs.append(log)
         require(outputs[0] == outputs[1], f"Enums.cs {mode} host disagreement")
         if mode == "corelib":
-            vcalls, rows = verified_vcalls(core, out / "enums_corelib.managed.tsv")
-            frames = list(parse_events(rows, virtual_calls=vcalls))
+            vcalls, activations, rows = verified_vcalls(core, out / "enums_corelib.managed.tsv")
+            frames = list(parse_events(rows, virtual_calls=vcalls, activations=activations))
             drows = [l.split("\t") for l in (out / "enums_corelib.dispatch.tsv").read_text(encoding="utf-8").splitlines() if l.strip()]
             bad_leg = [r for r in drows if r[2] == "1009F" and r[4] in ("EnumCases::Format", "EnumCases::Text", "EnumCases::WrongFormat")]
             require(not bad_leg and len(frames) > 0, "Enums.cs corelib fell back to legacy 1009F")

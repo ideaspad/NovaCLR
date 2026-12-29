@@ -14,6 +14,7 @@
 #include "vm/typed/linked_byte_move.h"
 #include "vm/typed/linked_value_array.h"
 #include "vm/typed/linked_array_fill.h"
+#include "vm/typed/linked_buffered_stream.h"
 #include "vm/typed/struct_array_boxes.h"
 #include "vm/typed/array_bind.h"
 #include "vm/typed/array_statics.h"
@@ -708,5 +709,7 @@ interp::Result LinkedListItem::execute_value(const IntLists& lists, uint32_t rec
 #include "vm/typed/linked_string_writer.inc"
 
 #include "vm/typed/linked_sorted_list.inc"
+
+#include "vm/typed/linked_buffered_stream.inc"
 
 }  // namespace novaclr::vm::typed

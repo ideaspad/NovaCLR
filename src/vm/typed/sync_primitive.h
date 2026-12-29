@@ -33,7 +33,8 @@ enum class Op : uint32_t {
     EnterScope, ReleaseScope, UserOnly, SessionOnly, SetUserOnly, SetSessionOnly,
     CurrentThread, ManagedId, Alive, ResetAbort, Abort, Suspend, Restart, JoinSelf,
     LazyDefault, LazyImmediate, LazyBoolean, LazyMode, LazyCreated, LazyValue, LazyTag, LazyString,
-    EnsureObject, EnsureFactory, EnsureLocked, EnsureFlag, EnsureFlagFactory
+    EnsureObject, EnsureFactory, EnsureLocked, EnsureFlag, EnsureFlagFactory,
+    WaitAsync
 };
 
 inline bool constructor(uint32_t id) {
@@ -390,6 +391,35 @@ inline bool bind(const BindingRequest& request, Call& result) {
     case Semaphore:
         if (name == "get_CurrentCount") return match(Op::Current, Integer);
         if (name == "Release") return match(Op::Release, Integer) || match(Op::Release, Integer, Integer);
+        if (name == "WaitAsync") {
+            auto sig = request.shape;
+            if (sig.take({0x20, 0, 0x12}) && sig.runtime("Task", "System.Threading.Tasks") && sig.end()) {
+                result = {{{Kind::TaskValue}, {}, true}, owner, request.token,
+                          Builtin::SyncPrimitive, static_cast<uint32_t>(Op::WaitAsync)};
+                return true;
+            }
+            auto sig2 = request.shape;
+            if (sig2.take({0x20, 1, 0x12}) && sig2.runtime("Task", "System.Threading.Tasks") &&
+                consume(sig2, Token) && sig2.end()) {
+                result = {{{Kind::TaskValue}, {{Kind::CancelToken}}, true}, owner, request.token,
+                          Builtin::SyncPrimitive, static_cast<uint32_t>(Op::WaitAsync)};
+                return true;
+            }
+            constexpr Type bool_task{Kind::TaskValue, 5};
+            const auto match_bool_async = [&](Tag first, Tag second = Nothing) {
+                auto probe = request.shape;
+                const auto n = static_cast<uint8_t>(second ? 2 : 1);
+                if (!probe.take({0x20, n, 0x15, 0x12}) || !probe.runtime("Task`1", "System.Threading.Tasks") ||
+                    !probe.take({1, 2}) || !consume(probe, first) ||
+                    (second && !consume(probe, second)) || !probe.end()) return false;
+                result = {{bool_task, {stack(first)}, true}, owner, request.token,
+                          Builtin::SyncPrimitive, static_cast<uint32_t>(Op::WaitAsync)};
+                if (second) result.signature.parameters.push_back(stack(second));
+                return true;
+            };
+            return match_bool_async(Integer) || match_bool_async(Interval) ||
+                   match_bool_async(Integer, Token) || match_bool_async(Interval, Token);
+        }
         break;
     case Barrier:
         if (name == "get_CurrentPhaseNumber") return match(Op::Phase, Long);

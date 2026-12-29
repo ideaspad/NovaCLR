@@ -32,12 +32,14 @@
 #include "vm/typed/sync_primitive.h"
 #include "vm/typed/indirect.h"
 #include "vm/typed/generic_number.h"
+#include "vm/typed/wide_members.h"
 #include "vm/typed/io_reader.h"
 #include "vm/typed/linked_method_spec.h"
 #include "vm/typed/static_interface_target.h"
 #include "vm/typed/strings.h"
 #include "vm/typed/linked_span.h"
 #include "vm/typed/linked_span_order.h"
+#include "vm/typed/linked_string_casing.h"
 #include "vm/typed/linked_stream_array.h"
 #include "vm/typed/linked_span_transfer.h"
 #include "vm/typed/linked_xml.h"
@@ -924,6 +926,10 @@ namespace rounding {
 bool value_edge(const LinkedFunction&, const Instruction&, LinkedEdge&);
 }
 
+namespace linked_wide_int {
+bool field_or_value_edge(const LinkedFunction&, const Instruction&, LinkedEdge&);
+}
+
 bool exception_init_field(const LinkedFunction& body, const Instruction& ins, LinkedEdge& edge);
 
 // Read access is limited to verified field projections. Only a constructor
@@ -975,6 +981,9 @@ bool value_edge(const LinkedFunction& body, const Instruction& ins, LinkedEdge& 
     if (body.enum_error() || body.type_from_handle()) return rounding::value_edge(body, ins, edge);
     if (body.exception_initializer()) return exception_init_field(body, ins, edge);
     if (body.json_receiver()) return json_field(body, ins, edge);
+    if (body.wide_int_call() && !(body.time_ctor() && body.receiver == linked_int128_address) &&
+        !body.time_static())
+        return linked_wide_int::field_or_value_edge(body, ins, edge);
     if (ins.op == 0x8c) {
         if (body.json_token_error()) {
             uint32_t exception = 0, token = 0;
@@ -1450,6 +1459,7 @@ uint32_t linked_width(const Module& module, const LinkedArguments& args, uint32_
     if (type.kind != metadata::ElementType::Var && type.kind != metadata::ElementType::MethodVar)
         return 0;
     const auto& tags = type.kind == metadata::ElementType::Var ? args.declaring : args.method;
+    if (tags.at(type.variable) == linked_wide_span_tag) return 4;
     return checked_reference::width(tags.at(type.variable));
 }
 
@@ -1865,7 +1875,7 @@ bool decimal_initializer(const LinkedFunction& body) {
 bool integer_reader(const Method& method) {
     return ((method.type == "System.Int32" || method.type == "System.Int64" ||
              method.type == "System.UInt32" || method.type == "System.UInt64") && method.name == "CompareTo") ||
-           (method.type == "System.Int64" && method.name == "GetHashCode");
+           ((method.type == "System.Int64" || method.type == "System.UInt64") && method.name == "GetHashCode");
 }
 
 Type integer_receiver(const Method& method) {
@@ -1880,6 +1890,13 @@ bool integer_reader_signature(const Module& module, const Method& method, Linked
         const uint8_t tag = wide ? 11 : 9;
         const linked_time::Projection field{method.type, wide ? Kind::I64 : Kind::I32, Kind::Void,
             0x102109, "m_value", 0x21, tag, LinkedField::None};
+        if (wide && method.name == "GetHashCode") {
+            if (!timeout_declaration(module, method, 0xc6, 0x20) || method.parameter_count ||
+                signature(module.image, method) != Bytes{0x20, 0, 8} ||
+                !linked_time::storage(module, module.owners.at(method.token), field)) return false;
+            result = {{{Kind::I32}, {}, true}, 8, {}};
+            return true;
+        }
         if (method.name != "CompareTo" || !timeout_declaration(module, method, 0x1e6, 0x20) ||
             method.parameter_count != 1 || signature(module.image, method) != Bytes{0x20, 1, 8, tag} ||
             !linked_time::storage(module, module.owners.at(method.token), field)) return false;
@@ -1925,6 +1942,7 @@ bool service(LinkedEdge& edge, const Method& method, uint32_t op, const Bytes& s
         edge.signature.parameters.assign(sig[1], Type{Kind::String});
         edge.exception = exception_reason(type);
     } else if (op == 0x73 && (type == "System.IndexOutOfRangeException" || type == "System.ArgumentOutOfRangeException" ||
+                              type == "System.OverflowException" || type == "System.DivideByZeroException" ||
                               (type == "System.ArgumentException" && caller.type == "System.Text.Rune" &&
                                caller.name == "System.IComparable.CompareTo")) &&
         name == ".ctor" &&
@@ -2023,6 +2041,7 @@ bool unsigned_reference(const MemberIdentity& ref) {
 
 #include "vm/typed/linked_utf8_parser.inc"
 #include "vm/typed/linked_json_calls.inc"
+#include "vm/typed/linked_wide_int.inc"
 
 // linked_rune_signature has already checked the OperationStatus and Rune
 // definitions in the same CoreLib image.
@@ -2352,16 +2371,39 @@ private:
              functions_.front().reader_integer() || functions_.front().reader_value_buffer() ||
              functions_.front().reader_text() || functions_.front().reader_copy()) &&
             json_error_shape(module, method, body.slots);
+        Type wide_int_recv{};
+        std::vector<Type> wide_int_locals;
+        const bool time_int128 = core && internal && (time || time_static) &&
+            functions_.front().function.origin == &image && functions_.front().function.method &&
+            functions_.front().function.method->type == "System.TimeSpan";
+        const bool wide_int_span_body = core && internal && closed_span && !argument && !borrow &&
+            closed.declaring == Bytes{linked_wide_span_tag} && closed.method.empty() &&
+            linked_wide_int::span_method_signature(module, method, body.slots, wide_int_recv);
+        const bool wide_int_tuple_body = core && constructor && !argument && !closed_span &&
+            closed.declaring.size() == 2 && closed.method.empty() &&
+            closed.declaring[0] == closed.declaring[1] &&
+            (closed.declaring[0] == linked_int128_tag || closed.declaring[0] == linked_uint128_tag) &&
+            linked_wide_int::tuple_ctor_signature(module, method, closed.declaring[0], body.slots, wide_int_recv);
+        const bool wide_int_minmax_body = core && internal && !closed_span && closed.empty() &&
+            (argument == linked_int128_tag || argument == linked_uint128_tag) &&
+            linked_wide_int::min_max_signature(module, method, argument, body.slots);
+        const bool wide_int_hash_body = core && internal && !argument && !closed_span &&
+            closed.declaring.empty() && closed.method == Bytes{11, 11} &&
+            linked_wide_int::hash_combine_signature(module, method, body.slots, wide_int_locals);
+        const bool wide_int_core_body = core && !time_int128 && !direct_operator && !argument &&
+            !closed_span && closed.empty() &&
+            linked_wide_int::wide_int_signature(module, method, internal, body.slots, wide_int_recv, wide_int_locals);
+        const bool wide_int_body = wide_int_span_body || wide_int_tuple_body || wide_int_minmax_body ||
+                                   wide_int_hash_body || wide_int_core_body;
         if (apm) {
             if (argument != 8u && argument != 0x11u)
                 unsupported("invalid stream APM specialization");
         } else if (task) {
             if (argument != (method.calling_convention == 0x10 ? 8u : 0u))
                 unsupported("invalid stream completion specialization");
-        } else if (core && wide_owner(method.type) &&
-                   !(internal && (time || time_static) && functions_.front().function.origin == &image &&
-                     functions_.front().function.method &&
-                     functions_.front().function.method->type == "System.TimeSpan")) {
+        } else if (wide_int_body) {
+            body.arguments = closed;
+        } else if (core && wide_owner(method.type) && !time_int128) {
             // A duration graph already checked its signed dependencies via
             // int128_method. Other roots still need the operator projection.
             // A private root requires its resolved interface declaration. A
@@ -2485,7 +2527,9 @@ private:
         if (!buffer && !helper && fn.signature.result.kind == Kind::Exception) project_exception(body, fn.signature.result.token);
         for (const auto type : fn.signature.parameters)
             if (type.kind == Kind::Exception) project_exception(body, type.token);
-        if (builder) {
+        if (wide_int_body) {
+            body.receiver = wide_int_recv;
+        } else if (builder) {
             body.receiver = {Kind::Builder};
         } else if (time || (conversion && fn.signature.instance)) {
             body.receiver = linked_time::receiver(method.type);
@@ -2535,7 +2579,9 @@ private:
              body.round_mode()) &&
             linked_span_locals(module, method, fn.locals);
         const auto time_locals = time || conversion ? linked_time::time_locals(body) : std::vector<Type>{};
-        if (current && internal) {
+        if (wide_int_body) {
+            fn.locals = std::move(wide_int_locals);
+        } else if (current && internal) {
             fn.locals = {current_thread_type};
         } else if (task) {
             fn.locals = task_locals;
@@ -2623,6 +2669,8 @@ private:
             if ((body.span_transfer() || body.stream_snapshot()) && type == Type{Kind::ByteSpan}) continue;
             if ((body.capacity_setter() || body.stream_snapshot()) && type == Type{Kind::ByteArray}) continue;
             if (current && internal && type == current_thread_type) continue;
+            if (wide_int_body && (linked_wide_integer(type.kind) || type == Type{Kind::StackPtr} ||
+                                  type == linked_wide_int_span || type == linked_wide_ro_span)) continue;
             if (!primitive(type.kind)) unsupported("unsupported external local");
         }
         bytes_ += method.il_size;
@@ -2709,6 +2757,18 @@ private:
             return edge;
         }
         if (ins.op == 0x6f && ins.constraint && is_core(module)) {
+            if (body.wide_int_hash_combine()) {
+                const auto row = ins.constraint & 0xffffffu;
+                const auto* target = (ins.constraint >> 24) == 27 && row && row <= module.tables.count(27) &&
+                    (blob(module, 27, row, 0) == Bytes{0x1e, 0} || blob(module, 27, row, 0) == Bytes{0x1e, 1}) &&
+                    (token >> 24) == 6 && definition(image, token).type == "System.Object" &&
+                    definition(image, token).name == "GetHashCode"
+                    ? linked_wide_int::uint64_hash_method(module) : nullptr;
+                if (!target) unsupported("unsupported HashCode constrained GetHashCode");
+                edge.target = add(image, *target, 0, true);
+                edge.signature = edge.target->function.signature;
+                return edge;
+            }
             const auto* target = timeout_target(body, ins);
             if (!target) unsupported("unsupported constrained comparison");
             edge.target = add(image, *target, 0, true);
@@ -2788,6 +2848,25 @@ private:
             edge.target = add(*target.image, *target.method, 0, target.image == &image, false, target.arguments);
         } else if ((token >> 24) == 10) {
             const auto result = body.function.signature.result;
+            if (is_core(module) && body.wide_int_call()) {
+                LinkedArguments closed;
+                bool is_span = false;
+                if (const auto* method = linked_wide_int::internal_member_ref(body, token, closed, is_span)) {
+                    edge.target = add(image, *method, 0, true, is_span, closed);
+                    if (ins.op == 0x73) {
+                        edge.kind = LinkedKind::ValueCtor;
+                        const Type res = is_span
+                            ? (method->type == "System.Span`1" ? linked_wide_int_span : linked_wide_ro_span)
+                            : result;
+                        edge.signature = {res, edge.target->function.signature.parameters, false};
+                    } else if (ins.op == 0x28) {
+                        edge.signature = edge.target->function.signature;
+                    } else {
+                        unsupported("unsupported wide integer MemberRef opcode");
+                    }
+                    return edge;
+                }
+            }
             if (ins.op == 0x73 && !is_core(module)) {
                 const auto ctor = application_exception_target(body, ins);
                 if (ctor.method) {
@@ -2845,7 +2924,7 @@ private:
             // for the combined graph, including recursion and exceptions.
             LinkedSignature helper;
             if (status || ins.op != 0x28) unsupported("unsupported nested call");
-            const bool candidate = linked_candidate(ref);
+            const bool candidate = linked_candidate(ref) || linked_wide_int_candidate(ref, &module.tables);
             const bool inspect_leaf = ordinary && !candidate && linked_leaf_request(ref);
             if (!candidate && !inspect_leaf &&
                 !(unsigned_reference(ref) && !is_core(module) &&
@@ -2890,6 +2969,38 @@ private:
                 !buffer_access(body, method))
                 unsupported("inaccessible linked method");
             if (is_core(module)) {
+                if (body.wide_int_call()) {
+                    if (linked_wide_int::wide_service(body, method, ins.op, args, edge)) {
+                        modules_.checked(image, method);
+                        return edge;
+                    }
+                    if (ins.op == 0x73 && args.empty() && method.name == ".ctor" &&
+                        (method.type == "System.Int128" || method.type == "System.UInt128")) {
+                        edge.kind = LinkedKind::ValueCtor;
+                        edge.target = add(image, method, 0, true);
+                        edge.signature = {{edge.target->wide_int_kind()}, edge.target->function.signature.parameters, false};
+                        return edge;
+                    }
+                    if (ins.op == 0x28 && args.empty() && method.name == ".ctor" &&
+                        (method.type == "System.Int128" || method.type == "System.UInt128")) {
+                        edge.target = add(image, method, 0, true);
+                        edge.signature = edge.target->function.signature;
+                        return edge;
+                    }
+                    if (ins.op == 0x28 && method.type == "System.HashCode" && method.name == "Combine" &&
+                        args == Bytes{0x0a, 2, 11, 11}) {
+                        edge.target = add(image, method, 0, true, false, {{}, {11, 11}});
+                        edge.signature = edge.target->function.signature;
+                        return edge;
+                    }
+                    if (ins.op == 0x28 && method.type == "System.Math" && method.name == "ThrowMinMaxException") {
+                        if (const auto wtag = linked_wide_int::min_max_wide_arg(module, args)) {
+                            edge.target = add(image, method, wtag, true);
+                            edge.signature = edge.target->function.signature;
+                            return edge;
+                        }
+                    }
+                }
                 if ((ins.op == 0x73 || (ins.op == 0x28 && body.time_ctor())) &&
                     (body.time_call() || caller.type == "System.DateTime") &&
                     args.empty() && method.name == ".ctor" &&
@@ -3074,7 +3185,7 @@ private:
         auto& fn = body.function;
         decode(module, fn);
         prepare_handlers(body);
-        if (fn.method->name == ".cctor" && !decimal_initializer(body))
+        if (fn.method->name == ".cctor" && !decimal_initializer(body) && !body.wide_int_hash_helper())
             unsupported("invalid linked static initializer graph");
         const bool ordinary = body.arguments.empty() && !is_core(module);
         const bool order = native_order_frame(body);
@@ -3135,7 +3246,7 @@ private:
                     continue;
                 }
             }
-            if ((ins.constraint && ins.op != 0x28 && !(ins.op == 0x6f && body.comparison_guard())) ||
+            if ((ins.constraint && ins.op != 0x28 && !(ins.op == 0x6f && (body.comparison_guard() || body.wide_int_hash_combine()))) ||
                 ins.tail || ins.is_volatile || ins.read_only || ins.alignment)
                 unsupported("unsupported external instruction prefix");
             if (body.boxed_receiver()) {
@@ -3201,6 +3312,14 @@ private:
             if (ins.op == 0x0f && !ins.operand && argument == 5 &&
                 fn.signature.result == linked_byte_reference && valid_linked_internal(body)) continue;
             if (ins.op == 0x0f || ins.op == 0xfe0a) {
+                if ((body.wide_int_hash_combine() && ins.operand < 2) ||
+                    (body.wide_int_span() && !fn.signature.instance && !ins.operand) ||
+                    (body.wide_int_div_slow() && ins.operand < fn.signature.parameters.size() &&
+                     (fn.signature.parameters[ins.operand] == linked_wide_int_span ||
+                      fn.signature.parameters[ins.operand] == linked_wide_ro_span)) ||
+                    (body.wide_int_owner_method() && !fn.signature.instance &&
+                     ins.operand < fn.signature.parameters.size() &&
+                     linked_wide_integer(fn.signature.parameters[ins.operand].kind))) continue;
                 const auto first = fn.signature.instance ? 1u : 0u;
                 if (!ins.operand && (body.truncation() || body.type_from_handle() ||
                                      (body.exponent_argument() && is_core(module))) && valid_linked_internal(body))
@@ -3221,6 +3340,15 @@ private:
                 fold_size(module, body.arguments, fn.code[pc]);
                 continue;
             }
+            if (ins.op == 0xfe1c && body.wide_int_span() && (ins.operand >> 24) == 27 &&
+                (ins.operand & 0xffffffu) && (ins.operand & 0xffffffu) <= module.tables.count(27) &&
+                blob(module, 27, ins.operand & 0xffffffu, 0) == Bytes{0x13, 0}) {
+                fn.code[pc].op = 0x20;
+                fn.code[pc].operand = 4;
+                continue;
+            }
+            if (ins.op == 0xfe0f && body.wide_int_div_slow()) continue;
+            if (ins.op == 0x54 && body.wide_int_div_slow()) continue;
             if (scalar_op(ins.op)) continue;
             if (ins.op == 0x8e && !is_core(module) && !body.arguments.empty()) continue;
             if (ins.op == 0x52 && body.monitor() && valid_linked_internal(body)) continue;
@@ -3250,6 +3378,12 @@ private:
             }
             if (ins.op == 0x8e && body.list_receiver() && ins.il >= 5 &&
                 linked_list_load(module, *fn.method, ins.il - 5, LinkedField::ListItems)) continue;
+            if ((ins.op == 0x75 || ins.op == 0xa5) && body.wide_int_object_argument()) {
+                if (ins.operand != fn.owner || !valid_linked_internal(body))
+                    unsupported("invalid linked wide integer type test");
+                body.scope.types[ins.operand] = {body.wide_int_kind()};
+                continue;
+            }
             if ((ins.op == 0x75 || ins.op == 0xa5) && body.time_object_argument()) {
                 if (ins.operand != fn.owner || !valid_linked_internal(body))
                     unsupported("invalid linked time type test");
@@ -3365,11 +3499,12 @@ private:
             }
             case 0xfe15:
                 if (!body.json_ctor() && !body.reader_ctor() && !body.stream_segment() &&
+                    !body.wide_int_owner_method() && !body.wide_int_hash_combine() &&
                     fn.method->type != "System.Text.Rune") unsupported("unsupported external initobj");
                 [[fallthrough]];
             case 0x71: case 0x81: case 0x7b: case 0x7c: case 0x7d: case 0x7e: case 0x80: case 0xd0:
                 if (!value_edge(body, ins, edge)) unsupported("unsupported external value access");
-                if (edge.field == LinkedField::DecimalStatic && ins.op == 0x7e) {
+                if ((edge.field == LinkedField::DecimalStatic || edge.field == LinkedField::HashSeed) && ins.op == 0x7e) {
                     const auto init = module.classes.at(fn.owner).initializer;
                     edge.target = add(module.image, definition(module.image, init), 0, true);
                 }
@@ -3395,6 +3530,10 @@ private:
                     ins.operand, fn.method->il_offset + ins.il + 1, 1024);
                 break;
             case 0x8c: {
+                if (body.wide_int_min_max() || body.wide_int_hash_combine()) {
+                    if (!value_edge(body, ins, edge)) unsupported("invalid linked wide box");
+                    break;
+                }
                 if ((ins.operand >> 24) == 2) {
                     if (!value_edge(body, ins, edge)) unsupported("invalid linked value box");
                     if (body.json_token_error()) validate_enum_storage(module, ins.operand);
@@ -3686,7 +3825,9 @@ bool linked_constructor_instruction(const Instruction& ins, const LinkedFunction
     if (body.sync_initializer()) return op == 0x28 && ins.il == 1;
     if (body.string_handle_ctor()) return op == 0x28 && ins.il == 2;
     if (body.time_ctor() && body.time_kind() == Kind::DateTimeOffset) return false;
-    if (body.receiver == linked_int128_address) return false;
+    if (body.receiver == linked_int128_address || body.receiver == linked_uint128_address ||
+        body.wide_int_tuple_ctor()) return false;
+    if (body.wide_int_span_ctor()) return linked_wide_int::span_ctor_instruction(ins, body);
     if (body.exception_initializer())
         return op == 0x20 || op == 0x25 || op == 0x26 || op == 0x28 || op == 0x2d || op == 0x3a;
     if (body.reader_ctor()) return op == 0x28 || op == 0x73 || op == 0x7b || op == 0x7c ||
@@ -3752,7 +3893,8 @@ bool linked_value_ctor(const LinkedFunction& body) {
         return body.function.method->name == ".ctor" && valid_linked_internal(body);
     if (body.json_ctor() || body.reader_ctor()) return valid_linked_internal(body);
     if (body.borrow) return valid_span_ctor(body);
-    if (body.time_receiver() || body.time_tuple_ctor())
+    if (body.time_receiver() || body.time_tuple_ctor() || body.wide_int_ctor() ||
+        body.wide_int_tuple_ctor() || body.wide_int_span_ctor())
         return body.function.method && body.function.method->name == ".ctor" && valid_linked_internal(body);
     if (body.rune_ctor()) {
         const auto& fn = body.function;
@@ -3803,7 +3945,7 @@ LinkedTarget linked_json_helper(const LinkedFunction& body, const Instruction& i
 bool valid_linked_value_edge(const LinkedFunction& body, const Instruction& ins, const LinkedEdge& edge) {
     LinkedEdge expected;
     if (!value_edge(body, ins, expected)) return false;
-    if (expected.field == LinkedField::DecimalStatic && ins.op == 0x7e) {
+    if ((expected.field == LinkedField::DecimalStatic || expected.field == LinkedField::HashSeed) && ins.op == 0x7e) {
         const auto* init = edge.target;
         if (!init || init->module != body.module || init->bindings != body.bindings ||
             init->function.owner != body.function.owner || !init->function.method ||
@@ -3823,7 +3965,9 @@ bool valid_linked_internal(const LinkedFunction& body) {
     const auto owner = module.owners.find(method.token);
     if (owner == module.owners.end() || owner->second != fn.owner ||
         &definition(module.image, method.token) != &method) return false;
-    if (method.name == ".cctor") return decimal_initializer(body);
+    if (method.name == ".cctor") return decimal_initializer(body) || (body.wide_int_hash_helper() && linked_wide_int::valid_body(body));
+    if (body.wide_int_call() && !(body.time_ctor() && body.receiver == linked_int128_address))
+        return linked_wide_int::valid_body(body);
     if (body.time_comparer()) return comparer_bind::valid(body);
     if (body.utf8_parser() || body.utf8_helper() || body.utf8_formats()) return utf8_body(body);
     if (body.json_span_empty())
@@ -4168,6 +4312,8 @@ bool valid_linked_internal_call(const LinkedFunction& body, const Instruction& i
     }
     if (body.local_comparer()) return comparer_bind::local_call(body, ins, edge);
     if (body.thread_state_frame()) return checked_thread_state_call(body, ins, edge);
+    if (body.wide_int_call() && !(body.time_ctor() && body.receiver == linked_int128_address))
+        return linked_wide_int::valid_call_edge(body, ins, edge);
     if (!body.module || !body.function.method || body.function.origin != &body.module->image ||
         body.scope.image != body.function.origin || (ins.op != 0x28 && ins.op != 0x6f && ins.op != 0x73) ||
         edge.field != LinkedField::None || !edge.data.empty() || !edge.text.empty() || edge.element)
@@ -5404,12 +5550,20 @@ const LinkedFunction* LinkedGraph::calendar_override(uint32_t system) const {
     return nullptr;
 }
 
+bool linked_wide_int_candidate(const MemberIdentity& ref, const metadata::Tables* tables) {
+    return linked_wide_int::candidate(ref, tables);
+}
+
 #include "vm/typed/linked_builder_append.inc"
 #include "vm/typed/linked_builder_append_bind.inc"
 #include "vm/typed/linked_builder_append_run.inc"
 #include "vm/typed/linked_string_edit.inc"
 #include "vm/typed/linked_string_edit_bind.inc"
 #include "vm/typed/linked_string_edit_run.inc"
+
+#include "vm/typed/linked_string_casing.inc"
+#include "vm/typed/linked_string_casing_bind.inc"
+#include "vm/typed/linked_string_casing_run.inc"
 
 }  // namespace novaclr::vm::typed
 

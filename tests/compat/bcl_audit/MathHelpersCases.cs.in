@@ -1,0 +1,511 @@
+using System;
+
+public static class Entry
+{
+    private static long s_longSlot;
+
+    private sealed class Holder
+    {
+        public long LongField;
+        public int IntField;
+    }
+
+    private static int ForwardDivRem32(int a, int b, ref int rem) => Math.DivRem(a, b, out rem);
+    private static long ForwardDivRem64(long a, long b, ref long rem) => Math.DivRem(a, b, out rem);
+    private static long ForwardBigMul64(long a, long b, ref long low) => Math.BigMul(a, b, out low);
+
+    private static int Fold32(int h, int v) => unchecked(h * 16777619 ^ v);
+    private static int Fold64(int h, long v)
+    {
+        unchecked
+        {
+            h = h * 16777619 ^ (int)v;
+            return h * 16777619 ^ (int)(v >> 32);
+        }
+    }
+    private static int FoldU64(int h, ulong v) => Fold64(h, unchecked((long)v));
+    private static int FoldF32(int h, float v) => Fold32(h, BitConverter.SingleToInt32Bits(v));
+    private static int FoldF64(int h, double v) => Fold64(h, BitConverter.DoubleToInt64Bits(v));
+
+    private static int MsgHash(string s)
+    {
+        int h = s.Length;
+        for (int i = 0; i < s.Length; i++) h = unchecked(h * 31 + s[i]);
+        return h;
+    }
+
+    public static int DivRemOutCore(int x)
+    {
+        int h = 17;
+        // Normal, negative, exact multiples, MinValue/MaxValue
+        int q1 = Math.DivRem(x, -7, out int r1);
+        h = Fold32(Fold32(h, q1), r1);
+        int q2 = Math.DivRem(int.MinValue, 3, out int r2);
+        h = Fold32(Fold32(h, q2), r2);
+        int q3 = Math.DivRem(int.MaxValue, -1, out int r3);
+        h = Fold32(Fold32(h, q3), r3);
+        int q4 = Math.DivRem(0, x == 0 ? 5 : x, out int r4);
+        h = Fold32(Fold32(h, q4), r4);
+
+        // Aliasing: out a, out b, out arr[1], out field, ref forwarding
+        int aa = x == int.MinValue ? 123456 : x;
+        int bb = -13;
+        int qa = Math.DivRem(aa, bb, out aa);
+        h = Fold32(Fold32(h, qa), aa);
+        int qb = Math.DivRem(98765, bb, out bb);
+        h = Fold32(Fold32(h, qb), bb);
+
+        int[] iarr = new int[3];
+        iarr[1] = 0x5555;
+        int qi = Math.DivRem(x, 11, out iarr[1]);
+        h = Fold32(Fold32(h, qi), iarr[1]);
+
+        var holder = new Holder();
+        int qh = Math.DivRem(x, 13, out holder.IntField);
+        h = Fold32(Fold32(h, qh), holder.IntField);
+
+        int fwd32 = -999;
+        int qf32 = ForwardDivRem32(x, -9, ref fwd32);
+        h = Fold32(Fold32(h, qf32), fwd32);
+
+        // 64-bit out overloads + aliasing + array + static/instance fields + forwarding
+        long la = (long)x * 1000000007L + 19L;
+        long lb = x < 0 ? -987654321L : 987654321L;
+        long lq1 = Math.DivRem(la, lb, out long lr1);
+        h = Fold64(Fold64(h, lq1), lr1);
+        long lq2 = Math.DivRem(long.MinValue, 3L, out long lr2);
+        h = Fold64(Fold64(h, lq2), lr2);
+        long lq3 = Math.DivRem(long.MaxValue, -1L, out long lr3);
+        h = Fold64(Fold64(h, lq3), lr3);
+
+        long lqa = Math.DivRem(la, lb, out la);
+        h = Fold64(Fold64(h, lqa), la);
+        long lqb = Math.DivRem(123456789012345L, lb, out lb);
+        h = Fold64(Fold64(h, lqb), lb);
+
+        long[] larr = new long[2];
+        long lqi = Math.DivRem((long)x * 4294967297L, -17L, out larr[1]);
+        h = Fold64(Fold64(h, lqi), larr[1]);
+
+        s_longSlot = -1L;
+        long lqs = Math.DivRem((long)x * 999999937L, 23L, out s_longSlot);
+        h = Fold64(Fold64(h, lqs), s_longSlot);
+
+        long lqh = Math.DivRem((long)x * 123456789L, -29L, out holder.LongField);
+        h = Fold64(Fold64(h, lqh), holder.LongField);
+
+        long fwd64 = -777L;
+        long lqf = ForwardDivRem64((long)x * 31337L, -19L, ref fwd64);
+        h = Fold64(Fold64(h, lqf), fwd64);
+
+        // Faults MUST leave out slot untouched
+        int keep32 = 0x13572468;
+        try { h = Fold32(h, Math.DivRem(int.MinValue, -1, out keep32)); }
+        catch (OverflowException) { h = Fold32(h, 0x101); }
+        h = Fold32(h, keep32);
+
+        keep32 = 0x24681357;
+        try { h = Fold32(h, Math.DivRem(x, 0, out keep32)); }
+        catch (DivideByZeroException) { h = Fold32(h, 0x102); }
+        h = Fold32(h, keep32);
+
+        long keep64 = 0x1122334455667788L;
+        try { h = Fold64(h, Math.DivRem(long.MinValue, -1L, out keep64)); }
+        catch (OverflowException) { h = Fold32(h, 0x103); }
+        h = Fold64(h, keep64);
+
+        keep64 = unchecked((long)0x8877665544332211UL);
+        try { h = Fold64(h, Math.DivRem((long)x, 0L, out keep64)); }
+        catch (DivideByZeroException) { h = Fold32(h, 0x104); }
+        h = Fold64(h, keep64);
+
+        return h;
+    }
+
+    public static int DivRemTupleMath(int x)
+    {
+        int h = 23;
+        var t1 = Math.DivRem(unchecked((sbyte)x), (sbyte)(x < 0 ? -7 : 3));
+        h = Fold32(Fold32(h, t1.Quotient), t1.Remainder);
+        // Narrow MinValue / -1 wraps in C#/.NET without throwing!
+        var t1w = Math.DivRem(sbyte.MinValue, (sbyte)-1);
+        h = Fold32(Fold32(h, t1w.Quotient), t1w.Remainder);
+
+        var t2 = Math.DivRem(unchecked((byte)x), (byte)7);
+        h = Fold32(Fold32(h, t2.Quotient), t2.Remainder);
+        var t2m = Math.DivRem(byte.MaxValue, (byte)2);
+        h = Fold32(Fold32(h, t2m.Quotient), t2m.Remainder);
+
+        var t3 = Math.DivRem(unchecked((short)x), (short)(x < 0 ? -13 : 5));
+        h = Fold32(Fold32(h, t3.Quotient), t3.Remainder);
+        var t3w = Math.DivRem(short.MinValue, (short)-1);
+        h = Fold32(Fold32(h, t3w.Quotient), t3w.Remainder);
+
+        var t4 = Math.DivRem(unchecked((ushort)x), (ushort)17);
+        h = Fold32(Fold32(h, t4.Quotient), t4.Remainder);
+        var t4m = Math.DivRem(ushort.MaxValue, (ushort)251);
+        h = Fold32(Fold32(h, t4m.Quotient), t4m.Remainder);
+
+        var t5 = Math.DivRem(x, x < 0 ? -19 : 7);
+        h = Fold32(Fold32(h, t5.Quotient), t5.Remainder);
+
+        var t6 = Math.DivRem(unchecked((uint)x), 17u);
+        h = Fold32(Fold32(h, unchecked((int)t6.Quotient)), unchecked((int)t6.Remainder));
+        var t6m = Math.DivRem(uint.MaxValue, 0x80000001u);
+        h = Fold32(Fold32(h, unchecked((int)t6m.Quotient)), unchecked((int)t6m.Remainder));
+
+        var t7 = Math.DivRem((long)x * 123456789L, x < 0 ? -23L : 11L);
+        h = Fold64(Fold64(h, t7.Quotient), t7.Remainder);
+
+        var t8 = Math.DivRem(unchecked((ulong)(long)x) * 123456789UL, 29UL);
+        h = FoldU64(FoldU64(h, t8.Quotient), t8.Remainder);
+        var t8m = Math.DivRem(ulong.MaxValue, 0x8000000000000001UL);
+        h = FoldU64(FoldU64(h, t8m.Quotient), t8m.Remainder);
+
+        var t9 = Math.DivRem((nint)x * (nint)1000003, (nint)(x < 0 ? -31 : 13));
+        h = Fold64(Fold64(h, (long)t9.Quotient), (long)t9.Remainder);
+
+        var t10 = Math.DivRem(unchecked((nuint)(nint)x) * (nuint)1000003, (nuint)37);
+        h = FoldU64(FoldU64(h, (ulong)t10.Quotient), (ulong)t10.Remainder);
+        var t10m = Math.DivRem(nuint.MaxValue, unchecked((nuint)0x8000000000000003UL));
+        h = FoldU64(FoldU64(h, (ulong)t10m.Quotient), (ulong)t10m.Remainder);
+
+        // Exceptions on tuple overloads
+        try { var e = Math.DivRem((sbyte)5, (sbyte)0); h = Fold32(h, e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 1); }
+        try { var e = Math.DivRem((byte)5, (byte)0); h = Fold32(h, e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 2); }
+        try { var e = Math.DivRem((short)5, (short)0); h = Fold32(h, e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 3); }
+        try { var e = Math.DivRem((ushort)5, (ushort)0); h = Fold32(h, e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 4); }
+        try { var e = Math.DivRem(int.MinValue, -1); h = Fold32(h, e.Quotient); } catch (OverflowException) { h = Fold32(h, 5); }
+        try { var e = Math.DivRem(5u, 0u); h = Fold32(h, (int)e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 6); }
+        try { var e = Math.DivRem(long.MinValue, -1L); h = Fold64(h, e.Quotient); } catch (OverflowException) { h = Fold32(h, 7); }
+        try { var e = Math.DivRem(5UL, 0UL); h = FoldU64(h, e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 8); }
+        try { var e = Math.DivRem(nint.MinValue, (nint)(-1)); h = Fold64(h, (long)e.Quotient); } catch (OverflowException) { h = Fold32(h, 9); }
+        try { var e = Math.DivRem((nuint)5, (nuint)0); h = FoldU64(h, (ulong)e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 10); }
+        return h;
+    }
+
+    public static int DivRemTuplePrimitives(int x)
+    {
+        int h = 29;
+        var p1 = sbyte.DivRem(unchecked((sbyte)x), (sbyte)(x < 0 ? -5 : 3));
+        h = Fold32(Fold32(h, p1.Quotient), p1.Remainder);
+        var p1w = sbyte.DivRem(sbyte.MinValue, (sbyte)-1);
+        h = Fold32(Fold32(h, p1w.Quotient), p1w.Remainder);
+
+        var p2 = byte.DivRem(unchecked((byte)x), (byte)11);
+        h = Fold32(Fold32(h, p2.Quotient), p2.Remainder);
+
+        var p3 = short.DivRem(unchecked((short)x), (short)(x < 0 ? -11 : 7));
+        h = Fold32(Fold32(h, p3.Quotient), p3.Remainder);
+        var p3w = short.DivRem(short.MinValue, (short)-1);
+        h = Fold32(Fold32(h, p3w.Quotient), p3w.Remainder);
+
+        var p4 = ushort.DivRem(unchecked((ushort)x), (ushort)13);
+        h = Fold32(Fold32(h, p4.Quotient), p4.Remainder);
+
+        var p5 = int.DivRem(x, x < 0 ? -17 : 9);
+        h = Fold32(Fold32(h, p5.Quotient), p5.Remainder);
+
+        var p6 = uint.DivRem(unchecked((uint)x), 19u);
+        h = Fold32(Fold32(h, unchecked((int)p6.Quotient)), unchecked((int)p6.Remainder));
+
+        var p7 = long.DivRem((long)x * 987654321L, x < 0 ? -29L : 17L);
+        h = Fold64(Fold64(h, p7.Quotient), p7.Remainder);
+
+        var p8 = ulong.DivRem(unchecked((ulong)(long)x) * 987654321UL, 31UL);
+        h = FoldU64(FoldU64(h, p8.Quotient), p8.Remainder);
+
+        var p9 = nint.DivRem((nint)x * (nint)1000033, (nint)(x < 0 ? -37 : 23));
+        h = Fold64(Fold64(h, (long)p9.Quotient), (long)p9.Remainder);
+
+        var p10 = nuint.DivRem(unchecked((nuint)(nint)x) * (nuint)1000033, (nuint)41);
+        h = FoldU64(FoldU64(h, (ulong)p10.Quotient), (ulong)p10.Remainder);
+
+        try { var e = int.DivRem(int.MinValue, -1); h = Fold32(h, e.Quotient); } catch (OverflowException) { h = Fold32(h, 11); }
+        try { var e = long.DivRem(long.MinValue, -1L); h = Fold64(h, e.Quotient); } catch (OverflowException) { h = Fold32(h, 12); }
+        try { var e = nint.DivRem(nint.MinValue, (nint)(-1)); h = Fold64(h, (long)e.Quotient); } catch (OverflowException) { h = Fold32(h, 13); }
+        try { var e = nuint.DivRem((nuint)7, (nuint)0); h = FoldU64(h, (ulong)e.Quotient); } catch (DivideByZeroException) { h = Fold32(h, 14); }
+        return h;
+    }
+
+    public static int BigMulSignedOut(int x)
+    {
+        int h = 37;
+        // Boundary & sign pairs for Math.BigMul(long, long, out long)
+        long[] lhs = [0L, 1L, -1L, long.MinValue, long.MaxValue, 0x7FEDCBA987654321L, (long)x * 4294967296L + 17L];
+        long[] rhs = [long.MaxValue, long.MinValue, -1L, long.MinValue, long.MaxValue, -0x123456789ABCDEF0L, (long)x * -2147483649L - 31L];
+        for (int i = 0; i < lhs.Length; i++)
+        {
+            long hi = Math.BigMul(lhs[i], rhs[i], out long lo);
+            h = Fold64(Fold64(h, hi), lo);
+        }
+        // Aliasing: out a, out b, out arr[1], out staticField, out holder.LongField, ref forward
+        long a = (long)x * 0x123456789L - 7L;
+        long b = (long)(~x) * -0x987654321L + 13L;
+        long ha = Math.BigMul(a, b, out a);
+        h = Fold64(Fold64(h, ha), a);
+        long hb = Math.BigMul(long.MinValue + 5L, b, out b);
+        h = Fold64(Fold64(h, hb), b);
+
+        long[] arr = new long[2];
+        long h_arr = Math.BigMul(-0x5555555555555555L, (long)x * 1000003L - 1L, out arr[1]);
+        h = Fold64(Fold64(h, h_arr), arr[1]);
+
+        s_longSlot = 0;
+        long h_st = Math.BigMul(long.MaxValue, (long)x - 2L, out s_longSlot);
+        h = Fold64(Fold64(h, h_st), s_longSlot);
+
+        var holder = new Holder();
+        long h_fld = Math.BigMul(long.MinValue, (long)x + 3L, out holder.LongField);
+        h = Fold64(Fold64(h, h_fld), holder.LongField);
+
+        long fwd = 0;
+        long h_fwd = ForwardBigMul64((long)x * 0x100000001L, -0x7FFFFFFFFFFFFFFFL, ref fwd);
+        h = Fold64(Fold64(h, h_fwd), fwd);
+
+        // Also cover Math.BigMul(int, int), Math.BigMul(uint, uint), Math.BigMul(ulong, ulong, out ulong)
+        h = Fold64(h, Math.BigMul(x, ~x));
+        h = FoldU64(h, Math.BigMul(unchecked((uint)x), unchecked((uint)~x)));
+        ulong uhi = Math.BigMul(unchecked((ulong)(long)x) * 0x100000001UL + 3UL, ulong.MaxValue, out ulong ulo);
+        h = FoldU64(FoldU64(h, uhi), ulo);
+        return h;
+    }
+
+    public static int FmaCore(int x)
+    {
+        int h = 41;
+        // Single-rounding FMA proof (double): (1+2^-52)*(1+2^-52) - (1+2^-51) == 2^-104 (naive a*b+c == 0)
+        double d1 = BitConverter.Int64BitsToDouble(0x3FF0000000000001L);
+        double d2 = -BitConverter.Int64BitsToDouble(0x3FF0000000000002L);
+        h = FoldF64(h, Math.FusedMultiplyAdd(d1, d1, d2));
+        h = FoldF64(h, double.FusedMultiplyAdd(d1, d1, d2));
+
+        // Overflow-avoiding cancellation (double): 1e308 * 2.0 + (-1e308) == 1e308 (naive overflows to +Inf)
+        h = FoldF64(h, Math.FusedMultiplyAdd(1e308, 2.0, -1e308));
+        h = FoldF64(h, double.FusedMultiplyAdd(1e308, 2.0, -1e308));
+
+        // Single-rounding FMA proof (float): (1+2^-23)*(1+2^-23) - (1+2^-22) == 2^-46
+        float f1 = BitConverter.Int32BitsToSingle(0x3F800001);
+        float f2 = -BitConverter.Int32BitsToSingle(0x3F800002);
+        h = FoldF32(h, MathF.FusedMultiplyAdd(f1, f1, f2));
+        h = FoldF32(h, float.FusedMultiplyAdd(f1, f1, f2));
+
+        // Overflow-avoiding cancellation (float): 2e38f * 2.0f + (-2e38f) == 2e38f
+        h = FoldF32(h, MathF.FusedMultiplyAdd(2e38f, 2.0f, -2e38f));
+        h = FoldF32(h, float.FusedMultiplyAdd(2e38f, 2.0f, -2e38f));
+
+        // Signed zeros, subnormals, infinities, NaN, x-dependent values
+        double dx = x == int.MinValue ? -0.0 : x == int.MaxValue ? double.Epsilon : (double)x * 0.125;
+        double dy = x < 0 ? -1.5 : 1.5;
+        double dz = x == 0 ? -0.0 : 0.25;
+        h = FoldF64(h, Math.FusedMultiplyAdd(dx, dy, dz));
+        h = FoldF64(h, double.FusedMultiplyAdd(-0.0, 0.0, -0.0));
+        h = FoldF64(h, Math.FusedMultiplyAdd(0.0, 0.0, -0.0));
+        h = FoldF64(h, Math.FusedMultiplyAdd(double.PositiveInfinity, 0.0, 1.0));
+        h = FoldF64(h, double.FusedMultiplyAdd(double.NegativeInfinity, 2.0, 5.0));
+
+        float fx = x == int.MinValue ? -0.0f : x == int.MaxValue ? float.Epsilon : (float)x * 0.125f;
+        float fy = x < 0 ? -1.5f : 1.5f;
+        float fz = x == 0 ? -0.0f : 0.25f;
+        h = FoldF32(h, MathF.FusedMultiplyAdd(fx, fy, fz));
+        h = FoldF32(h, float.FusedMultiplyAdd(-0.0f, 0.0f, -0.0f));
+        h = FoldF32(h, MathF.FusedMultiplyAdd(0.0f, 0.0f, -0.0f));
+        h = FoldF32(h, MathF.FusedMultiplyAdd(float.PositiveInfinity, 0.0f, 1.0f));
+        h = FoldF32(h, float.FusedMultiplyAdd(float.NegativeInfinity, 2.0f, 5.0f));
+        return h;
+    }
+
+    public static int ClampAllPrimitives(int x)
+    {
+        int h = 43;
+        h = Fold32(h, Math.Clamp(unchecked((sbyte)x), (sbyte)-50, (sbyte)50));
+        h = Fold32(h, Math.Clamp(unchecked((byte)x), (byte)10, (byte)200));
+        h = Fold32(h, Math.Clamp(unchecked((short)x), (short)-500, (short)500));
+        h = Fold32(h, Math.Clamp(unchecked((ushort)x), (ushort)100, (ushort)50000));
+        h = Fold32(h, Math.Clamp(x, -1000, 1000));
+        h = Fold32(h, unchecked((int)Math.Clamp(unchecked((uint)x), 10u, 0x80000005u)));
+        h = Fold64(h, Math.Clamp((long)x * 100L, -5000L, 5000L));
+        h = FoldU64(h, Math.Clamp(unchecked((ulong)(long)x), 10UL, 0x8000000000000005UL));
+        h = Fold64(h, (long)Math.Clamp((nint)x, (nint)(-200), (nint)200));
+        h = FoldU64(h, (ulong)Math.Clamp(unchecked((nuint)(nint)x), (nuint)5, unchecked((nuint)0x8000000000000005UL)));
+
+        // IEEE-754 Clamp: -0.0/+0.0, NaN, +/-Inf, subnormals
+        double d = x == 0 ? -0.0 : x == 1 ? double.NaN : x == -1 ? double.NegativeInfinity :
+                   x == int.MinValue ? double.Epsilon : double.PositiveInfinity;
+        h = FoldF64(h, Math.Clamp(d, 0.0, 2.0));
+        h = FoldF64(h, Math.Clamp(d, -2.0, 2.0));
+        h = FoldF64(h, Math.Clamp(1.0, double.NaN, 2.0));
+        h = FoldF64(h, Math.Clamp(1.0, -2.0, double.NaN));
+
+        float f = x == 0 ? -0.0f : x == 1 ? float.NaN : x == -1 ? float.NegativeInfinity :
+                  x == int.MinValue ? float.Epsilon : float.PositiveInfinity;
+        h = FoldF32(h, Math.Clamp(f, 0.0f, 2.0f));
+        h = FoldF32(h, Math.Clamp(f, -2.0f, 2.0f));
+        h = FoldF32(h, Math.Clamp(1.0f, float.NaN, 2.0f));
+        h = FoldF32(h, Math.Clamp(1.0f, -2.0f, float.NaN));
+
+        // min > max ArgumentException across all 12 primitive types
+        try { h = Fold32(h, Math.Clamp((sbyte)0, (sbyte)5, (sbyte)-5)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Clamp((byte)0, (byte)5, (byte)1)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Clamp((short)0, (short)5, (short)-5)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Clamp((ushort)0, (ushort)5, (ushort)1)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Clamp(0, 5, -5)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, (int)Math.Clamp(0u, 5u, 1u)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold64(h, Math.Clamp(0L, 5L, -5L)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = FoldU64(h, Math.Clamp(0UL, 5UL, 1UL)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold64(h, (long)Math.Clamp((nint)0, (nint)5, (nint)(-5))); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = FoldU64(h, (ulong)Math.Clamp((nuint)0, (nuint)5, (nuint)1)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = FoldF32(h, Math.Clamp(0f, 5f, -5f)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        try { h = FoldF64(h, Math.Clamp(0.0, 5.0, -5.0)); } catch (ArgumentException e) { h = Fold32(h, e.HResult); }
+        return h;
+    }
+
+    public static int AbsAndSignAll(int x)
+    {
+        int h = 47;
+        sbyte sb = x == int.MinValue ? (sbyte)-127 : unchecked((sbyte)(x == -128 ? -127 : x));
+        short sh = x == int.MinValue ? (short)-32767 : unchecked((short)(x == -32768 ? -32767 : x));
+        int si = x == int.MinValue ? -2147483647 : x;
+        h = Fold32(h, Math.Abs(sb));
+        h = Fold32(h, Math.Abs(sh));
+        h = Fold32(h, Math.Abs(si));
+        h = Fold64(h, Math.Abs((long)x));
+        h = Fold64(h, (long)Math.Abs((nint)x));
+        h = FoldF32(h, Math.Abs(x == 0 ? -0.0f : x == 1 ? float.NegativeInfinity : (float)x));
+        h = FoldF64(h, Math.Abs(x == 0 ? -0.0 : x == 1 ? double.NegativeInfinity : (double)x));
+        h = FoldF32(h, MathF.Abs(x == 0 ? -0.0f : x == -1 ? -float.Epsilon : (float)x));
+
+        // Abs(MinValue) OverflowException for all 5 signed integer types
+        try { h = Fold32(h, Math.Abs(sbyte.MinValue)); } catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Abs(short.MinValue)); } catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Abs(int.MinValue)); } catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold64(h, Math.Abs(long.MinValue)); } catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold64(h, (long)Math.Abs(nint.MinValue)); } catch (OverflowException e) { h = Fold32(h, e.HResult); }
+
+        // Sign across all 7 Math overloads + MathF.Sign
+        h = Fold32(h, Math.Sign(unchecked((sbyte)x)));
+        h = Fold32(h, Math.Sign(unchecked((short)x)));
+        h = Fold32(h, Math.Sign(x));
+        h = Fold32(h, Math.Sign((long)x));
+        h = Fold32(h, Math.Sign((nint)x));
+        h = Fold32(h, Math.Sign(x == 0 ? -0.0f : (float)x));
+        h = Fold32(h, Math.Sign(x == 0 ? -0.0 : (double)x));
+        h = Fold32(h, MathF.Sign(x == 0 ? -0.0f : (float)x));
+
+        try { h = Fold32(h, Math.Sign(double.NaN)); } catch (ArithmeticException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, Math.Sign(float.NaN)); } catch (ArithmeticException e) { h = Fold32(h, e.HResult); }
+        try { h = Fold32(h, MathF.Sign(float.NaN)); } catch (ArithmeticException e) { h = Fold32(h, e.HResult); }
+        return h;
+    }
+
+    public static int Ieee754Helpers(int x)
+    {
+        int h = 53;
+        long[] dbits = [
+            0L, unchecked((long)0x8000000000000000UL),
+            1L, unchecked((long)0x8000000000000001UL),
+            0x000FFFFFFFFFFFFFL, 0x0010000000000000L,
+            0x7FEFFFFFFFFFFFFFL, unchecked((long)0xFFEFFFFFFFFFFFFFUL),
+            0x7FF0000000000000L, unchecked((long)0xFFF0000000000000UL),
+            0x7FF8123400000005L, unchecked((long)0xFFF8567800000009UL),
+            0x3FF0000000000000L, unchecked((long)0xBFF0000000000000UL),
+        ];
+        int di = (x & 0x7fffffff) % dbits.Length;
+        int dj = ((x ^ 0x5A5A5A5A) & 0x7fffffff) % dbits.Length;
+        double da = BitConverter.Int64BitsToDouble(dbits[di]);
+        double db = BitConverter.Int64BitsToDouble(dbits[dj]);
+        h = FoldF64(h, Math.CopySign(da, db));
+        h = FoldF64(h, Math.BitIncrement(da));
+        h = FoldF64(h, Math.BitDecrement(da));
+        h = FoldF64(h, Math.MinMagnitude(da, db));
+        h = FoldF64(h, Math.MaxMagnitude(da, db));
+        // Explicit -x vs +x equal magnitude ties & signed zeros
+        h = FoldF64(h, Math.MinMagnitude(-2.0, 2.0));
+        h = FoldF64(h, Math.MaxMagnitude(-2.0, 2.0));
+        h = FoldF64(h, Math.MinMagnitude(-0.0, 0.0));
+        h = FoldF64(h, Math.MaxMagnitude(-0.0, 0.0));
+        h = FoldF64(h, Math.BitIncrement(-0.0));
+        h = FoldF64(h, Math.BitDecrement(0.0));
+        h = FoldF64(h, Math.BitIncrement(double.NegativeInfinity));
+        h = FoldF64(h, Math.BitDecrement(double.PositiveInfinity));
+
+        int[] fbits = [
+            0, unchecked((int)0x80000000u),
+            1, unchecked((int)0x80000001u),
+            0x007FFFFF, 0x00800000,
+            0x7F7FFFFF, unchecked((int)0xFF7FFFFFu),
+            0x7F800000, unchecked((int)0xFF800000u),
+            0x7FC01234, unchecked((int)0xFFC05678u),
+            0x3F800000, unchecked((int)0xBF800000u),
+        ];
+        int fi = (x & 0x7fffffff) % fbits.Length;
+        int fj = ((x ^ 0x3C3C3C3C) & 0x7fffffff) % fbits.Length;
+        float fa = BitConverter.Int32BitsToSingle(fbits[fi]);
+        float fb = BitConverter.Int32BitsToSingle(fbits[fj]);
+        h = FoldF32(h, MathF.CopySign(fa, fb));
+        h = FoldF32(h, MathF.BitIncrement(fa));
+        h = FoldF32(h, MathF.BitDecrement(fa));
+        h = FoldF32(h, MathF.MinMagnitude(fa, fb));
+        h = FoldF32(h, MathF.MaxMagnitude(fa, fb));
+        h = FoldF32(h, MathF.MinMagnitude(-2.0f, 2.0f));
+        h = FoldF32(h, MathF.MaxMagnitude(-2.0f, 2.0f));
+        h = FoldF32(h, MathF.BitIncrement(-0.0f));
+        h = FoldF32(h, MathF.BitDecrement(0.0f));
+        h = FoldF32(h, MathF.BitIncrement(float.NegativeInfinity));
+        h = FoldF32(h, MathF.BitDecrement(float.PositiveInfinity));
+        return h;
+    }
+
+    public static int ExceptionParity(int x)
+    {
+        int h = 59 + (x & 1);
+        // CoreLib SR messages & HResults on Clamp, Abs, Sign, and DivRem
+        try { Math.Clamp(0, 10, -5); }
+        catch (ArgumentException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { Math.Clamp(0.0, 2.5, -1.5); }
+        catch (ArgumentException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { Math.Abs(int.MinValue); }
+        catch (OverflowException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { Math.Abs(nint.MinValue); }
+        catch (OverflowException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { Math.Sign(double.NaN); }
+        catch (ArithmeticException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { MathF.Sign(float.NaN); }
+        catch (ArithmeticException e) { h = Fold32(Fold32(h, e.HResult), MsgHash(e.Message)); }
+        try { Math.DivRem(10, 0, out _); }
+        catch (DivideByZeroException e) { h = Fold32(h, e.HResult); }
+        try { Math.DivRem(int.MinValue, -1, out _); }
+        catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { _ = Math.DivRem(long.MinValue, -1L); }
+        catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        try { _ = nint.DivRem(nint.MinValue, (nint)(-1)); }
+        catch (OverflowException e) { h = Fold32(h, e.HResult); }
+        return h;
+    }
+
+    // Unhandled fault entrypoints for C ABI recovery & CoreLib physical throw-origin checks
+    public static int EscapeDivRemZero(int x) => Math.DivRem(42, x, out _);
+    public static int EscapeDivRemOverflow(int x) => Math.DivRem(int.MinValue, x == 0 ? -1 : x, out _);
+    public static int EscapeClampMinMax(int x) => Math.Clamp(x, 10, -10);
+
+    public static void Main()
+    {
+        if (IntPtr.Size != 8 || Environment.Version.ToString() != "10.0.14")
+            throw new Exception("wrong runtime");
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
+        int[] inputs = [0, 1, -1, int.MinValue, int.MaxValue];
+        void Row(string name, Converter<int, int> fn)
+        {
+            Console.WriteLine("Entry\t" + name + "\t" + string.Join("\t", Array.ConvertAll(inputs, fn)));
+        }
+        Row(nameof(DivRemOutCore), DivRemOutCore);
+        Row(nameof(DivRemTupleMath), DivRemTupleMath);
+        Row(nameof(DivRemTuplePrimitives), DivRemTuplePrimitives);
+        Row(nameof(BigMulSignedOut), BigMulSignedOut);
+        Row(nameof(FmaCore), FmaCore);
+        Row(nameof(ClampAllPrimitives), ClampAllPrimitives);
+        Row(nameof(AbsAndSignAll), AbsAndSignAll);
+        Row(nameof(Ieee754Helpers), Ieee754Helpers);
+        Row(nameof(ExceptionParity), ExceptionParity);
+    }
+}

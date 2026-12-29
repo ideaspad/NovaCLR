@@ -20,11 +20,93 @@ inline bool stream_handle(Type type) {
            type.token <= static_cast<uint32_t>(StreamClass::Unmanaged);
 }
 
+inline bool stream_base(const Module& module, uint32_t token) {
+    return (token >> 24) == 1 && runtime_type(module, token & 0xffffffu, "Stream", "System.IO");
+}
+
 enum class StreamOp : uint32_t {
     Create, Capacity, Resize, Length, Position, Move, SetLength, CanRead, CanWrite,
     CanTimeout, Timeout, Close, Flush, ReadByte, WriteByte, Read, Write, Exact,
-    Seek, Buffer, Snapshot, WriteTo, CopyTo, BufferedCopy, ReadSpan = 1201, WriteSpan, ExactSpan, AtLeast, CanSeek, TryBuffer
+    Seek, Buffer, Snapshot, WriteTo, CopyTo, BufferedCopy, ReadSpan = 1201, WriteSpan, ExactSpan, AtLeast, CanSeek, TryBuffer,
+    BaseCtor, DisposeCore
 };
+
+inline bool stream_override_slot(const Module& module, uint32_t method, uint32_t& slot) {
+    const auto row = method & 0xffffffu;
+    if (method >> 24 != 6 || !row || row > module.image.methods.size()) return false;
+    const auto owner_it = module.owners.find(method);
+    if (owner_it == module.owners.end()) return false;
+    const auto cls_it = module.classes.find(owner_it->second);
+    if (cls_it == module.classes.end()) return false;
+    const auto& info = cls_it->second;
+    if (!info.sealed || info.abstract || info.generic || !stream_base(module, info.base)) return false;
+    const auto& candidate = module.image.methods.at(row - 1);
+    if ((candidate.flags & 0x550u) != 0x40u || candidate.calling_convention != 0x20u) return false;
+    Shape raw(module, module.tables.blob(module.tables.get(6, row, 4)));
+    const auto name = candidate.name;
+    const auto access = candidate.flags & 7u;
+    if (name == "Dispose") {
+        if (access != 4u || !raw.end({0x20, 1, 1, 2})) return false;
+        slot = 18u;
+        return true;
+    }
+    if (access != 6u) return false;
+    if (name == "get_CanRead" && raw.end({0x20, 0, 2})) { slot = 0u; return true; }
+    if (name == "get_CanWrite" && raw.end({0x20, 0, 2})) { slot = 1u; return true; }
+    if (name == "get_CanSeek" && raw.end({0x20, 0, 2})) { slot = 2u; return true; }
+    if (name == "get_Length" && raw.end({0x20, 0, 10})) { slot = 3u; return true; }
+    if (name == "get_Position" && raw.end({0x20, 0, 10})) { slot = 4u; return true; }
+    if (name == "set_Position" && raw.end({0x20, 1, 1, 10})) { slot = 5u; return true; }
+    if (name == "Flush" && raw.end({0x20, 0, 1})) { slot = 6u; return true; }
+    if (name == "Read") {
+        Shape alt = raw;
+        if (raw.end({0x20, 3, 8, 0x1d, 5, 8, 8})) { slot = 7u; return true; }
+        if (alt.take({0x20, 1, 8, 0x15, 0x11}) && alt.runtime("Span`1") && alt.end({1, 5})) { slot = 8u; return true; }
+        return false;
+    }
+    if (name == "ReadByte" && raw.end({0x20, 0, 8})) { slot = 9u; return true; }
+    if (name == "Write") {
+        Shape alt = raw;
+        if (raw.end({0x20, 3, 1, 0x1d, 5, 8, 8})) { slot = 10u; return true; }
+        if (alt.take({0x20, 1, 1, 0x15, 0x11}) && alt.runtime("ReadOnlySpan`1") && alt.end({1, 5})) {
+            slot = 11u; return true;
+        }
+        return false;
+    }
+    if (name == "WriteByte" && raw.end({0x20, 1, 1, 5})) { slot = 12u; return true; }
+    if (name == "Seek" && raw.take({0x20, 2, 10, 10, 0x11}) && raw.runtime("SeekOrigin", "System.IO") && raw.end()) {
+        slot = 13u; return true;
+    }
+    if (name == "SetLength" && raw.end({0x20, 1, 1, 10})) { slot = 14u; return true; }
+    if (name == "CopyTo" && raw.take({0x20, 2, 1, 0x12}) && raw.runtime("Stream", "System.IO") && raw.end({8})) {
+        slot = 15u; return true;
+    }
+    if (name == "Close" && raw.end({0x20, 0, 1})) { slot = 16u; return true; }
+    return false;
+}
+
+inline std::vector<uint32_t> stream_override_targets(const Module& module, uint32_t type) {
+    std::vector<uint32_t> targets;
+    const auto cls_it = module.classes.find(type);
+    if (cls_it == module.classes.end() || !stream_base(module, cls_it->second.base)) return targets;
+    const auto row = type & 0xffffffu;
+    const auto end = row == module.tables.count(2) ? module.tables.count(6) + 1 : module.tables.get(2, row + 1, 5);
+    uint32_t seen = 0;
+    for (auto i = module.tables.get(2, row, 5); i < end; ++i) {
+        const auto& candidate = module.image.methods.at(i - 1);
+        if (!(candidate.flags & 0x40u)) continue;
+        uint32_t slot = 0;
+        if (!stream_override_slot(module, candidate.token, slot))
+            throw metadata::ParseError{5, 0, "unsupported stream override"};
+        if (seen & (1u << slot)) throw metadata::ParseError{3, 0, "ambiguous stream override"};
+        seen |= (1u << slot);
+        targets.push_back(candidate.token);
+    }
+    constexpr uint32_t abstract_mask = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) |
+                                       (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10) | (1u << 13) | (1u << 14);
+    if ((seen & abstract_mask) != abstract_mask) throw metadata::ParseError{5, 0, "incomplete stream overrides"};
+    return targets;
+}
 
 inline bool bind_stream(const BindingRequest& request, Type owner, Call& result) {
     using Op = StreamOp;
@@ -56,6 +138,8 @@ inline bool bind_stream(const BindingRequest& request, Type owner, Call& result)
             return s.take({32, 1, 1, 18}) && s.runtime("Stream", "System.IO") && s.end() &&
                    bind(Op::WriteTo, {}, {stream_type});
     } else {
+        if (owner == stream_type && n == ".ctor") return s.end({32, 0, 1}) && bind(Op::BaseCtor, {});
+        if (owner == stream_type && n == "Dispose" && s.end({32, 1, 1, 2})) return bind(Op::DisposeCore, {}, {i});
         if (n == "Close" || n == "Dispose") return s.end({32, 0, 1}) && bind(Op::Close, {});
         if (n == "get_CanTimeout") return s.end({32, 0, 2}) && bind(Op::CanTimeout, i);
         if (n == "get_ReadTimeout" || n == "get_WriteTimeout") return s.end({32, 0, 8}) && bind(Op::Timeout, i);

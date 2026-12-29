@@ -198,7 +198,7 @@ enum class Kind : uint16_t {
     RandomValue,
     // GC-backed System.Collections.Generic.LinkedList<T> (token: 8=Int32, 14=String).
     LinkedList, LinkedListNode, LinkedListEnumerator, LinkedListEnumeratorAddress,
-    // Compiler-synthesized InlineArray2..16<T> stack buffers for C# 13/14 params spans.
+    // Framework InlineArray2..16<T> buffers and user-defined inline-array values.
     InlineBuffer, InlineBufferAddress,
     // Linked CoreLib System.Lazy<T> / System.Lazy<int, int> reference.
     LazyRef,
@@ -208,6 +208,10 @@ enum class Kind : uint16_t {
     HashCode, HashCodeAddress,
     // Invocation-local SortedList<Int32, String> and SortedList<String, Int32>.
     IntStringSortedList, StringIntSortedList,
+    // Memory<object>, ReadOnlyMemory<object> and their addresses.
+    ObjectMemory, ReadOnlyObjectMemory, ObjectMemoryAddress, ReadOnlyObjectMemoryAddress,
+    // Linked SortedSet<T> GC-managed handles and iterators.
+    SortedSet, SortedSetEnumerator, SortedSetEnumeratorAddress, SortedSetReverse, SortedSetStringEnum,
 };
 
 // Non-FieldDef discriminator for invocation-owned Decimal[] element borrows.
@@ -513,6 +517,17 @@ enum class Builtin : uint16_t {
     LinkedHashCode,
     LinkedShaHash,
     LinkedHmacHash,
+    LinkedBigInteger,
+    LinkedEnumParse,
+    LinkedStringFormat,
+    LinkedMemoryOps,
+    LinkedSortedSet,
+    TypeEmptyTypes,
+    LinkedCtorInvoke,
+    LinkedStreamText,
+    LinkedRuntimeInfo,
+    UserInlineArray,
+    LinkedLock,
 };
 struct Call {
     Signature signature;

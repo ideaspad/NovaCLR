@@ -12,12 +12,39 @@ namespace novaclr::vm::typed::io_record {
 class TextStreams {
     static constexpr uint32_t tag = 0x30000000u, wrapper = 0x08000000u;
     static constexpr uint32_t maximum = 1024u * 1024, budget = 8u * maximum;
+public:
+    struct LinkedState {
+        uint32_t base = 0;
+        uint32_t encoding = 0;
+        uint32_t decoder_encoding = 0;
+        uint32_t encoder_encoding = 0;
+        uint32_t byte_buffer = 0;
+        uint32_t char_buffer = 0;
+        int32_t char_pos = 0;
+        int32_t char_len = 0;
+        int32_t byte_len = 0;
+        int32_t byte_pos = 0;
+        int32_t max_chars_per_buffer = 0;
+        bool disposed = false;
+        bool detect_encoding = false;
+        bool check_preamble = false;
+        bool is_blocked = false;
+        bool closable = false;
+        bool auto_flush = false;
+        bool have_written_preamble = false;
+        uint32_t core_new_line = 0;
+        uint32_t core_new_line_str = 0;
+    };
+private:
     struct State {
         uint32_t base = 0, capacity = 0, offset = 0;
         bool writing = false, leave = false, detect = false, initial = true, automatic = false, discard = false;
         Writers::State format{};
         std::u16string text;
         std::vector<uint8_t> pending;
+        LinkedState linked{};
+        char16_t pending_surrogate = 0;
+        bool linked_instance = false;
     };
     std::vector<State> states_;
     std::vector<uint32_t> wrappers_;
@@ -64,6 +91,52 @@ class TextStreams {
         states_.push_back(std::move(s));
         return tag | static_cast<uint32_t>(states_.size());
     }
+    // Async and redirected Console operations project onto the same instance
+    // as the linked CoreLib methods. Borrow the live buffer for one operation
+    // and publish its cursor before returning to IL (also on exceptional exit).
+    static void import_buffer(State& s, Bytes& bytes, Chars& chars) {
+        const auto& st = s.linked;
+        s.base = st.base;
+        s.leave = !st.closable;
+        s.format.closed = st.disposed;
+        s.format.encoding = st.encoding;
+        s.format.newline = st.core_new_line_str;
+        s.automatic = st.auto_flush;
+        s.detect = st.detect_encoding;
+        s.initial = s.writing ? !st.have_written_preamble : st.check_preamble || st.detect_encoding;
+        if (st.disposed) return;
+        if (!st.base || !st.char_buffer || (!s.writing && !st.byte_buffer))
+            throw StorageError{3, "incomplete linked text stream"};
+        const auto data = chars.array(st.char_buffer);
+        s.capacity = s.writing ? chars.size(st.char_buffer) : bytes.size(st.byte_buffer);
+        if (!s.capacity || s.capacity > maximum) throw StorageError{7, "text stream buffer limit"};
+        if (st.char_pos < 0 || st.char_len < st.char_pos || static_cast<size_t>(st.char_len) > data.size())
+            throw StorageError{3, "invalid linked text stream cursor"};
+        s.offset = s.writing ? 0u : static_cast<uint32_t>(st.char_pos);
+        const auto used = static_cast<size_t>(s.writing ? st.char_pos : st.char_len);
+        s.text.assign(data.substr(0, used));
+    }
+
+    static void export_buffer(State& s, Chars& chars) {
+        auto& st = s.linked;
+        st.disposed = s.format.closed;
+        if (st.disposed) return;
+        if (s.text.size() > chars.size(st.char_buffer) || s.offset > s.text.size())
+            throw StorageError{3, "invalid projected text stream cursor"};
+        chars.copy(st.char_buffer, 0, s.text);
+        st.char_pos = static_cast<int32_t>(s.writing ? s.text.size() : s.offset);
+        if (s.writing) {
+            st.have_written_preamble = !s.initial;
+            st.auto_flush = s.automatic;
+            st.core_new_line_str = s.format.newline;
+        } else {
+            st.char_len = static_cast<int32_t>(s.text.size());
+            st.encoding = st.decoder_encoding = s.format.encoding;
+            if (!s.initial) st.check_preamble = st.detect_encoding = false;
+        }
+        std::u16string{}.swap(s.text);
+    }
+
     static bool fill(State& s, MemoryStreams& streams, Bytes& bytes) {
         check_open(s);
         if (s.offset < s.text.size()) return true;
@@ -108,9 +181,16 @@ class TextStreams {
         }
         size_t count = s.text.size();
         if (!final && count && s.text.back() >= 0xd800 && s.text.back() < 0xdc00) --count;
-        if (!count) return;
-        const auto view = std::u16string_view(s.text).substr(0, count);
+        if (!count && !(final && s.pending_surrogate)) return;
+        auto view = std::u16string_view(s.text).substr(0, count);
+        std::u16string combined;
+        if (s.pending_surrogate) {
+            combined.push_back(s.pending_surrogate);
+            combined.append(view);
+            view = combined;
+        }
         emit(streams, bytes, dest, encode_io_text(s.format.encoding, view));
+        s.pending_surrogate = 0;
         s.text.erase(0, count);
     }
     static void write(State& s, MemoryStreams& streams, Bytes& bytes, std::u16string_view text) {
@@ -174,7 +254,32 @@ class TextStreams {
 
 public:
     static bool is_text(uint32_t handle) { return (handle & ~(wrapper | 0xffffu)) == tag; }
-    uint32_t source_stream(uint32_t id) { return get(id).base; }
+    uint32_t allocate_linked(bool writing) {
+        if (states_.size() >= 4096) throw StorageError{7, "text stream buffer limit"};
+        State s;
+        s.writing = writing;
+        s.linked_instance = true;
+        states_.push_back(std::move(s));
+        return tag | static_cast<uint32_t>(states_.size());
+    }
+    void rollback_linked(uint32_t id) {
+        if ((id & ~(wrapper | 0xffffu)) != tag || (id & wrapper)) return;
+        const auto slot = id ^ tag;
+        if (slot == states_.size() && !states_.empty()) states_.pop_back();
+    }
+    bool is_writer(uint32_t id) { return get(id).writing; }
+    bool is_null_stream(uint32_t id) { return get(id).discard; }
+    const LinkedState& read_linked(uint32_t id) { return get(id).linked; }
+    LinkedState& write_linked(uint32_t id) {
+        auto& s = get(id);
+        return s.linked;
+    }
+    std::vector<uint8_t>& decoder_pending(uint32_t id) { return get(id).pending; }
+    char16_t& encoder_surrogate(uint32_t id) { return get(id).pending_surrogate; }
+    uint32_t source_stream(uint32_t id) {
+        const auto& s = get(id);
+        return s.linked.base ? s.linked.base : s.base;
+    }
     uint32_t writer_description(uint32_t id, StringPool& strings) {
         if (!get(id).writing) throw StorageError{3, "expected stream writer"};
         if (id & wrapper) return strings.create(u"System.IO.TextWriter+SyncTextWriter");
@@ -187,6 +292,14 @@ public:
             uint32_t serial = 0;
             const auto encoding = writing ? stream_writer_encoding() : writer_encoding(serial, true);
             id = make(streams, writing, streams.null_stream(), encoding, 128, true, false, true);
+            auto& s = get(id);
+            s.linked.base = streams.null_stream();
+            s.linked.encoding = encoding;
+            s.linked.decoder_encoding = encoding;
+            s.linked.encoder_encoding = encoding;
+            s.linked.closable = false;
+            s.linked.disposed = false;
+            s.linked.have_written_preamble = true;
         }
         return id;
     }
@@ -208,7 +321,7 @@ public:
             if (!s.writing || !s.leave) {
                 s.format.closed = true;
                 std::u16string{}.swap(s.text);
-                reserved_ -= s.capacity;
+                if (!s.linked_instance) reserved_ -= s.capacity;
             }
         };
         try {
@@ -225,6 +338,25 @@ public:
     template<class Args>
     Number invoke(const Call& call, MemoryStreams& streams, Bytes& bytes, StringPool& strings, Builders& builders,
                   Chars& chars, DecimalValues& decimals, uint32_t id, const Args& args) {
+        if (!call.id || !get(id).linked_instance)
+            return invoke_projected(call, streams, bytes, strings, builders, chars, decimals, id, args);
+        auto& s = get(id);
+        import_buffer(s, bytes, chars);
+        Number result{};
+        try {
+            result = invoke_projected(call, streams, bytes, strings, builders, chars, decimals, id, args);
+        } catch (...) {
+            export_buffer(s, chars);
+            throw;
+        }
+        export_buffer(s, chars);
+        return result;
+    }
+
+private:
+    template<class Args>
+    Number invoke_projected(const Call& call, MemoryStreams& streams, Bytes& bytes, StringPool& strings,
+                            Builders& builders, Chars& chars, DecimalValues& decimals, uint32_t id, const Args& args) {
         const auto op = call.id;
         const auto result = [&](uint32_t n) { return Number{call.signature.result.kind, n}; };
         const auto arg = [&](size_t index) { return index < args.size() ? args[index].bits : 0u; };

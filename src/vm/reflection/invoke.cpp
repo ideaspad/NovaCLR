@@ -129,3 +129,5 @@ int32_t GenericCall::invoke(const std::vector<int32_t>& values, uint64_t budget)
 }
 
 }  // namespace novaclr::vm::reflection
+
+#include "vm/typed/linked_ctor_invoke.inc"

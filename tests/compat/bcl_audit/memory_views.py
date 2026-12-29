@@ -22,7 +22,7 @@ from stream_fixture import caller_arguments, compile_caller
 # A copy either returns a shared empty vector (e) or copies the projected region (c).
 PATHS = {
     "Mutable": "......", "ReadOnly": "......", "Bytes": "......", "Chars": "........",
-    "Empty": "." * 18, "Invalid": "..upu..", "Bounds": ".ppu.", "Preserved": ".....",
+    "Empty": "." * 20, "Invalid": "..upu..", "Bounds": ".ppu.", "Preserved": ".....",
     "EmptyIdentity": "...eeeeeee", "Snapshot": "....c.c", "Units": ".c.c", "Immutable": ".c.",
     "StringFirst": "ecc.en", "ArrayFirst": ".ee", "TextThenMemory": "e.e", "MemoryThenText": ".ee",
     "Closed": "......",
@@ -208,7 +208,7 @@ def verify(hosts, runtime, out, caller, baseline, reload_host, source):
             ("StringFirst", images), ("standalone", []), ("ArrayFirst", images),
             ("reverse", images[::-1]), ("normal", images)])
     require(all(digest(p) == sha for p, sha in inputs.items()), "input drift")
-    print("PASS 85 rows, 585 view and string roots, 30 unwinds, 3 closed array initializers, "
+    print("PASS 85 rows, 595 view and string roots, 30 unwinds, 3 closed array initializers, "
           "empty aliases, copy independence, standalone, missing and altered framework, recovery"
           + (", 5 successive contexts" if reload_host else ""))
 

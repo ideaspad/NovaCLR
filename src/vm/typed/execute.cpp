@@ -35,6 +35,9 @@
 #include "vm/typed/linked_lazy.h"
 #include "vm/typed/linked_os.h"
 #include "vm/typed/linked_hash_code.h"
+#include "vm/typed/linked_big_integer.h"
+#include "vm/typed/linked_sorted_set.h"
+#include "vm/typed/linked_ctor_invoke.h"
 #include "vm/typed/linked_time_comparer.h"
 #include "vm/typed/linked_random.h"
 #include <random>
@@ -52,13 +55,18 @@
 #include "vm/typed/linked_bytes.h"
 #include "vm/typed/linked_conversion.h"
 #include "vm/typed/linked_sequence.h"
+#include "vm/typed/linked_linq_extra.h"
+#include <deque>
 #include "vm/typed/linked_hash_set.h"
+#include "vm/typed/linked_linq_setops.h"
 #include "vm/typed/int_read_span.h"
 #include "vm/typed/linked_resource.h"
+#include "vm/typed/linked_runtime_info.h"
 #include "vm/typed/linked_json_writer.h"
 #include "vm/typed/linked_priority_queue.h"
 #include "vm/typed/linked_sha_hash.h"
 #include "vm/typed/linked_hmac_hash.h"
+#include "vm/typed/linked_string_format.h"
 #include "vm/typed/linked_format.h"
 #include "vm/typed/linked_time_format.h"
 #include "vm/typed/linked_timespan_text.h"
@@ -101,6 +109,7 @@
 #include "vm/typed/managed_roots.h"
 #include "vm/typed/array_bind.h"
 #include "vm/typed/array_identity.h"
+#include "vm/typed/dynamic_variance.h"
 #include "vm/typed/bit_collections.h"
 #include "vm/typed/legacy_list.h"
 #include "vm/typed/legacy_map.h"
@@ -118,6 +127,7 @@
 #include "vm/typed/io_compression.h"
 #include "vm/typed/io_archive.h"
 #include "vm/typed/io_text_stream.h"
+#include "vm/typed/linked_stream_text.h"
 #include "vm/typed/io_buffered.h"
 #include "vm/typed/json_writer.h"
 #include "vm/typed/managed_stack.h"
@@ -230,15 +240,18 @@
 #include "vm/typed/nullable_enum.h"
 #include "vm/typed/enum_bind.h"
 #include "vm/typed/char_span.h"
+#include "vm/typed/linked_encoding_utf32.h"
 #include "vm/typed/nullable.h"
 #include "vm/typed/numeric_query.h"
 #include "vm/typed/memory_manager.h"
 #include "vm/typed/memory_view.h"
+#include "vm/typed/linked_memory_ops.h"
 #include "vm/typed/segment.h"
 #include "vm/typed/list_value.h"
 #include "vm/typed/set_interface.h"
 #include "vm/typed/pair_collection.h"
 #include "vm/typed/dictionary_cursor.h"
+#include "vm/typed/linked_semaphore_slim.h"
 #include "vm/typed/dictionary_lookup.h"
 #include "vm/typed/dictionary_mutation.h"
 #include "vm/typed/linked_linked_list.h"
@@ -255,16 +268,23 @@
 #include "vm/typed/linked_array_stores.h"
 #include "vm/typed/linked_value_array.h"
 #include "vm/typed/linked_array_fill.h"
+#include "vm/typed/linked_buffered_stream.h"
 #include "vm/typed/struct_array_boxes.h"
 #include "vm/typed/linked_type_test.h"
 #include "vm/typed/linked_decimal_calc.h"
 #include "vm/typed/linked_type_query.h"
 #include "vm/typed/linked_manifest.h"
 #include "vm/typed/linked_thread_pool.h"
+#include "vm/typed/linked_interlocked.h"
+#include "vm/typed/linked_lock.h"
+#include "vm/typed/linked_resource.h"
+#include "vm/typed/user_inline_array.h"
 #include "threading/interlocked.h"
 #include "vm/typed/linked_string_slice.h"
+#include "vm/typed/linked_string_casing.h"
 #include "vm/typed/linked_bit_array.h"
 #include "vm/typed/linked_convert_base64.h"
+#include "vm/typed/linked_math_helpers.h"
 #include "vm/typed/linked_path.h"
 #include "vm/typed/linked_encoding.h"
 #include "vm/typed/linked_uri.h"
@@ -273,6 +293,7 @@
 #include "vm/typed/linked_string_edit.h"
 #include "vm/typed/linked_cancellation.h"
 #include "vm/typed/linked_string_ops.h"
+#include "vm/typed/linked_enum_parse.h"
 #include "vm/typed/linked_vector_io.h"
 #include "vm/typed/linked_binary.h"
 #include "vm/typed/linked_record.h"
@@ -294,6 +315,8 @@
 #include <stdexcept>
 #include <tuple>
 #include <utility>
+
+#include "vm/typed/linked_sorted_set_execute.inc"
 
 #ifdef NOVACLR_BCL_AUDIT
 extern "C" void priority_linked(const uint8_t*, uint32_t, uint32_t, uint32_t, const uint8_t*,
@@ -733,6 +756,7 @@ struct ImageHeap : std::enable_shared_from_this<ImageHeap> {
     // Names belong to their declaring enum. Never intern them as user strings
     // or borrow text from a plan that may be discarded between invocations.
     std::map<std::pair<uint32_t, std::u16string>, uint32_t> enum_names;
+    LinkedEnumParse::Cache enum_parse_cache;
     Delegates delegates;
     PrivateImages private_images;
     // A MethodDef belongs to a physical image. The declaring instantiation
@@ -816,6 +840,7 @@ struct ImageHeap : std::enable_shared_from_this<ImageHeap> {
     LinkedUriState linked_uris;
     DomainSwitches switches;
     SequenceStatics sequence_statics;
+    LinkedRuntimeInfo::State runtime_info;
     std::map<uint32_t, LinkedRandom::State> random_states;
 };
 
@@ -1720,7 +1745,7 @@ private:
         // Closed, image-local generic projections still use that image's
         // heap. A named TypeDef may also be requested through TypeRefs in
         // other images, so its static slot follows the defining load.
-        const auto identity = graph.type().token;
+        const auto identity = graph.storage_identity();
         const auto* owner = graph.element_image();
         if (owner && (!plan_.dependencies || !plan_.dependencies->contains_image(*owner)))
             site.error(3, "foreign array element definition");
@@ -1796,6 +1821,16 @@ private:
             if (!top.bits || top.kind != graph.result() ||
                 (local && (!storage_.is_object_array(top.bits) || storage_.type(top.bits) != identity)))
                 site.error(3, "invalid linked static load");
+            // The static slot must never retain an index into an invocation-local
+            // expression or encoder pool. Project only after successful ldsfld.
+            if (graph.type().kind == Kind::DynamicHandle) {
+                auto& id = empty_dynamic_arrays_[top.bits];
+                if (!id) id = dynamic_objects_.new_array(dynamic_element(graph.type()), 0);
+                top = {id, Kind::DynamicHandle};
+            } else if (graph.type().kind == Kind::UnicodeRangeArray) {
+                if (!web_empty_ranges_) web_empty_ranges_ = web_ranges_create(0, site).bits;
+                top = {web_empty_ranges_, Kind::UnicodeRangeArray};
+            }
         }
         site.error(3, "linked array factory falls through");
     }
@@ -1953,7 +1988,9 @@ private:
             if (value.kind != Kind::String && value.kind != Kind::Object && value.kind != Kind::Array &&
                 value.kind != Kind::ObjectArray && value.kind != Kind::StringArray &&
                 value.kind != Kind::Delegate && value.kind != Kind::WeakTarget &&
-                value.kind != Kind::WeakTable && value.kind != Kind::Stopwatch)
+                value.kind != Kind::WeakTable && value.kind != Kind::Stopwatch &&
+                value.kind != Kind::SortedSet && value.kind != Kind::SortedSetReverse &&
+                value.kind != Kind::SortedSetStringEnum)
                 site.error(5, "unsupported static object payload");
             if (value.kind == Kind::Object && (boxed_dates_.count(value.bits) || boxed_enums_.count(value.bits) ||
                                                boxed_segments_.count(value.bits) ||
@@ -2666,7 +2703,108 @@ private:
         return values[index];
     }
 
+    static bool is_ref_struct_span(Kind kind) noexcept {
+        switch (kind) {
+        case Kind::Span: case Kind::ReadOnlySpan:
+        case Kind::ByteSpan: case Kind::ReadOnlyByteSpan:
+        case Kind::CharSpan: case Kind::ReadOnlyCharSpan:
+        case Kind::SingleSpan: case Kind::ReadOnlySingleSpan:
+        case Kind::NumericSpan: case Kind::ReadOnlyNumericSpan:
+        case Kind::ReadOnlyStringSpan: case Kind::ReadOnlyObjectSpan:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    static bool is_readonly_span_kind(Kind kind) noexcept {
+        return kind == Kind::ReadOnlySpan || kind == Kind::ReadOnlyByteSpan ||
+               kind == Kind::ReadOnlyCharSpan || kind == Kind::ReadOnlySingleSpan ||
+               kind == Kind::ReadOnlyNumericSpan || kind == Kind::ReadOnlyStringSpan ||
+               kind == Kind::ReadOnlyObjectSpan;
+    }
+
+    static Value default_span_value(Type type) noexcept {
+        return {0, type.kind, 0, 0, is_readonly_span_kind(type.kind), 0, 0, type.token};
+    }
+
+    Value& ref_struct_span_slot(uint32_t struct_id, uint32_t field_token, Location site) {
+        if (!struct_id) site.error(3, "missing ref struct instance");
+        uint32_t idx = values_.read_span_index(struct_id, field_token);
+        if (!idx) {
+            if (ref_struct_spans_.size() >= 65536) site.error(7, "ref struct span limit");
+            ref_struct_spans_.push_back(default_span_value(plan_.fields.at(field_token).type));
+            idx = static_cast<uint32_t>(ref_struct_spans_.size());
+            values_.write_span_index(struct_id, field_token, idx);
+        }
+        return ref_struct_spans_.at(idx - 1);
+    }
+
+    Value read_ref_struct_span(uint32_t struct_id, uint32_t field_token) {
+        const uint32_t idx = values_.read_span_index(struct_id, field_token);
+        if (!idx) return default_span_value(plan_.fields.at(field_token).type);
+        return ref_struct_spans_.at(idx - 1);
+    }
+
+    void write_ref_struct_span(uint32_t struct_id, uint32_t field_token, Value value, Location site) {
+        if (!struct_id) site.error(3, "missing ref struct instance");
+        if (ref_struct_spans_.size() >= 65536) site.error(7, "ref struct span limit");
+        ref_struct_spans_.push_back(value);
+        values_.write_span_index(struct_id, field_token, static_cast<uint32_t>(ref_struct_spans_.size()));
+    }
+
+    uint32_t alloc_inline_buffer(uint8_t tag, uint32_t length) {
+        const auto n = static_cast<int32_t>(length);
+        switch (tag) {
+        case 8: case 12: return storage_.array(n);
+        case 2: case 4: case 5: return bytes_.create(n);
+        case 3: case 6: case 7: return chars_.create(n);
+        case 10: case 11: case 13: return array_views_.create_long(n);
+        case 14: return strings_.new_array(n);
+        case 28: return storage_.object_array(n);
+        default: throw StorageError{5, "unsupported inline array element"};
+        }
+    }
+
+    void clear_inline_buffer(uint8_t tag, uint32_t id, uint32_t length) {
+        if (!id) return;
+        for (uint32_t i = 0; i < length; ++i) {
+            const auto idx = static_cast<int32_t>(i);
+            switch (tag) {
+            case 8: case 12: storage_.set_element(id, idx, 0); break;
+            case 2: case 4: case 5: bytes_.write(id, i, 0); break;
+            case 3: case 6: case 7: chars_.write(id, i, 0); break;
+            case 10: case 11: case 13: array_views_.write_long(id, i, 0); break;
+            case 14: strings_.set_element(id, idx, 0); break;
+            case 28: storage_.set_object_element(id, idx, {0, Kind::Null}); break;
+            default: throw StorageError{5, "unsupported inline array element"};
+            }
+        }
+    }
+
+    uint32_t clone_inline_buffer(uint8_t tag, uint32_t id, uint32_t length) {
+        if (!id || !length) return 0;
+        const uint32_t copy = alloc_inline_buffer(tag, length);
+        for (uint32_t i = 0; i < length; ++i) {
+            const auto idx = static_cast<int32_t>(i);
+            switch (tag) {
+            case 8: case 12: storage_.set_element(copy, idx, storage_.element(id, idx)); break;
+            case 2: case 4: case 5: bytes_.write(copy, i, bytes_.read(id, i)); break;
+            case 3: case 6: case 7: chars_.write(copy, i, chars_.read(id, i)); break;
+            case 10: case 11: case 13: array_views_.write_long(copy, i, array_views_.read_long(id, i)); break;
+            case 14: strings_.set_element(copy, idx, strings_.element(id, idx)); break;
+            case 28: storage_.set_object_element(copy, idx, storage_.object_element(id, idx)); break;
+            default: throw StorageError{5, "unsupported inline array element"};
+            }
+        }
+        return copy;
+    }
+
     Value& slot(Value pointer, Location site) {
+        if (!pointer.frame && pointer.field && value_field(pointer.field) &&
+            is_ref_struct_span(plan_.fields.at(pointer.field).type.kind)) {
+            return ref_struct_span_slot(pointer.bits, pointer.field, site);
+        }
         if (pointer.kind == Kind::TimeSpanAddress && !pointer.frame && pointer.bits &&
             pointer.index != UINT32_MAX && pointer.read_only)
             return timespan_element(pointer.bits, pointer.index, site);
@@ -2683,6 +2821,8 @@ private:
             value.bits = values_.clone(value.bits);
         } else if (value.kind == Kind::ClosedPair) {
             return kvp_clone_value(value);
+        } else if (value.kind == Kind::InlineBuffer && value.bits) {
+            value.bits = clone_inline_buffer(static_cast<uint8_t>(value.high), value.bits, value.count);
         }
         return value;
     }
@@ -2827,6 +2967,27 @@ private:
             }
             return false;
         }
+        if (target == Type{Kind::IntSortedSet}) {
+            return !value.bits || value.kind == Kind::IntSortedSet ||
+                   ((value.kind == Kind::SortedSet || value.kind == Kind::Object) &&
+                    is_sorted_set_gc_tag(storage_.type(value.bits)) &&
+                    sorted_set_tag_element(storage_.type(value.bits)) == 8u);
+        }
+        if (target == Type{Kind::SortedSet, 14u}) {
+            return !value.bits ||
+                   ((value.kind == Kind::SortedSet || value.kind == Kind::Object) &&
+                    is_sorted_set_gc_tag(storage_.type(value.bits)) &&
+                    sorted_set_tag_element(storage_.type(value.bits)) == 14u);
+        }
+        if (target == Type{Kind::SortedSetStringEnum} || target == linq_setops::string_enumerator) {
+            if (target == linq_setops::string_enumerator && value.kind == Kind::IntEnumerable)
+                return !value.bits || ((value.bits & linq_setops::handle_bit) && value.index == target.token);
+            return !value.bits ||
+                   ((value.kind == Kind::SortedSetStringEnum || value.kind == Kind::SortedSetReverse ||
+                     value.kind == Kind::Object) &&
+                    (storage_.type(value.bits) == sorted_rev_string_tag ||
+                     storage_.type(value.bits) == sorted_boxed_enum_string_tag));
+        }
         if (target.kind == Kind::WeakTarget)
             return !value.bits || (value.kind == Kind::WeakTarget &&
                                    heap_.weak_tables.wrapper_type(value.bits) == target);
@@ -2866,6 +3027,7 @@ private:
             return value.kind == Kind::Array || value.kind == Kind::SystemArray || value.kind == Kind::StructArray;
         }
         if (target.kind == Kind::ObjectArray) {
+            if (!target.token && value.kind == Kind::StringArray) return true;
             return value.kind == Kind::ObjectArray && storage_.array_accepts(value.bits, target.token);
         }
         if (target.kind == Kind::StructArray) {
@@ -2913,6 +3075,10 @@ private:
             return value.kind == Kind::Object && storage_.boxed(value.bits, target.kind) &&
                    storage_.unbox_i64(value.bits, target.kind) == target.token;
         }
+        if (is_memory_kind(target.kind)) {
+            const auto bm = boxed_memories_.find(value.bits);
+            return value.kind == Kind::Object && bm != boxed_memories_.end() && bm->second.kind == target.kind;
+        }
         if (target.kind == Kind::GeometryValue || target.kind == Kind::InteropValue ||
             target.kind == Kind::TraceValue) {
             return value.kind == Kind::Object && storage_.boxed(value.bits, target.kind) &&
@@ -2940,12 +3106,25 @@ private:
             // isinst and castclass preserve the boxed type, even though multiple
             // enum declarations can share the same Int32 storage representation.
             const auto tag = boxed_enums_.find(value.bits);
-            return tag == boxed_enums_.end() ? !plan_.enums.count(target.token)
+            return tag == boxed_enums_.end() ? !target.token
                                             : tag->second == target.token;
         }
         if (value.kind == Kind::BoxedStruct && target.kind == Kind::Object) {
             const auto& interfaces = plan_.classes.at(values_.type(value.bits)).interfaces;
             return std::binary_search(interfaces.begin(), interfaces.end(), target.token);
+        }
+        if (target.kind == Kind::Object && (target.token >> 24) == 0x1b && plan_.classes.count(target.token)) {
+            uint32_t handle = 0;
+            if (value.kind == Kind::ObjectArray) {
+                const auto id = storage_.type(value.bits);
+                handle = id ? id : static_cast<uint32_t>(Kind::ObjectArray);
+            } else if (value.kind == Kind::StringArray || array_identity(static_cast<uint32_t>(value.kind))) {
+                handle = static_cast<uint32_t>(value.kind);
+            }
+            if (handle) {
+                if (!dynamic_module_) dynamic_module_ = std::make_unique<Module>(*plan_.image);
+                return dynamic_variance::array_handle_implements(plan_, target.token, handle, dynamic_module_.get());
+            }
         }
         if (target.kind != value.kind) {
             return false;
@@ -4119,6 +4298,296 @@ private:
 
 #include "vm/typed/local_int_cursor_execute.inc"
 
+    [[noreturn]] void raise_sorted_set_exception(const Frame& frame, const Instruction& ins,
+                                                 Location site, const sorted_set_exec::RaisedExc& ex) {
+        const auto id = exception_id(ex.data.reason, site);
+        auto& record = exception_types_.at(id - 1);
+        record.arity = ex.data.arity ? ex.data.arity : 1u;
+        record.original = ex.data.msg_str;
+        record.parameter = ex.data.param_str;
+        uint32_t suffix = 0u;
+        if (ex.data.has_actual) {
+            record.actual = {storage_.box(interp::signed_bits(ex.data.actual_i32)), Kind::Object};
+            suffix = integer_text(strings_, ex.data.actual_i32);
+        }
+        record.message = exception_text(strings_, ex.data.reason, record.original, record.parameter, suffix);
+        throw Raised{{6, ex.method_token, ex.il_offset, ex.data.reason, ex.image,
+                      plan_.image, frame.function->method->token, ins.il}, id};
+    }
+
+    sorted_set_exec::SVal convert_sorted_set_arg(const Value& arg, Type param_type, uint8_t element,
+                                                 sorted_set_exec::SortedSetRunner& runner, Location site) {
+        using namespace sorted_set_exec;
+        if (param_type == Type{Kind::I32}) return SVal::i32(arg.bits);
+        if (param_type == Type{Kind::String}) return SVal::item(arg.bits);
+        if (param_type == Type{Kind::Array}) return SVal::ext_int_arr(arg.bits);
+        if (param_type == Type{Kind::StringArray}) return SVal::ext_str_arr(arg.bits);
+        if (param_type == Type{Kind::IntComparer} || param_type == Type{Kind::SortedSet, 0x100u | 14u})
+            return SVal::cmp(arg.bits);
+        if (param_type == Type{Kind::IntEnumerable} ||
+            param_type == Type{Kind::IoRecord, network_option::header_values}) {
+            if (!arg.bits) return SVal::null_ref();
+            if (arg.kind == Kind::SortedSet || arg.kind == Kind::SortedSetReverse)
+                return SVal::gc_ref(arg.bits);
+            if (arg.kind == Kind::Array) return SVal::ext_int_arr(arg.bits);
+            if (arg.kind == Kind::StringArray) return SVal::ext_str_arr(arg.bits);
+            if (arg.kind == Kind::IntList || arg.kind == Kind::TextList || linear_container(arg.kind))
+                return SVal::ext_container(arg.kind, arg.bits);
+            if (element == 8u && arg.kind == Kind::IntEnumerable) {
+                std::vector<uint32_t> vals;
+                try {
+                    const auto items = sequence_query(arg, site).to_array();
+                    vals.reserve(items.size());
+                    for (int32_t x : items) vals.push_back(static_cast<uint32_t>(x));
+                } catch (const linq::QueryError& error) {
+                    site.error(6, error.type);
+                }
+                runner.ext_seqs.push_back(std::move(vals));
+                return SVal::ext_seq(static_cast<uint32_t>(runner.ext_seqs.size()));
+            }
+            site.error(5, "unsupported SortedSet sequence operand");
+        }
+        site.error(5, "unsupported SortedSet parameter kind");
+    }
+
+    void invoke_sorted_set_body(Frame& frame, const Instruction& ins, Location site,
+                                const Call& bound, uint8_t element, uint16_t entry,
+                                bool construct, Value receiver, const std::vector<Value>& args,
+                                bool boxed_enum_recv = false) {
+        using namespace sorted_set_exec;
+        const auto* graph = plan_.dependencies ? plan_.dependencies->sorted_set_graph(element) : nullptr;
+        if (!graph) site.error(3, "missing linked SortedSet graph");
+        if (frames_.size() >= depth_) site.error(7, "SortedSet call depth limit");
+        const uint32_t avail_depth = depth_ - static_cast<uint32_t>(frames_.size());
+
+        uint16_t actual_entry = entry;
+        if (!construct && !boxed_enum_recv && ins.op == 0x6f && receiver.bits &&
+            receiver.kind == Kind::SortedSet) {
+            actual_entry = dispatch_virtual_set(storage_, receiver.bits, entry);
+        }
+
+        SortedSetRunner runner{*graph, storage_, strings_, int_lists_, remaining_, avail_depth, {}};
+#ifdef NOVACLR_BCL_AUDIT
+        auto root_ins = ins;
+        root_ins.operand = bound.method;
+        const auto& root_body = graph->bodies[actual_entry];
+        linked_event(frame, root_ins, *root_body.image, *root_body.fn.method, "enter");
+        runner.audit = [](const metadata::Image& src_img, uint32_t caller_tok, uint32_t il, uint32_t opnd,
+                          const metadata::Image& dst_img, uint32_t callee_tok,
+                          const char* type_name, const char* method_name, const char* stage) {
+            priority_linked(src_img.sha256.data(), caller_tok, il, opnd,
+                            dst_img.sha256.data(), callee_tok, type_name, method_name, stage);
+        };
+#endif
+
+        std::vector<SVal> cargs;
+        uint32_t created_set = 0u;
+        Value* enum_slot_ptr = nullptr;
+        bool has_out_arg = false;
+        uint32_t out_scratch_idx = 0u;
+        size_t out_arg_pos = 0u;
+
+        if (construct) {
+            created_set = SortedSetStorage::allocate_set(storage_, element);
+            cargs.push_back(SVal::gc_ref(created_set));
+        } else if (boxed_enum_recv) {
+            SVal br;
+            br.kind = SKind::ByRef;
+            br.sub = static_cast<uint8_t>(RefTarget::BoxedEnumRef);
+            br.a = receiver.bits;
+            cargs.push_back(br);
+        } else if (entry == LinkedSortedSet::EnumMoveNext ||
+                   entry == LinkedSortedSet::EnumGetCurrent ||
+                   entry == LinkedSortedSet::EnumDispose) {
+            enum_slot_ptr = &slot(receiver, site);
+            SVal ev;
+            ev.kind = SKind::Enumerator;
+            ev.a = enum_slot_ptr->bits;
+            ev.b = enum_slot_ptr->count;
+            ev.c = enum_slot_ptr->index;
+            ev.d = enum_slot_ptr->high;
+            ev.e = enum_slot_ptr->field;
+            runner.scratch.push_back(ev);
+            SVal br;
+            br.kind = SKind::ByRef;
+            br.sub = static_cast<uint8_t>(RefTarget::ScratchSlot);
+            br.a = 0u;
+            cargs.push_back(br);
+        } else {
+            cargs.push_back(SVal::gc_ref(receiver.bits));
+        }
+
+        const auto& params = bound.signature.parameters;
+        for (size_t i = 0; i < args.size(); ++i) {
+            const Type pt = i < params.size() ? params[i] : Type{};
+            if (pt == Type{Kind::ByRef} || pt == Type{Kind::ReferenceAddress}) {
+                out_scratch_idx = static_cast<uint32_t>(runner.scratch.size());
+                runner.scratch.push_back(SVal::item(0u));
+                SVal br;
+                br.kind = SKind::ByRef;
+                br.sub = static_cast<uint8_t>(RefTarget::ScratchSlot);
+                br.a = out_scratch_idx;
+                cargs.push_back(br);
+                has_out_arg = true;
+                out_arg_pos = i;
+            } else {
+                cargs.push_back(convert_sorted_set_arg(args[i], pt, element, runner, site));
+            }
+        }
+
+        auto writeback_enum = [&]() {
+            if (enum_slot_ptr && !runner.scratch.empty()) {
+                const SVal& ev = runner.scratch[0];
+                enum_slot_ptr->bits = ev.a;
+                enum_slot_ptr->count = ev.b;
+                enum_slot_ptr->index = ev.c;
+                enum_slot_ptr->high = ev.d;
+                enum_slot_ptr->field = ev.e;
+            }
+        };
+
+        SVal res{};
+        try {
+            res = runner.run_frame(actual_entry, std::move(cargs));
+            writeback_enum();
+        } catch (const RaisedExc& ex) {
+            writeback_enum();
+#ifdef NOVACLR_BCL_AUDIT
+            linked_event(frame, root_ins, *root_body.image, *root_body.fn.method, "unwind");
+            priority_trace(root_body.fn.method->type.c_str(), root_body.fn.method->name.c_str(),
+                           frame.function->method->token, ins.il, 0x20001u, root_body.fn.method->token);
+#endif
+            raise_sorted_set_exception(frame, ins, site, ex);
+        } catch (...) {
+            writeback_enum();
+#ifdef NOVACLR_BCL_AUDIT
+            linked_event(frame, root_ins, *root_body.image, *root_body.fn.method, "unwind");
+            priority_trace(root_body.fn.method->type.c_str(), root_body.fn.method->name.c_str(),
+                           frame.function->method->token, ins.il, 0x20001u, root_body.fn.method->token);
+#endif
+            throw;
+        }
+
+#ifdef NOVACLR_BCL_AUDIT
+        linked_event(frame, root_ins, *root_body.image, *root_body.fn.method, "return");
+        priority_trace(root_body.fn.method->type.c_str(), root_body.fn.method->name.c_str(),
+                       frame.function->method->token, ins.il, 0x20000u, root_body.fn.method->token);
+#endif
+
+        if (has_out_arg) {
+            const SVal& ov = runner.scratch[out_scratch_idx];
+            write(args[out_arg_pos], element == 8u ? Value::number(ov.s32()) : Value{ov.a, Kind::String}, site);
+        }
+
+        if (construct) {
+            frame.stack.push_back({created_set, Kind::SortedSet});
+        } else if (actual_entry == LinkedSortedSet::SetGetEnumerator) {
+            Value v{res.a, element == 8u ? Kind::IntListEnumerator : Kind::SortedSetEnumerator};
+            v.count = res.b;
+            v.index = res.c;
+            v.high = res.d;
+            v.field = res.e;
+            frame.stack.push_back(v);
+        } else if (actual_entry == LinkedSortedSet::SetGetViewBetween ||
+                   actual_entry == LinkedSortedSet::SubGetViewBetween) {
+            frame.stack.push_back({res.a, Kind::SortedSet});
+        } else if (actual_entry == LinkedSortedSet::SetReverse) {
+            frame.stack.push_back({res.a, Kind::SortedSetReverse});
+        } else if (actual_entry == LinkedSortedSet::SetGetComparer) {
+            frame.stack.push_back({1u, element == 8u ? Kind::IntComparer : Kind::SortedSet});
+        } else if (actual_entry == LinkedSortedSet::RevGetEnumerator ||
+                   actual_entry == LinkedSortedSet::SetInterfaceGetEnumerator) {
+            const uint32_t tag = storage_.type(res.a);
+            const Kind rk = is_sorted_rev_gc_tag(tag) ? Kind::SortedSetReverse : Kind::SortedSetStringEnum;
+            frame.stack.push_back({res.a, rk});
+        } else if (bound.signature.result == Type{Kind::I32}) {
+            frame.stack.push_back(Value::number(res.s32()));
+        } else if (bound.signature.result == Type{Kind::String}) {
+            frame.stack.push_back({res.a, Kind::String});
+        }
+    }
+
+    void sorted_string_interface(Frame& frame, const Instruction& ins, Location site, const Call& bound,
+                                 Value receiver, const std::vector<Value>& args, uint16_t entry) {
+        site.nonnull(receiver);
+        const uint32_t tag = storage_.type(receiver.bits);
+        if (sorted_set_tag_element(tag) != 14u) site.error(5, "invalid SortedSet<string> receiver");
+        if (entry == LinkedSortedSet::RevGetEnumerator) {
+            if (is_sorted_rev_gc_tag(tag)) {
+                invoke_sorted_set_body(frame, ins, site, bound, 14u,
+                                       LinkedSortedSet::RevGetEnumerator, false, receiver, args, false);
+                return;
+            }
+            if (is_sorted_set_gc_tag(tag)) {
+                invoke_sorted_set_body(frame, ins, site, bound, 14u,
+                                       LinkedSortedSet::SetInterfaceGetEnumerator, false, receiver, args, false);
+                return;
+            }
+            site.error(5, "unsupported IEnumerable<string> GetEnumerator receiver");
+        }
+        if (entry == LinkedSortedSet::RevGetCurrent) {
+            if (is_sorted_rev_gc_tag(tag)) {
+                invoke_sorted_set_body(frame, ins, site, bound, 14u,
+                                       LinkedSortedSet::RevGetCurrent, false, receiver, args, false);
+                return;
+            }
+            if (is_sorted_boxed_enum_gc_tag(tag)) {
+                invoke_sorted_set_body(frame, ins, site, bound, 14u,
+                                       LinkedSortedSet::EnumGetCurrent, false, receiver, args, true);
+                return;
+            }
+            site.error(5, "unsupported IEnumerator<string> Current receiver");
+        }
+        site.error(3, "invalid SortedSet<string> interface operation");
+    }
+
+    void sorted_set_call(Frame& frame, const Instruction& ins, Location site,
+                         const Call& bound, Value receiver, const std::vector<Value>& args) {
+        const auto* ss = plan_.dependencies
+            ? plan_.dependencies->sorted_set_site(*plan_.image, bound.method, ins.constraint) : nullptr;
+        if (!ss) site.error(3, "missing linked SortedSet site");
+        if (ss->rev_interface) {
+            sorted_string_interface(frame, ins, site, bound, receiver, args, ss->entry);
+            return;
+        }
+        invoke_sorted_set_body(frame, ins, site, bound, ss->element, ss->entry,
+                               ss->construct, receiver, args, false);
+    }
+
+    std::vector<int32_t> materialize_sorted_int_sequence(Value source, Location site) {
+        using namespace sorted_set_exec;
+        const auto* graph = plan_.dependencies ? plan_.dependencies->sorted_set_graph(8u) : nullptr;
+        if (!graph) site.error(3, "missing SortedSet<int> graph for sequence");
+        if (frames_.size() >= depth_) site.error(7, "SortedSet sequence call depth limit");
+        SortedSetRunner runner{*graph, storage_, strings_, int_lists_, remaining_,
+                               depth_ - static_cast<uint32_t>(frames_.size()), {}};
+        std::vector<int32_t> items;
+        try {
+            const uint32_t tag = storage_.type(source.bits);
+            if (is_sorted_rev_gc_tag(tag)) {
+                const SVal it = runner.run_frame(LinkedSortedSet::RevGetEnumerator, {SVal::gc_ref(source.bits)});
+                while (runner.run_frame(LinkedSortedSet::RevMoveNext, {it}).truthy()) {
+                    items.push_back(runner.run_frame(LinkedSortedSet::RevGetCurrent, {it}).s32());
+                }
+                (void)runner.run_frame(LinkedSortedSet::RevDispose, {it});
+            } else {
+                const SVal ev = runner.run_frame(LinkedSortedSet::SetGetEnumerator, {SVal::gc_ref(source.bits)});
+                runner.scratch.push_back(ev);
+                SVal br;
+                br.kind = SKind::ByRef;
+                br.sub = static_cast<uint8_t>(RefTarget::ScratchSlot);
+                br.a = 0u;
+                while (runner.run_frame(LinkedSortedSet::EnumMoveNext, {br}).truthy()) {
+                    items.push_back(runner.run_frame(LinkedSortedSet::EnumGetCurrent, {br}).s32());
+                }
+                (void)runner.run_frame(LinkedSortedSet::EnumDispose, {br});
+            }
+        } catch (const RaisedExc& ex) {
+            site.error(6, ex.data.reason);
+        }
+        return items;
+    }
+
     Value sequence_source(Value source, Location site) {
         if (!source.bits) site.error(6, "System.ArgumentNullException");
         if (source.kind == Kind::ReadOnlyBuilder) return {source.bits, Kind::IntList};
@@ -4127,7 +4596,8 @@ private:
             return {array_views_.read_only_data(source.bits), Kind::Array};
         }
         if (source.kind != Kind::Array && source.kind != Kind::IntList &&
-            source.kind != Kind::IntEnumerable && !linear_container(source.kind)) {
+            source.kind != Kind::IntEnumerable && source.kind != Kind::SortedSet &&
+            source.kind != Kind::SortedSetReverse && !linear_container(source.kind)) {
             site.error(5, "unsupported LINQ source");
         }
         return source;
@@ -4205,6 +4675,11 @@ private:
                 return local_int_enumerate<linq::IntEnumerator>(source, site, selector_site);
             });
         }
+        if (source.kind == Kind::SortedSet || source.kind == Kind::SortedSetReverse) {
+            auto items = std::make_shared<std::vector<int32_t>>(materialize_sorted_int_sequence(source, site));
+            return linq::IntQuery::from_indexed(static_cast<int32_t>(items->size()),
+                                                [items](int32_t i) { return (*items)[static_cast<size_t>(i)]; });
+        }
         if (source.kind != Kind::IntEnumerable) {
             const auto version = source.kind == Kind::Array ? 0u : int_lists_.version(source.bits);
             return linq::IntQuery::from_indexed(sequence_length(source), [this, source, site, version](int32_t i) {
@@ -4214,6 +4689,7 @@ private:
                 return sequence_item(source, i);
             });
         }
+        if (linq_extra_iterators_.count(source.bits)) return linq_extra_query(source.bits, site, selector_site);
         const auto node = int_queries_.get(source.bits);
         const auto input = Value::from(node.source);
         const auto parameter = Value::from(node.argument);
@@ -4965,6 +5441,18 @@ private:
             } else if (params.at(0).kind == Kind::CharArray) {
                 view = {args.at(0).bits, kind};
                 if (view.bits) view.count = chars_.size(view.bits);
+            } else if (params.at(0).kind == Kind::ObjectArray) {
+                const auto src_arr = args.at(0);
+                view = {src_arr.bits, kind};
+                if (src_arr.bits) {
+                    const bool is_str_arr = src_arr.kind == Kind::StringArray;
+                    const bool exact = !is_str_arr && storage_.type(src_arr.bits) == 0;
+                    if (kind == Kind::ObjectMemory && !exact)
+                        site.error(6, "System.ArrayTypeMismatchException");
+                    view.high = is_str_arr ? 1u : 0u;
+                    view.count = static_cast<uint32_t>(is_str_arr ? strings_.array_length(src_arr.bits)
+                                                                  : storage_.length(src_arr.bits));
+                }
             } else {
                 view = span_of(args.at(0).bits, kind);
             }
@@ -4984,7 +5472,8 @@ private:
             if (op == MemoryOp::Construct &&
                 (receiver.kind == Kind::MemoryAddress || receiver.kind == Kind::ReadOnlyMemoryAddress ||
                  receiver.kind == Kind::ByteMemoryAddress || receiver.kind == Kind::ReadOnlyByteMemoryAddress ||
-                 receiver.kind == Kind::CharMemoryAddress || receiver.kind == Kind::ReadOnlyCharMemoryAddress)) {
+                 receiver.kind == Kind::CharMemoryAddress || receiver.kind == Kind::ReadOnlyCharMemoryAddress ||
+                 receiver.kind == Kind::ObjectMemoryAddress || receiver.kind == Kind::ReadOnlyObjectMemoryAddress)) {
                 slot(receiver, site) = view;
             }
             return view;
@@ -5030,8 +5519,18 @@ private:
             source.kind = Kind::ReadOnlyByteMemory;
             if (source.bits) source.count = bytes_.size(source.bits);
         }
+        if (!instance && op == MemoryOp::CopyTo && call.signature.parameters.at(0).kind == Kind::ObjectArray) {
+            const bool is_str = source.kind == Kind::StringArray;
+            source.kind = Kind::ReadOnlyObjectMemory;
+            source.high = is_str ? 1u : 0u;
+            if (source.bits) {
+                source.count = static_cast<uint32_t>(is_str ? strings_.array_length(source.bits)
+                                                            : storage_.length(source.bits));
+            }
+        }
         const bool octets = source.kind == Kind::ByteMemory || source.kind == Kind::ReadOnlyByteMemory;
         const bool utf16 = source.kind == Kind::CharMemory || source.kind == Kind::ReadOnlyCharMemory;
+        const bool obj_mem = source.kind == Kind::ObjectMemory || source.kind == Kind::ReadOnlyObjectMemory;
         const auto units = [&] { return chars_.view(source.bits, source.index, source.count, strings_); };
         switch (op) {
         case MemoryOp::Pin: {
@@ -5063,11 +5562,26 @@ private:
         }
         case MemoryOp::Equals: {
             const auto other = args.at(0);
-            return Value::number(source.bits == other.bits && source.index == other.index && source.count == other.count);
+            return Value::number(source.bits == other.bits && source.high == other.high &&
+                                 source.index == other.index && source.count == other.count);
         }
-        case MemoryOp::EqualsNull:
-            if (args.at(0).bits) site.error(5, "unsupported boxed memory");
+        case MemoryOp::EqualsNull: {
+            const auto arg = args.at(0);
+            if (!arg.bits) return Value::number(false);
+            if (arg.kind == Kind::Object) {
+                const auto it = boxed_memories_.find(arg.bits);
+                if (it != boxed_memories_.end()) {
+                    const auto& other = it->second;
+                    const uint8_t s_tag = memory_element_tag(source.kind);
+                    const uint8_t o_tag = memory_element_tag(other.kind);
+                    return Value::number(s_tag && s_tag == o_tag &&
+                                         backing_id(source, s_tag) == backing_id(other, o_tag) &&
+                                         backing_domain(source, s_tag) == backing_domain(other, o_tag) &&
+                                         source.index == other.index && source.count == other.count);
+                }
+            }
             return Value::number(false);
+        }
         case MemoryOp::Text: {
             if (utf16) {
                 const auto id = source.high ? strings_.substring(source.high, static_cast<int32_t>(source.index),
@@ -5086,6 +5600,21 @@ private:
             // backing identity and slice coordinates, independent of writes.
             return {source.bits ? (source.bits * 16777619u ^ source.index) * 16777619u ^ source.count : 0u};
         case MemoryOp::ToArray:
+            if (obj_mem) {
+                const auto out_arr = storage_.object_array(static_cast<int32_t>(source.count));
+                if (source.count) {
+                    if (source.high) {
+                        for (uint32_t i = 0; i < source.count; ++i) {
+                            const uint32_t sid = strings_.element(source.bits, static_cast<int32_t>(source.index + i));
+                            storage_.set_object_element(out_arr, static_cast<int32_t>(i),
+                                                        {sid, sid ? Kind::String : Kind::Null});
+                        }
+                    } else {
+                        storage_.copy_object_slots(out_arr, 0, source.bits, source.index, source.count);
+                    }
+                }
+                return {out_arr, Kind::ObjectArray};
+            }
             if (utf16 && !source.count) {
                 if (!empty_chars_) empty_chars_ = chars_.create(0);
                 return {empty_chars_, Kind::CharArray};
@@ -5094,8 +5623,26 @@ private:
             return view_to_array(borrowed_view(resolve_memory(source, site), site));
         case MemoryOp::CopyTo:
         case MemoryOp::TryCopyTo: {
-            if (!instance && !utf16 && !octets) source = span_of(source.bits, Kind::ReadOnlySpan);
+            if (!instance && !utf16 && !octets && !obj_mem) source = span_of(source.bits, Kind::ReadOnlySpan);
             const auto target = args.at(instance ? 0 : 1);
+            if (obj_mem) {
+                if (source.count > target.count) {
+                    if (op == MemoryOp::TryCopyTo) return Value::number(false);
+                    site.error(6, "System.ArgumentException");
+                }
+                if (source.count) {
+                    if (source.high) {
+                        for (uint32_t i = 0; i < source.count; ++i) {
+                            const uint32_t sid = strings_.element(source.bits, static_cast<int32_t>(source.index + i));
+                            storage_.set_object_element(target.bits, static_cast<int32_t>(target.index + i),
+                                                        {sid, sid ? Kind::String : Kind::Null});
+                        }
+                    } else {
+                        storage_.copy_object_slots(target.bits, target.index, source.bits, source.index, source.count);
+                    }
+                }
+                return Value::number(true);
+            }
             if (utf16) {
                 if (source.count > target.count) {
                     if (op == MemoryOp::TryCopyTo) return Value::number(false);
@@ -5229,6 +5776,62 @@ private:
         Value view{buffer.bits, span.kind, 0, 0, readonly, length};
         if (numeric_span_kind(span.kind)) view.high = tag;
         return view;
+    }
+
+    Value inline_array_op(const Call& call, const std::vector<Value>& args, Location site) {
+        using Op = user_inline_array::Op;
+        const auto op = static_cast<Op>(call.id & 0xffu);
+        const uint32_t capacity = call.id >> 8;
+        const uint8_t tag = user_inline_array::element_tag(call.signature.parameters.at(0).token);
+        if (!capacity || !user_inline_array::supported_element_tag(tag)) {
+            site.error(3, "invalid inline array operation");
+        }
+        auto& buffer = slot(args.at(0), site);
+        if (buffer.kind != Kind::InlineBuffer) {
+            if (buffer.bits) site.error(3, "invalid inline array slot");
+            buffer = {0, Kind::InlineBuffer, 0, 0, false, capacity, 0, tag};
+        }
+        if (!buffer.bits) {
+            buffer.bits = alloc_inline_buffer(tag, capacity);
+            buffer.count = capacity;
+            buffer.high = tag;
+        }
+        if (buffer.count != capacity || buffer.high != tag) {
+            site.error(3, "inline array shape mismatch");
+        }
+        if (op == Op::AsSpan || op == Op::AsReadOnlySpan) {
+            const uint32_t len = args.at(1).bits;
+            if (len > capacity) site.error(6, "System.ArgumentOutOfRangeException");
+            const bool ro = op == Op::AsReadOnlySpan;
+            switch (tag) {
+            case 8: return {buffer.bits, ro ? Kind::ReadOnlySpan : Kind::Span, 0, 0, ro, len};
+            case 5: return {buffer.bits, ro ? Kind::ReadOnlyByteSpan : Kind::ByteSpan, 0, 0, ro, len};
+            case 3: return {buffer.bits, ro ? Kind::ReadOnlyCharSpan : Kind::CharSpan, 0, 0, ro, len};
+            case 12: return {buffer.bits, ro ? Kind::ReadOnlySingleSpan : Kind::SingleSpan, 0, 0, ro, len};
+            case 2: case 4: case 6: case 7: case 10: case 11: case 13:
+                return {buffer.bits, ro ? Kind::ReadOnlyNumericSpan : Kind::NumericSpan, 0, 0, ro, len, 0, tag};
+            case 14: return {buffer.bits, Kind::ReadOnlyStringSpan, 0, 0, true, len};
+            case 28: return {buffer.bits, Kind::ReadOnlyObjectSpan, 0, 0, true, len};
+            default: site.error(5, "unsupported inline array span");
+            }
+        }
+        const uint32_t idx = (op == Op::FirstElementRef || op == Op::FirstElementRefReadOnly)
+            ? 0u : args.at(1).bits;
+        if (idx >= capacity) site.error(6, "System.IndexOutOfRangeException");
+        const bool ro = op == Op::ElementRefReadOnly || op == Op::FirstElementRefReadOnly;
+        switch (tag) {
+        case 8: return {buffer.bits, Kind::ByRef, idx, 0, ro};
+        case 5: return {buffer.bits, Kind::ByteAddress, idx, 0, ro};
+        case 3: return {buffer.bits, Kind::CharAddress, idx, 0, ro};
+        case 12: return {buffer.bits, Kind::SingleAddress, idx, 0, ro};
+        case 2: case 4: case 6: case 7:
+            return {buffer.bits, Kind::NarrowElementAddress, idx, 0, ro, 0, 0, tag};
+        case 10: case 11: case 13:
+            return {buffer.bits, Kind::NativeAddress, idx, 0, ro, 0, wide_element_borrow, tag};
+        case 14: return {buffer.bits, Kind::StringElementAddress, idx, 0, ro};
+        case 28: return {buffer.bits, Kind::ObjectElementAddress, idx, 0, ro};
+        default: site.error(5, "unsupported inline array element address");
+        }
     }
 
     Value load_span_reference(Value address, Location site) {
@@ -5696,6 +6299,8 @@ private:
         std::vector<Value> values;
     };
 
+#include "vm/typed/linked_buffered_stream_execute.inc"
+
     void collect_roots(Location site, int32_t generation) {
         if (list_spans_ && !list_spans_->empty()) collect_list_spans();
         if (generation < 0) site.error(6, "System.ArgumentOutOfRangeException");
@@ -5750,6 +6355,9 @@ private:
         std::set<uint32_t> seen_pairs;
         std::vector<uint32_t> active_pairs;
         std::set<uint32_t> seen_pq_queues, seen_pq_arrays;
+        std::set<uint32_t> seen_buffered_streams;
+        std::vector<uint32_t> active_buffered_streams;
+        std::vector<uint32_t> ls_pending;
         const auto add = [&](const Value& value) {
             if (!value.bits || value.stack_backed || value.list_span) return;
             // A suspended interface call can run a managed exception filter.
@@ -5761,9 +6369,14 @@ private:
                 value.kind == Kind::StringElementAddress ||
                 (value.kind == Kind::StructReferenceAddress && !value.field && value.high == 0x0eu) ||
                 (value.kind == Kind::InlineBuffer && value.high == 14) ||
-                ((value.kind == Kind::ReadOnlyObjectSpan || value.kind == Kind::ReadOnlyObjectAddress) && value.high)) {
+                ((value.kind == Kind::ReadOnlyObjectSpan || value.kind == Kind::ReadOnlyObjectAddress ||
+                  value.kind == Kind::ReadOnlyObjectMemory) && value.high)) {
                 if (!heap_.string_roots.empty() && string_arrays.insert(value.bits).second)
                     heap_.string_roots.append_array(value.bits, roots);
+                return;
+            }
+            if (value.kind == Kind::ReadOnlyCharMemory && value.high) {
+                heap_.string_roots.append(value.high, roots);
                 return;
             }
             if (value.kind == Kind::String) {
@@ -5793,6 +6406,14 @@ private:
                         }
                     }
                 }
+                return;
+            }
+            if (value.kind == Kind::OSPlatform) {
+                heap_.string_roots.append(value.bits, roots);
+                return;
+            }
+            if (value.kind == Kind::BoxedOSPlatform) {
+                if (value.bits > 1) heap_.string_roots.append(value.bits - 1, roots);
                 return;
             }
             switch (value.kind) {
@@ -5851,7 +6472,18 @@ private:
                 if (const auto found = builder_weak_id_.find(value.bits); found != builder_weak_id_.end())
                     roots.push_back(found->second);
                 break;
+            case Kind::ByteArray: case Kind::ByteSpan: case Kind::ReadOnlyByteSpan:
+                if (const auto ait = byte_weak_id_.find(value.bits); ait != byte_weak_id_.end())
+                    roots.push_back(ait->second);
+                break;
             case Kind::IoRecord:
+                // BufferedStream and other IO handles can share the LINQ tag bit.
+                // Only the projected string sequence carries a LINQ object index.
+                if (value.index == linq_setops::string_sequence.token &&
+                    (value.bits & linq_setops::handle_bit)) {
+                    ls_pending.push_back(value.bits & ~linq_setops::handle_bit);
+                    break;
+                }
                 if (const auto owner = resource_assembly(value.bits, site))
                     assembly_contexts.retain(Kind::AssemblyContext, owner);
                 else if (const auto text = io_readers_.retained_source(value.bits))
@@ -5863,6 +6495,19 @@ private:
                     }
                     if (const auto nl = io_writers_.retained_newline(value.bits))
                         heap_.string_roots.append(nl, roots);
+                }
+                if (const auto sit = stream_weak_id_.find(value.bits); sit != stream_weak_id_.end())
+                    roots.push_back(sit->second);
+                if (io_record::BufferedStreams::is_buffered(value.bits)) {
+                    const uint32_t unwrapped = buffered_streams_.unwrap_sync(value.bits);
+                    if (unwrapped != value.bits) {
+                        if (const auto uit = stream_weak_id_.find(unwrapped); uit != stream_weak_id_.end())
+                            roots.push_back(uit->second);
+                    }
+                    if (buffered_stream_runtime_.instances.count(unwrapped) &&
+                        seen_buffered_streams.insert(unwrapped).second) {
+                        active_buffered_streams.push_back(unwrapped);
+                    }
                 }
                 break;
             case Kind::AsyncMachine: case Kind::AsyncMachineAddress:
@@ -5926,6 +6571,9 @@ private:
                 if (value.bits && value.bits <= lazy_instances_.size() && lazy_instances_[value.bits - 1u].wrapper)
                     roots.push_back(lazy_instances_[value.bits - 1u].wrapper);
                 break;
+            case Kind::SyncPrimitive:
+                retain_linked_semaphore(value.bits, roots, retain_task);
+                break;
             case Kind::IntList:
                 if (is_sorted_list_view(value.index)) ref_sorted_lists_.append_view_roots(value.bits, roots);
                 else if (const auto edge = list_fields_.root(value.bits)) roots.push_back(edge);
@@ -5939,6 +6587,23 @@ private:
                 break;
             case Kind::LinkedPriorityQueue:
                 retain_priority_queue(value.bits, seen_pq_queues, seen_pq_arrays, roots, value_delegates);
+                break;
+            case Kind::SortedSet:
+            case Kind::SortedSetReverse:
+                roots.push_back(value.bits);
+                break;
+            case Kind::SortedSetStringEnum:
+                if (is_sorted_rev_gc_tag(storage_.type(value.bits)) ||
+                    is_sorted_boxed_enum_gc_tag(storage_.type(value.bits)))
+                    roots.push_back(value.bits);
+                break;
+            case Kind::SortedSetEnumerator:
+            case Kind::IntListEnumerator:
+                if (is_sorted_set_gc_tag(storage_.type(value.bits))) {
+                    roots.push_back(value.bits);
+                    if (value.index) roots.push_back(value.index);
+                    if (value.high) roots.push_back(value.high);
+                }
                 break;
             case Kind::TextList: {
                 const auto count = static_cast<uint32_t>(int_lists_.length(value.bits));
@@ -5975,6 +6640,7 @@ private:
             case Kind::BoxAddress: // The owner can be reachable through this borrow alone.
             case Kind::Span: case Kind::ReadOnlySpan:
             case Kind::Memory: case Kind::ReadOnlyMemory:
+            case Kind::ObjectMemory: case Kind::ReadOnlyObjectMemory:
                 roots.push_back(value.bits);
                 break;
             case Kind::InteropValue:
@@ -6044,7 +6710,27 @@ private:
                 append_dynamic_roots(roots, value.bits);
                 break;
             case Kind::IntEnumerable:
+                if (value.bits & linq_setops::handle_bit) {
+                    ls_pending.push_back(value.bits & ~linq_setops::handle_bit);
+                    break;
+                }
                 int_queries_.append_roots(roots, value_delegates, query_lists, value.bits);
+                append_linq_extra_roots(roots, value_delegates, query_lists, value.bits);
+                break;
+            case Kind::IntMap:
+                if (value.bits & linq_setops::handle_bit)
+                    ls_pending.push_back(value.bits & ~linq_setops::handle_bit);
+                break;
+            case Kind::ValueTuple:
+                if (linq_setops::tuple_has_ref({Kind::ValueTuple, value.index})) {
+                    const auto items = tuple_data(value, site);
+                    if (value.index == linq_setops::tuple_ss.token || value.index == linq_setops::tuple_si.token) {
+                        if (const auto s0 = static_cast<uint32_t>(items[0])) heap_.string_roots.append(s0, roots);
+                    }
+                    if (value.index == linq_setops::tuple_ss.token || value.index == linq_setops::tuple_is.token) {
+                        if (const auto s1 = static_cast<uint32_t>(items[1])) heap_.string_roots.append(s1, roots);
+                    }
+                }
                 break;
             case Kind::AsyncCursor: {
                 const auto source = async_cursors_.at(value.bits - 1).source;
@@ -6121,6 +6807,22 @@ private:
             case Kind::ClosedPair:
                 if (seen_pairs.insert(value.bits).second) active_pairs.push_back(value.bits);
                 break;
+            case Kind::BigValue:
+                if (value.bits & 0x80000000u) {
+                    const auto bits_ref = linked_big_values_.at((value.bits & 0x7fffffffu) - 1u).bits_ref;
+                    if (bits_ref) roots.push_back(bits_ref);
+                }
+                break;
+            case Kind::NativePair:
+                if (value.bits) {
+                    for (const auto& item : native_pairs_.at(value.bits - 1u)) {
+                        if (item.kind == Kind::BigValue && (item.bits & 0x80000000u)) {
+                            const auto bits_ref = linked_big_values_.at((item.bits & 0x7fffffffu) - 1u).bits_ref;
+                            if (bits_ref) roots.push_back(bits_ref);
+                        }
+                    }
+                }
+                break;
             default: break;
             }
         };
@@ -6128,6 +6830,7 @@ private:
         // copy was converted to an IntPtr. Free removes the shared target.
         for (const auto& entry : heap_.strong_handles) add(entry.second);
         for (const auto& entry : local_handles_) add(entry.second);
+        for (const auto& root : interlocked_roots_) add(root);
         for (const auto& registration : ambient_callbacks_) {
             if (registration.callback.bits) add(registration.callback);
             if (registration.argument.bits) add(registration.argument);
@@ -6156,6 +6859,7 @@ private:
         for (const auto& entry : monitors_) add(Value{entry.first.second, entry.first.first});
         for (const auto& state : sync_states_) if (state.callback) add(Value{state.callback, Kind::Delegate});
         for (const auto& entry : thread_data_) add(entry.second);
+        if (min_int_bits_ref_) roots.push_back(min_int_bits_ref_);
         const auto operands = [&](const FrameMap& map, uint32_t pc, const std::vector<Value>& values) {
             const auto base = map.layout.stack_begin();
             const auto* point = map.point(pc == UINT32_MAX ? 0 : pc);
@@ -6245,7 +6949,26 @@ private:
         std::vector<uint32_t> pending_objects;
         const auto drain_errors = [&] {
             while (!active_errors.empty() || !active_events.empty() || !active_pairs.empty() ||
-                   ((!array_exceptions_.empty() || !boxed_pairs_.empty()) && scanned_roots < roots.size())) {
+                   !active_buffered_streams.empty() ||
+                   ((!array_exceptions_.empty() || !boxed_pairs_.empty() || !boxed_memories_.empty()) &&
+                    scanned_roots < roots.size())) {
+                if (!active_buffered_streams.empty()) {
+                    const auto bid = active_buffered_streams.back();
+                    active_buffered_streams.pop_back();
+                    const auto bit = buffered_stream_runtime_.instances.find(bid);
+                    if (bit != buffered_stream_runtime_.instances.end()) {
+                        if (bit->second.buffer) {
+                            if (const auto ait = byte_weak_id_.find(bit->second.buffer); ait != byte_weak_id_.end())
+                                roots.push_back(ait->second);
+                        }
+                        if (bit->second.stream) {
+                            const bool is_obj = LinkedBufferedStream::is_object_stream(bit->second.stream);
+                            const uint32_t sid = LinkedBufferedStream::unpack_stream(bit->second.stream);
+                            add(Value{sid, is_obj ? Kind::Object : Kind::IoRecord});
+                        }
+                    }
+                    continue;
+                }
                 if (!active_pairs.empty()) {
                     const auto id = active_pairs.back();
                     active_pairs.pop_back();
@@ -6254,7 +6977,8 @@ private:
                     add(entry.value);
                     continue;
                 }
-                if ((!array_exceptions_.empty() || !boxed_pairs_.empty()) && scanned_roots < roots.size()) {
+                if ((!array_exceptions_.empty() || !boxed_pairs_.empty() || !boxed_memories_.empty()) &&
+                    scanned_roots < roots.size()) {
                     const auto visit = [&](uint32_t ref) {
                         if (ref && scanned_objects.insert(ref).second) pending_objects.push_back(ref);
                     };
@@ -6264,6 +6988,8 @@ private:
                         pending_objects.pop_back();
                         const auto bp = boxed_pairs_.find(ref);
                         if (bp != boxed_pairs_.end()) add(bp->second);
+                        const auto bm = boxed_memories_.find(ref);
+                        if (bm != boxed_memories_.end()) add(bm->second);
                         const auto slot = array_exceptions_.find(ref);
                         if (slot != array_exceptions_.end()) retain_error(slot->second);
                         else storage_.visit_references(ref, visit);
@@ -6394,6 +7120,13 @@ private:
         }
         std::vector<DelegateDependency> subscriptions;
         lazy_append_roots(roots, subscriptions, value_owners, value_delegates, add, retain_error);
+        if (!ref_struct_spans_.empty() && !value_owners.empty()) {
+            std::vector<uint32_t> span_indices;
+            values_.append_span_indices(value_owners, span_indices);
+            for (const auto idx : span_indices) {
+                if (idx && idx <= ref_struct_spans_.size()) add(ref_struct_spans_[idx - 1]);
+            }
+        }
         std::set<uint32_t> value_weak;
         values_.append_roots(std::move(value_owners), roots, value_delegates, &value_weak);
         for (auto id : value_weak) heap_.weak_tables.retain(Kind::WeakTarget, id);
@@ -6404,6 +7137,7 @@ private:
                 if (id) value_delegates.insert(id);
             }
         }
+        append_active_linq_extra_roots(roots, value_delegates, query_lists);
         retain_active_pq_frames(seen_pq_queues, seen_pq_arrays, roots, value_delegates);
         for (const auto delegate : value_delegates) retain_delegate(delegate);
         for (const auto id : query_lists) {
@@ -6427,10 +7161,13 @@ private:
         linked_json_writers_.append_roots(roots);
         bit_roots(roots);
         for (const auto& entry : int_lists_.immutable_views()) roots.push_back(entry.second);
-        if (!array_exceptions_.empty() || !boxed_pairs_.empty() || !active_pairs.empty()) {
+        if (!array_exceptions_.empty() || !boxed_pairs_.empty() || !boxed_memories_.empty() ||
+            !active_pairs.empty() || !active_buffered_streams.empty()) {
             while (!active_errors.empty() || !active_events.empty() || !active_pairs.empty() ||
+                   !active_buffered_streams.empty() ||
                    !value_owners.empty() ||
-                   ((!array_exceptions_.empty() || !boxed_pairs_.empty()) && scanned_roots < roots.size())) {
+                   ((!array_exceptions_.empty() || !boxed_pairs_.empty() || !boxed_memories_.empty()) &&
+                    scanned_roots < roots.size())) {
                 drain_errors();
                 if (!value_owners.empty()) {
                     std::set<uint32_t> extra_weak, extra_delegates;
@@ -6446,6 +7183,7 @@ private:
             return item.kind == Kind::String ? heap_.string_roots.identity(item.bits) :
                                                heap_.weak_tables.wrapper_edge(item.bits);
         });
+        ls_trace_roots(ls_pending, add, roots);
         heap_.weak_tables.before_collect(&roots);
         managed_roots_.before_collect();
         for (const auto& entry : frozen_arrays_) roots.push_back(entry.second);
@@ -6454,6 +7192,9 @@ private:
         heap_.publish_objects();
         heap_.projected_object_roots(roots);
         heap_.projected_string_roots(roots);
+        heap_.runtime_info.append_string_roots([&](uint32_t id) {
+            heap_.string_roots.append(id, roots);
+        });
         if (!boxed_segments_.empty()) {
             std::vector<gc::Ref> pending(roots.begin(), roots.end());
             std::set<gc::Ref> visited(roots.begin(), roots.end());
@@ -6500,6 +7241,12 @@ private:
         heap_.sweep_objects();
         for (auto it = boxed_enums_.begin(); it != boxed_enums_.end();)
             it = storage_.alive(it->first) ? std::next(it) : boxed_enums_.erase(it);
+        for (auto it = enum_arrays_.begin(); it != enum_arrays_.end();) {
+            const bool live = (it->first.first == Kind::Array || it->first.first == Kind::U32Array)
+                                  ? storage_.alive(it->first.second) : true;
+            it = live ? std::next(it) : enum_arrays_.erase(it);
+        }
+        heap_.enum_parse_cache.clear_weak();
         for (auto it = boxed_pairs_.begin(); it != boxed_pairs_.end();) {
             if (!storage_.alive(it->first)) it = boxed_pairs_.erase(it);
             else ++it;
@@ -6512,12 +7259,32 @@ private:
             if (storage_.alive(it->first)) ++it;
             else it = boxed_segments_.erase(it);
         }
+        for (auto it = boxed_memories_.begin(); it != boxed_memories_.end();) {
+            if (!storage_.alive(it->first)) it = boxed_memories_.erase(it);
+            else ++it;
+        }
         list_fields_.after_collect();
         reclaim_monitors();
         delegates_.sweep_identities([&](uint32_t ref) { return storage_.alive(ref); });
         for (auto it = heap_.random_states.begin(); it != heap_.random_states.end(); ) {
             if (!storage_.alive(it->first)) it = heap_.random_states.erase(it);
             else ++it;
+        }
+        for (auto it = weak_to_byte_.begin(); it != weak_to_byte_.end();) {
+            if (!storage_.alive(it->first)) {
+                byte_weak_id_.erase(it->second);
+                it = weak_to_byte_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (auto it = weak_to_stream_.begin(); it != weak_to_stream_.end();) {
+            if (!storage_.alive(it->first)) {
+                stream_weak_id_.erase(it->second);
+                it = weak_to_stream_.erase(it);
+            } else {
+                ++it;
+            }
         }
         managed_roots_.after_collect();
         heap_.weak_tables.after_collect();
@@ -6543,6 +7310,7 @@ private:
         case Kind::Null: case Kind::Object: case Kind::RandomValue: case Kind::StrongBox:
         case Kind::LinkedList: case Kind::LinkedListNode:
         case Kind::String: case Kind::Delegate: case Kind::WeakTarget:
+        case Kind::SortedSet: case Kind::SortedSetReverse: case Kind::SortedSetStringEnum:
             return heap_.strong_handles;
         default:
             return local_handles_;
@@ -6684,6 +7452,12 @@ private:
                 if (const auto identity = heap_.string_roots.identity(value.bits))
                     return Value::number(storage_.generation(identity));
             }
+            if (value.kind == Kind::ByteArray && value.bits)
+                return Value::number(storage_.generation(observe_byte_array(value.bits)));
+            if (value.kind == Kind::IoRecord && value.bits &&
+                (io_record::BufferedStreams::is_buffered(value.bits) ||
+                 io_record::MemoryStreams::is_stream(value.bits)))
+                return Value::number(storage_.generation(observe_stream(value.bits)));
             if (value.kind == Kind::Builder && value.bits) {
                 auto& identity = builder_weak_id_[value.bits];
                 if (!identity) {
@@ -6694,6 +7468,8 @@ private:
             }
             if (value.bits && value.kind != Kind::Object && value.kind != Kind::RandomValue &&
                 value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode &&
+                value.kind != Kind::SortedSet && value.kind != Kind::SortedSetReverse &&
+                value.kind != Kind::SortedSetStringEnum &&
                 !root_bind::heap_array(value.kind)) {
                 site.error(5, "generation requires a heap-backed object");
             }
@@ -7249,6 +8025,12 @@ private:
                 for (size_t i = 0; i < args.size(); ++i) mixed_item(items, tag, i, &args[i], site);
                 return make_value_tuple(items, site, tag);
             }
+            if (op == ValueTupleOp::Ctor && linq_setops::tuple_type(call.owner)) {
+                if (args.size() != 2) site.error(3, "invalid linq pair tuple constructor");
+                items[0] = static_cast<int32_t>(args[0].bits);
+                items[1] = static_cast<int32_t>(args[1].bits);
+                return make_value_tuple(items, site, call.owner.token);
+            }
             for (size_t i = 0; i < args.size(); ++i) {
                 if (op == ValueTupleOp::Ctor && i == 7) {
                     const auto rest = tuple_data(args[i], site);
@@ -7313,6 +8095,22 @@ private:
                 frame.stack.push_back(receiver);
             } else {
                 site.error(3, "invalid mixed tuple field access");
+            }
+            return;
+        }
+        if (linq_setops::tuple_type(field.owner)) {
+            auto& cell = receiver.kind == Kind::ValueTupleAddress ? slot(receiver, site) : receiver;
+            auto items = tuple_data(cell, site);
+            if (ins.op == 0x7b) {
+                const Type ft = linq_setops::tuple_field(field.owner, index);
+                frame.stack.push_back(ft == Type{Kind::String}
+                    ? Value{static_cast<uint32_t>(items.at(index)), Kind::String}
+                    : Value::number(items.at(index)));
+            } else if (ins.op == 0x7d && receiver.kind == Kind::ValueTupleAddress && !receiver.read_only) {
+                items.at(index) = static_cast<int32_t>(value.bits);
+                cell = make_value_tuple(items, site, field.owner.token);
+            } else {
+                site.error(3, "invalid linq pair tuple field access");
             }
             return;
         }
@@ -11860,6 +12658,7 @@ private:
     std::map<uint32_t, Value> boxed_segments_;
     std::map<uint32_t, uint32_t> boxed_array_decimals_;
     std::map<uint32_t, uint32_t> boxed_enums_;
+    std::map<std::pair<Kind, uint32_t>, uint32_t> enum_arrays_;
 
     Value boxed_enum_value(Type type, Kind kind, Value value, Location site) {
         if (type.kind == Kind::NullableNumeric) {
@@ -12504,6 +13303,8 @@ private:
 #include "vm/typed/task_timers.inc"
 #include "vm/typed/task_work.inc"
 #include "vm/typed/linked_thread_pool_run.inc"
+#include "vm/typed/linked_interlocked_run.inc"
+#include "vm/typed/linked_lock_execute.inc"
 #include "vm/typed/task_each.inc"
 #include "vm/typed/task_observer.inc"
 #include "vm/typed/deferred_execution.inc"
@@ -13456,6 +14257,206 @@ private:
 
 #include "vm/typed/generic_number_execute.inc"
 #include "vm/typed/wide_execute.inc"
+    Value store_linked_big(LinkedBigInteger::BigVal v, Location site) {
+        if (v.sign == 0 && v.bits_ref == 0) return {0, Kind::BigValue};
+        if (linked_big_values_.size() >= 0x7fffffffu) site.error(7, "BigInteger value handle limit");
+        linked_big_values_.push_back(v);
+        return {0x80000000u | static_cast<uint32_t>(linked_big_values_.size()), Kind::BigValue};
+    }
+
+    LinkedBigInteger::BigVal big_int_to_linked_big(const big_integer::Int& n) {
+        if (n.zero()) return {0, 0};
+        if (n.words.size() == 1 && n.words[0] <= 0x7fffffffu) {
+            const int32_t mag = static_cast<int32_t>(n.words[0]);
+            return {n.negative ? -mag : mag, 0};
+        }
+        const uint32_t arr = storage_.array(static_cast<int32_t>(n.words.size()));
+        for (size_t i = 0; i < n.words.size(); ++i)
+            storage_.set_element(arr, static_cast<int32_t>(i), static_cast<int32_t>(n.words[i]));
+        return {n.negative ? -1 : 1, arr};
+    }
+
+    LinkedBigInteger::BigVal read_linked_big(uint32_t handle) {
+        if (handle == 0) return {0, 0};
+        if (handle & 0x80000000u) return linked_big_values_.at((handle & 0x7fffffffu) - 1u);
+        return big_int_to_linked_big(big_values_.get(handle));
+    }
+
+    void linked_big_integer_call(Frame& frame, const Instruction& ins, Location site,
+                                 const Call& bound, Value receiver, const std::vector<Value>& args) {
+        const auto* graph = plan_.dependencies
+            ? plan_.dependencies->big_integer(*plan_.image, bound.method, ins.constraint) : nullptr;
+        const bool is_ctor = big_integer::constructor(bound);
+        if (!graph || !graph->matches(bound, bound.method) || ins.tail ||
+            (ins.constraint ? ins.op != 0x6f : (ins.op != 0x28 && !(ins.op == 0x73 && is_ctor))) ||
+            bound.id >= std::size(big_integer::members))
+            site.error(3, "invalid linked BigInteger dispatch");
+        if (frames_.size() >= depth_ || !remaining_) site.error(7, "BigInteger call depth or fuel limit");
+        if (!state_.arrays) site.error(3, "missing BigInteger static scope");
+        const auto& spec = big_integer::members[bound.id];
+        if (args.size() != spec.args.size()) site.error(3, "invalid BigInteger argument count");
+
+        LinkedBigInteger::BigVal recv_val{};
+        const LinkedBigInteger::BigVal* recv_ptr = nullptr;
+        if (spec.instance) {
+            if (!is_ctor) {
+                if (receiver.kind != Kind::BigAddress || !receiver.frame)
+                    site.error(3, "invalid BigInteger receiver");
+                recv_val = read_linked_big(slot(receiver, site).bits);
+            } else if (ins.op == 0x28) {
+                if (receiver.kind != Kind::BigAddress || receiver.read_only || !receiver.frame)
+                    site.error(3, "invalid BigInteger constructor target");
+            }
+            recv_ptr = &recv_val;
+        }
+
+        std::vector<LinkedBigInteger::Input> inputs;
+        inputs.reserve(args.size());
+        for (size_t i = 0; i < args.size(); ++i) {
+            const char code = spec.args[i];
+            const auto& v = args[i];
+            LinkedBigInteger::Input in{};
+            if (code == '&') {
+                if (v.kind != Kind::BigAddress || v.read_only || !v.frame)
+                    site.error(3, "invalid BigInteger out parameter");
+                inputs.push_back(in);
+                continue;
+            }
+            if (code == '!') {
+                if (v.kind != Kind::ByRef || v.read_only)
+                    site.error(3, "invalid BigInteger int out parameter");
+                inputs.push_back(in);
+                continue;
+            }
+            if (code == 'B') {
+                if (v.kind != Kind::BigValue) site.error(3, "invalid BigInteger argument");
+                in.tag = LinkedBigInteger::Input::Tag::Big;
+                in.big = read_linked_big(v.bits);
+            } else if (code == 'a') {
+                if (v.kind != Kind::ByteArray && (v.kind != Kind::Null || v.bits))
+                    site.error(3, "invalid BigInteger byte[] argument");
+                in.tag = LinkedBigInteger::Input::Tag::ByteArray;
+                in.id = v.bits;
+            } else if (code == 'r' || code == 'w') {
+                const Kind expected = code == 'r' ? Kind::ReadOnlyByteSpan : Kind::ByteSpan;
+                if (v.kind != expected) site.error(3, "invalid BigInteger byte span argument");
+                if (code == 'w' && v.read_only) site.error(3, "readonly BigInteger destination span");
+                if (v.stack_backed) {
+                    const auto limit = blocks_.size(v.bits);
+                    if (v.index > limit || v.count > limit - v.index)
+                        site.error(3, "invalid stack byte span bounds");
+                } else if (v.bits) {
+                    const auto limit = bytes_.size(v.bits);
+                    if (v.index > limit || v.count > limit - v.index)
+                        site.error(3, "invalid byte span bounds");
+                } else if (v.index || v.count) {
+                    site.error(3, "invalid empty byte span");
+                }
+                in.tag = LinkedBigInteger::Input::Tag::ByteSpan;
+                in.id = v.bits;
+                in.index = v.index;
+                in.count = v.count;
+                in.stack_backed = v.stack_backed;
+            } else if (code == 'o') {
+                if (!v.bits) {
+                    in.tag = LinkedBigInteger::Input::Tag::NullObject;
+                } else if (v.kind == Kind::Object && storage_.boxed(v.bits, Kind::BigValue)) {
+                    in.tag = LinkedBigInteger::Input::Tag::BoxedBig;
+                    in.big = big_int_to_linked_big(big_integer_box_value(v.bits));
+                } else {
+                    in.tag = LinkedBigInteger::Input::Tag::OtherObject;
+                }
+            } else if (code == 'l' || code == 'q' || code == 'n' || code == 'U') {
+                in.tag = LinkedBigInteger::Input::Tag::I64;
+                in.u64 = v.numeric().bits;
+            } else {
+                in.tag = LinkedBigInteger::Input::Tag::I32;
+                in.u64 = static_cast<uint64_t>(v.bits);
+            }
+            inputs.push_back(in);
+        }
+
+        interp::Options options;
+        options.budget = remaining_;
+        options.max_depth = depth_ - static_cast<uint32_t>(frames_.size());
+        LinkedBigInteger::Trace* events = nullptr;
+#ifdef NOVACLR_BCL_AUDIT
+        LinkedBigInteger::Trace captured;
+        events = &captured;
+        linked_event(frame, ins, graph->image(), graph->target(), "enter");
+#endif
+        auto res = graph->execute(*state_.arrays, storage_, bytes_, blocks_, min_int_bits_ref_,
+                                  recv_ptr, inputs, options, events);
+        const auto& outcome = res.execution;
+        remaining_ -= outcome.steps;
+#ifdef NOVACLR_BCL_AUDIT
+        for (const auto& ev : captured) {
+            const auto offset = ev.site ? (ev.site->il + (ev.site->constraint ? 6u : 0u)) : 0u;
+            const auto operand = (ev.site && std::string_view(ev.kind) != "throw") ? ev.site->operand : 0u;
+            priority_linked(ev.caller_image->sha256.data(), ev.caller->token, offset, operand,
+                            ev.callee_image->sha256.data(), ev.callee->token,
+                            ev.callee->type.c_str(), ev.callee->name.c_str(), ev.kind);
+        }
+        linked_event(frame, ins, graph->image(), graph->target(), outcome.status ? "unwind" : "return");
+        priority_trace(graph->target().type.c_str(), graph->target().name.c_str(),
+                       frame.function->method->token, ins.il + (ins.constraint ? 6u : 0u),
+                       outcome.status ? 0x20001u : 0x20000u, graph->target().token);
+#endif
+        if (outcome.status == 6) {
+            const auto id = exception_id(outcome.reason, site);
+            auto& record = exception_types_.at(id - 1);
+            if (!res.parameter.empty()) record.parameter = strings_.create(res.parameter);
+            if (!res.message.empty()) record.original = strings_.create(res.message);
+            uint32_t suffix = 0;
+            if (res.has_actual_i32) {
+                record.actual = {storage_.box(res.actual_i32, Kind::I32), Kind::Object};
+                suffix = integer_text(strings_, static_cast<uint32_t>(res.actual_i32));
+            }
+            if (record.parameter || record.original || suffix) {
+                record.arity = suffix ? 3 : record.parameter ? (record.original ? 2 : 1) : 1;
+                record.message = exception_text(strings_, outcome.reason, record.original, record.parameter, suffix);
+            }
+            if (res.hresult) record.hresult = static_cast<uint32_t>(res.hresult);
+            throw Raised{{6, outcome.method ? outcome.method->token : graph->target().token,
+                          outcome.il_offset, outcome.reason,
+                          outcome.image ? outcome.image : &graph->image(),
+                          plan_.image, frame.function->method->token, ins.il}, id};
+        }
+        if (outcome.status) {
+            throw ir::Error{outcome.status,
+                            outcome.method ? outcome.method->token : graph->target().token,
+                            outcome.il_offset, outcome.reason,
+                            outcome.image ? outcome.image : &graph->image(),
+                            plan_.image, frame.function->method->token, ins.il};
+        }
+        if (res.has_out_big && spec.result != 'P') {
+            for (size_t i = 0; i < spec.args.size(); ++i)
+                if (spec.args[i] == '&') big_integer_write(args[i], store_linked_big(res.out_big, site), site);
+        }
+        if (res.has_out_i32) {
+            for (size_t i = 0; i < spec.args.size(); ++i)
+                if (spec.args[i] == '!') write(args[i], Value::number(res.out_i32), site);
+        }
+        if (is_ctor) {
+            const auto val = store_linked_big(res.big, site);
+            if (ins.op == 0x73) frame.stack.push_back(val);
+            else big_integer_write(receiver, val, site);
+        } else if (spec.result == 'B') {
+            frame.stack.push_back(store_linked_big(res.big, site));
+        } else if (spec.result == 'P') {
+            if (native_pairs_.size() >= 65536) site.error(7, "integer pair storage limit");
+            native_pairs_.push_back({store_linked_big(res.big, site).numeric(),
+                                     store_linked_big(res.out_big, site).numeric()});
+            frame.stack.push_back({static_cast<uint32_t>(native_pairs_.size()), Kind::NativePair});
+        } else if (spec.result == 'a') {
+            frame.stack.push_back({res.byte_array, Kind::ByteArray});
+        } else if (spec.result == 'l' || spec.result == 'q') {
+            frame.stack.push_back(Value::from({Kind::I64, res.scalar}));
+        } else if (spec.result != 'v') {
+            frame.stack.push_back(Value::number(static_cast<int32_t>(static_cast<uint32_t>(res.scalar))));
+        }
+    }
+
 #include "vm/typed/big_integer_execute.inc"
 
 #include "vm/typed/complex_execute.inc"
@@ -13521,6 +14522,15 @@ private:
     Value method_metadata(Value value, Location site) const {
         if (const auto* instance = local_method_instance(value, site)) value.bits = instance->definition;
         return value;
+    }
+
+    // GetType and ldtoken share the reflected identity. Preserve its caller-side
+    // projection so type relations do not depend on which instruction ran first.
+    uint32_t imported_runtime_type(uint32_t token) {
+        const auto id = member_queries_.imported(plan_, token);
+        if ((token >> 24) == 1 && plan_.classes.count(token))
+            imported_runtime_types_[id] = token;
+        return id;
     }
 
     Value builtin(const Call& call, Value receiver, const std::vector<Value>& args, Location site) {
@@ -13724,6 +14734,11 @@ private:
             }
             if (call.owner == io_record::stream_reader || call.owner == io_record::stream_writer ||
                 io_record::TextStreams::is_text(receiver.bits)) {
+                if (io_record::TextStreams::is_text(receiver.bits) && plan_.dependencies && plan_.image) {
+                    if (const auto* st = plan_.dependencies->stream_text(*plan_.image, call.method)) {
+                        return invoke_linked_stream_text(*st, call, receiver, args, 0x6fu, site);
+                    }
+                }
                 return Value::from(text_streams_.invoke(call, memory_streams_, bytes_, strings_, builders_,
                                                         chars_, decimals_, receiver.bits, args));
             }
@@ -14656,80 +15671,7 @@ private:
             if (op >= Op::Enter && op <= Op::Wait) {
 #include "vm/typed/monitor_access.inc"
             }
-            const auto tag = call.id >> 8;
-            if (op == Op::Fence || op == Op::ReadFence || op == Op::WriteFence) {
-                std::atomic_thread_fence(std::memory_order_seq_cst);
-                return {};
-            }
-            const auto address = args.at(0);
-            if (address.read_only || (address.kind == Kind::NativeAddress && !address.frame))
-                site.error(3, "invalid atomic address");
-            // The lock covers the complete operation. No callbacks, suspension
-            // or managed allocation can occur between these two accesses.
-            const std::lock_guard<std::mutex> guard(atomic_access_lock());
-            if (tag == 0x0e || tag == 0x1c) {
-                // Reference slots retain their complete GC-visible value. The
-                // numeric payload alone cannot identify a managed reference.
-                const auto replace = [&](Value previous) {
-                    return op == Op::Store || op == Op::Exchange ||
-                           (op == Op::CompareExchange && object_equal(previous, args.at(2), true));
-                };
-                if (address.field && call.signature.result.kind == Kind::Delegate) {
-                    // The other operands may have collected the heap or replaced
-                    // this field. Read the current slot only after taking the lock.
-                    const auto& field = plan_.fields.at(address.field);
-                    const auto kind = field.is_static ? Kind::StaticReferenceAddress : Kind::ReferenceAddress;
-                    if (address.kind != kind || address.frame || address.stack_backed || field.read_only ||
-                        field.type != call.signature.result)
-                        site.error(3, "invalid atomic delegate field");
-                    const auto previous = field.is_static
-                        ? load_static_reference(address.bits, Kind::Delegate)
-                        : Value{storage_.read(address.bits, address.field), Kind::Delegate};
-                    if (replace(previous)) {
-                        if (field.is_static) statics_[address.bits] = checked_static_reference(args.at(1), site);
-                        else storage_.write(address.bits, address.field, args.at(1).bits);
-                    }
-                    return previous;
-                }
-                if (address.kind != Kind::ReferenceAddress || !address.frame || address.stack_backed)
-                    site.error(3, "invalid atomic reference address");
-                auto& destination = slot(address, site);
-                const auto previous = destination;
-                if (replace(previous)) destination = args.at(1);
-                return op == Op::Store ? Value{} : previous;
-            }
-            const auto old = read(address, site);
-            if (op == Op::Read || op == Op::Load) return old;
-            const auto normalize = [tag](Value v) {
-                if (tag == 2 || tag == 5) v.bits &= 0xffu;
-                if (tag == 4) v.bits = ((v.bits & 0xffu) ^ 0x80u) - 0x80u;
-                if (tag == 6) v.bits = ((v.bits & 0xffffu) ^ 0x8000u) - 0x8000u;
-                if (tag == 3 || tag == 7) v.bits &= 0xffffu;
-                return v;
-            };
-            const auto bits_of = [](Value v) {
-                return v.kind == Kind::I32 || v.kind == Kind::F32 ? uint64_t{v.bits} : v.numeric().bits;
-            };
-            const auto before = bits_of(old);
-            if (op == Op::Exchange || op == Op::CompareExchange || op == Op::Store) {
-                // Floating-point comparison is bitwise, including NaN and -0.
-                if (op != Op::CompareExchange || before == bits_of(normalize(args.at(2))))
-                    write(address, normalize(args.at(1)), site);
-                return op == Op::Store ? Value{} : old;
-            }
-            uint64_t after = before;
-            switch (op) {
-            case Op::Add: after += args.at(1).numeric().bits; break;
-            case Op::Increment: ++after; break;
-            case Op::Decrement: --after; break;
-            case Op::And: after &= args.at(1).numeric().bits; break;
-            case Op::Or: after |= args.at(1).numeric().bits; break;
-            default: site.error(3, "invalid atomic operation");
-            }
-            const auto updated = old.kind == Kind::I32 ? Value{static_cast<uint32_t>(after)}
-                                                       : Value::from({Kind::I64, after});
-            write(address, updated, site);
-            return op == Op::And || op == Op::Or ? old : updated;
+            return atomic_standalone(call, args, site);
         }
         case Builtin::RegexMember: return regex_operation(call, receiver, args, site);
         case Builtin::SqlBuffer:
@@ -14906,6 +15848,7 @@ private:
         case Builtin::SpanOperation: return span_operation(call, receiver, args, site);
         case Builtin::TaskSpan: return task_span(call, receiver, args, site);
         case Builtin::InlineArray: return inline_array(call, args, site);
+        case Builtin::UserInlineArray: return inline_array_op(call, args, site);
         case Builtin::VectorOp:
             try {
                 if (GeometryBridge::handles(call.id) && call.signature.instance)
@@ -15069,6 +16012,8 @@ private:
             case Kind::Delegate: type = delegates_.type(receiver.bits); break;
             default: site.error(5, "unsupported runtime type identity");
             }
+            if ((type >> 24) == 1 && plan_.classes.count(type) && plan_.dependencies)
+                type = imported_runtime_type(type);
             return {type, Kind::RuntimeType};
         }
         case Builtin::ObjectMemberwiseClone: {
@@ -15335,7 +16280,12 @@ private:
                 if (property == properties::Id::Subclass && !right.bits) site.error(6, "System.ArgumentNullException");
                 if (byref || member_query::byref_element(right.bits))
                     return Value::number(property != properties::Id::Subclass && receiver.bits == right.bits);
-                const auto flag = core_classes_.relation(plan_, property, receiver.bits, right.bits);
+                const auto normalize_imported = [&](uint32_t id) {
+                    const auto found = imported_runtime_types_.find(id);
+                    return found != imported_runtime_types_.end() ? found->second : id;
+                };
+                const auto flag = core_classes_.relation(plan_, property, normalize_imported(receiver.bits),
+                                                         normalize_imported(right.bits));
                 if (flag < 0) site.error(5, "unprojected runtime type relation");
                 return Value::number(flag);
             }
@@ -15614,7 +16564,8 @@ private:
                 !plan_.delegate_signatures.count(args[0].bits) &&
                 !plan_.literal_types.count(args[0].bits) &&
                 !(plan_.types.count(args[0].bits) && dynamic_target(plan_.types.at(args[0].bits))) &&
-                ((args[0].bits >> 24) != 2 || !plan_.classes.count(args[0].bits))) {
+                (((args[0].bits >> 24) != 2 && (args[0].bits >> 24) != 1 && (args[0].bits >> 24) != 27) ||
+                 !plan_.classes.count(args[0].bits))) {
                 site.error(5, "unsupported type handle");
             }
             return {args[0].bits, Kind::RuntimeType};
@@ -16010,6 +16961,55 @@ private:
                 if (call.builtin == Builtin::ArrayExtension &&
                     (call.owner.kind == Kind::StructArray || receiver.kind == Kind::StructArray)) {
                     return Value::from(struct_matrices_.invoke(values_, call, receiver.bits, input));
+                }
+                if (call.builtin == Builtin::ArrayExtension && enum_array_kind(receiver.kind) &&
+                    (receiver.kind != Kind::Array || enum_arrays_.count({receiver.kind, receiver.bits}))) {
+                    const auto aop = static_cast<ArrayOp>(call.id);
+                    const auto* shape = array_identity(static_cast<uint32_t>(receiver.kind));
+                    if (shape && (aop == ArrayOp::Length || aop == ArrayOp::LongLength || aop == ArrayOp::Rank ||
+                                  aop == ArrayOp::GetLength || aop == ArrayOp::GetLongLength ||
+                                  aop == ArrayOp::LowerBound || aop == ArrayOp::UpperBound ||
+                                  aop == ArrayOp::GetValue)) {
+                        site.nonnull(receiver);
+                        const uint8_t tag = shape->element;
+                        const uint32_t len = tag < 6 ? bytes_.size(receiver.bits) :
+                                             tag < 8 ? chars_.size(receiver.bits) :
+                                             tag < 10 ? static_cast<uint32_t>(storage_.length(receiver.bits)) :
+                                                        array_views_.long_length(receiver.bits);
+                        if (aop == ArrayOp::Rank) return Value::number(1);
+                        if (aop == ArrayOp::Length) return {len};
+                        if (aop == ArrayOp::LongLength) return Value::from({Kind::I64, len});
+                        if (aop == ArrayOp::GetLength || aop == ArrayOp::GetLongLength ||
+                            aop == ArrayOp::LowerBound || aop == ArrayOp::UpperBound) {
+                            if (input.empty() || input[0].bits != 0)
+                                site.error(6, "System.IndexOutOfRangeException");
+                            if (aop == ArrayOp::LowerBound) return Value::number(0);
+                            if (aop == ArrayOp::UpperBound) return Value::number(static_cast<int32_t>(len) - 1);
+                            if (aop == ArrayOp::GetLongLength) return Value::from({Kind::I64, len});
+                            return {len};
+                        }
+                        if (aop == ArrayOp::GetValue && input.size() == 1) {
+                            const int64_t idx = input[0].kind == Kind::I64 ? static_cast<int64_t>(input[0].bits)
+                                                                            : static_cast<int32_t>(input[0].bits);
+                            if (idx < 0 || static_cast<uint64_t>(idx) >= len)
+                                site.error(6, "System.IndexOutOfRangeException");
+                            const uint32_t ui = static_cast<uint32_t>(idx);
+                            const uint64_t raw = tag < 6 ? static_cast<uint64_t>(bytes_.read(receiver.bits, ui)) :
+                                                 tag < 8 ? static_cast<uint64_t>(chars_.read(receiver.bits, ui)) :
+                                                 tag < 10 ? static_cast<uint64_t>(static_cast<uint32_t>(
+                                                                storage_.element(receiver.bits, static_cast<int32_t>(ui)))) :
+                                                            array_views_.read_long(receiver.bits, ui);
+                            const Kind ek = shape->element_kind;
+                            const uint32_t bid = boxable(ek)
+                                ? storage_.box(interp::signed_bits(static_cast<uint32_t>(raw)), ek)
+                                : storage_.box_i64(raw, ek);
+                            if (const auto eit = enum_arrays_.find({receiver.kind, receiver.bits});
+                                eit != enum_arrays_.end()) {
+                                boxed_enums_[bid] = eit->second;
+                            }
+                            return {bid, Kind::Object};
+                        }
+                    }
                 }
                 if (call.builtin == Builtin::ArrayExtension && call.id == static_cast<uint32_t>(ArrayOp::MatrixAddress)) {
                     const auto cell = array_views_.matrix_address(storage_, call, receiver.numeric(), input);
@@ -16706,13 +17706,21 @@ private:
         }
     }
 
+#include "vm/typed/linked_encoding_utf32_call.inc"
 #include "vm/typed/sequence_execute.inc"
+#define NOVACLR_LINQ_EXTRA_RUN
+#include "vm/typed/linked_linq_extra.inc"
+#undef NOVACLR_LINQ_EXTRA_RUN
+#define NOVACLR_LINQ_SETOPS_EXECUTE
+#include "vm/typed/linked_linq_setops.inc"
+#undef NOVACLR_LINQ_SETOPS_EXECUTE
 #include "vm/typed/list_range_execute.inc"
 #include "vm/typed/list_predicate_execute.inc"
 #include "vm/typed/list_span_execute.inc"
 #include "vm/typed/linked_span_transfer_bridge.inc"
 #include "vm/typed/linked_binary_bridge.inc"
 #include "vm/typed/linked_binary_io_bridge.inc"
+#include "vm/typed/linked_memory_ops_bridge.inc"
 #include "vm/typed/linked_span_order_bridge.inc"
 #include "vm/typed/linked_guid_bridge.inc"
 #include "vm/typed/linked_encoding_wide_call.inc"
@@ -16727,14 +17735,17 @@ private:
 #include "vm/typed/linked_time_format_run.inc"
 #include "vm/typed/dictionary_cursor_execute.inc"
 #include "vm/typed/optional_invoke.inc"
+#include "vm/typed/linked_semaphore_slim.inc"
 #include "vm/typed/dictionary_lookup_execute.inc"
 #include "vm/typed/dictionary_mutation_execute.inc"
 #include "vm/typed/linked_hash_set_execute.inc"
 #include "vm/typed/linked_linked_list_execute.inc"
 #include "vm/typed/manifest_call.inc"
 #include "vm/typed/linked_string_slice_call.inc"
+#include "vm/typed/linked_string_casing_call.inc"
 #include "vm/typed/linked_bit_array_call.inc"
 #include "vm/typed/linked_convert_base64_call.inc"
+#include "vm/typed/linked_math_helpers_call.inc"
 #include "vm/typed/linked_path_call.inc"
 #include "vm/typed/linked_encoding_call.inc"
 #include "vm/typed/linked_uri_call.inc"
@@ -16746,6 +17757,8 @@ private:
 #include "vm/typed/linked_version_call.inc"
 #include "vm/typed/linked_sha_hash_call.inc"
 #include "vm/typed/linked_hmac_hash_call.inc"
+#include "vm/typed/linked_enum_parse_call.inc"
+#include "vm/typed/linked_string_format_call.inc"
 
     struct LocalCall {
         uint32_t method;
@@ -17030,8 +18043,7 @@ private:
         if (const auto target = DictionaryLookup::entry(bound);
             target != DictionaryLookup::Size && plan_.dependencies) {
             if (const auto* graph = plan_.dependencies->dictionary_lookup()) {
-                dictionary_lookup_call(frame, ins, bound, site, *graph, target);
-                return std::nullopt;
+                if (dictionary_lookup_call(frame, ins, bound, site, *graph, target)) return std::nullopt;
             }
         }
         if (const auto target = DictionaryMutation::entry(bound);
@@ -17040,6 +18052,18 @@ private:
             const auto* lookup = plan_.dependencies->dictionary_lookup();
             if (graph && lookup) {
                 dictionary_mutation_call(frame, ins, bound, site, *graph, *lookup, target);
+                return std::nullopt;
+            }
+        }
+        if (plan_.dependencies && plan_.dependencies->semaphore_slim()) {
+            if (LinkedSemaphoreSlim::candidate(bound) &&
+                linked_semaphore_call(frame, ins, bound, site, false)) {
+                return std::nullopt;
+            }
+            if (bound.builtin == Builtin::Observer && ins.op == 0x6f && !ins.constraint &&
+                bound.signature.parameters.empty() && bound.signature.result.kind == Kind::Void &&
+                !frame.stack.empty() && frame.stack.back().kind == Kind::SyncPrimitive &&
+                linked_semaphore_call(frame, ins, bound, site, true)) {
                 return std::nullopt;
             }
         }
@@ -17371,6 +18395,12 @@ private:
                 return std::nullopt;
             }
         }
+        if (plan_.dependencies && LinkedStringCasing::candidate(bound)) {
+            if (const auto* graph = plan_.dependencies->string_casing(*plan_.image, ins.operand)) {
+                string_casing_call(frame, ins, bound, site, *graph);
+                return std::nullopt;
+            }
+        }
         if (plan_.dependencies && LinkedConvertBase64::candidate(bound)) {
             if (const auto* graph = plan_.dependencies->convert_base64(*plan_.image, ins.operand)) {
                 convert_base64_call(frame, ins, bound, site, *graph);
@@ -17386,6 +18416,12 @@ private:
         if (plan_.dependencies && LinkedStringOps::candidate(bound)) {
             if (const auto* graph = plan_.dependencies->string_ops(*plan_.image, ins.operand)) {
                 string_ops_call(frame, ins, bound, site, *graph);
+                return std::nullopt;
+            }
+        }
+        if (plan_.dependencies && LinkedMathHelpers::candidate(bound)) {
+            if (const auto* graph = plan_.dependencies->math_helpers(*plan_.image, ins.operand)) {
+                math_helpers_call(frame, ins, bound, site, *graph);
                 return std::nullopt;
             }
         }
@@ -17441,6 +18477,22 @@ private:
                 return std::nullopt;
             }
         }
+        if (bound.builtin == Builtin::Atomic && plan_.dependencies) {
+            const auto op = static_cast<AtomicOp>(bound.id & 0xffu);
+            if (op < AtomicOp::Enter || op > AtomicOp::Wait) {
+                // Closed generic sites are keyed by MethodSpec. Only projected calls
+                // replace the operand and retain the original token in bound.method.
+                const auto token = (ins.operand >> 24) == 0xfc ? bound.method : ins.operand;
+                if (const auto* linked = plan_.dependencies->interlocked(*plan_.image, token, bound)) {
+                    interlocked_call(frame, ins, bound, site, *linked);
+                    return std::nullopt;
+                }
+            }
+        }
+        if (bound.builtin == Builtin::LinkedLock) {
+            linked_lock_call(frame, ins, bound, site);
+            return std::nullopt;
+        }
         if (bound.builtin == Builtin::LinkedManifest) {
             manifest_call(frame, ins, bound, site);
             return std::nullopt;
@@ -17449,6 +18501,12 @@ private:
             const auto* graph = plan_.dependencies ? plan_.dependencies->path(*plan_.image, ins.operand) : nullptr;
             if (!graph) site.error(3, "unbound linked path call");
             linked_path_call(frame, ins, bound, site, *graph);
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::LinkedEnumParse) {
+            const auto* graph = plan_.dependencies ? plan_.dependencies->enum_parse(*plan_.image, ins.operand) : nullptr;
+            if (!graph) site.error(3, "unbound linked enum parse call");
+            linked_enum_parse_call(frame, ins, bound, site, *graph);
             return std::nullopt;
         }
         if (bound.builtin == Builtin::LinkedHmacHash) {
@@ -17485,6 +18543,12 @@ private:
                 if (encoding_wide_il_call(frame, ins, bound, site, *graph)) return std::nullopt;
             }
         }
+        if (bound.builtin == Builtin::LinkedStringFormat) {
+            const auto* graph = plan_.dependencies ? plan_.dependencies->string_format(*plan_.image, ins.operand) : nullptr;
+            if (!graph) site.error(3, "unbound linked string format call");
+            linked_string_format_call(frame, ins, bound, site, *graph);
+            return std::nullopt;
+        }
         // Constructor arguments must stay on the scanned stack while a
         // type initializer can call GC.Collect.
         if (construct && bound.builtin == Builtin::None) {
@@ -17497,6 +18561,11 @@ private:
                 initialize(bound.owner.token, site, 0, true);
             }
         }
+        if (plan_.dependencies && LinkedEncodingUtf32::candidate(bound)) {
+            if (const auto* graph = plan_.dependencies->encoding_utf32(*plan_.image, ins.operand)) {
+                if (encoding_utf32_il_call(frame, ins, bound, site, *graph)) return std::nullopt;
+            }
+        }
         auto args = frame.take(bound.signature.parameters.size());
         if (bound.builtin == Builtin::ModuleStatic) {
             frame.stack.push_back(invoke_module_static(bound, std::move(args), site));
@@ -17505,6 +18574,62 @@ private:
         if (bound.builtin == Builtin::AssemblyContext && args.size() == 2 &&
             bound.signature.parameters[1].kind == Kind::AssemblyContext && args[1].kind == Kind::Object) {
             args[1] = {heap_.domain.contexts.context_of_derived(args[1].bits), Kind::AssemblyContext};
+        }
+        if (plan_.dependencies && bound.builtin == Builtin::LinqArray && !frame.linked) {
+            if (const auto* graph = plan_.dependencies->linq_extra(*plan_.image, ins.operand)) {
+                linq_extra_call(frame, ins, site, *graph, args);
+                return std::nullopt;
+            }
+        }
+        if (bound.builtin == Builtin::LinqArray && linq_setops::operation(bound.id) && !bound.signature.instance) {
+            if (linq_setops::name_consumer(bound)) {
+                using Action = linq_setops::Action;
+                const auto op = linq_setops::action(bound.id);
+                const bool linked = plan_.dependencies && plan_.dependencies->linq_setops();
+                auto& source = args.at(0);
+                if (source.kind == Kind::Validation) {
+                    if (!linked) {
+                        if (op == Action::Count) {
+                            frame.stack.push_back(Value::number(validations_.name_count(source.bits, strings_)));
+                            return std::nullopt;
+                        }
+                        // Reuse the original annotation projection without the implementation image.
+                        Call projected = bound;
+                        projected.builtin = Builtin::Validation;
+                        projected.signature.parameters.front() = annotations::names;
+                        using Op = annotations::Op;
+                        projected.id = static_cast<uint32_t>(op == Action::First ? Op::NameFirst :
+                            op == Action::Last ? Op::NameLast : op == Action::FirstOrDefault ? Op::NameFirstDefault :
+                            op == Action::LastOrDefault ? Op::NameLastDefault : Op::NameAny);
+                        frame.stack.push_back(builtin(projected, {}, args, site));
+                        return std::nullopt;
+                    }
+                    const auto array = validations_.name_array(source.bits);
+                    source = {array ? array : strings_.new_array(0), Kind::StringArray};
+                } else if (source.kind == Kind::DynamicHandle && op == Action::Count) {
+                    const auto* names = dynamic_objects_.member_names_view(source.bits);
+                    if (!names) site.error(3, "invalid dynamic member-name source");
+                    const auto count = static_cast<int32_t>(names->size());
+                    if (!linked) {
+                        frame.stack.push_back(Value::number(count));
+                        return std::nullopt;
+                    }
+                    const auto array = strings_.new_array(count);
+                    for (int32_t i = 0; i < count; ++i)
+                        strings_.set_element(array, i, names->at(static_cast<size_t>(i)));
+                    source = {array, Kind::StringArray};
+                }
+            }
+            linq_setops_call(frame, ins, bound, site, {}, args);
+            return std::nullopt;
+        }
+        if (plan_.dependencies && plan_.dependencies->linq_setops()) {
+            if (linq_setops::is_int_combinator(bound) ||
+                (linq_setops::is_int_consumer(bound) && !args.empty() &&
+                 args[0].kind == Kind::IntEnumerable && (args[0].bits & linq_setops::handle_bit))) {
+                linq_setops_int_call(frame, ins, bound, site, args);
+                return std::nullopt;
+            }
         }
         if (const auto sequence = plan_.sequences.find(ins.operand); sequence != plan_.sequences.end()) {
             const auto& graph = *sequence->second;
@@ -17561,6 +18686,50 @@ private:
              bound.builtin == Builtin::Observer)) {
             const auto method = local_cursor::imported_target(plan_, bound, storage_.type(receiver.bits));
             if (method) return LocalCall{method, {receiver}, receiver};
+        }
+        if (bound.builtin == Builtin::LinqArray && linq_setops::operation(bound.id) && bound.signature.instance) {
+            // Both implementations share the same string interface MemberRef.
+            // A set or its iterator keeps its GC handle, even in an interface slot.
+            if (linq_setops::elem_code(bound.id) == linq_setops::Elem::String &&
+                (receiver.kind == Kind::SortedSet || receiver.kind == Kind::SortedSetReverse ||
+                 receiver.kind == Kind::SortedSetStringEnum)) {
+                const auto action = linq_setops::action(bound.id);
+                if (action != linq_setops::Action::GetEnumerator && action != linq_setops::Action::GetCurrent)
+                    site.error(3, "invalid SortedSet<string> interface action");
+                const uint16_t entry = action == linq_setops::Action::GetEnumerator
+                    ? LinkedSortedSet::RevGetEnumerator : LinkedSortedSet::RevGetCurrent;
+                sorted_string_interface(frame, ins, site, bound, receiver, args, entry);
+                return std::nullopt;
+            }
+            linq_setops_call(frame, ins, bound, site, receiver, args);
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::IntMap && bound.id == static_cast<uint32_t>(MapOp::BoxCursor) &&
+            // The shared IEnumerable<int> MemberRef also opens SortedSet cursors.
+            // Keep their GC handles for the original System.Collections iterator dispatch below.
+            receiver.kind != Kind::IntMap && receiver.kind != Kind::SortedSet &&
+            receiver.kind != Kind::SortedSetReverse) {
+            linq_setops_get_int_enumerator(frame, ins, site, receiver);
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::IntMap && bound.id == static_cast<uint32_t>(MapOp::Current) &&
+            receiver.kind == Kind::IntMap && (receiver.bits & linq_setops::handle_bit)) {
+            linq_setops_int_current(frame, ins, site, receiver);
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::ArrayView && bound.owner == Type{Kind::ArrayEnumerator} &&
+            (bound.id == static_cast<uint32_t>(ArrayOp::MoveNext) ||
+             bound.id == static_cast<uint32_t>(ArrayOp::Reset)) &&
+            (receiver.kind == Kind::IntMap || receiver.kind == Kind::IntEnumerable) &&
+            (receiver.bits & linq_setops::handle_bit)) {
+            linq_setops_step(frame, ins, site, receiver, bound.id == static_cast<uint32_t>(ArrayOp::Reset));
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::Observer && bound.owner == subscription &&
+            (receiver.kind == Kind::IntMap || receiver.kind == Kind::IntEnumerable) &&
+            (receiver.bits & linq_setops::handle_bit)) {
+            linq_setops_dispose(frame, ins, site, receiver);
+            return std::nullopt;
         }
         if ((bound.builtin == Builtin::ArrayCopy || bound.builtin == Builtin::ArrayClear ||
              constrained_array_copy(bound) || array_copy_to(bound) || array_dimension_method(bound)) &&
@@ -17679,6 +18848,10 @@ private:
             binary_primitive_call(frame, ins, site, bound, args);
             return std::nullopt;
         }
+        if (bound.builtin == Builtin::LinkedMemoryOps) {
+            memory_ops_call(frame, ins, site, bound, receiver, args);
+            return std::nullopt;
+        }
         if (bound.builtin == Builtin::LinkedNullable) {
             nullable_call(frame, ins, site, bound, receiver, args);
             return std::nullopt;
@@ -17694,6 +18867,45 @@ private:
         if (bound.builtin == Builtin::LinkedHashCode) {
             hash_code_call(frame, ins, site, bound, receiver, args);
             return std::nullopt;
+        }
+        if (bound.builtin == Builtin::LinkedBigInteger) {
+            linked_big_integer_call(frame, ins, site, bound, receiver, args);
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::LinkedSortedSet) {
+            sorted_set_call(frame, ins, site, bound, receiver, args);
+            return std::nullopt;
+        }
+        if ((receiver.kind == Kind::SortedSet || receiver.kind == Kind::SortedSetReverse ||
+             receiver.kind == Kind::SortedSetStringEnum) && receiver.bits) {
+            const uint32_t tag = storage_.type(receiver.bits);
+            const uint8_t elem = sorted_set_tag_element(tag);
+            if (elem && bound.builtin == Builtin::IntMap &&
+                (static_cast<MapOp>(bound.id) == MapOp::Cursor || static_cast<MapOp>(bound.id) == MapOp::BoxCursor)) {
+                const uint16_t bid = is_sorted_rev_gc_tag(tag) ? LinkedSortedSet::RevGetEnumerator
+                                                               : LinkedSortedSet::SetInterfaceGetEnumerator;
+                invoke_sorted_set_body(frame, ins, site, bound, elem, bid, false, receiver, args, false);
+                return std::nullopt;
+            }
+            if (elem && bound.builtin == Builtin::IntMap && static_cast<MapOp>(bound.id) == MapOp::Current) {
+                const bool boxed = is_sorted_boxed_enum_gc_tag(tag);
+                const uint16_t bid = boxed ? LinkedSortedSet::EnumGetCurrent : LinkedSortedSet::RevGetCurrent;
+                invoke_sorted_set_body(frame, ins, site, bound, elem, bid, false, receiver, args, boxed);
+                return std::nullopt;
+            }
+            if (elem && bound.builtin == Builtin::ArrayView &&
+                static_cast<ArrayOp>(bound.id) == ArrayOp::MoveNext) {
+                const bool boxed = is_sorted_boxed_enum_gc_tag(tag);
+                const uint16_t bid = boxed ? LinkedSortedSet::EnumMoveNext : LinkedSortedSet::RevMoveNext;
+                invoke_sorted_set_body(frame, ins, site, bound, elem, bid, false, receiver, args, boxed);
+                return std::nullopt;
+            }
+            if (elem && bound.builtin == Builtin::Observer && bound.owner == subscription) {
+                const bool boxed = is_sorted_boxed_enum_gc_tag(tag);
+                const uint16_t bid = boxed ? LinkedSortedSet::EnumDispose : LinkedSortedSet::RevDispose;
+                invoke_sorted_set_body(frame, ins, site, bound, elem, bid, false, receiver, args, boxed);
+                return std::nullopt;
+            }
         }
         if (bound.builtin == Builtin::LinkedValueAwaiter) {
             const auto* graph = plan_.dependencies ? plan_.dependencies->value_awaiter(*plan_.image, ins.operand) : nullptr;
@@ -17973,6 +19185,89 @@ private:
             frame.stack.push_back(Value::from(result));
             return std::nullopt;
         }
+        if (bound.builtin == Builtin::LinkedRuntimeInfo) {
+            const auto* rt = plan_.dependencies
+                ? plan_.dependencies->runtime_info(*plan_.image, bound.method, ins.constraint) : nullptr;
+            if (!rt || (ins.constraint != 0) != rt->constrained_object() ||
+                (ins.constraint ? (ins.op != 0x6f || ins.operand >> 24 != 0xfd)
+                                : (ins.op != 0x28 || bound.method != ins.operand)) ||
+                construct || args.size() != rt->signature().parameters.size() ||
+                args.size() > 2 || bound.owner != rt->receiver())
+                site.error(3, "invalid linked runtime info call");
+            uint32_t self_bits = 0;
+            if (rt->instance()) {
+                const auto self = slot(receiver, site);
+                if (self.kind != Kind::OSPlatform) site.error(3, "invalid OSPlatform receiver");
+                self_bits = self.bits;
+            }
+            std::array<uint32_t, 2> values{};
+            for (size_t i = 0; i < args.size(); ++i) values[i] = args[i].bits;
+            const auto arg0_kind = args.empty() ? Kind::Void : args.front().kind;
+            if (frames_.size() >= depth_ || !remaining_) site.error(7, "runtime info call depth or fuel limit");
+            const auto available = depth_ - static_cast<uint32_t>(frames_.size());
+            LinkedRuntimeInfo::Trace trace;
+            const auto resource = [&](const Module& source, uint32_t key) {
+                return linked_resource_id(source, rt->image(), key, site);
+            };
+#ifdef NOVACLR_BCL_AUDIT
+            trace = [&](const Method& caller, const Instruction& edge, const Method& callee, const char* event) {
+                const auto offset = edge.il + (edge.constraint ? 6u : 0u);
+                if (!event) {
+                    priority_trace(caller.type.c_str(), caller.name.c_str(), caller.token, offset, edge.op, edge.operand);
+                    return;
+                }
+                const auto* hash = rt->image().sha256.data();
+                priority_linked(hash, caller.token, offset, edge.operand, hash, callee.token,
+                                callee.type.c_str(), callee.name.c_str(), event);
+            };
+            auto entry_call = ins;
+            entry_call.operand = bound.method;
+            if (ins.constraint) entry_call.il += 6;
+            const auto leave = [&](bool failed) {
+                linked_event(frame, entry_call, rt->image(), rt->target(), failed ? "unwind" : "return");
+                priority_trace(rt->target().type.c_str(), rt->target().name.c_str(),
+                               frame.function->method->token, entry_call.il,
+                               failed ? 0x20001u : 0x20000u, rt->target().token);
+            };
+            linked_event(frame, entry_call, rt->image(), rt->target(), "enter");
+#endif
+            Number result{};
+            try {
+                result = rt->execute(heap_.runtime_info, strings_, self_bits, values, arg0_kind,
+                                     remaining_, available, trace, resource);
+            } catch (const LinkedRuntimeInfo::Failure& failure) {
+#ifdef NOVACLR_BCL_AUDIT
+                leave(true);
+#endif
+                auto fault = static_cast<const ir::Error&>(failure);
+                fault.caller_image = plan_.image;
+                fault.caller_token = frame.function->method->token;
+                fault.caller_il = ins.il + (ins.constraint ? 6u : 0u);
+                const auto id = exception_id(fault.reason, site);
+                auto& error = exception_types_.at(id - 1);
+                error.parameter = failure.parameter;
+                error.original = failure.message;
+                error.message = exception_text(strings_, fault.reason, error.original, error.parameter);
+                if (failure.hresult) error.hresult = failure.hresult;
+                throw Raised{fault, id};
+            } catch (const ir::Error& error) {
+#ifdef NOVACLR_BCL_AUDIT
+                leave(true);
+#endif
+                if (error.image != &rt->image() || error.caller_image) throw;
+                throw ir::Error{error.status, error.token, error.il_offset, error.reason, error.image,
+                                plan_.image, frame.function->method->token, ins.il + (ins.constraint ? 6u : 0u)};
+            }
+#ifdef NOVACLR_BCL_AUDIT
+            catch (...) {
+                leave(true);
+                throw;
+            }
+            leave(false);
+#endif
+            frame.stack.push_back(Value::from(result));
+            return std::nullopt;
+        }
         if (bound.builtin == Builtin::LinkedRandom) {
             const auto* random = plan_.dependencies ? plan_.dependencies->random_call(*plan_.image, ins.operand) : nullptr;
             if (!random || bound.method != ins.operand || bound.owner != Type{Kind::RandomValue} ||
@@ -18122,6 +19417,16 @@ private:
             frame.stack.push_back(Value::number(outcome.value));
             return std::nullopt;
         }
+        if (bound.builtin == Builtin::LinkedStreamText) {
+            const auto* st = plan_.dependencies && plan_.image
+                ? plan_.dependencies->stream_text(*plan_.image, ins.operand) : nullptr;
+            if (!st || bound.method != ins.operand || st->receiver() != bound.owner ||
+                construct != st->constructs())
+                site.error(3, "invalid linked text stream call");
+            const auto out = invoke_linked_stream_text(*st, bound, receiver, args, ins.op, site);
+            if (construct || bound.signature.result.kind != Kind::Void) frame.stack.push_back(out);
+            return std::nullopt;
+        }
         const auto* property = bound.builtin == Builtin::TypeProperty && receiver.kind == Kind::RuntimeType &&
             !member_query::imported_type(receiver.bits) && !PrivateImages::type(receiver.bits) &&
             (bound.id == static_cast<uint32_t>(properties::Id::DeclaringType) ||
@@ -18184,6 +19489,12 @@ private:
                     return create_delegate(binding, inputs, site).bits;
                 };
             } else if (query->takes_types() || query->searches()) {
+                if (query->constructor() && !PrivateImages::type(receiver.bits)) {
+                    if (!plan_.dependencies->ctor_invoke(*plan_.image, ins.operand))
+                        site.error(5, "unplanned constructor search");
+                    ctor_invoke_call(frame, ins, bound, receiver, args, site);
+                    return std::nullopt;
+                }
                 if (query->constructs_method() &&
                     (external_method(receiver) || PrivateImages::method(receiver.bits)))
                     site.error(5, "foreign generic method construction");
@@ -18353,6 +19664,10 @@ private:
                 frame.stack.push_back(query->number() ? Value::number(static_cast<int32_t>(result.value))
                                                        : Value{result.value, query->result_type().kind});
             }
+            return std::nullopt;
+        }
+        if (bound.builtin == Builtin::LinkedCtorInvoke) {
+            ctor_invoke_call(frame, ins, bound, receiver, args, site);
             return std::nullopt;
         }
         if (bound.builtin == Builtin::ImageQuery && bound.id == PropertyInvocation::operation) {
@@ -19558,6 +20873,16 @@ private:
                 }
             }
         }
+        if (bound.builtin == Builtin::IoRecord ||
+            (bound.builtin == Builtin::Observer && bound.owner == subscription)) {
+            uint32_t stream_method = 0;
+            std::vector<Value> stream_args;
+            Value stream_receiver{};
+            const auto disp = try_linked_buffered_stream(
+                frame, ins, bound, construct, receiver, args, site, stream_method, stream_args, stream_receiver);
+            if (disp == StreamDispatch::Done) return std::nullopt;
+            if (disp == StreamDispatch::Local) return LocalCall{stream_method, std::move(stream_args), stream_receiver};
+        }
         // Check before direct dispatch as well as the general builtin switch.
         if (has_frame_byte_spans_ && bound.builtin != Builtin::None)
             check_stack_bytes(bound, receiver, args, site);
@@ -19622,7 +20947,12 @@ private:
             } else if (io_record::BufferedStreams::is_buffered(receiver.bits)) {
                 buffered_streams_.close(receiver.bits, memory_streams_, bytes_);
             } else if (io_record::TextStreams::is_text(receiver.bits)) {
-                text_streams_.close(receiver.bits, memory_streams_, bytes_);
+                const auto* st = plan_.dependencies && plan_.image
+                    ? plan_.dependencies->stream_text_dispose(*plan_.image, bound.method,
+                                                              text_streams_.is_writer(receiver.bits))
+                    : nullptr;
+                if (st) (void)invoke_linked_stream_text(*st, bound, receiver, {}, ins.op, site);
+                else text_streams_.close(receiver.bits, memory_streams_, bytes_);
             } else if (io_record::ZipArchives::is_archive(receiver.bits)) {
                 zip_archives_.close(receiver.bits, memory_streams_, bytes_, strings_);
             } else if (io_record::tar::Archives::is_archive(receiver.bits)) {
@@ -19803,7 +21133,12 @@ private:
                     site.error(6, reason);
                 }
                 const auto& owner = plan_.classes.at(plan_.methods.at(method).owner);
-                if (owner.is_interface) {
+                if (receiver.kind == Kind::ReferenceAddress) {
+                    receiver = slot(receiver, site);
+                    site.nonnull(receiver);
+                    if (receiver.kind != Kind::Object || storage_.type(receiver.bits) != plan_.methods.at(method).owner)
+                        site.error(3, "constrained class receiver mismatch");
+                } else if (owner.is_interface) {
                     // A default body runs on a boxed copy. Writes through a
                     // subsequent interface call must not alias the source.
                     receiver = {values_.box(receiver.bits), Kind::BoxedStruct};
@@ -19999,6 +21334,8 @@ private:
         case Kind::SpanLineEnumerator: return Kind::TextEnumeratorAddress;
         case Kind::Memory: return Kind::MemoryAddress;
         case Kind::ReadOnlyMemory: return Kind::ReadOnlyMemoryAddress;
+        case Kind::ObjectMemory: return Kind::ObjectMemoryAddress;
+        case Kind::ReadOnlyObjectMemory: return Kind::ReadOnlyObjectMemoryAddress;
         case Kind::CharSpan: case Kind::ReadOnlyCharSpan: return Kind::CharSpanAddress;
         case Kind::ValueTaskInt: return Kind::ValueTaskAddress;
         case Kind::TaskAwaiter: return Kind::TaskAwaiterAddress;
@@ -20007,6 +21344,7 @@ private:
         case Kind::ConfiguredAwaiter: return Kind::ConfiguredAwaiterAddress;
         case Kind::IntListEnumerator: return Kind::IntListEnumeratorAddress;
         case Kind::LinkedListEnumerator: return Kind::LinkedListEnumeratorAddress;
+        case Kind::SortedSetEnumerator: return Kind::SortedSetEnumeratorAddress;
         case Kind::IntPair: return Kind::IntPairAddress;
         case Kind::ClosedPair: return Kind::ClosedPairAddress;
         case Kind::HashCode: return Kind::HashCodeAddress;
@@ -20105,7 +21443,8 @@ private:
             if (slot_value.kind == Kind::Struct) {
                 values_.copy_into(slot_value.bits, value.bits);
             } else {
-                slot_value = value.kind == Kind::ClosedPair ? kvp_clone_value(value) : value;
+                slot_value = value.kind == Kind::ClosedPair ? kvp_clone_value(value) :
+                             (value.kind == Kind::InlineBuffer && value.bits ? load(value) : value);
                 if (argument && frame.linked) {
                     const auto first = frame.function->signature.instance ? 1u : 0u;
                     slot_value = linked_value(value, frame.linked->slots.parameters.at(i - first));
@@ -20542,6 +21881,9 @@ private:
             case Builtin::DbNullField:
                 frame.stack.push_back({binding->second.id ? missing_parameter() : storage_.db_null(), Kind::Object});
                 return;
+            case Builtin::TypeEmptyTypes:
+                frame.stack.push_back(Value::from(member_queries_.type_arguments({}, field_refs_)));
+                return;
             case Builtin::MetadataField:
                 if (ins.op == 0x7f) {
                     frame.stack.push_back({binding->second.id, Kind::MetadataAddress, UINT32_MAX, 0, true});
@@ -20785,6 +22127,7 @@ private:
             const auto value = ins.op == 0x7d ? frame.pop() : Value{};
             const auto ref = frame.pop();
             const bool nested = info.type.kind == Kind::Struct;
+            const bool span_field = is_ref_struct_span(info.type.kind);
             const bool reference = info.type.kind == Kind::Object || info.type.kind == Kind::Array ||
                                    info.type.kind == Kind::String || info.type.kind == Kind::Delegate ||
                                    info.type.kind == Kind::WeakTarget || info.type.kind == Kind::ObjectArray;
@@ -20792,6 +22135,10 @@ private:
                               info.type.kind == Kind::F64;
             if (ins.op == 0x7c) {
                 const bool ro = ref.read_only || info.read_only;
+                if (span_field) {
+                    frame.stack.push_back({ref.bits, address_kind(info.type.kind), 0, 0, ro, 0, token});
+                    return;
+                }
                 if (reference) {
                     // Keep the location, not its current contents. Whole-value
                     // assignment may replace the referenced object before use.
@@ -20805,7 +22152,9 @@ private:
                 if (ref.read_only) {
                     site.error(3, "readonly struct field write");
                 }
-                if (reference) {
+                if (span_field) {
+                    write_ref_struct_span(ref.bits, token, value, site);
+                } else if (reference) {
                     write_value_reference(ref.bits, token, value, site);
                 } else if (wide) {
                     values_.write_bits(ref.bits, token, value.numeric().bits);
@@ -20814,6 +22163,8 @@ private:
                 } else {
                     values_.write_i32(ref.bits, token, value.integer());
                 }
+            } else if (span_field) {
+                frame.stack.push_back(read_ref_struct_span(ref.bits, token));
             } else if (reference) {
                 const auto loaded = values_.read_ref(ref.bits, token);
                 frame.stack.push_back({loaded.bits, loaded.kind});
@@ -20880,8 +22231,13 @@ private:
         } else if (ins.op == 0x7c) {
             const auto ref = frame.pop();
             site.nonnull(ref);
-            storage_.read(ref.bits, token); // resolve field on the actual object at address creation
-            const auto kind = info.type.kind == Kind::Delegate ? Kind::ReferenceAddress : Kind::ByRef;
+            if (info.type == Type{Kind::Object}) (void)storage_.object_field(ref.bits, token);
+            else (void)storage_.read(ref.bits, token); // resolve field on the actual object at address creation
+            const bool is_ref = info.type.kind == Kind::Delegate || info.type.kind == Kind::Object ||
+                                info.type.kind == Kind::String || info.type.kind == Kind::Array ||
+                                info.type.kind == Kind::ObjectArray || info.type.kind == Kind::StringArray;
+            const auto kind = is_ref ? Kind::ReferenceAddress
+                : info.type == Type{Kind::I32, 3} ? Kind::CharAddress : Kind::ByRef;
             frame.stack.push_back({ref.bits, kind, 0, 0, info.read_only, 0, token});
         } else if (ins.op == 0x7d) {
             auto value = frame.pop();
@@ -20904,7 +22260,9 @@ private:
             if (info.owner_instance) narrow_closed(value, info.storage_element, site);
             if (value.bits && info.type.kind == Kind::Object &&
                 value.kind != Kind::Object && value.kind != Kind::Stopwatch &&
-                value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode) {
+                value.kind != Kind::LinkedList && value.kind != Kind::LinkedListNode &&
+                value.kind != Kind::SortedSet && value.kind != Kind::SortedSetReverse &&
+                value.kind != Kind::SortedSetStringEnum) {
                 site.error(5, "non-object field representation");
             }
             if (info.type.kind == Kind::WeakTarget) {
@@ -20921,6 +22279,9 @@ private:
             if (info.type == Type{Kind::Object}) {
                 const auto item = storage_.object_field(ref.bits, token);
                 frame.stack.push_back({item.bits, item.kind});
+            } else if (sorted_set_type(info.type)) {
+                const auto id = storage_.read(ref.bits, token);
+                frame.stack.push_back({id, id ? Kind::SortedSet : Kind::Null});
             } else {
                 frame.stack.push_back({storage_.read(ref.bits, token), info.type.kind});
             }
@@ -21534,6 +22895,16 @@ private:
             }
             case 0x8c: {
                 const auto projected = plan_.types.at(operand).kind;
+                if (projected == Kind::Struct && (operand >> 24) == 0xff && pc < frame.function->code.size()) {
+                    const auto next = frame.function->code[pc].op;
+                    if (next == 0x2c || next == 0x2d || next == 0x39 || next == 0x3a) {
+                        // A closed non-nullable value is never null. Do not
+                        // materialize a box for this immediate condition.
+                        if (frame.pop().kind != Kind::Struct) site.error(3, "invalid generic null test");
+                        stack.push_back(Value::number(1));
+                        break;
+                    }
+                }
                 if (((operand >> 24) == 0xff || (operand >> 24) == 0xe4) &&
                     (projected == Kind::Object || projected == Kind::String)) {
                     // A verified closed reference already is the boxed value.
@@ -21627,7 +22998,7 @@ private:
                 if (box_kind == Kind::BigValue) {
                     const auto value = frame.pop();
                     if (value.kind != box_kind) site.error(3, "invalid BigInteger box");
-                    const auto integer = big_values_.get(value.bits);
+                    const auto integer = big_integer_read_int(value.bits);
                     stack.push_back({storage_.box_big_integer(integer.words, integer.negative), Kind::Object});
                     break;
                 }
@@ -21730,6 +23101,14 @@ private:
                     value = kvp_clone_value(value);
                     const auto ref = storage_.box_i64(target.token, box_kind);
                     boxed_pairs_[ref] = value;
+                    stack.push_back({ref, Kind::Object});
+                    break;
+                }
+                if (is_memory_kind(box_kind)) {
+                    const auto value = frame.pop();
+                    if (value.kind != box_kind) site.error(3, "invalid memory box");
+                    const auto ref = storage_.object(0);
+                    boxed_memories_[ref] = value;
                     stack.push_back({ref, Kind::Object});
                     break;
                 }
@@ -21940,6 +23319,12 @@ private:
                     stack.push_back(kvp_clone_value(boxed_pairs_.at(object.bits)));
                     break;
                 }
+                if (op == 0xa5 && is_memory_kind(target.kind)) {
+                    site.nonnull(object);
+                    if (!instance(object, target)) site.error(6, "System.InvalidCastException");
+                    stack.push_back(boxed_memories_.at(object.bits));
+                    break;
+                }
                 if (op == 0xa5 && (target.kind == Kind::NullableInt || target.kind == Kind::NullableBool)) {
                     Value result{0, target.kind};
                     if (object.bits) {
@@ -22061,6 +23446,13 @@ private:
                     slot(dest, site) = {0, Kind::TotalOrder};
                     break;
                 }
+                if (op == 0xfe15 && dest.kind == Kind::NativeAddress &&
+                    (plan_.types.at(operand).kind == Kind::Int128Bits ||
+                     plan_.types.at(operand).kind == Kind::UInt128Bits)) {
+                    if (dest.read_only || !dest.frame) site.error(3, "invalid wide integer initialization");
+                    slot(dest, site) = {0, plan_.types.at(operand).kind};
+                    break;
+                }
                 if (dest.kind == Kind::IsaAddress) {
                     if (op != 0xfe15 || !dest.frame || dest.read_only || dest.field || dest.stack_backed)
                         site.error(3, "invalid ISA initialization target");
@@ -22083,6 +23475,12 @@ private:
                 }
                 if (op == 0xfe15 && dest.kind == Kind::InlineBufferAddress) {
                     const auto type = plan_.types.at(operand);
+                    if (!inline_buffer_valid(type.token)) {
+                        auto& user = slot(dest, site);
+                        if (user.bits) clear_inline_buffer(static_cast<uint8_t>(user.high), user.bits, user.count);
+                        else user = {0, Kind::InlineBuffer};
+                        break;
+                    }
                     const uint32_t cap = type.token >> 8;
                     const uint8_t tag = static_cast<uint8_t>(type.token & 0xffu);
                     auto& buffer = slot(dest, site);
@@ -22137,6 +23535,7 @@ private:
                                      dest.kind == Kind::ArgIteratorAddress || dest.kind == Kind::ArgumentHandleAddress ||
                                      dest.kind == Kind::TextEnumeratorAddress ||
                                      dest.kind == Kind::MemoryAddress || dest.kind == Kind::ReadOnlyMemoryAddress ||
+                                     dest.kind == Kind::ObjectMemoryAddress || dest.kind == Kind::ReadOnlyObjectMemoryAddress ||
                                      dest.kind == Kind::DateOnlyAddress || dest.kind == Kind::TimeOnlyAddress ||
                                      dest.kind == Kind::DateTimeAddress || dest.kind == Kind::DateTimeOffsetAddress ||
                                      dest.kind == Kind::TimeSpanAddress ||
@@ -22168,6 +23567,7 @@ private:
                                      dest.kind == Kind::ConfiguredAwaiterAddress ||
                                      dest.kind == Kind::ConfiguredTaskAddress || dest.kind == Kind::AsyncBuilderAddress ||
                                      dest.kind == Kind::IntListEnumeratorAddress ||
+                                     dest.kind == Kind::SortedSetEnumeratorAddress ||
                                      dest.kind == Kind::LinkedListEnumeratorAddress ||
                 dest.kind == Kind::IntPairAddress || dest.kind == Kind::ClosedPairAddress || dest.kind == Kind::HashCodeAddress || dest.kind == Kind::MapCursorAddress ||
                                      dest.kind == Kind::DecimalAddress || dest.kind == Kind::NullableAddress ||
@@ -22176,7 +23576,8 @@ private:
                                      dest.kind == Kind::DelegateEnumeratorAddress || dest.kind == Kind::CharSpanAddress ||
                                      dest.kind == Kind::SpanAddress ||
                                      dest.kind == Kind::RangeSpanAddress || dest.kind == Kind::SpanSplitAddress ||
-                                     dest.kind == Kind::ObjectSpanAddress || dest.kind == Kind::StringSpanAddress ||
+                                     dest.kind == Kind::ObjectSpanAddress ||
+                                     dest.kind == Kind::StringSpanAddress ||
                                      dest.kind == Kind::ReferenceAddress)) {
                     const auto type = plan_.types.at(operand);
                     value.kind = type.kind;
@@ -22201,14 +23602,34 @@ private:
             case 0x72: stack.push_back({strings_.literal(operand), Kind::String}); break;
             case 0x74: case 0x75: {
                 auto value = frame.pop();
-                if (plan_.types.at(operand) == Type{Kind::ByteArray}) {
+                const auto target = plan_.types.at(operand);
+                if (local_enum_array(target)) {
+                    const auto eit = enum_arrays_.find({value.kind, value.bits});
+                    const bool ok = !value.bits || (value.kind == target.kind &&
+                                    (eit == enum_arrays_.end() || eit->second == target.token));
+                    if (!ok) {
+                        if (op == 0x74) site.error(6, "System.InvalidCastException");
+                        value = {0, Kind::Null};
+                    }
+                    stack.push_back(value);
+                    break;
+                }
+                if (enum_array_kind(target.kind) && !target.token && enum_array_kind(value.kind)) {
+                    const bool ok = !value.bits || value.kind == target.kind;
+                    if (!ok) {
+                        if (op == 0x74) site.error(6, "System.InvalidCastException");
+                        value = {0, Kind::Null};
+                    }
+                    stack.push_back(value);
+                    break;
+                }
+                if (target == Type{Kind::ByteArray}) {
                     const auto item = resource_arrays_.find(value.bits);
                     const bool found = value.kind == Kind::Object && item != resource_arrays_.end();
                     if (!found && value.bits && op == 0x74) site.error(6, "System.InvalidCastException");
                     stack.push_back({found ? item->second : 0, Kind::ByteArray});
                     break;
                 }
-                const auto target = plan_.types.at(operand);
                 bool matches = instance(value, target);
                 if (value.bits && target.kind == Kind::Object && (target.token >> 24) == 1) {
                     if (!dynamic_module_) dynamic_module_ = std::make_unique<Module>(*plan_.image);
@@ -22339,7 +23760,9 @@ private:
                 }
                 if (type.kind == Kind::Object && (type.token >> 24) == 1) {
                     const auto vector = imported_vector(type.token);
-                    if (vector == Type{} || !static_class_graph::supported(plan_.classes.at(type.token)))
+                    if (vector == Type{} ||
+                        (!static_class_graph::supported(plan_.classes.at(type.token)) &&
+                         !vector_reference_argument(plan_.classes, type.token)))
                         site.error(3, "invalid imported reference array");
                     stack.push_back({storage_.object_array(count, vector.token), Kind::ObjectArray});
                     break;
@@ -22612,7 +24035,12 @@ private:
                 else if (array.kind == Kind::TaskArray) task_values_.write(array.bits, index, value.bits);
                 else if (array.kind == Kind::ZoneRuleArray) date_zones_.element(array.bits, index) = static_cast<uint32_t>(value.bits);
                 else if (array.kind == Kind::SyncArray) sync_item(array, index, site) = value.bits;
-                else if (array.kind == Kind::StringArray) strings_.set_element(array.bits, index, value.bits);
+                else if (array.kind == Kind::StringArray) {
+                    const auto length = strings_.array_length(array.bits);
+                    if (index < 0 || index >= length) site.error(6, "System.IndexOutOfRangeException");
+                    if (value.bits && value.kind != Kind::String) site.error(6, "System.ArrayTypeMismatchException");
+                    strings_.set_element(array.bits, index, value.bits);
+                }
                 else if (array.kind == Kind::ObjectArray) write_object_array(array, index, value, site);
                 else if (array.kind == Kind::ExceptionArray) write_exception_array(array, index, value, site);
                 else if (array.kind == Kind::MemberArray) {
@@ -22853,8 +24281,10 @@ private:
                         stack.push_back({type.token, Kind::TypeHandle});
                         break;
                     }
-                    if (type == Type{Kind::TypeHandle, operand}) {
-                        stack.push_back({member_queries_.imported(plan_, operand), Kind::TypeHandle});
+                    if (type.kind == Kind::TypeHandle &&
+                        (type.token == operand ||
+                         ((operand >> 24) == 0xff && ((type.token >> 24) == 1 || (type.token >> 24) == 0x1b)))) {
+                        stack.push_back({imported_runtime_type(type.token), Kind::TypeHandle});
                         break;
                     }
                     if (io_record::stream_handle(type)) {
@@ -22876,6 +24306,11 @@ private:
                         (type.kind == Kind::TypeHandle && (closed_identity(type.token) || registered_type(type.token))) ||
                         (type.kind == Kind::ObjectArray && named_vector_element(type.token))) {
                         stack.push_back({type.token, Kind::TypeHandle});
+                        break;
+                    }
+                    if (type.kind == Kind::Object && type.token == operand &&
+                        ((operand >> 24) == 0x1b || (operand >> 24) == 1) && plan_.classes.count(operand)) {
+                        stack.push_back({operand, Kind::TypeHandle});
                         break;
                     }
                     if (const auto handle = struct_array_handle(type)) {
@@ -22943,6 +24378,7 @@ private:
     }
 
 #include "vm/typed/linked_execute.inc"
+#include "vm/typed/linked_ctor_invoke_call.inc"
 
     Raised thrown_object(Frame& frame, Location site) {
         const auto object = frame.pop();
@@ -23523,6 +24959,8 @@ private:
 #include "vm/typed/web_encoder_runtime.inc"
     uint32_t unicode_range_serial_ = 0;
     big_integer::Arena big_values_;
+    std::vector<LinkedBigInteger::BigVal> linked_big_values_;
+    uint32_t min_int_bits_ref_ = 0;
     DecimalValues decimals_;
     std::vector<std::vector<uint32_t>> decimal_arrays_;
     uint32_t decimal_count_ = 0;
@@ -23545,6 +24983,7 @@ private:
     std::vector<LinkedBuilderAppend::Cursor::Series> chunk_series_;
     std::vector<std::pair<uint32_t, uint32_t>> formattables_;
     Composites composites_;
+    std::map<uint32_t, LinkedStringFormat::CompositeObj> linked_composites_;
     Attributes attributes_;
     XmlSettingsValues xml_settings_;
 #include "vm/typed/resource_runtime.inc"
@@ -23555,6 +24994,11 @@ private:
     io_record::ZipArchives zip_archives_;
     io_record::TextStreams text_streams_;
     io_record::BufferedStreams buffered_streams_;
+    LinkedBufferedStream::Runtime buffered_stream_runtime_;
+    std::map<uint32_t, uint32_t> byte_weak_id_;
+    std::map<uint32_t, uint32_t> weak_to_byte_;
+    std::map<uint32_t, uint32_t> stream_weak_id_;
+    std::map<uint32_t, uint32_t> weak_to_stream_;
     io_record::BinaryStreams binary_streams_;
     json_write::Pool json_writers_;
     LinkedJsonWriter::Store linked_json_writers_;
@@ -23644,6 +25088,7 @@ private:
     std::map<uint32_t, uint32_t> weak_to_builder_;
 #include "vm/typed/meter_listener.inc"
 #include "vm/typed/activity_tags.inc"
+#include "vm/typed/linked_stream_text_bridge.inc"
 
     process_start::Records process_starts_;
     claims::Records claims_;
@@ -23663,11 +25108,13 @@ private:
     std::map<uint32_t, uint32_t> source_by_cookie_;
     FieldRefs field_refs_;
     DynamicObjects dynamic_objects_;
+    std::map<uint32_t, uint32_t> empty_dynamic_arrays_;
     std::map<uint32_t, uint32_t> dynamic_statics_;
     std::map<uint32_t, uint32_t> local_binders_;
     std::map<uint32_t, bool> checked_dynamic_types_;
     mutable std::unique_ptr<Module> dynamic_module_;
     mutable std::map<uint32_t, DelegateFamily> delegate_families_;
+    std::map<uint32_t, uint32_t> imported_runtime_types_;
     std::vector<std::vector<Value>> tuples_;
     std::vector<TupleData> value_tuples_;
     std::vector<std::array<Value, 2>> wide_pairs_;
@@ -23681,6 +25128,7 @@ private:
     std::map<uint32_t, Value> boxed_pairs_;
     std::vector<HashCodeState> hash_codes_;
     std::map<uint32_t, HashCodeState> boxed_hash_codes_;
+    std::map<uint32_t, Value> boxed_memories_;
     struct ExceptionType {
         const char* reason;
         uint32_t type;
@@ -23819,6 +25267,7 @@ private:
     std::map<uint32_t, uint32_t> data_;
     std::map<uint32_t, uint32_t> byte_data_;
     std::map<std::pair<uint32_t, uint8_t>, uint32_t> typed_data_;
+    std::vector<Value> ref_struct_spans_;
 };
 
 }  // namespace

@@ -1,0 +1,273 @@
+#nullable enable
+using System;
+using System.Globalization;
+using System.Text;
+
+public static class StringFormatLinkedCases
+{
+    private static int Hash(string? s)
+    {
+        if (s is null) return -1;
+        unchecked
+        {
+            uint h = 2166136261u;
+            for (int i = 0; i < s.Length; i++)
+                h = (h ^ s[i]) * 16777619u;
+            h = (h ^ (uint)s.Length) * 16777619u;
+            return (int)h;
+        }
+    }
+
+    private static int Mix(int a, int b)
+    {
+        unchecked { return (int)(((uint)a * 16777619u) ^ (uint)b); }
+    }
+
+    // 1. All 5 non-provider String.Format overloads (060009F8..060009FC)
+    public static int FormatNoProviderOverloads(int x)
+    {
+        int h = 17;
+        h = Mix(h, Hash(string.Format("v={0}", x)));
+        h = Mix(h, Hash(string.Format("{0}+{1}", x, "hi")));
+        h = Mix(h, Hash(string.Format("{2}|{0}|{1}", x, true, 'Z')));
+        object?[] arr = new object?[] { x, (long)x * 3L, null, "end", (uint)(x & 0xFF) };
+        h = Mix(h, Hash(string.Format("{0}:{1}:{2}:{3}:{4}", arr)));
+        ReadOnlySpan<object?> span = arr;
+        h = Mix(h, Hash(string.Format("[{4},{0},{2}]", span)));
+        ReadOnlySpan<object?> sliced = span.Slice(1, 3);
+        h = Mix(h, Hash(string.Format("slice={0}/{1}/{2}", sliced)));
+        object?[] sarr = new object?[] { "alpha", "beta" };
+        h = Mix(h, Hash(string.Format("{1}-{0}", sarr)));
+        h = Mix(h, Hash(string.Format("{0}-{1}", (ReadOnlySpan<object?>)sarr)));
+        return h;
+    }
+
+    // 2. All 5 provider String.Format overloads (060009FD..06000A01)
+    public static int FormatProviderOverloads(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        IFormatProvider nfi = NumberFormatInfo.InvariantInfo;
+        IFormatProvider? nul = null;
+        int h = 23;
+        h = Mix(h, Hash(string.Format(inv, "i={0:D4}", x & 0x7FFF)));
+        h = Mix(h, Hash(string.Format(nfi, "n={0}", x)));
+        h = Mix(h, Hash(string.Format(nul, "u={0}", x)));
+        h = Mix(h, Hash(string.Format(inv, "{0:X}|{1:x4}", x, (uint)(x & 0xFFFF))));
+        h = Mix(h, Hash(string.Format(nfi, "{0}|{1}|{2:B8}", (sbyte)(x & 0x7F), (short)(x & 0x3FF), (byte)(x & 0xFF))));
+        object?[] arr = new object?[] { x, (ulong)(uint)x, false, 'Q', null };
+        h = Mix(h, Hash(string.Format(inv, "{0:G}/{1:X}/{2}/{3}/{4}", arr)));
+        ReadOnlySpan<object?> span = arr;
+        h = Mix(h, Hash(string.Format(nfi, "{1:D6}-{0:D3}-{3}", span)));
+        return h;
+    }
+
+    // 3. Alignment, format specifiers, escapes, boxed scalars (I8/U8/I16/U16/I32/U32/I64/U64/bool/char/string/null/object)
+    public static int SpecifiersAlignmentEscapes(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        int v = x == int.MinValue ? -12345 : x;
+        int h = 31;
+        h = Mix(h, Hash(string.Format(inv, "|{0,8}|{0,-8}|{0,2}|", v & 0xFF)));
+        h = Mix(h, Hash(string.Format(inv, "|{0,10:D6}|{0,-10:X4}|{0,12:x8}|", v & 0xFFFF)));
+        h = Mix(h, Hash(string.Format(inv, "|{0:B}|{0:B8}|{0:G}|", v & 0x3F)));
+        h = Mix(h, Hash(string.Format(inv, "{{literal}}={{{0}}}=={{{{}}}}", v & 0x7F)));
+        h = Mix(h, Hash(string.Format(inv, "", (object?)v)));
+        h = Mix(h, Hash(string.Format(inv, "plain-no-holes", (object?)v)));
+        // Boxed scalars including negative signed narrow hex/binary and right-aligned char/int/long
+        object[] boxes = new object[]
+        {
+            (sbyte)-1, (byte)255, (short)-2, (ushort)65535,
+            v, (uint)v, (long)v * 1000003L, (ulong)(uint)v * 1000003UL,
+            (v & 1) == 0, (char)('A' + (v & 15)), "str", new object()
+        };
+        h = Mix(h, Hash(string.Format(inv, "{0:X},{0:B},{1:D3},{2:X},{3:x4},{4:D},{5:X8},{6:D},{7:X},{8},{9},{10},{11}", boxes)));
+        h = Mix(h, Hash(string.Format(inv, "{0,6:X}|{2,6:X}|{4,12:D}|{7,16:X}|{9,5}", boxes)));
+        h = Mix(h, Hash(string.Format(inv, "{0,6}|{1,-6}|{2,6}", (object?)null, (object?)"ab", (object?)true)));
+        return h;
+    }
+
+    // 4. CompositeFormat Parse/Format/MinimumArgumentCount (06004902..06004904) + all 5 Composite String.Format overloads (06000A03..06000A07)
+    public static int CompositeAllOverloads(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        IFormatProvider nfi = NumberFormatInfo.InvariantInfo;
+        int v = x == int.MinValue ? -77 : x;
+        int h = 41;
+
+        CompositeFormat cf0 = CompositeFormat.Parse("plain {{escaped}} only");
+        h = Mix(h, Hash(cf0.Format));
+        h = Mix(h, cf0.MinimumArgumentCount);
+        h = Mix(h, Hash(string.Format(inv, cf0, new object?[0])));
+        h = Mix(h, Hash(string.Format(inv, cf0, default(ReadOnlySpan<object?>))));
+
+        CompositeFormat cf1 = CompositeFormat.Parse("one=[{0,8:X4}] and again=[{0,-6}]");
+        h = Mix(h, Hash(cf1.Format));
+        h = Mix(h, cf1.MinimumArgumentCount);
+        h = Mix(h, Hash(string.Format(inv, cf1, v & 0xFFFF)));
+        h = Mix(h, Hash(string.Format(nfi, cf1, (long)(v & 0xFFFF))));
+        h = Mix(h, Hash(string.Format(inv, cf1, (uint)(v & 0xFFFF))));
+        h = Mix(h, Hash(string.Format(inv, cf1, (ulong)(v & 0xFFFF))));
+
+        CompositeFormat cf1Obj = CompositeFormat.Parse("obj=[{0,6}]");
+        h = Mix(h, Hash(string.Format(inv, cf1Obj, (v & 1) == 0)));
+        h = Mix(h, Hash(string.Format(inv, cf1Obj, 'K')));
+        h = Mix(h, Hash(string.Format(inv, cf1Obj, "txt")));
+        h = Mix(h, Hash(string.Format(inv, cf1Obj, (string?)null)));
+        h = Mix(h, Hash(string.Format<object?>(inv, cf1Obj, (object?)(v & 0xFF))));
+        h = Mix(h, Hash(string.Format<object?>(inv, cf1Obj, (object?)null)));
+
+        CompositeFormat cf2 = CompositeFormat.Parse("{1,-5}:{0,6:D4}");
+        h = Mix(h, cf2.MinimumArgumentCount);
+        h = Mix(h, Hash(string.Format(inv, cf2, v & 0xFFF, "tag")));
+        h = Mix(h, Hash(string.Format(inv, cf2, (ulong)(uint)(v & 0xFFF), 'M')));
+        h = Mix(h, Hash(string.Format(null, cf2, (short)(v & 0x7F), (byte)(v & 0xFF))));
+
+        CompositeFormat cf3 = CompositeFormat.Parse("{2}|{0:X2}|{1:B4}|{{ok}}");
+        h = Mix(h, cf3.MinimumArgumentCount);
+        h = Mix(h, Hash(string.Format(inv, cf3, v & 0xFF, (uint)(v & 0xF), "ok")));
+        h = Mix(h, Hash(string.Format(nfi, cf3, (sbyte)(v & 0x3F), (ushort)(v & 0xF), (v & 2) != 0)));
+        h = Mix(h, Hash(string.Format(inv, cf3, (long)(v & 0xFF), (ulong)(v & 0xF), (object?)'R')));
+
+        // >= 5 segments triggers List<Segment>.Grow inside CompositeFormat.Parse!
+        CompositeFormat cfMany = CompositeFormat.Parse("a={0},b={1:X2},c={2},d={3,6},e={4,-5},f={5:D3},g={0}");
+        h = Mix(h, Hash(cfMany.Format));
+        h = Mix(h, cfMany.MinimumArgumentCount);
+        object?[] manyArr = new object?[] { v & 0xFF, (uint)(v & 0xFF), true, "mid", '!', (long)(v & 0x3FF) };
+        h = Mix(h, Hash(string.Format(inv, cfMany, manyArr)));
+        ReadOnlySpan<object?> manySpan = manyArr;
+        h = Mix(h, Hash(string.Format(nfi, cfMany, manySpan)));
+
+        // Also 1, 2, 3 arg span cases in 06000A07 switch!
+        h = Mix(h, Hash(string.Format(inv, cf1, manySpan.Slice(0, 1))));
+        h = Mix(h, Hash(string.Format(inv, cf2, manySpan.Slice(0, 2))));
+        h = Mix(h, Hash(string.Format(inv, cf3, manySpan.Slice(0, 3))));
+        return h;
+    }
+
+    // 5. Long outputs (>256 chars) triggering ValueStringBuilder.Grow & DefaultInterpolatedStringHandler.GrowCore -> ArrayPool<char>.Shared.Rent/Return
+    public static int PooledBufferGrowth(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        string chunk = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"; // 64 chars
+        string big = string.Format(inv, "{0}-{1}-{2}-{3}-{4}-{5:D6}", new object?[] { chunk, chunk, chunk, chunk, chunk, x & 0xFFFF });
+        int h = Mix(big.Length, Hash(big));
+
+        CompositeFormat cf = CompositeFormat.Parse("{0}|{1}|{2}|{3}|{4}|{5:X8}|{6,20}");
+        string bigCf = string.Format(inv, cf, new object?[] { chunk, chunk, chunk, chunk, chunk, x & 0xFFFF, "padded" });
+        h = Mix(h, Mix(bigCf.Length, Hash(bigCf)));
+
+        // Also CompositeFormat with generic 3-arg growth > 512 chars
+        string chunk256 = big.Substring(0, 260);
+        CompositeFormat cf3 = CompositeFormat.Parse("{0}::{1}::{2,40}");
+        string big3 = string.Format(inv, cf3, chunk256, chunk256, x & 0x7FFF);
+        h = Mix(h, Mix(big3.Length, Hash(big3)));
+        return h;
+    }
+
+    // 6. Exact FormatException messages via CoreLib SR resources (String.Format + CompositeFormat)
+    public static int FormatExceptionsExact(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        int h = 53;
+        string[] badFmts = new string[]
+        {
+            "{", "}", "{0", "abc}def", "{0}}", "{}", "{a}",
+            "{0,abc}", "{0,-}", "{0:x{z}", "{1}"
+        };
+        for (int i = 0; i < badFmts.Length; i++)
+        {
+            try { h = Mix(h, Mix(7, Hash(string.Format(badFmts[i], x)))); }
+            catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        }
+        try { h = Mix(h, Mix(7, Hash(string.Format("{3}", x, 1, 2)))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        try { h = Mix(h, Mix(7, Hash(string.Format(inv, "{0:D}b}", x)))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+
+        // CompositeFormat.Parse errors
+        string[] badParse = new string[] { "{", "a}b", "{0", "{0,xyz}", "{0,-}", "{0:a{b}" };
+        for (int i = 0; i < badParse.Length; i++)
+        {
+            try { h = Mix(h, Mix(7, Hash(CompositeFormat.Parse(badParse[i]).Format))); }
+            catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        }
+
+        // CompositeFormat arg count mismatch (ValidateNumberOfArgs -> Format_IndexOutOfRange)
+        CompositeFormat cf2 = CompositeFormat.Parse("{0}-{1}");
+        CompositeFormat cf4 = CompositeFormat.Parse("{0}-{3}");
+        try { h = Mix(h, Mix(7, Hash(string.Format(inv, cf2, x)))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        try { h = Mix(h, Mix(7, Hash(string.Format(inv, cf4, x, 1, 2)))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        try { h = Mix(h, Mix(7, Hash(string.Format(inv, cf2, new object?[] { x })))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        try { h = Mix(h, Mix(7, Hash(string.Format(inv, cf2, default(ReadOnlySpan<object?>))))); }
+        catch (FormatException ex) { h = Mix(h, Mix(101, Hash(ex.Message))); }
+        return h;
+    }
+
+    // 7. Exact ArgumentNullException ParamName + Message across overloads
+    public static int ArgumentNullExceptionsExact(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        CompositeFormat cf = CompositeFormat.Parse("{0}");
+        int h = 61;
+        try { h = Mix(h, Hash(string.Format((string)null!, (object)x))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format((string)null!, (object)x, (object)1))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format((string)null!, (object)x, (object)1, (object)2))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format((string)null!, new object?[] { x }))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format("{0}", (object?[])null!))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (string)null!, (object?[])null!))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, "{0}", (object?[])null!))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (string)null!, default(ReadOnlySpan<object?>)))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(CompositeFormat.Parse(null!).Format)); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (CompositeFormat)null!, x))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (CompositeFormat)null!, x, 1))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (CompositeFormat)null!, x, 1, 2))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (CompositeFormat)null!, new object?[] { x }))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, cf, (object?[])null!))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        try { h = Mix(h, Hash(string.Format(inv, (CompositeFormat)null!, default(ReadOnlySpan<object?>)))); }
+        catch (ArgumentNullException ex) { h = Mix(h, Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message))); }
+        return h;
+    }
+
+    // 8. GC rooting across GC.Collect() and same-context recovery after faults (including fault after pool growth!)
+    public static int GcRootingAndRecovery(int x)
+    {
+        IFormatProvider inv = CultureInfo.InvariantCulture;
+        CompositeFormat cf = CompositeFormat.Parse("gc:{0:X4}|{1,-8}|{2}");
+        object?[] args = new object?[] { x & 0xFFFF, "rooted", (long)(x & 0xFF) };
+        string s1 = string.Format(inv, cf, args);
+        GC.Collect();
+        // Fault AFTER growing pooled buffer (>256 chars literal prefix followed by invalid placeholder!)
+        string prefix = new string('p', 280);
+        int fault1 = 0;
+        try { fault1 = Mix(7, Hash(string.Format(inv, prefix + "{9}", x))); }
+        catch (FormatException ex) { fault1 = Mix(101, Hash(ex.Message)); }
+        int fault2 = 0;
+        try { fault2 = Mix(7, Hash(string.Format(inv, (CompositeFormat)null!, x))); }
+        catch (ArgumentNullException ex) { fault2 = Mix(Mix(202, Hash(ex.ParamName)), Hash(ex.Message)); }
+        GC.Collect();
+        // Same-context recovery: reuse cf, args, and pooled ArrayPool<char> cleanly
+        string s2 = string.Format(inv, cf, x & 0xFFFF, "after", (long)(x & 0xFF));
+        string s3 = string.Format(inv, prefix + "{0:D4}", x & 0xFF);
+        int h = Mix(Hash(s1), Mix(fault1, fault2));
+        h = Mix(h, Mix(Hash(s2), Hash(s3)));
+        h = Mix(h, Mix(Hash(cf.Format), cf.MinimumArgumentCount));
+        return h;
+    }
+}

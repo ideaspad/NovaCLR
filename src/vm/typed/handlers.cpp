@@ -167,7 +167,8 @@ const char* core_catch(const Module& module, uint32_t token) {
         t.get(2, row, 0) != 0x102001u || t.string(t.get(2, row, 2)) != "System" ||
         module.classes.at(token).generic || module.classes.at(token).enclosing) return nullptr;
     const auto name = t.string(t.get(2, row, 1));
-    if (name != "Exception" && name != "OperationCanceledException") return nullptr;
+    if (name != "Exception" && name != "OperationCanceledException" && name != "MissingMethodException")
+        return nullptr;
     const auto* known = lookup(name);
     return known ? known->qualified : nullptr;
 }

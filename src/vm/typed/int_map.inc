@@ -189,7 +189,13 @@ uint32_t map_owner(uint32_t family, uint32_t root, Location site) {
 Value map_construct(const Call& call, const std::vector<Value>& args, Location site) {
     const auto family = call.owner.token;
     if (family > 3 && family != map_concurrent) {
-        if (!args[0].bits) site.error(6, "System.ArgumentNullException");
+        if (!args[0].bits) {
+            const auto id = exception_id("System.ArgumentNullException", site);
+            auto& error = exception_types_.at(id - 1);
+            error.parameter = strings_.create(u"dictionary");
+            error.message = exception_text(strings_, "System.ArgumentNullException", 0, error.parameter);
+            throw Raised{{6, site.token, site.il, "System.ArgumentNullException", site.image}, id};
+        }
         return {map_owner(family, maps_.at(args[0].bits - 1).root, site), Kind::IntMap};
     }
     if (!args.empty() && call.signature.parameters.back().kind == Kind::IntComparer &&

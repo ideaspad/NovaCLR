@@ -97,8 +97,9 @@ class MemberImports final {
         if ((target >> 24) != 2 || &image->image == plan.image)
             throw StorageError{5, "invalid imported member scope"};
         const auto& cls = image->classes.at(target);
-        if (cls.generic != !arguments.empty() || cls.is_interface || cls.value_type || cls.delegate ||
-            (inherited && cls.sealed)) throw StorageError{3, "invalid imported declaring type"};
+        if (cls.generic != !arguments.empty() || cls.delegate ||
+            (inherited && (cls.is_interface || cls.value_type || cls.sealed)))
+            throw StorageError{3, "invalid imported declaring type"};
         if ((cls.attributes & 7u) != 1u) throw StorageError{5, "nonpublic imported declaring type"};
         if (cls.generic) {
             metadata::TypeNode head{};

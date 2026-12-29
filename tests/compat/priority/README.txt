@@ -5,12 +5,12 @@ docs/development/DEVELOPMENT.md。$b 为启用 BUILD_TESTING 和 NOVACLR_COMPAT_
 的外部构建目录。准备 .NET SDK 10.0.403 和 Microsoft.NETCore.App 10.0.14。
 从仓库根开始，输出目录必须尚不存在。
 
-verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下 7 个文件。
+verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下 16 个文件。
 可传 --dependency <Microsoft.VisualBasic.Core.dll 完整路径> 指定安装目录。
 路径由测试宿主提供，运行库不搜索文件。缺件或重复身份不得悄悄退到已撤销的绑定。
 
-    priority_plain.exe --load Microsoft.VisualBasic.Core.dll --load System.Runtime.dll --load System.Private.CoreLib.dll --load System.Memory.dll --load System.Text.Encodings.Web.dll --load System.Text.Json.dll --load System.Collections.dll Priority.dll cases.tsv
-    priority_verify.exe --priority Priority.dll Microsoft.VisualBasic.Core.dll System.Runtime.dll System.Private.CoreLib.dll System.Memory.dll System.Text.Encodings.Web.dll System.Text.Json.dll System.Collections.dll
+    priority_plain.exe --load Microsoft.VisualBasic.Core.dll --load System.Runtime.dll --load System.Private.CoreLib.dll --load System.Memory.dll --load System.Text.Encodings.Web.dll --load System.Text.Json.dll --load System.Threading.Thread.dll --load System.Linq.Expressions.dll --load System.Diagnostics.Tracing.dll --load System.Runtime.InteropServices.dll --load System.Reflection.Metadata.dll --load System.Collections.dll --load System.Linq.dll --load System.Threading.dll --load System.Numerics.Vectors.dll --load System.Runtime.Intrinsics.dll Priority.dll cases.tsv
+    priority_verify.exe --priority Priority.dll Microsoft.VisualBasic.Core.dll System.Runtime.dll System.Private.CoreLib.dll System.Memory.dll System.Text.Encodings.Web.dll System.Text.Json.dll System.Threading.Thread.dll System.Linq.Expressions.dll System.Diagnostics.Tracing.dll System.Runtime.InteropServices.dll System.Reflection.Metadata.dll System.Collections.dll System.Linq.dll System.Threading.dll System.Numerics.Vectors.dll System.Runtime.Intrinsics.dll
 
     cmake --build $b --parallel 5 --target compat_priority priority_plain priority_verify
     $p = "$b/tests/compat/priority"
@@ -18,6 +18,17 @@ verify.py 从同一 Microsoft.NETCore.App 10.0.14 目录显式加载以下 7 个
     python -B tests/compat/priority/verify.py --native "$p/compat_priority.exe" --plain "$p/priority_plain.exe" --verifier "$p/priority_verify.exe" --output $runs
     cmake --build $b --parallel 5 --target compat_rune_roundtrip typed_storage_stale
     ctest --test-dir $b -R "^(compat_priority.*|compat_rune_roundtrip|typed_storage_stale)$" --output-on-failure
+
+System.Linq.dll 的 Sum 和 Min 调用还需两个向量转发程序集。缺少其中之一时，
+相应的托管调用必须在执行前拒绝。旧的十四件归档仍按原清单回放。
+
+复验 ContextLockCases 时复用上一步生成的 Priority.dll 和 cases.tsv。
+原六个依赖和完整清单缺少 Thread 转发程序集时都应在执行前拒绝。
+补齐转发程序集、完整加载、反序加载时，三种宿主须一致，审计须记录原版线程属性 IL。
+
+    cmake --build $b --target priority_plain compat_priority bcl_audit_host
+    python -B tests/compat/priority/verify_thread_context.py --hosts $p --fixture $runs --out "$runs-thread"
+    python -B tests/compat/typed_sdk/test_priority_browser.py
 
 单独核验 JSON 登记与同句柄补件时，$fx 指向上述实现目录。先构建同批宿主，
 然后运行原输入、无登记、部分登记、批量原位重试与 JsonSegmentCases。

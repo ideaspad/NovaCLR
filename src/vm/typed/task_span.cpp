@@ -2,6 +2,7 @@
 
 #include "vm/typed/bind_extension.h"
 #include "vm/typed/struct_field_borrow.h"
+#include "vm/typed/user_inline_array.h"
 
 namespace novaclr::vm::typed {
 namespace {
@@ -125,6 +126,133 @@ bool bind_task_inline(const Module& module, uint32_t token, Call& result) {
     if (plain) buffer |= plain_buffer;
     result = {{output, {{Kind::TaskInlineAddress, buffer}, integer}, false},
               {}, token, Builtin::TaskSpan, id};
+    return true;
+}
+
+bool bind_user_inline_array(const Module& module, uint32_t token, Call& result) {
+    using namespace user_inline_array;
+    const auto& t = module.tables;
+    const auto spec = token & 0xffffffu;
+    if (token >> 24 != 0x2b || !spec || spec > t.count(43)) return false;
+    const auto coded = t.get(43, spec, 0);
+    const auto row = coded >> 1;
+    if ((coded & 1u) || !row || row > module.image.methods.size()) return false;
+    const auto spec_blob = t.blob(t.get(43, spec, 1));
+    Shape args(module, spec_blob);
+    if (!args.take({0x0a, 2})) return false;
+    uint32_t def = 0;
+    uint8_t elem_tag = 0;
+    bool is_generic = false;
+    if (args.take({0x11})) {
+        if (!args.type_def(def)) return false;
+    } else if (args.take({0x15, 0x11})) {
+        if (!args.type_def(def) || !args.take({1})) return false;
+        is_generic = true;
+        if (!args.remaining()) return false;
+        elem_tag = module.image.bytes[spec_blob.offset + spec_blob.size - args.remaining()];
+        if (!args.take({elem_tag})) return false;
+    } else {
+        return false;
+    }
+    if (!args.remaining()) return false;
+    const uint8_t second_tag = module.image.bytes[spec_blob.offset + spec_blob.size - args.remaining()];
+    if (!args.end({second_tag})) return false;
+    Info info{};
+    if (!inspect(module, def, info)) return false;
+    if (info.generic != is_generic) return false;
+    if (!is_generic) elem_tag = info.element_tag;
+    if (second_tag != elem_tag || !supported_element_tag(elem_tag)) return false;
+
+    const auto& method = module.image.methods.at(row - 1);
+    const auto declaring = module.owners.find(method.token);
+    if (declaring == module.owners.end()) return false;
+    const auto cls = module.classes.find(declaring->second);
+    if (cls == module.classes.end() || cls->second.initializer || cls->second.generic) return false;
+    if ((method.flags & ~0x0007u) != 0x90u || method.impl_flags || method.has_sections ||
+        method.local_signature || method.max_stack < 1 || !method.il_size ||
+        method.il_offset > module.image.bytes.size() ||
+        method.il_size > module.image.bytes.size() - method.il_offset) return false;
+    const auto* il = module.image.bytes.data() + method.il_offset;
+    if (il[0] != 2 || il[method.il_size - 1] != 0x2a) return false;
+
+    const auto sig_blob = t.blob(t.get(6, row, 4));
+    const auto match_in_modreq = [](Shape& s) {
+        auto probe = s;
+        if (probe.take({0x1f}) && probe.runtime("InAttribute", "System.Runtime.InteropServices")) {
+            s.commit(probe);
+            return true;
+        }
+        return false;
+    };
+
+    user_inline_array::Op op{};
+    Type output{};
+    bool has_index = true;
+    {
+        Shape s(module, sig_blob);
+        if (s.take({0x10, 2, 2, 0x15, 0x11}) && s.runtime("ReadOnlySpan`1") &&
+            s.end({1, 0x1e, 1, 0x10, 0x1e, 0, 8})) {
+            if (method.il_size != 18 || il[11] != 3 ||
+                !helper_step(module, il + 1, Step::AsRef) ||
+                !helper_step(module, il + 6, Step::As) ||
+                !helper_step(module, il + 12, Step::ReadOnlySpan)) return false;
+            op = user_inline_array::Op::AsReadOnlySpan;
+            output = span_type(elem_tag, true);
+        } else {
+            Shape s2(module, sig_blob);
+            if (s2.take({0x10, 2, 2, 0x15, 0x11}) && s2.runtime("Span`1") &&
+                s2.end({1, 0x1e, 1, 0x10, 0x1e, 0, 8})) {
+                if (method.il_size != 13 || il[6] != 3 ||
+                    !helper_step(module, il + 1, Step::As) ||
+                    !helper_step(module, il + 7, Step::WritableSpan)) return false;
+                op = user_inline_array::Op::AsSpan;
+                output = span_type(elem_tag, false);
+            } else {
+                Shape s3(module, sig_blob);
+                const bool two_args = s3.take({0x10, 2, 2});
+                Shape s3b(module, sig_blob);
+                Shape& ref_sig = two_args ? s3 : s3b;
+                if (!two_args) {
+                    if (!ref_sig.take({0x10, 2, 1})) return false;
+                    has_index = false;
+                }
+                const bool ro_ret = match_in_modreq(ref_sig);
+                if (!ref_sig.take({0x10, 0x1e, 1, 0x10, 0x1e, 0})) return false;
+                if (two_args ? !ref_sig.end({8}) : !ref_sig.end()) return false;
+                if (two_args) {
+                    if (method.il_size == 13 && !ro_ret && il[6] == 3 &&
+                        helper_step(module, il + 1, Step::As) &&
+                        helper_step(module, il + 7, Step::Add)) {
+                        op = user_inline_array::Op::ElementRef;
+                    } else if (method.il_size == 18 && il[11] == 3 &&
+                               helper_step(module, il + 1, Step::AsRef) &&
+                               helper_step(module, il + 6, Step::As) &&
+                               helper_step(module, il + 12, Step::Add)) {
+                        op = user_inline_array::Op::ElementRefReadOnly;
+                    } else {
+                        return false;
+                    }
+                } else {
+                    if (method.il_size == 7 && !ro_ret && helper_step(module, il + 1, Step::As)) {
+                        op = user_inline_array::Op::FirstElementRef;
+                    } else if (method.il_size == 12 &&
+                               helper_step(module, il + 1, Step::AsRef) &&
+                               helper_step(module, il + 6, Step::As)) {
+                        op = user_inline_array::Op::FirstElementRefReadOnly;
+                    } else {
+                        return false;
+                    }
+                }
+                output = element_address_type(elem_tag);
+            }
+        }
+    }
+    if (output.kind == Kind::Void) return false;
+    const Type buf_addr{Kind::InlineBufferAddress, encode_token(def, elem_tag)};
+    std::vector<Type> params{buf_addr};
+    if (has_index) params.push_back(integer);
+    const uint32_t id = static_cast<uint32_t>(op) | (info.length << 8);
+    result = {{output, std::move(params), false}, {}, token, Builtin::UserInlineArray, id};
     return true;
 }
 

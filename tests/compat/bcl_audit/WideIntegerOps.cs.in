@@ -1,0 +1,355 @@
+using System;
+
+public static class Entry
+{
+    private static int Fold(Int128 v) =>
+        unchecked((int)v ^ (int)(v >> 32) * 3 ^ (int)(v >> 64) * 5 ^ (int)(v >> 96) * 7);
+
+    private static int Fold(UInt128 v) =>
+        unchecked((int)v ^ (int)(v >> 32) * 3 ^ (int)(v >> 64) * 5 ^ (int)(v >> 96) * 7);
+
+    private static int Fold(double d)
+    {
+        long bits = BitConverter.DoubleToInt64Bits(d);
+        return unchecked((int)bits ^ (int)(bits >> 32));
+    }
+
+    public static int SignedCtorAndConstants(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x, (ulong)(uint)x | 0x123456789ABCDEF0UL);
+        Int128 b = default;
+        b = new Int128(0x8000000000000001UL, (ulong)(long)x ^ 0xFEDCBA9876543210UL);
+        int h = Fold(a) ^ Fold(b) * 3;
+        h ^= Fold(Int128.Zero) * 5 ^ Fold(Int128.One) * 7 ^ Fold(Int128.NegativeOne) * 11;
+        h ^= Fold(Int128.MinValue) * 13 ^ Fold(Int128.MaxValue) * 17;
+        return h;
+    }
+
+    public static int UnsignedCtorAndConstants(int x)
+    {
+        UInt128 a = new UInt128((ulong)(uint)x, (ulong)(long)x | 0x0FEDCBA987654321UL);
+        UInt128 b = new UInt128(0xFFFFFFFFFFFFFFFEUL, (ulong)(uint)x ^ 0x0123456789ABCDEFUL);
+        int h = Fold(a) ^ Fold(b) * 3;
+        h ^= Fold(UInt128.Zero) * 5 ^ Fold(UInt128.One) * 7;
+        h ^= Fold(UInt128.MinValue) * 13 ^ Fold(UInt128.MaxValue) * 17;
+        return h;
+    }
+
+    public static int SignedArithmetic(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x ^ 0x123456789ABCDEF1UL, 0xFFFFFFFFFFFFFFF5UL + (ulong)(uint)x);
+        Int128 b = new Int128((ulong)(x < 0 ? -3L : 2L), 0x000000010000001FUL + (ulong)(uint)(x & 255));
+        Int128 sum = a + b;
+        Int128 diff = a - b;
+        Int128 prod = a * b;
+        Int128 quot = a / b;
+        Int128 rem = a % b;
+        Int128 smallQuot = a / (Int128)(x == 0 ? 7 : x);
+        Int128 inc = sum;
+        ++inc;
+        Int128 dec = diff;
+        --dec;
+        Int128 neg = -a;
+        Int128 pos = +b;
+        Int128 minWrap = Int128.MinValue - Int128.One;
+        Int128 maxWrap = Int128.MaxValue + Int128.One;
+        return unchecked(Fold(sum) + Fold(diff) * 3 + Fold(prod) * 5 + Fold(quot) * 7 + Fold(rem) * 11 +
+                         Fold(smallQuot) * 13 + Fold(inc) * 17 + Fold(dec) * 19 + Fold(neg) * 23 +
+                         Fold(pos) * 29 + Fold(minWrap) * 31 + Fold(maxWrap) * 37);
+    }
+
+    public static int UnsignedArithmetic(int x)
+    {
+        UInt128 a = new UInt128(0xFEDCBA9876543210UL ^ (ulong)(uint)x, 0xFFFFFFFFFFFFFFF5UL + (ulong)(uint)x);
+        UInt128 b = new UInt128(0x0000000000010003UL + (ulong)(uint)(x & 15), 0xFFFFFFFE0000001FUL);
+        UInt128 c = new UInt128(0UL, 0x0000000100000007UL + (ulong)(uint)(x & 31));
+        UInt128 sum = a + b;
+        UInt128 diff = a - b;
+        UInt128 prod = a * b;
+        // Multi-limb Knuth DivideSlow (both upper!=0 and upper==0, plus divisor>=dividend)
+        UInt128 q1 = a / b;
+        UInt128 r1 = a % b;
+        UInt128 q2 = a / c;
+        UInt128 r2 = a % c;
+        UInt128 q3 = b / a;
+        UInt128 q4 = a / a;
+        // Trigger DivideSlow AddDivisor / GuessTooBig path (classic Knuth corner case)
+        UInt128 knuthN = new UInt128(0x7FFFFFFF00000000UL, 0x0000000000000001UL);
+        UInt128 knuthD = new UInt128(0x0000000080000000UL, 0xFFFFFFFFFFFFFFFFUL);
+        UInt128 q5 = knuthN / knuthD;
+        UInt128 inc = sum;
+        ++inc;
+        UInt128 dec = diff;
+        --dec;
+        UInt128 neg = -a;
+        UInt128 pos = +b;
+        return unchecked(Fold(sum) + Fold(diff) * 3 + Fold(prod) * 5 + Fold(q1) * 7 + Fold(r1) * 11 +
+                         Fold(q2) * 13 + Fold(r2) * 17 + Fold(q3) * 19 + Fold(q4) * 23 + Fold(q5) * 29 +
+                         Fold(inc) * 31 + Fold(dec) * 37 + Fold(neg) * 41 + Fold(pos) * 43);
+    }
+
+    public static int SignedDivRemAndBigMul(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x ^ 0x55AA55AA55AA55AAUL, 0x1122334455667788UL);
+        Int128 b = new Int128((ulong)(x < 0 ? -5L : 3L), 0x89ABCDEF01234567UL);
+        var (q, r) = Int128.DivRem(a, b);
+        Int128 high = Int128.BigMul(a, b, out Int128 low);
+        int h = unchecked(Fold(q) + Fold(r) * 3 + Fold(high) * 5 + Fold(low) * 7);
+        try { var z = Int128.DivRem(a, Int128.Zero); h += Fold(z.Quotient); }
+        catch (DivideByZeroException) { h += 101; }
+        try { var ovf = Int128.DivRem(Int128.MinValue, Int128.NegativeOne); h += Fold(ovf.Quotient); }
+        catch (OverflowException) { h += 211; }
+        return h;
+    }
+
+    public static int UnsignedDivRemAndBigMul(int x)
+    {
+        UInt128 a = new UInt128(0xAA55AA55AA55AA55UL ^ (ulong)(uint)x, 0x8877665544332211UL);
+        UInt128 b = new UInt128(0x0000000000000007UL, 0xFEDCBA9876543210UL);
+        var (q, r) = UInt128.DivRem(a, b);
+        UInt128 high = UInt128.BigMul(a, b, out UInt128 low);
+        UInt128 maxHi = UInt128.BigMul(UInt128.MaxValue, UInt128.MaxValue, out UInt128 maxLo);
+        int h = unchecked(Fold(q) + Fold(r) * 3 + Fold(high) * 5 + Fold(low) * 7 + Fold(maxHi) * 11 + Fold(maxLo) * 13);
+        try { var z = UInt128.DivRem(a, UInt128.Zero); h += Fold(z.Quotient); }
+        catch (DivideByZeroException) { h += 103; }
+        return h;
+    }
+
+    public static int SignedCheckedAndErrors(int x)
+    {
+        int h = x;
+        Int128 a = (Int128)x << 95;
+        Int128 b = ((Int128)x << 33) + 31;
+        h = unchecked(h * 3 + Fold(checked(a / b)));
+        try { h = unchecked(h * 3 + Fold(checked(Int128.MaxValue + Int128.One))); } catch (OverflowException) { h += 1; }
+        try { h = unchecked(h * 3 + Fold(checked(Int128.MinValue - Int128.One))); } catch (OverflowException) { h += 2; }
+        try { h = unchecked(h * 3 + Fold(checked(Int128.MaxValue * (Int128)2))); } catch (OverflowException) { h += 4; }
+        try { h = unchecked(h * 3 + Fold(checked(Int128.MinValue / Int128.NegativeOne))); } catch (OverflowException) { h += 8; }
+        try { h = unchecked(h * 3 + Fold(checked(Int128.MinValue % Int128.NegativeOne))); } catch (OverflowException) { h += 16; }
+        try { Int128 m = Int128.MaxValue; h = unchecked(h * 3 + Fold(checked(++m))); } catch (OverflowException) { h += 32; }
+        try { Int128 m = Int128.MinValue; h = unchecked(h * 3 + Fold(checked(--m))); } catch (OverflowException) { h += 64; }
+        try { h = unchecked(h * 3 + Fold(checked(-Int128.MinValue))); } catch (OverflowException) { h += 128; }
+        try { h = unchecked(h * 3 + Fold(a / Int128.Zero)); } catch (DivideByZeroException) { h += 256; }
+        try { h = unchecked(h * 3 + Fold(a % Int128.Zero)); } catch (DivideByZeroException) { h += 512; }
+        try { h = unchecked(h * 3 + Fold(Int128.Abs(Int128.MinValue))); } catch (OverflowException) { h += 1024; }
+        try { h = unchecked(h * 3 + Fold(Int128.CopySign(Int128.MinValue, Int128.One))); } catch (OverflowException) { h += 2048; }
+        try { h = unchecked(h * 3 + Fold(Int128.Log2(Int128.NegativeOne))); } catch (ArgumentOutOfRangeException) { h += 4096; }
+        try { h = unchecked(h * 3 + Fold(Int128.Clamp((Int128)x, Int128.One, Int128.Zero))); } catch (ArgumentException) { h += 8192; }
+        // Non-overflowing checked ops
+        Int128 s = (Int128)x;
+        h = unchecked(h ^ Fold(checked(s + Int128.One)) ^ Fold(checked(s - Int128.One)) ^ Fold(checked(s * (Int128)3)) ^ Fold(checked(-s)));
+        return h;
+    }
+
+    public static int UnsignedCheckedAndErrors(int x)
+    {
+        int h = x;
+        UInt128 a = ((UInt128)(uint)x << 96) + 17U;
+        UInt128 b = ((UInt128)(uint)x << 33) + 31U;
+        h = unchecked(h * 3 + Fold(checked(a / b)));
+        try { h = unchecked(h * 3 + Fold(checked(UInt128.MaxValue + UInt128.One))); } catch (OverflowException) { h += 1; }
+        try { h = unchecked(h * 3 + Fold(checked(UInt128.MinValue - UInt128.One))); } catch (OverflowException) { h += 2; }
+        try { h = unchecked(h * 3 + Fold(checked(UInt128.MaxValue * (UInt128)2U))); } catch (OverflowException) { h += 4; }
+        try { UInt128 m = UInt128.MaxValue; h = unchecked(h * 3 + Fold(checked(++m))); } catch (OverflowException) { h += 8; }
+        try { UInt128 m = UInt128.MinValue; h = unchecked(h * 3 + Fold(checked(--m))); } catch (OverflowException) { h += 16; }
+        try { h = unchecked(h * 3 + Fold(checked(-UInt128.One))); } catch (OverflowException) { h += 32; }
+        try { h = unchecked(h * 3 + Fold(a / UInt128.Zero)); } catch (DivideByZeroException) { h += 64; }
+        try { h = unchecked(h * 3 + Fold(a % UInt128.Zero)); } catch (DivideByZeroException) { h += 128; }
+        try { h = unchecked(h * 3 + Fold(UInt128.Clamp(a, UInt128.One, UInt128.Zero))); } catch (ArgumentException) { h += 256; }
+        // Non-overflowing checked ops (including checked(-Zero) == Zero)
+        UInt128 u = (UInt128)(uint)x;
+        h = unchecked(h ^ Fold(checked(u + UInt128.One)) ^ Fold(checked((u + UInt128.One) - UInt128.One)) ^ Fold(checked(u * (UInt128)3U)) ^ Fold(checked(-UInt128.Zero)));
+        return h;
+    }
+
+    public static int SignedBitwiseAndShifts(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x ^ 0xA5A5A5A55A5A5A5AUL, 0xECA86421FEDCBA98UL);
+        Int128 b = new Int128(0x0123456789ABCDEFUL, (ulong)(uint)x * 0x100000001UL + 31UL);
+        int h = unchecked(Fold(a & b) + Fold(a | b) * 3 + Fold(a ^ b) * 5 + Fold(~a) * 7);
+        h = unchecked(h + Fold(a << x) * 11 + Fold(a << 0) * 13 + Fold(a << 64) * 17 + Fold(a << 95) * 19);
+        h = unchecked(h + Fold(a >> x) * 23 + Fold(a >> 0) * 29 + Fold(a >> 64) * 31 + Fold(a >> 95) * 37);
+        h = unchecked(h + Fold(a >>> x) * 41 + Fold(a >>> 64) * 43 + Fold(a >>> 95) * 47);
+        h = unchecked(h + Fold(Int128.RotateLeft(a, x + 64)) * 53 + Fold(Int128.RotateRight(a, x - 15)) * 59);
+        return h;
+    }
+
+    public static int UnsignedBitwiseAndShifts(int x)
+    {
+        UInt128 a = new UInt128((ulong)(uint)x ^ 0xA5A5A5A55A5A5A5AUL, 0xECA86421FEDCBA98UL);
+        UInt128 b = new UInt128(0x0123456789ABCDEFUL, (ulong)(uint)x * 0x100000001UL + 31UL);
+        int h = unchecked(Fold(a & b) + Fold(a | b) * 3 + Fold(a ^ b) * 5 + Fold(~a) * 7);
+        h = unchecked(h + Fold(a << x) * 11 + Fold(a << 0) * 13 + Fold(a << 64) * 17 + Fold(a << 95) * 19);
+        h = unchecked(h + Fold(a >> x) * 23 + Fold(a >> 0) * 29 + Fold(a >> 64) * 31 + Fold(a >> 95) * 37);
+        h = unchecked(h + Fold(a >>> x) * 41 + Fold(a >>> 64) * 43 + Fold(a >>> 95) * 47);
+        h = unchecked(h + Fold(UInt128.RotateLeft(a, x + 64)) * 53 + Fold(UInt128.RotateRight(a, x - 15)) * 59);
+        return h;
+    }
+
+    public static int SignedBitCountsAndMath(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x, (ulong)(uint)x << 3);
+        Int128 b = -a;
+        Int128 p = Int128.One << (x & 127);
+        Int128 pos = a & Int128.MaxValue;
+        int h = (Int128.IsEvenInteger(a) ? 1 : 0) + (Int128.IsOddInteger((Int128)x) ? 2 : 0) +
+                (Int128.IsNegative(a) ? 4 : 0) + (Int128.IsPositive(a) ? 8 : 0) +
+                (Int128.IsPow2(p) ? 16 : 0) + (Int128.IsPow2(Int128.MinValue) ? 32 : 0) +
+                (Int128.IsPow2(Int128.Zero) ? 64 : 0) + Int128.Sign(a) * 128;
+        h = unchecked(h + (int)Int128.LeadingZeroCount(a) * 3 + (int)Int128.LeadingZeroCount(Int128.Zero) * 5 +
+                      (int)Int128.TrailingZeroCount(a) * 7 + (int)Int128.TrailingZeroCount(Int128.Zero) * 11 +
+                      (int)Int128.PopCount(a) * 13 + (int)Int128.Log2(pos) * 17 + (int)Int128.Log2(Int128.Zero) * 19);
+        h = unchecked(h + Fold(Int128.Abs(a)) * 23 + Fold(Int128.CopySign((Int128)19, a)) * 29 +
+                      Fold(Int128.Min(a, b)) * 31 + Fold(Int128.Max(a, b)) * 37 +
+                      Fold(Int128.MinMagnitude(a, b)) * 41 + Fold(Int128.MaxMagnitude(a, b)) * 43 +
+                      Fold(Int128.MaxMagnitude(Int128.MinValue, b)) * 47 +
+                      Fold(Int128.Clamp(a, Int128.NegativeOne, Int128.One)) * 53);
+        return h;
+    }
+
+    public static int UnsignedBitCountsAndMath(int x)
+    {
+        UInt128 a = new UInt128((ulong)(uint)x, (ulong)(uint)x << 3);
+        UInt128 b = new UInt128(0x10UL, 0x20UL);
+        UInt128 p = UInt128.One << (x & 127);
+        int h = (UInt128.IsEvenInteger(a) ? 1 : 0) + (UInt128.IsOddInteger((UInt128)(uint)x) ? 2 : 0) +
+                (UInt128.IsPow2(p) ? 4 : 0) + (UInt128.IsPow2(UInt128.Zero) ? 8 : 0) +
+                UInt128.Sign(a) * 16 + UInt128.Sign(UInt128.Zero) * 32;
+        h = unchecked(h + (int)UInt128.LeadingZeroCount(a) * 3 + (int)UInt128.LeadingZeroCount(UInt128.Zero) * 5 +
+                      (int)UInt128.TrailingZeroCount(a) * 7 + (int)UInt128.TrailingZeroCount(UInt128.Zero) * 11 +
+                      (int)UInt128.PopCount(a) * 13 + (int)UInt128.Log2(a) * 17 + (int)UInt128.Log2(UInt128.Zero) * 19);
+        h = unchecked(h + Fold(UInt128.Min(a, b)) * 23 + Fold(UInt128.Max(a, b)) * 29 +
+                      Fold(UInt128.Clamp(a, UInt128.One, b)) * 31);
+        return h;
+    }
+
+    public static int SignedComparisonsAndBoxed(int x)
+    {
+        Int128 a = new Int128((ulong)(long)x, 0x0123456789ABCDEFUL);
+        Int128 aCopy = new Int128((ulong)(long)x, 0x0123456789ABCDEFUL);
+        Int128 swapped = new Int128(0x0123456789ABCDEFUL, (ulong)(long)x);
+        Int128 b = (Int128)x << 64;
+        object boxedA = a;
+        object boxedU = (UInt128)a;
+        GC.Collect();
+        int h = (a == aCopy ? 1 : 0) + (a != b ? 2 : 0) + (a < b ? 4 : 0) + (a <= b ? 8 : 0) +
+                (a > b ? 16 : 0) + (a >= b ? 32 : 0);
+        h += a.CompareTo(b) * 64 + b.CompareTo(a) * 128 + a.CompareTo(aCopy) * 256;
+        h += (a.Equals(aCopy) ? 512 : 0) + (a.Equals(b) ? 1024 : 0);
+        h += (a.Equals(boxedA) ? 2048 : 0) + (a.Equals(boxedU) ? 4096 : 0) + (a.Equals((object)null) ? 8192 : 0);
+        h += a.CompareTo(boxedA) * 16384 + a.CompareTo((object)null) * 32768;
+        h += (a.GetHashCode() == aCopy.GetHashCode() ? 65536 : 0);
+        h += (a.GetHashCode() == new Int128((ulong)(long)x, 0x0123456789ABCDEFUL).GetHashCode() ? 131072 : 0);
+        h += (a.GetHashCode() != swapped.GetHashCode() ? 262144 : 0);
+        try { h += a.CompareTo(boxedU); } catch (ArgumentException) { h += 524288; }
+        return h;
+    }
+
+    public static int UnsignedComparisonsAndBoxed(int x)
+    {
+        UInt128 a = new UInt128((ulong)(uint)x, 0x0123456789ABCDEFUL);
+        UInt128 aCopy = new UInt128((ulong)(uint)x, 0x0123456789ABCDEFUL);
+        UInt128 swapped = new UInt128(0x0123456789ABCDEFUL, (ulong)(uint)x);
+        UInt128 b = (UInt128)(uint)x << 64;
+        Int128 sameBits = new Int128((ulong)(uint)x, 0x0123456789ABCDEFUL);
+        object boxedA = a;
+        object boxedS = sameBits;
+        GC.Collect();
+        int h = (a == aCopy ? 1 : 0) + (a != b ? 2 : 0) + (a < b ? 4 : 0) + (a <= b ? 8 : 0) +
+                (a > b ? 16 : 0) + (a >= b ? 32 : 0);
+        h += a.CompareTo(b) * 64 + b.CompareTo(a) * 128 + a.CompareTo(aCopy) * 256;
+        h += (a.Equals(aCopy) ? 512 : 0) + (a.Equals(b) ? 1024 : 0);
+        h += (a.Equals(boxedA) ? 2048 : 0) + (a.Equals(boxedS) ? 4096 : 0) + (a.Equals((object)null) ? 8192 : 0);
+        h += a.CompareTo(boxedA) * 16384 + a.CompareTo((object)null) * 32768;
+        h += (a.GetHashCode() == aCopy.GetHashCode() ? 65536 : 0);
+        h += (a.GetHashCode() == new UInt128((ulong)(uint)x, 0x0123456789ABCDEFUL).GetHashCode() ? 131072 : 0);
+        h += (a.GetHashCode() == sameBits.GetHashCode() ? 262144 : 0);
+        h += (a.GetHashCode() != swapped.GetHashCode() ? 524288 : 0);
+        try { h += a.CompareTo(boxedS); } catch (ArgumentException) { h += 1048576; }
+        return h;
+    }
+
+    public static int IntegerAndCrossConversions(int x)
+    {
+        // All primitive integer -> Int128 (implicit)
+        Int128 s = (Int128)(sbyte)x + (Int128)(byte)x + (Int128)(char)x + (Int128)(short)x +
+                   (Int128)(ushort)x + (Int128)x + (Int128)(uint)x + (Int128)(long)x +
+                   (Int128)(ulong)(uint)x + (Int128)(nint)x + (Int128)(nuint)(uint)x;
+        // All primitive integer -> UInt128 (implicit unsigned + explicit/checked signed)
+        UInt128 u = (UInt128)(byte)x + (UInt128)(char)x + (UInt128)(ushort)x + (UInt128)(uint)x +
+                    (UInt128)(ulong)(uint)x + (UInt128)(nuint)(uint)x +
+                    (UInt128)(sbyte)x + (UInt128)(short)x + (UInt128)x + (UInt128)(long)x + (UInt128)(nint)x;
+        int h = unchecked(Fold(s) + Fold(u) * 3);
+        // Unchecked narrowing from Int128 & UInt128 to all primitive integers + cross-128
+        h = unchecked(h + (sbyte)s + (byte)s * 3 + (char)s * 5 + (short)s * 7 + (ushort)s * 11 +
+                      (int)s * 13 + (int)(uint)s * 17 + (int)(long)s * 19 + (int)(ulong)s * 23 +
+                      (int)(nint)s * 29 + (int)(nuint)s * 31 + Fold((UInt128)s) * 37);
+        h = unchecked(h + (sbyte)u + (byte)u * 3 + (char)u * 5 + (short)u * 7 + (ushort)u * 11 +
+                      (int)u * 13 + (int)(uint)u * 17 + (int)(long)u * 19 + (int)(ulong)u * 23 +
+                      (int)(nint)u * 29 + (int)(nuint)u * 31 + Fold((Int128)u) * 37);
+        // Checked conversions (both succeeding and OverflowException)
+        Int128 bigS = new Int128((ulong)(long)x, (ulong)(uint)x);
+        UInt128 bigU = new UInt128((ulong)(uint)x, (ulong)(uint)x);
+        try { h = unchecked(h + checked((byte)bigS)); } catch (OverflowException) { h += 1; }
+        try { h = unchecked(h + checked((sbyte)bigS)); } catch (OverflowException) { h += 2; }
+        try { h = unchecked(h + checked((char)bigS)); } catch (OverflowException) { h += 4; }
+        try { h = unchecked(h + checked((short)bigS)); } catch (OverflowException) { h += 8; }
+        try { h = unchecked(h + checked((ushort)bigS)); } catch (OverflowException) { h += 16; }
+        try { h = unchecked(h + checked((int)bigS)); } catch (OverflowException) { h += 32; }
+        try { h = unchecked(h + (int)checked((uint)bigS)); } catch (OverflowException) { h += 64; }
+        try { h = unchecked(h + (int)checked((long)bigS)); } catch (OverflowException) { h += 128; }
+        try { h = unchecked(h + (int)checked((ulong)bigS)); } catch (OverflowException) { h += 256; }
+        try { h = unchecked(h + (int)checked((nint)bigS)); } catch (OverflowException) { h += 512; }
+        try { h = unchecked(h + (int)checked((nuint)bigS)); } catch (OverflowException) { h += 1024; }
+        try { h = unchecked(h + Fold(checked((UInt128)bigS))); } catch (OverflowException) { h += 2048; }
+        try { h = unchecked(h + checked((byte)bigU)); } catch (OverflowException) { h += 4096; }
+        try { h = unchecked(h + checked((sbyte)bigU)); } catch (OverflowException) { h += 8192; }
+        try { h = unchecked(h + checked((int)bigU)); } catch (OverflowException) { h += 16384; }
+        try { h = unchecked(h + (int)checked((long)bigU)); } catch (OverflowException) { h += 32768; }
+        try { h = unchecked(h + (int)checked((ulong)bigU)); } catch (OverflowException) { h += 65536; }
+        try { h = unchecked(h + Fold(checked((Int128)bigU))); } catch (OverflowException) { h += 131072; }
+        try { h = unchecked(h + Fold(checked((UInt128)(sbyte)x))); } catch (OverflowException) { h += 262144; }
+        try { h = unchecked(h + Fold(checked((UInt128)(short)x))); } catch (OverflowException) { h += 524288; }
+        try { h = unchecked(h + Fold(checked((UInt128)x))); } catch (OverflowException) { h += 1048576; }
+        try { h = unchecked(h + Fold(checked((UInt128)(long)x))); } catch (OverflowException) { h += 2097152; }
+        try { h = unchecked(h + Fold(checked((UInt128)(nint)x))); } catch (OverflowException) { h += 4194304; }
+        return h;
+    }
+
+    public static int FloatingConversions(int x)
+    {
+        Int128 s = ((Int128)x << 95) + 0x123456789ABCDEFL;
+        UInt128 u = ((UInt128)(uint)x << 96) + 0x123456789ABCDEFUL;
+        int h = unchecked(Fold((double)s) + BitConverter.SingleToInt32Bits((float)s) * 3 +
+                          Fold((double)u) * 5 + BitConverter.SingleToInt32Bits((float)u) * 7 +
+                          Fold((double)Int128.MinValue) * 11 + Fold((double)UInt128.MaxValue) * 13);
+        double d = x == 0 ? double.NaN : x == 1 ? double.PositiveInfinity :
+                   x == -1 ? double.NegativeInfinity : x * 7.8125e27 + 10.75;
+        float f = x - 0.875f;
+        h = unchecked(h + Fold((Int128)d) * 17 + Fold((UInt128)d) * 19 +
+                      Fold((Int128)f) * 23 + Fold((UInt128)f) * 29);
+        try { h = unchecked(h + Fold(checked((Int128)d))); } catch (OverflowException) { h += 31; }
+        try { h = unchecked(h + Fold(checked((UInt128)d))); } catch (OverflowException) { h += 37; }
+        try { h = unchecked(h + Fold(checked((Int128)f))); } catch (OverflowException) { h += 41; }
+        try { h = unchecked(h + Fold(checked((UInt128)f))); } catch (OverflowException) { h += 43; }
+        return h;
+    }
+
+    // CoreLib hashes the lower limb first. Both call paths must read the same s_seed.
+    public static int SharedHashSeed(int x)
+    {
+        ulong lower = (ulong)(uint)x ^ 0x123456789ABCDEF0UL;
+        ulong upper = (ulong)(long)x ^ 0xFEDCBA9876543210UL;
+        int first = new Int128(upper, lower).GetHashCode();
+        int combined = HashCode.Combine(lower, upper);
+        int second = new UInt128(upper, lower).GetHashCode();
+        return (first == combined ? 1 : 0) + (second == combined ? 2 : 0);
+    }
+
+    public static int RecoveryControl(int x)
+    {
+        long a = (long)x * 17L - 5L;
+        long b = (long)(x ^ 0x5A5A) + 9L;
+        return unchecked((int)((a < b ? a : b) ^ (a >> 7)));
+    }
+}

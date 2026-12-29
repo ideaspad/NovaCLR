@@ -1217,6 +1217,17 @@ uint32_t constrained_target(const Module& module, uint32_t method, uint32_t type
     const auto& declaration = definition(module, method);
     check_interface(module, declaration);
     const auto owner = module.owners.at(method);
+    // A sealed reference has exactly one runtime class. Resolve its interface
+    // slot through ordinary virtual dispatch, including explicit MethodImpl.
+    if (module.type(type).kind == Kind::Object && module.classes.count(type) &&
+        module.classes.at(type).sealed && !module.classes.at(type).abstract &&
+        implements(module, type, owner)) {
+        const auto targets = virtual_targets(module, method);
+        const auto found = targets.find(type);
+        if (found != targets.end() && module.owners.count(found->second) &&
+            module.owners.at(found->second) == type) return found->second;
+        throw metadata::ParseError{5, declaration.signature_offset, "dispatch: inherited constrained slot"};
+    }
     if (module.type(type).kind != Kind::Struct || !module.classes.count(type) ||
         !implements(module, type, owner)) {
         throw metadata::ParseError{3, declaration.signature_offset, "dispatch: invalid constrained receiver"};

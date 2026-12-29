@@ -2,6 +2,10 @@
 #include "vm/typed/linked_decimal_calc.h"
 #include "vm/typed/array_statics.h"
 #include "vm/typed/linked_format.h"
+#include "vm/typed/linked_big_integer.h"
+#include "vm/typed/big_integer_bind.h"
+#include "vm/typed/binary.h"
+#include "vm/typed/blocks.h"
 #include "vm/typed/linked_time_comparer.h"
 #include "vm/typed/linked_type_query.h"
 #include "vm/typed/linked_array_empty.h"
@@ -29,6 +33,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <random>
@@ -960,5 +965,6 @@ interp::Result LinkedTypeTest::execute(const Plan& plan, Cache& cache, uint32_t 
 #include "vm/typed/linked_type_query.inc"
 #include "vm/typed/linked_time_default.inc"
 #include "vm/typed/linked_decimal_calc.inc"
+#include "vm/typed/linked_big_integer.inc"
 
 }  // namespace novaclr::vm::typed

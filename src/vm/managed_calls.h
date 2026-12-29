@@ -44,10 +44,13 @@ private:
 };
 
 namespace typed { class PrivateReferences; }
+namespace typed { class LinkedEncodingUtf32; }
 namespace typed { class PropertyInvocation; class ParameterInvocation; }
 namespace typed { class LinkedVectorIO; class LinkedRecord; class LinkedStopwatch; class LinkedRandom; class LinkedEnvironment; }
+namespace typed { class LinkedRuntimeInfo; }
 namespace typed { struct LinkedTupleRead; }
 namespace typed { struct LinkedDelegateIteration; struct LinkedWeakReference; }
+namespace typed { struct LinkedSemaphoreSlim; }
 namespace typed { class LinkedListCursor; }
 namespace typed { struct PairCollection; struct DictionaryCursor; struct DictionaryLookup; }
 namespace typed { struct SetSlot; class LinkedStringSlice; class LinkedPath; }
@@ -77,6 +80,22 @@ namespace typed { class LinkedConvertBase64; }
 namespace typed { class LinkedEncodingWide; }
 namespace typed { class LinkedTimeSpanText; }
 namespace typed { class LinkedHmacHash; }
+namespace typed { class LinkedMemoryOps; struct MemoryOpsRequest; }
+namespace typed { struct LinkedLinqSetOps; }
+namespace typed { class LinkedCtorInvoke; }
+namespace typed { class LinkedBigInteger; }
+namespace typed { class LinkedInterlocked; }
+namespace typed { class LinkedStringCasing; }
+namespace typed { class LinkedEnumParse; }
+namespace typed { class LinkedStringFormat; }
+namespace typed { class LinkedMathHelpers; }
+namespace typed { class LinkedLinqExtra; }
+namespace typed { struct LinkedSortedSetSite; }
+namespace typed { struct LinkedSortedSetGraph; }
+namespace typed { class LinkedSortedSet; }
+namespace typed { class LinkedBufferedStream; }
+namespace typed { class LinkedStreamText; }
+namespace typed { class LinkedLock; }
 
 // A typed call site can retain a verified graph, but cannot construct one or
 // substitute another MemberRef with the same arity or MethodDef row number.
@@ -178,6 +197,12 @@ public:
                                                 const typed::Function& scope, uint32_t constraint = 0);
     const typed::LinkedHashCode* hash_code(const metadata::Image& caller, uint32_t token,
                                            const typed::Function& scope, uint32_t constraint = 0) const;
+    bool has_sorted_set_collections() const noexcept;
+    const typed::LinkedSortedSetSite* bind_sorted_set(const typed::Module& source, uint32_t token,
+                                                      uint32_t constraint = 0);
+    const typed::LinkedSortedSetSite* sorted_set_site(const metadata::Image& source, uint32_t token,
+                                                      uint32_t constraint = 0) const;
+    const typed::LinkedSortedSetGraph* sorted_set_graph(uint8_t element) const;
     const typed::LinkedValueAwaiter* bind_value_awaiter(const typed::Module& source, uint32_t token,
                                                         const typed::Call& call);
     const typed::LinkedValueAwaiter* value_awaiter(const metadata::Image& source, uint32_t token) const;
@@ -246,9 +271,11 @@ public:
     std::pair<uint32_t, std::string> registered_struct(const typed::Module& source, uint32_t reference);
     uint32_t registered_definition(uint32_t ordinal) const;
     const typed::Module* registered_owner(uint32_t ordinal) const;
-    // Resolve a literal TypeRef from its original scope, including the
-    // facade's complete forwarding chain, before using its CoreLib TypeDef.
+    // The default is a CoreLib-only assertion for boxed primitives. Metadata
+    // services also request the declaring module for a checked TypeDef.
     uint32_t framework_type(const metadata::Image& source, uint32_t token, const metadata::Image& core) const;
+    uint32_t framework_type(const metadata::Image& source, uint32_t token, const metadata::Image& core,
+                            uint32_t* reflection_module) const;
 
     // Empty only when the existing binder may try an unmigrated operation.
     // Identity violations and verification failures propagate to the caller.
@@ -279,6 +306,9 @@ public:
                                                               const typed::Function& caller);
     const typed::LinkedPriorityQueueSite* priority_queue_site(const metadata::Image& source, uint32_t token) const;
     const typed::LinkedPriorityQueue* priority_queue_graph() const;
+    const typed::LinkedSemaphoreSlim* bind_semaphore_slim(const typed::Module& source, uint32_t token,
+                                                          const typed::Call& call);
+    const typed::LinkedSemaphoreSlim* semaphore_slim() const;
     const typed::DictionaryCursor* bind_dictionary_cursor(const typed::Module& source,
                                                          const typed::Call& call);
     const typed::DictionaryCursor* dictionary_cursor(const typed::Call& call) const;
@@ -326,7 +356,12 @@ public:
     std::shared_ptr<const typed::LinkedGraph> bind_time_override(const typed::Module& source,
         const typed::Function& caller, const typed::Instruction& instruction);
     bool bind_span_data(const typed::Module& source, uint32_t token, typed::Call& call);
+    const typed::LinkedLinqExtra* bind_linq_extra(const typed::Module& source, uint32_t token,
+                                                  const typed::Call& call);
+    const typed::LinkedLinqExtra* linq_extra(const metadata::Image& source, uint32_t token) const;
     std::shared_ptr<const typed::LinkedSequence> bind_sequence(const typed::Module& source, uint32_t token);
+    const typed::LinkedLinqSetOps* bind_linq_setops(const typed::Module& source, bool required);
+    const typed::LinkedLinqSetOps* linq_setops() const;
     std::shared_ptr<const typed::LinkedGraph> bind_instance(const typed::Module& source, uint32_t token,
                                                            const typed::Function& caller,
                                                            const typed::LinkedListAdd** add = nullptr,
@@ -349,7 +384,7 @@ public:
     const metadata::Image* reflected_image(uint32_t module) const;
     uint32_t reflected_declaration(const metadata::Image& caller, const metadata::Image& declaring,
                                    uint32_t token, bool bind_reference = false);
-    uint32_t bind_reflected_generic(const typed::Module& source, uint32_t token);
+    uint32_t bind_reflected_generic(const typed::Module& source, uint32_t token, uint32_t caller = 0);
     const ReflectedGeneric* reflected_generic(const metadata::Image& source, uint32_t token) const;
 
     const typed::LinkedVectorIO* bind_vector_io(const typed::Module& source, uint32_t member);
@@ -358,6 +393,15 @@ public:
     const typed::LinkedBinaryPrimitives* binary_primitive(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedRecord* bind_record(const typed::Module& source, uint32_t member);
     const typed::LinkedRecord* record(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedStreamText* bind_stream_text(const typed::Module& source, uint32_t member);
+    const typed::LinkedStreamText* stream_text(const metadata::Image& source, uint32_t member) const;
+    bool bind_stream_text_dispose(const typed::Module& source, uint32_t member, size_t& charged_bytes);
+    const typed::LinkedStreamText* stream_text_dispose(const metadata::Image& source, uint32_t member,
+                                                       bool writer) const;
+    const typed::LinkedRuntimeInfo* bind_runtime_info(const typed::Module& source, uint32_t member,
+                                                      uint32_t constraint = 0);
+    const typed::LinkedRuntimeInfo* runtime_info(const metadata::Image& source, uint32_t member,
+                                                 uint32_t constraint = 0) const;
     size_t bind_delegate_iteration(const typed::Module& source, uint32_t token, const typed::Call& call);
     const typed::LinkedDelegateIteration* delegate_iteration(const metadata::Image& source, uint32_t token) const;
     const typed::LinkedStopwatch* bind_stopwatch(const typed::Module& source, uint32_t member);
@@ -398,17 +442,36 @@ public:
                                                         const typed::Function& caller);
     const typed::LinkedSpanTransfer* span_transfer(const metadata::Image& source, uint32_t member,
                                                   uint32_t element) const;
+    const typed::LinkedMemoryOps* bind_memory_ops(const typed::Module& source,
+                                                  const typed::MemoryOpsRequest& request,
+                                                  const typed::Function& caller);
+    const typed::LinkedMemoryOps* memory_ops(const metadata::Image& source, uint32_t member,
+                                             uint32_t key) const;
     const typed::LinkedTypeQuery* bind_type_query(const typed::Module& source, uint32_t member, bool instance);
     const typed::LinkedTypeQuery* type_query(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedCtorInvoke* bind_ctor_invoke(const typed::Module& source, uint32_t member, bool instance);
+    const typed::LinkedCtorInvoke* ctor_invoke(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedStringSlice* bind_string_slice(const typed::Module& source, uint32_t member);
     const typed::LinkedStringSlice* string_slice(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedStringCasing* bind_string_casing(const typed::Module& source, uint32_t member);
+    const typed::LinkedStringCasing* string_casing(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedBitArray* bind_bit_array(const typed::Module& source, uint32_t member);
     const typed::LinkedBitArray* bit_array(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedConvertBase64* bind_convert_base64(const typed::Module& source, uint32_t member,
                                                           const typed::Call& call);
     const typed::LinkedConvertBase64* convert_base64(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedMathHelpers* bind_math_helpers(const typed::Module& source, uint32_t member);
+    const typed::LinkedMathHelpers* math_helpers(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedThreadPool* bind_thread_pool(const typed::Module& source, uint32_t member);
     const typed::LinkedThreadPool* thread_pool(const metadata::Image& source, uint32_t member) const;
+    bool has_interlocked_platform() const;
+    bool is_interlocked_candidate(const typed::Module& source, uint32_t token) const;
+    const typed::LinkedInterlocked* bind_interlocked(const typed::Module& source, uint32_t token,
+                                                     const typed::Call& call);
+    const typed::LinkedInterlocked* interlocked(const metadata::Image& source, uint32_t token,
+                                                const typed::Call& call) const;
+    const typed::LinkedLock* bind_lock(const typed::Module& source, uint32_t member);
+    const typed::LinkedLock* linked_lock(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedPath* bind_path(const typed::Module& source, uint32_t member);
     const typed::LinkedPath* path(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedEncoding* bind_encoding(const typed::Module& source, uint32_t member);
@@ -439,6 +502,14 @@ public:
     const typed::LinkedShaHash* sha_hash(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedHmacHash* bind_hmac_hash(const typed::Module& source, uint32_t member);
     const typed::LinkedHmacHash* hmac_hash(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedBigInteger* bind_big_integer(const typed::Module& source, uint32_t member,
+                                                    uint32_t constraint = 0);
+    const typed::LinkedBigInteger* big_integer(const metadata::Image& source, uint32_t member,
+                                               uint32_t constraint = 0) const;
+    const typed::LinkedEnumParse* bind_enum_parse(const typed::Module& source, uint32_t member);
+    const typed::LinkedEnumParse* enum_parse(const metadata::Image& source, uint32_t member) const;
+    const typed::LinkedStringFormat* bind_string_format(const typed::Module& source, uint32_t member);
+    const typed::LinkedStringFormat* string_format(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedManifest* bind_manifest(const typed::Module& source, uint32_t member);
     const typed::LinkedManifest* manifest(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedJsonWriter* bind_json_writer(const typed::Module& source, uint32_t member);
@@ -453,6 +524,10 @@ public:
     const typed::LinkedListItem* list_item(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedArrayFill* bind_array_fill(const typed::Module& source, uint32_t token);
     const typed::LinkedArrayFill* array_fill(const metadata::Image& source, uint32_t token) const;
+    const typed::LinkedBufferedStream* bind_buffered_stream(const typed::Module& source, uint32_t token);
+    const typed::LinkedBufferedStream* buffered_stream(const metadata::Image& source, uint32_t token) const;
+    const typed::LinkedBufferedStream* buffered_stream_op(uint32_t kind) const;
+    const typed::LinkedBufferedStream* ensure_buffered_stream_graph(const typed::Module& source);
     const typed::LinkedListAdd* list_add(const metadata::Image& source, uint32_t member) const;
     const typed::LinkedStringReader* bind_string_reader(const typed::Module& source, uint32_t token);
     const typed::LinkedStringReader* string_reader(const metadata::Image& source, uint32_t token) const;
@@ -465,6 +540,8 @@ public:
     const typed::LinkedSortedList* sorted_list(const metadata::Image& source, uint32_t token) const;
     const typed::LinkedSortedList* bind_sorted_list_view(const typed::Module& source, uint32_t token);
     const typed::LinkedSortedList* sorted_list_view(const metadata::Image& source, uint32_t token) const;
+    const typed::LinkedEncodingUtf32* bind_encoding_utf32(const typed::Module& source, uint32_t member);
+    const typed::LinkedEncodingUtf32* encoding_utf32(const metadata::Image& source, uint32_t member) const;
     std::shared_ptr<const typed::LinkedGraph> bind_conversion(const typed::Module& source,
         const typed::Function& caller, const typed::Instruction& instruction);
     std::shared_ptr<const typed::LinkedGraph> bind_typed(const metadata::Image& source,

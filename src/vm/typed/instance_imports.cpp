@@ -1287,6 +1287,74 @@ uint32_t InstanceImports::bind_method(Foreign& foreign, uint32_t token, bool add
     return register_method(foreign, token, std::move(signature));
 }
 
+bool InstanceImports::ctor_method_supported(const Foreign& foreign, const Method& method) const {
+    const auto& source = *foreign.module;
+    if (method.name != ".ctor" || (method.flags & 0x10u) || (method.flags & 0x2440u) ||
+        (method.impl_flags & 0x27u) || !method.il_size || method.has_sections ||
+        method.calling_convention != 0x20 || method.parameter_count > 32)
+        return false;
+    try {
+        const auto sig = source.signature(method.token);
+        if (!sig.instance || sig.result != Type{}) return false;
+        for (const auto& p : sig.parameters) {
+            if (p.kind == Kind::I32 || p.kind == Kind::I64 || p.kind == Kind::F32 ||
+                p.kind == Kind::F64 || p.kind == Kind::String) continue;
+            if (p.kind == Kind::Object && (!p.token || foreign.types.count(p.token))) continue;
+            if (p.kind == Kind::Struct && foreign.types.count(p.token)) continue;
+            return false;
+        }
+        return true;
+    } catch (const metadata::ParseError&) {
+        return false;
+    }
+}
+
+uint32_t InstanceImports::bind_ctor(Foreign& foreign, uint32_t token) {
+    if ((token >> 24) != 6 || !(token & rid_mask) || (token & rid_mask) > 65535)
+        invalid("unsupported imported constructor identity");
+    const auto& source = *foreign.module;
+    const auto& method = source.image.methods.at((token & rid_mask) - 1);
+    const auto declaring = source.owners.at(token);
+    if (method.token != token || !foreign.types.count(declaring) || !ctor_method_supported(foreign, method))
+        invalid("unsupported imported constructor body");
+    return register_method(foreign, token, source.signature(token));
+}
+
+void InstanceImports::constructors(Plan& plan) {
+    if (ctor_imported_) return;
+    ctor_imported_ = true;
+    // Use the ordinary import projection for constructor targets and their fields.
+    for (const auto& [ref, owner] : value_owners_) {
+        if ((ref >> 24) != 1) continue;
+        auto& foreign = *owner.foreign;
+        const auto& source = *foreign.module;
+        materialize_value_owner(plan, foreign, owner.definition);
+        const auto first_m = source.tables.get(2, owner.definition & rid_mask, 5);
+        const auto end_m = end_row(source, owner.definition, 6);
+        charge_members(member_budget_, first_m, end_m);
+        for (auto row = first_m; row < end_m; ++row) {
+            const auto& method = source.image.methods.at(row - 1);
+            if (ctor_method_supported(foreign, method)) bind_ctor(foreign, method.token);
+        }
+    }
+    // Enqueue all supported instance constructors (public and non-public) on
+    // every projected imported class so reflection can invoke them safely.
+    for (const auto& [ref, owner] : owners_) {
+        auto& foreign = *owner.foreign;
+        const auto& source = *foreign.module;
+        if (source.classes.at(0x02000001u).initializer) continue;
+        const auto& cls = source.classes.at(owner.definition);
+        if (!cls.instance_supported || cls.initializer || (cls.abstract && cls.sealed)) continue;
+        const auto first_m = source.tables.get(2, owner.definition & rid_mask, 5);
+        const auto end_m = end_row(source, owner.definition, 6);
+        charge_members(member_budget_, first_m, end_m);
+        for (auto row = first_m; row < end_m; ++row) {
+            const auto& method = source.image.methods.at(row - 1);
+            if (ctor_method_supported(foreign, method)) bind_ctor(foreign, method.token);
+        }
+    }
+}
+
 uint32_t InstanceImports::register_method(Foreign& foreign, uint32_t token, Signature signature) {
     const auto found = foreign.methods.find(token);
     if (found != foreign.methods.end()) {
@@ -2517,6 +2585,8 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
         }
         return false;
     };
+    const bool ctor_body = !foreign.closed_owner && !cursor && !iterator && !list && !foreign.list_owner &&
+        fn.signature.instance && method.name == ".ctor" && !method.has_sections;
     const bool instance_errors = !cursor && !iterator && !list && !foreign.list_owner &&
         fn.signature.instance && fn.method_arguments.empty() && method.name != ".ctor" &&
         ((source.classes.at(fn.owner).sealed && (foreign.closed_owner ? fn.owner == foreign.closed_owner :
@@ -2593,6 +2663,9 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
             exception_type(type.token);
             continue;
         }
+        if (ctor_body && type.kind == Kind::I32 && type.token >= 2 && type.token <= 9) continue;
+        if (ctor_body && (type.kind == Kind::Object || type.kind == Kind::Struct) &&
+            foreign.types.count(type.token)) continue;
         if (type.token || (type.kind != Kind::I32 && type.kind != Kind::I64 &&
             type.kind != Kind::F32 && type.kind != Kind::F64 && type.kind != Kind::Object &&
             type.kind != Kind::String)) invalid("unsupported imported local");
@@ -2712,7 +2785,7 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
             }
         } else if (value_body && value_indirect_or_array_opcode(ins.op)) {
             continue;
-        } else if ((dispatch || instance_errors || value_body) && !foreign.list_owner && ins.op == 0x72) {
+        } else if ((dispatch || instance_errors || value_body || ctor_body) && !foreign.list_owner && ins.op == 0x72) {
             if (!foreign.scope.literals.count(ins.operand)) {
                 try {
                     auto literal = metadata::UserStringHeap(source.pe).read(
@@ -2845,7 +2918,7 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
             if (!captured && !internal_access(source, fn.owner, ins.operand))
                 fail(method.token, ins.il, 3, "inaccessible foreign field");
         } else if (ins.op == 0x28 || ins.op == 0x6f || nested_ctor ||
-                   ((cursor || list || dispatch || instance_errors || value_body) && ins.op == 0x73)) {
+                   ((cursor || list || dispatch || instance_errors || value_body || ctor_body) && ins.op == 0x73)) {
             if (foreign.closed_owner && (ins.operand >> 24) == 43 &&
                 ins.op == (source.classes.at(foreign.closed_owner).sealed ? 0x28u : 0x6fu)) {
                 const auto row = foreign.closed_owner & rid_mask;
@@ -3043,6 +3116,9 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                     if (slots->at(local_cursor::Move) != method.token || !foreign.methods.count(call.method))
                         invalid("invalid imported cursor disposal", 3);
                     register_method(foreign, call.method, call.signature);
+                } else if (ctor_body && ins.op == 0x28 &&
+                           source.image.methods.at((call.method & rid_mask) - 1).name == ".ctor") {
+                    bind_ctor(foreign, call.method);
                 } else {
                     bind_method(foreign, call.method, false, forwarded);
                     if (cleanup_call) {
@@ -3053,7 +3129,7 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                             foreign.cleanup_helpers.insert(call.method);
                     }
                 }
-            } else if (construct_error || (dispatch && !foreign.list_owner && ins.op == 0x73 &&
+            } else if (construct_error || ((dispatch || ctor_body) && !foreign.list_owner && ins.op == 0x73 &&
                        call.builtin == Builtin::ExceptionCtor && call.owner.kind == Kind::Exception &&
                        !call.id && call.signature.instance && call.signature.parameters.size() <= 2)) {
                 exception_type(call.owner.token, ins.il);
@@ -3063,6 +3139,10 @@ void InstanceImports::prepare(Foreign& foreign, Function& fn, Plan& plan, size_t
                     const auto& ctor = source.image.methods.at((call.method & rid_mask) - 1);
                     foreign.scope.exceptions.emplace(call.owner.token, ctor.type);
                 }
+            } else if (ctor_body && (call.builtin == Builtin::StringLength ||
+                       call.builtin == Builtin::StringEqual || call.builtin == Builtin::StringNotEqual ||
+                       call.builtin == Builtin::StringConcat || call.builtin == Builtin::StringIsNullOrEmpty)) {
+                // Pure string operations allowed in imported constructors.
             } else if ((cursor || list || handlers) && ins.op == 0x73 && call.builtin == Builtin::ExceptionCtor &&
                        call.owner.kind == Kind::Exception && call.owner.token >> 24 == 1 && !call.id &&
                        call.signature.instance && call.signature.parameters.empty()) {
@@ -3569,7 +3649,7 @@ void InstanceImports::finish(Plan& plan, size_t& remaining_maps, const std::set<
                 while (type >> 24 == 2 && owners.insert(type).second) type = source.classes.at(type).base;
             }
             for (const auto owner : owners) {
-                if (foreign.iterator_types.count(owner)) continue; // Frozen on registration.
+                if (foreign.iterator_types.count(owner) || source.classes.at(owner).value_type) continue; // Frozen on registration or ValuePool-owned.
                 const auto end = end_row(source, owner, 4);
                 for (auto row = source.tables.get(2, owner & rid_mask, 4); row < end; ++row) {
                     if (!(source.tables.get(4, row, 0) & 0x10u))

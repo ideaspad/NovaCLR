@@ -108,6 +108,14 @@ static ValueDispatch resolve_value_slot(const Module& module, uint32_t token, Ty
                                         const Function& caller, bool boxed) {
     ValueDispatch result{};
     result.receiver = value;
+    // A sealed class can satisfy a generic IDisposable constraint. Keep
+    // the external declaration and validate its exact InterfaceImpl.
+    if (!boxed && value.kind == Kind::Object && value.token >> 24 == 2 &&
+        module.classes.count(value.token) && module.type(value.token) == value &&
+        module.classes.at(value.token).sealed && !module.classes.at(value.token).abstract &&
+        !module.classes.at(value.token).generic && (token >> 24) == 10 &&
+        dispose_slot(module, token & rid_mask))
+        return constrained_disposal(module, static_owner(module, value), value, token & rid_mask);
     if (!closed_static_receiver(value) &&
         (value.kind != Kind::Struct || (value.token >> 24) != 2 || module.type(value.token) != value)) {
         throw metadata::ParseError{5, 0, "dispatch: unsupported value receiver"};
@@ -236,7 +244,7 @@ bool valid_value_dispatch(const Module& module, const Plan& plan, const Function
     const auto op = at + (boxed ? 0u : 6u);
     if (source.read8(op) != ins.op || source.read32(op + 1) != call.id) return false;
 
-    const Type value{Kind::Struct, call.owner.token};
+    const Type value = boxed ? Type{Kind::Struct, call.owner.token} : call.owner;
     const auto expected = boxed ? boxed_default_slot(module, call.id, value, caller)
                                 : constrained_value_slot(module, call.id, ins.constraint, caller);
     if ((!boxed && call.owner != value) || value != expected.receiver ||

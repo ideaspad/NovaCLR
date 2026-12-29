@@ -217,6 +217,7 @@
 #include "vm/typed/linked_stream_span_execute.inc"
 #include "vm/typed/linked_monitor_execute.inc"
 #include "vm/typed/linked_stream_factory_execute.inc"
+#include "vm/typed/linked_wide_int_execute.inc"
 
     Kind linked_heap_box(Value value) const {
         if (value.kind != Kind::Object || !value.bits || value.index || value.frame || value.field ||
@@ -396,6 +397,23 @@
             const auto target = scope.types.at(ins.operand);
             if (frame.stack.empty()) site.error(3, "missing linked type test operand");
             auto& value = frame.stack.back();
+            if (frame.linked->wide_int_object_argument()) {
+                const auto kind = frame.linked->wide_int_kind();
+                if (target != Type{kind} || ins.operand != frame.function->owner)
+                    site.error(3, "invalid linked wide integer type test");
+                const bool boxed = value.bits && value.kind == Kind::Object && storage_.boxed(value.bits, kind);
+                if (ins.op == 0xa5) {
+                    site.nonnull(value);
+                    if (!boxed) site.error(6, "System.InvalidCastException");
+                    const auto words = storage_.unbox_wide(value.bits, kind);
+                    Value unpacked{words[0], kind};
+                    unpacked.high = words[1];
+                    unpacked.index = words[2];
+                    unpacked.count = words[3];
+                    value = unpacked;
+                } else if (!boxed) value = {0, Kind::Null};
+                return;
+            }
             if (frame.linked->time_object_argument()) {
                 if (target != Type{frame.linked->time_kind()} || ins.operand != frame.function->owner)
                     site.error(3, "invalid linked time type test");
@@ -466,6 +484,12 @@
             }
             break;
         case 0xe0: // conv.u on a verified, nonescaping borrow
+            if (frame.linked->wide_int_hash_helper() && frame.function->method->name == "GenerateGlobalSeed") {
+                if (frame.stack.empty() || frame.stack.back().kind != Kind::ByRef ||
+                    frame.stack.back().frame != frame.id || frame.stack.back().read_only)
+                    site.error(3, "invalid seed buffer address");
+                return;
+            }
             if (frame.linked->trim_char_entry() || frame.linked->trim_array_entry()) {
                 if (frame.stack.empty()) site.error(3, "missing Trim character address");
                 linked_trim_character(frame, frame.stack.back(), site);
@@ -480,6 +504,24 @@
             }
             break;
         case 0x0f: case 0xfe0a: { // ldarga
+            if (frame.linked->wide_int_hash_combine() && ins.operand < 2) {
+                frame.stack.push_back({1, Kind::NativeAddress, ins.operand, frame.id, true});
+                return;
+            }
+            if (frame.linked->wide_int_span() && !ins.operand && frame.function->method->name == "op_Implicit") {
+                frame.stack.push_back({1, Kind::LinkedU32SpanAddress, 0, frame.id, true});
+                return;
+            }
+            if (frame.linked->wide_int_div_slow() && ins.operand < frame.variables.size() &&
+                frame.variables[ins.operand].kind == Kind::LinkedU32Span) {
+                frame.stack.push_back({1, Kind::LinkedU32SpanAddress, ins.operand, frame.id, true});
+                return;
+            }
+            if (frame.linked->wide_int_owner_method() && ins.operand < frame.variables.size() &&
+                linked_wide_integer(frame.variables[ins.operand].kind)) {
+                frame.stack.push_back({1, Kind::NativeAddress, ins.operand, frame.id, true});
+                return;
+            }
             if (ins.operand == 1 && frame.linked->trim_char_entry()) {
                 frame.stack.push_back({1, Kind::CharAddress, ins.operand, frame.id, true});
                 return;
@@ -611,6 +653,24 @@
         case 0x12: case 0xfe0d: { // ldloca
             const auto& locals = frame.function->locals;
             if (ins.operand >= locals.size()) site.error(3, "invalid linked local address");
+            if (frame.linked->wide_int_hash_combine() && (ins.operand == 2 || ins.operand == 3)) {
+                frame.stack.push_back({1, Kind::NativeAddress, base + ins.operand, frame.id});
+                return;
+            }
+            if (frame.linked->wide_int_hash_helper() && frame.function->method->name == "GenerateGlobalSeed" &&
+                !ins.operand) {
+                frame.stack.push_back({1, Kind::ByRef, base, frame.id});
+                return;
+            }
+            if (frame.linked->wide_int_div_slow() &&
+                (locals[ins.operand] == linked_wide_int_span || locals[ins.operand] == linked_wide_ro_span)) {
+                frame.stack.push_back({1, Kind::LinkedU32SpanAddress, base + ins.operand, frame.id});
+                return;
+            }
+            if (frame.linked->wide_int_owner_method() && linked_wide_integer(locals[ins.operand].kind)) {
+                frame.stack.push_back({1, Kind::NativeAddress, base + ins.operand, frame.id});
+                return;
+            }
             if (frame.linked->reader_escape()) {
                 if (ins.operand || base != 2 || locals.front() != Type{Kind::ReadOnlyByteSpan} ||
                     frame.variables.at(base).kind != Kind::ReadOnlyByteSpan || !frame.variables.at(base).read_only)
@@ -863,6 +923,12 @@
         }
         case 0x4a: case 0x4b: { // ldind.i4, ldind.u4
             const auto address = frame.pop();
+            if (ins.op == 0x4b && address.kind == Kind::LinkedU32Reference && address.stack_backed &&
+                frame.linked->wide_int_div_slow()) {
+                if (!address.count) site.error(3, "wide span read out of range");
+                frame.stack.push_back({static_cast<uint32_t>(blocks_.read(address.bits, address.index, 4))});
+                return;
+            }
             if (ins.op == 0x4b && address.kind == Kind::LinkedU32Reference) {
                 const auto& data = linked_table(address, Kind::LinkedU32Reference, site);
                 if (linked_tables_[address.bits - 1]->signature.result != Type{Kind::FieldHandle})
@@ -894,6 +960,13 @@
         case 0x54: { // stind.i4
             const auto value = frame.pop();
             const auto address = frame.pop();
+            if (address.kind == Kind::LinkedU32Reference && address.stack_backed &&
+                frame.linked->wide_int_div_slow()) {
+                if (address.read_only || !address.count || value.kind != Kind::I32)
+                    site.error(3, "invalid wide span store");
+                blocks_.write(address.bits, address.index, 4, value.bits);
+                return;
+            }
             if (address.kind != Kind::ByRef || value.kind != Kind::I32)
                 site.error(3, "invalid linked I4 store");
             write(address, value, site);
@@ -1071,8 +1144,14 @@
     Value borrowed_span(const LinkedFunction& target, Value receiver, Location site) {
         const bool input = receiver.field == static_cast<uint32_t>(LinkedField::JsonBuffer) &&
             target.borrow->view == Type{Kind::ReadOnlyByteSpan};
-        if (receiver.kind != Kind::LinkedU32SpanAddress || !receiver.read_only || !receiver.frame ||
-            receiver.bits != 1 || (receiver.field && !input) || receiver.count || receiver.high || receiver.stack_backed)
+        const bool span_field = !receiver.frame && receiver.bits && !receiver.index &&
+            (receiver.field >> 24) == 4 && plan_.fields.count(receiver.field) &&
+            !plan_.fields.at(receiver.field).is_static && value_field(receiver.field) &&
+            plan_.fields.at(receiver.field).type == target.borrow->view &&
+            is_ref_struct_span(target.borrow->view.kind);
+        if (receiver.kind != Kind::LinkedU32SpanAddress || !receiver.read_only || receiver.count ||
+            receiver.high || receiver.stack_backed ||
+            (!span_field && (!receiver.frame || receiver.bits != 1 || (receiver.field && !input))))
             site.error(3, "invalid linked span borrow");
         auto view = input ? json_scan_buffer(receiver, site) : slot(receiver, site);
         const auto kind = target.borrow->view.kind;
@@ -1373,7 +1452,10 @@
 
     Value& linked_record_destination(Frame& frame, Value address, Location site) {
         const auto index = frame.function->signature.parameters.size() + 1;
-        if (!frame.linked || (!frame.linked->time_receiver() && !frame.linked->time_tuple_ctor()) ||
+        if (!frame.linked ||
+            (!frame.linked->time_receiver() && !frame.linked->time_tuple_ctor() &&
+             !frame.linked->wide_int_ctor() && !frame.linked->wide_int_tuple_ctor() &&
+             !frame.linked->wide_int_span_ctor()) ||
             frame.function->method->name != ".ctor" || address.kind != frame.linked->receiver.kind ||
             address.bits != 1 || address.frame != frame.id || address.index != index || address.read_only ||
             address.field || address.high || address.count || address.stack_backed || address.list_span ||
@@ -1445,8 +1527,14 @@
             !valid_linked_internal_call(*parent.linked, ins, parent.linked->edges.at(ins.il))))
             site.error(3, "invalid string handle construction");
         const bool construct = ins.op == 0x73 ||
-            ((element || state_ctor || reader_ctor || target.time_ctor() || target.rune_ctor() || tuple_ctor) &&
+            ((element || state_ctor || reader_ctor || target.time_ctor() || target.rune_ctor() || tuple_ctor ||
+              target.wide_int_ctor() || target.wide_int_span_ctor()) &&
              ins.op == 0x28);
+        const bool wide_int = target.wide_int_call();
+        const bool wide_int_recv = !construct && target.wide_int_receiver();
+        const bool wide_int_span_recv = !construct && target.wide_int_span_receiver();
+        const bool wide_int_ctor = construct &&
+            (target.wide_int_ctor() || target.wide_int_tuple_ctor() || target.wide_int_span_ctor());
         const auto& signature = target.function.signature;
         const auto& tags = target.slots.parameters;
         const auto result = signature.result.kind;
@@ -1521,14 +1609,15 @@
                 target.current_thread() && valid_linked_internal(target));
         if (signature.instance != (receiver != Kind::Void) || tags.size() != signature.parameters.size() ||
             (signature.instance && !initializer && !sync_ctor && !reference && !character && !compare && !time_field && !boxed && !json &&
-             !time && !record_ctor && !helper && !handle_ctor &&
+             !time && !record_ctor && !helper && !handle_ctor && !wide_int_recv && !wide_int_span_recv && !wide_int_ctor &&
              !rune_ctor && !rune_reader && !exponent && receiver != Kind::DecimalAddress &&
              receiver != Kind::LinkedU32SpanAddress) ||
             (!initializer && !sync_ctor && construct != (signature.instance && result == Kind::Void && !target.date_parts() &&
                            !target.stream_receiver() &&
                            !target.builder_writer() &&
+                           !(wide_int_span_recv && target.function.method->name == "Clear") &&
                            !(json && (target.json_setter() || target.reader_skip() || target.reader_scan())))) ||
-            (!parent.linked && !item && !element && !json && !boxed && !target.time_call() && !tuple_ctor &&
+            (!parent.linked && !item && !element && !json && !boxed && !target.time_call() && !tuple_ctor && !wide_int &&
                                         ((signature.instance && !reference && !decimal && !character && !rune_ctor && !rune_reader) ||
                                          (result != Kind::Void && result != Kind::IntPair && !target.sincos_pair() &&
                                           result != Kind::Exception && result != Kind::ExceptionDispatch &&
@@ -1551,6 +1640,7 @@
             (target.slots.result == 0x10) != (result == Kind::LinkedU32Reference) ||
             (target.slots.result == 0x15) != (result == Kind::LinkedU32Span || target.sincos_pair() ||
                                               target.json_span_empty() ||
+                                              (target.wide_int_static() && result == Kind::NativePair) ||
                                               (task && signature.result.token == 1) ||
                                               (value_task && signature.result.token == 0) ||
                                               (target.reader_iteration() && result == Kind::ReadOnlyByteSpan)))
@@ -1567,7 +1657,7 @@
         const bool parts_ctor = receiver == Kind::DecimalAddress && tags.size() == 5 &&
             tags[0] == 8 && tags[1] == 8 && tags[2] == 8 && tags[3] == 2 && tags[4] == 5;
         if (construct && !initializer && !sync_ctor && !element && !record_ctor && !state_ctor &&
-            !reader_ctor && !rune_ctor && !handle_ctor &&
+            !reader_ctor && !rune_ctor && !handle_ctor && !wide_int_ctor &&
             ((!span_ctor && receiver != Kind::DecimalAddress) || (!copy_shape && !integer_ctor && !parts_ctor)))
             site.error(3, "invalid linked value constructor");
         const auto first = signature.instance && !construct ? 1u : 0u;
@@ -1688,6 +1778,15 @@
                     self.frame != source.frame || self.index != source.index ||
                     self.field != static_cast<uint32_t>(LinkedField::JsonBuffer)))
                     site.error(3, "invalid JSON buffer borrow");
+            } else if (!parent.linked && !self.frame && self.bits && !self.index &&
+                       (self.field >> 24) == 4 && plan_.fields.count(self.field) &&
+                       !plan_.fields.at(self.field).is_static && value_field(self.field) &&
+                       plan_.fields.at(self.field).type == target.borrow->view &&
+                       is_ref_struct_span(target.borrow->view.kind)) {
+                // slot() revalidates the owning layout and resolves the span index
+                // again on use, preserving the original frame and GC ownership.
+                if (self.read_only && target.borrow->writable())
+                    site.error(3, "readonly span field borrow");
             } else if (self.frame != parent.id ||
                        (escape && (!self.read_only || self.field || (self.index != 1 && self.index != 2) ||
                                    (tags.size() == 2 && self.index != 2))) ||
@@ -1723,6 +1822,22 @@
                 (setter ? self.read_only || result != Kind::Void : !tags.empty() || !readable))
                 site.error(3, "invalid linked JSON receiver");
             self.read_only = !setter;
+        } else if (wide_int_recv) {
+            if (!first) site.error(3, "missing wide integer receiver");
+            auto& self = args.front();
+            linked_wide_source(self, target.wide_int_kind(), site);
+            self.read_only = true;
+        } else if (wide_int_span_recv) {
+            if (!first || !parent.linked || !parent.linked->wide_int_call())
+                site.error(3, "invalid wide span receiver");
+            auto& self = args.front();
+            if (self.kind != Kind::LinkedU32SpanAddress || !self.frame)
+                site.error(3, "invalid wide span address");
+            const auto& view = slot(self, site);
+            if (view.kind != Kind::LinkedU32Span || !view.stack_backed ||
+                (target.receiver == linked_wide_span_address && view.read_only))
+                site.error(3, "invalid wide span storage");
+            self.read_only = true;
         } else if (time) {
             const bool argument = target.time_conversion() || target.time_offset() || target.time_object_argument();
             const auto parameters = target.date_parts() || target.date_units() ? signature.parameters.size() :
@@ -1767,7 +1882,12 @@
         } else if (compare) {
             auto& self = args.front();
             const auto value = receiver == Kind::NativeAddress ? Kind::I64 : Kind::I32;
-            if (!parent.linked->comparison_guard() || tags.size() != 1 ||
+            if (parent.linked->wide_int_hash_combine()) {
+                if (receiver != Kind::NativeAddress || self.kind != receiver || self.frame != parent.id ||
+                    self.field || self.stack_backed || self.list_span || slot(self, site).kind != Kind::I64)
+                    site.error(3, "invalid HashCode comparison receiver");
+                self.read_only = true;
+            } else if (!parent.linked->comparison_guard() || tags.size() != 1 ||
                 tags.front() != parent.linked->slots.parameters.front() ||
                 !self.read_only || self.kind != receiver || self.frame != parent.id || self.index || self.field ||
                 self.stack_backed || self.list_span || slot(self, site).kind != value)
@@ -1810,6 +1930,43 @@
         for (size_t i = 0; i < tags.size(); ++i) {
             auto& arg = args[first + i];
             const auto kind = signature.parameters[i].kind;
+            if (wide_int && target.wide_int_object_argument() && kind == Kind::Object && tags[i] == 0x1c) {
+                if (arg.frame || arg.field || arg.stack_backed || arg.list_span ||
+                    (arg.kind == Kind::Null && arg.bits))
+                    site.error(3, "invalid linked wide object argument");
+                continue;
+            }
+            if (wide_int && target.wide_int_static() && kind == Kind::NativeAddress &&
+                target.slots.out_parameters == 4 && i == 2 && tags[i] == 0x10) {
+                linked_wide_output(arg, target.function.method->type == "System.Int128"
+                                        ? Kind::Int128Bits : Kind::UInt128Bits, site);
+                continue;
+            }
+            if (wide_int && target.wide_int_span_ctor() && kind == Kind::StackPtr && tags[i] == 0x0f) {
+                if (arg.kind != Kind::StackPtr || arg.read_only || arg.index > blocks_.size(arg.bits))
+                    site.error(3, "invalid wide span pointer argument");
+                continue;
+            }
+            if (wide_int && target.wide_int_span_ctor() && kind == Kind::LinkedU32Reference && tags[i] == 0x10) {
+                if (arg.kind != Kind::LinkedU32Reference || !arg.stack_backed ||
+                    (target.receiver == linked_wide_span_address && arg.read_only))
+                    site.error(3, "invalid wide span reference argument");
+                continue;
+            }
+            if (wide_int && (target.wide_int_div_slow() || target.wide_int_span()) &&
+                kind == Kind::LinkedU32Span && tags[i] == 0x15) {
+                if (arg.kind != Kind::LinkedU32Span || !arg.stack_backed ||
+                    (signature.parameters[i] == linked_wide_int_span && arg.read_only))
+                    site.error(3, "invalid wide span argument");
+                continue;
+            }
+            if (wide_int && target.wide_int_min_max() &&
+                (tags[i] == linked_int128_tag || tags[i] == linked_uint128_tag)) {
+                if (arg.kind != kind || !linked_wide_integer(kind) || arg.frame || arg.field ||
+                    arg.read_only || arg.stack_backed || arg.list_span || arg.sql_present)
+                    site.error(3, "invalid wide MinMax argument");
+                continue;
+            }
             if (target.thread_handle_ctor() || target.thread_keep_alive()) {
                 const bool keep = target.thread_keep_alive();
                 const auto identity = linked_thread_identity(parent, site);
@@ -2308,7 +2465,7 @@
                 arg.kind = Kind::String;
                 continue;
             }
-            if (kind == Kind::Int128Bits && target.time_static()) {
+            if (kind == Kind::Int128Bits && target.time_static() && !target.wide_int_static()) {
                 // Only duration-specific arithmetic requires a managed parent.
                 // Comparisons pass through the shared wide argument check.
                 if (!parent.linked) site.error(3, "invalid linked Int128 argument");
@@ -2324,7 +2481,7 @@
                 target.time_with_kind() || target.clock_range() ||
                 (target.monitor() && kind == Kind::TimeSpan) ||
                 (target.time_wrap() && target.time_argument(i + 1, signature.parameters[i])) ||
-                (target.time_static() && tags[i] == 0x11)) {
+                (target.time_static() && !target.wide_int_static() && tags[i] == 0x11)) {
                 // Both bits and high belong to the numeric payload. Only the
                 // child's ldarga can take a readonly address of this copy.
                 if (tags[i] != 0x11 || arg.kind != kind || arg.frame || arg.field || arg.sql_present ||
@@ -2354,7 +2511,7 @@
             }
             if ((!parent.linked && kind != Kind::IntPair && kind != Kind::ValueTuple &&
                  !linked_public_value(kind) && !linked_wrapped_float(kind) && !linked_wide_integer(kind)) ||
-                (construct && !span_ctor && arg.frame != (kind == Kind::DecimalAddress ? parent.id : 0)))
+                (construct && !span_ctor && !wide_int_ctor && arg.frame != (kind == Kind::DecimalAddress ? parent.id : 0)))
                 site.error(3, "invalid linked argument scope");
             if (parent.linked && signature.parameters[i] == linked_byte_span &&
                 signature.result == linked_byte_reference && tags[i] == 0x15) {
@@ -2416,7 +2573,7 @@
             const auto index = static_cast<uint32_t>(args.size() + 1);
             args.insert(args.begin(), Value{1, receiver, index, id});
             args.push_back({0, reader_ctor ? Kind::JsonReader : state_ctor ? Kind::JsonState :
-                            (span_ctor || record_ctor || rune_ctor || handle_ctor) ? Kind::Void : Kind::Decimal});
+                            (span_ctor || record_ctor || rune_ctor || handle_ctor || wide_int_ctor) ? Kind::Void : Kind::Decimal});
             if (reader_ctor && tags.size() == 3) {
                 json_reader_write_ = std::make_unique<JsonReaderWrite>();
                 json_reader_write_->frame = id;
@@ -2524,8 +2681,12 @@
                     stream_apm_return(*active.parent, frame, active.instruction, result, site);
                 } else if (active.instruction->op == 0x73 || frame.linked->borrowed_element_ctor() ||
                     frame.linked->json_ctor() || frame.linked->reader_ctor() || frame.linked->time_ctor() ||
-                    frame.linked->time_tuple_ctor() || frame.linked->rune_ctor()) {
-                    const bool record_ctor = frame.linked->time_receiver() || frame.linked->time_tuple_ctor();
+                    frame.linked->time_tuple_ctor() || frame.linked->rune_ctor() ||
+                    frame.linked->wide_int_ctor() || frame.linked->wide_int_tuple_ctor() ||
+                    frame.linked->wide_int_span_ctor()) {
+                    const bool wide_ctor = frame.linked->wide_int_ctor() || frame.linked->wide_int_tuple_ctor() ||
+                                           frame.linked->wide_int_span_ctor();
+                    const bool record_ctor = frame.linked->time_receiver() || frame.linked->time_tuple_ctor() || wide_ctor;
                     auto value = frame.linked->reader_ctor() ? linked_reader_result(frame, site) :
                         frame.linked->json_ctor() ? linked_state_result(frame, site) :
                         record_ctor ? linked_record_destination(frame, frame.variables.front(), site) :
@@ -2537,7 +2698,10 @@
                     // return type. Its own closed declaration selects storage.
                     const auto tuple = frame.linked->time_tuple_ctor()
                         ? linked_integer_tuple_tag(frame.linked->arguments.declaring) : 0;
-                    const auto expected = frame.linked->time_ctor() ? frame.linked->time_kind() :
+                    const auto expected = frame.linked->wide_int_ctor() ? frame.linked->wide_int_kind() :
+                        frame.linked->wide_int_tuple_ctor() ? Kind::NativePair :
+                        frame.linked->wide_int_span_ctor() ? Kind::LinkedU32Span :
+                        frame.linked->time_ctor() ? frame.linked->time_kind() :
                         tuple ? Kind::ValueTuple : active.parent->function->signature.result.kind;
                     if (tuple) check_linked_tuple(value, static_cast<uint8_t>(tuple), site);
                     const bool offset_ctor = frame.linked->time_ctor() && expected == Kind::DateTimeOffset;
@@ -2557,6 +2721,8 @@
                     }
                     if (record_ctor && !forward_offset && value.kind != expected)
                         site.error(3, "incomplete linked record constructor");
+                    if (frame.linked->wide_int_span_ctor() && !value.stack_backed)
+                        site.error(3, "incomplete wide span constructor");
                     if (frame.linked->rune_ctor() && !linked_rune_value(value))
                         site.error(3, "incomplete Rune constructor");
                     if (frame.linked->borrowed_span_ctor() && value.kind != Kind::LinkedU32Span)
@@ -2576,10 +2742,15 @@
                         // Publish a completed value to the caller's writable
                         // local or the uninitialized this of a forwarding ctor.
                         const auto self = active.parent->pop();
-                        if (self.kind != address_kind(forward_offset ? expected : value.kind) ||
+                        const auto expected_addr = frame.linked->wide_int_ctor()
+                            ? Kind::NativeAddress
+                            : frame.linked->wide_int_span_ctor()
+                            ? Kind::LinkedU32SpanAddress
+                            : address_kind(forward_offset ? expected : value.kind);
+                        if (self.kind != expected_addr ||
                             self.frame != active.parent->id || self.read_only)
                             site.error(3, "invalid linked value constructor receiver");
-                        if (active.parent->linked && frame.linked->time_ctor()) {
+                        if (active.parent->linked && frame.linked->time_ctor() && !frame.linked->wide_int_ctor()) {
                             auto& output = linked_record_destination(*active.parent, self, site);
                             if (output.kind != Kind::Void || output.count)
                                 site.error(3, "repeated linked constructor");
@@ -2654,6 +2825,10 @@
                         ref.stack_backed = view.stack_backed;
                         ref.list_span = view.list_span;
                         active.parent->stack.push_back(ref);
+                    } else if (frame.linked->wide_int_span() &&
+                               (result.kind == Kind::LinkedU32Reference || result.kind == Kind::LinkedU32Span)) {
+                        if (!result.stack_backed) site.error(3, "invalid wide span return");
+                        active.parent->stack.push_back(result);
                     } else {
                         if (result.kind == Kind::LinkedU32Reference || result.kind == Kind::LinkedU32Span)
                             linked_table(result, result.kind, site);
@@ -3153,6 +3328,7 @@
         if (edge.kind == LinkedKind::RangeComparer) return range_comparer_call(frame, ins, edge, site);
         if (edge.kind == LinkedKind::ConstrainedValue) return linked_value_dispatch(frame, ins, edge, site);
         if (edge.field == LinkedField::DecimalStatic) return linked_wide_field(frame, ins, edge, site);
+        if (edge.field == LinkedField::HashSeed) return linked_hash_seed(frame, ins, edge, site);
         const bool setter = frame.linked->reader_writer() && (!json_reader_write_ ||
             frame.variables.front().frame != json_reader_write_->frame);
         if (edge.kind == LinkedKind::UnsupportedBranch && frame.linked->reader_string())
@@ -3529,9 +3705,74 @@
             frame.stack.push_back(address);
             return;
         }
+        case LinkedKind::WriteUnalignedU4: {
+            const auto value = frame.pop();
+            const auto ptr = frame.pop();
+            if (value.kind != Kind::I32 || ptr.kind != Kind::StackPtr || ptr.read_only)
+                site.error(3, "invalid WriteUnalignedU4 operands");
+            blocks_.write(ptr.bits, ptr.index, 4, value.bits);
+            return;
+        }
+        case LinkedKind::AsByteReference: {
+            const auto ref = frame.pop();
+            if (ref.kind != Kind::LinkedU32Reference || !ref.stack_backed || ref.read_only)
+                site.error(3, "invalid AsByteReference operand");
+            frame.stack.push_back(ref);
+            return;
+        }
+        case LinkedKind::ClearU4Span: {
+            const auto byte_len = frame.pop();
+            const auto ref = frame.pop();
+            const auto count = byte_len.numeric().bits;
+            if (ref.kind != Kind::LinkedU32Reference || !ref.stack_backed || ref.read_only ||
+                count > uint64_t{ref.count} * 4 || uint64_t{ref.index} + count > blocks_.size(ref.bits))
+                site.error(3, "invalid ClearU4Span range");
+            blocks_.fill(ref.bits, ref.index, 0, static_cast<uint32_t>(count));
+            return;
+        }
+        case LinkedKind::RandomBytes: {
+            const auto len = frame.pop();
+            const auto addr = frame.pop();
+            if (len.kind != Kind::I32 || len.bits != 4 || addr.kind != Kind::ByRef ||
+                addr.read_only || addr.frame != frame.id)
+                site.error(3, "invalid RandomBytes arguments");
+            auto& dest = slot(addr, site);
+            try {
+                std::random_device entropy;
+                dest = {static_cast<uint32_t>(entropy())};
+            } catch (const std::exception&) {
+                site.error(5, "HashCode entropy source unavailable");
+            }
+            return;
+        }
+        case LinkedKind::WideBox: {
+            const auto value = frame.pop();
+            const Kind expected = edge.element == linked_int128_tag ? Kind::Int128Bits : Kind::UInt128Bits;
+            if (value.kind != expected || value.frame || value.field || value.read_only ||
+                value.stack_backed || value.list_span || value.sql_present)
+                site.error(3, "invalid wide box operand");
+            const uint64_t lo = value.bits | (uint64_t{value.high} << 32);
+            const uint64_t hi = value.index | (uint64_t{value.count} << 32);
+            linked_wide_boxes_.push_back({edge.element, lo, hi});
+            linked_boxes_.push_back({edge.element, static_cast<uint64_t>(linked_wide_boxes_.size())});
+            frame.stack.push_back({static_cast<uint32_t>(linked_boxes_.size()), Kind::Object, boxed_payload});
+            return;
+        }
         case LinkedKind::AddOffset: {
             const auto offset = frame.pop();
             auto address = frame.pop();
+            if (frame.linked->wide_int_span()) {
+                if (address.kind != Kind::LinkedU32Reference || !address.stack_backed ||
+                    offset.kind != (sizeof(void*) == 4 ? Kind::I32 : Kind::I64) ||
+                    offset.numeric().bits > address.count ||
+                    (offset.numeric().bits == address.count && frame.function->method->name == "get_Item"))
+                    site.error(3, "invalid wide span offset");
+                const auto delta = static_cast<uint32_t>(offset.numeric().bits);
+                address.index += delta * 4u;
+                address.count -= delta;
+                frame.stack.push_back(address);
+                return;
+            }
             if (frame.linked->string_data_reader()) {
                 linked_string_data(frame, address, site);
                 if (offset.kind != (sizeof(void*) == 4 ? Kind::I32 : Kind::I64) ||
@@ -3565,6 +3806,18 @@
         }
         case LinkedKind::LoadValue: {
             const auto source = frame.pop();
+            if (frame.linked->wide_int_typed_compare()) {
+                frame.stack.push_back(linked_wide_source(source, frame.linked->wide_int_kind(), site));
+                return;
+            }
+            if (frame.linked->wide_int_hash_combine()) {
+                if (source.kind != Kind::NativeAddress || source.frame != frame.id)
+                    site.error(3, "invalid HashCode load address");
+                const auto val = slot(source, site);
+                if (val.kind != Kind::I64) site.error(3, "invalid HashCode slot type");
+                frame.stack.push_back(val);
+                return;
+            }
             if (frame.linked->rune_encoder() || frame.linked->rune_equals_typed()) {
                 const auto& self = frame.variables.front();
                 if (!linked_rune_address(source, true) || source.frame != self.frame || source.index != self.index)
@@ -3581,6 +3834,23 @@
         }
         case LinkedKind::InitializeValue:
         case LinkedKind::StoreValue: {
+            if (frame.linked->wide_int_call()) {
+                if (edge.kind == LinkedKind::InitializeValue) {
+                    const auto dest = frame.pop();
+                    if (dest.kind != Kind::NativeAddress || dest.read_only || dest.frame != frame.id)
+                        site.error(3, "invalid wide initobj destination");
+                    auto& cell = slot(dest, site);
+                    cell = {0, cell.kind};
+                    return;
+                }
+                const auto value = frame.pop();
+                const auto dest = frame.pop();
+                if (!linked_wide_integer(value.kind) || value.frame || value.field || value.read_only ||
+                    value.stack_backed || value.list_span || value.sql_present)
+                    site.error(3, "invalid wide store value");
+                linked_wide_output(dest, value.kind, site) = value;
+                return;
+            }
             if (frame.linked->date_pair()) {
                 const auto value = frame.pop();
                 if (edge.kind != LinkedKind::StoreValue || edge.signature.parameters.at(1) != Type{value.kind} ||
@@ -3893,6 +4163,19 @@
                 return;
             }
             if (edge.field == LinkedField::SpanLength || edge.field == LinkedField::SpanReference) {
+                if (frame.linked->wide_int_span()) {
+                    if (value.kind == Kind::LinkedU32SpanAddress) value = slot(value, site);
+                    if (value.kind != Kind::LinkedU32Span || !value.stack_backed)
+                        site.error(3, "invalid wide span field receiver");
+                    if (edge.field == LinkedField::SpanLength) {
+                        frame.stack.push_back({value.count});
+                    } else {
+                        value.kind = Kind::LinkedU32Reference;
+                        value.read_only = (frame.linked->receiver == linked_wide_ro_span_address);
+                        frame.stack.push_back(value);
+                    }
+                    return;
+                }
                 if (frame.linked->borrowed_span_receiver()) {
                     value = borrowed_span(*frame.linked, value, site);
                 } else {
@@ -3908,7 +4191,9 @@
                 return;
             }
             if (edge.field == LinkedField::WideLower || edge.field == LinkedField::WideUpper) {
-                if (!linked_wide_integer(value.kind) || edge.signature.parameters.at(0) != Type{value.kind})
+                if (value.kind == Kind::NativeAddress && frame.linked->wide_int_receiver())
+                    value = linked_wide_source(value, frame.linked->wide_int_kind(), site);
+                if (!linked_wide_integer(value.kind))
                     site.error(3, "invalid linked wide field receiver");
                 const auto word = edge.field == LinkedField::WideLower
                     ? value.bits | (uint64_t{value.high} << 32) : value.index | (uint64_t{value.count} << 32);
@@ -4001,7 +4286,16 @@
                 } else site.error(3, "invalid linked stream field store");
                 return;
             }
+            if (frame.linked->wide_int_span_ctor()) {
+                linked_wide_span_store(frame, edge, field, frame.pop(), site);
+                return;
+            }
+            if (frame.linked->wide_int_tuple_ctor()) {
+                linked_wide_tuple_store(frame, edge, field, frame.pop(), site);
+                return;
+            }
             const bool signed_pair = frame.linked->receiver == linked_int128_address;
+            const bool unsigned_pair = frame.linked->receiver == linked_uint128_address;
             if (frame.linked->time_receiver() && !signed_pair) {
                 auto& value = linked_record_destination(frame, frame.pop(), site);
                 const auto kind = frame.linked->time_kind();
@@ -4030,17 +4324,20 @@
                 value = Value::from({kind, kind == Kind::DateOnly ? date_only_ticks(static_cast<uint32_t>(bits)) : bits});
                 return;
             }
-            if (frame.linked->time_tuple_ctor() || signed_pair) {
+            if (frame.linked->time_tuple_ctor() || signed_pair || unsigned_pair) {
                 auto& value = linked_record_destination(frame, frame.pop(), site);
-                const bool wide = signed_pair || frame.linked->receiver == linked_i8_pair_address;
-                const auto first = signed_pair ? LinkedField::Int128Low : LinkedField::TupleItem1;
-                const auto second = signed_pair ? LinkedField::Int128High : LinkedField::TupleItem2;
-                if (value.kind != Kind::Void || (signed_pair && field.kind != Kind::I64) ||
+                const bool wide_pair = signed_pair || unsigned_pair;
+                const bool wide = wide_pair || frame.linked->receiver == linked_i8_pair_address;
+                const auto first = signed_pair ? LinkedField::Int128Low :
+                    unsigned_pair ? LinkedField::WideLower : LinkedField::TupleItem1;
+                const auto second = signed_pair ? LinkedField::Int128High :
+                    unsigned_pair ? LinkedField::WideUpper : LinkedField::TupleItem2;
+                if (value.kind != Kind::Void || (wide_pair && field.kind != Kind::I64) ||
                     (edge.field != first && edge.field != second))
                     site.error(3, "invalid linked two-field store");
                 const uint32_t index = edge.field == first ? 0u : 1u;
                 const auto& fields = frame.function->signature.parameters;
-                if (!signed_pair)
+                if (!wide_pair)
                     linked_argument(field, fields.at(index).kind, frame.linked->slots.parameters.at(index), site);
                 // Hold the first word privately until its sibling is initialized.
                 if (!value.count) {
@@ -4050,9 +4347,10 @@
                     value.count = 1;
                 } else {
                     if (value.index != 1 - index) site.error(3, "repeated linked record field");
-                    if (signed_pair) {
+                    if (wide_pair) {
                         // Preserve the same little-endian order as wide_pack.
-                        Value number{index ? value.bits : field.bits, Kind::Int128Bits};
+                        Value number{index ? value.bits : field.bits,
+                                     signed_pair ? Kind::Int128Bits : Kind::UInt128Bits};
                         number.high = index ? value.high : field.high;
                         number.index = index ? field.bits : value.bits;
                         number.count = index ? field.high : value.high;
@@ -4324,9 +4622,20 @@
             } else {
                 const auto first = linked_box(argument, site);
                 const auto second = linked_box(tail, site);
-                text = linked_format(strings_.text(format.bits), first.tag, first.bits,
-                                     second.tag, second.bits, &decimals_,
-                                     named ? (name.bits ? &strings_.text(name.bits) : &empty) : nullptr);
+                if ((first.tag == linked_int128_tag || first.tag == linked_uint128_tag) &&
+                    (second.tag == linked_int128_tag || second.tag == linked_uint128_tag)) {
+                    const auto& w1 = linked_wide_boxes_.at(static_cast<size_t>(first.bits - 1));
+                    const auto& w2 = linked_wide_boxes_.at(static_cast<size_t>(second.bits - 1));
+                    text = linked_format(
+                        strings_.text(format.bits),
+                        linked_wide_decimal_text(w1.tag == linked_int128_tag, w1.lo, w1.hi),
+                        linked_wide_decimal_text(w2.tag == linked_int128_tag, w2.lo, w2.hi),
+                        named ? (name.bits ? &strings_.text(name.bits) : &empty) : nullptr);
+                } else {
+                    text = linked_format(strings_.text(format.bits), first.tag, first.bits,
+                                         second.tag, second.bits, &decimals_,
+                                         named ? (name.bits ? &strings_.text(name.bits) : &empty) : nullptr);
+                }
             }
             frame.stack.push_back({strings_.create(text), Kind::String});
             return;

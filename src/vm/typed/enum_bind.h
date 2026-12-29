@@ -84,6 +84,11 @@ void prepare_enum(const Module& module, Plan& plan, uint32_t token);
 EnumInfo read_enum(const Module& module, uint32_t token);
 // Private formatter boxes can carry a byte-backed enum from a linked image.
 EnumInfo read_byte_enum(const Module& module, uint32_t token);
+bool enum_has_flags(const Module& module, uint32_t token);
+// Read enum literal values in declaration order across all eight integer widths.
+bool read_enum_metadata(const Module& module, uint32_t token, uint8_t& tag, bool& flags,
+                        std::vector<uint64_t>& values, std::vector<std::u16string>& names,
+                        bool need_names);
 
 enum class EnumParse { Success, Invalid, Overflow };
 EnumParse parse_enum(const EnumInfo& info, std::u16string_view value, bool ignore_case, uint32_t& bits);

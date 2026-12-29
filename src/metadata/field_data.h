@@ -29,6 +29,9 @@ std::vector<uint8_t> read_core_u64_bytes(const PeView& pe, const Tables& tables,
 std::vector<uint8_t> read_core_byte_data(const PeView& pe, const Tables& tables,
                                          uint32_t field_token, uint32_t byte_count);
 
+// CoreLib CreateSpan<short> requires two-byte packing, alignment and an integral extent.
+std::vector<uint16_t> read_core_u16_data(const PeView& pe, const Tables& tables, uint32_t field_token);
+
 // The exact static storage extent, with no alignment padding appended.
 std::vector<uint8_t> read_byte_data(const PeView& pe, const Tables& tables, uint32_t field_token);
 

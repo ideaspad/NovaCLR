@@ -1,6 +1,7 @@
 #ifndef NOVACLR_VM_TYPED_STRING_ROOTS_H
 #define NOVACLR_VM_TYPED_STRING_ROOTS_H
 
+#include "vm/typed/linked_sorted_set.h"
 #include "vm/typed/storage.h"
 #include "vm/typed/strings.h"
 
@@ -132,6 +133,19 @@ private:
             int32_t raw = 0;
             if (storage_.heap_.read_i32(owner, 3 * sizeof(gc::RefSlot), raw) && raw)
                 visit(static_cast<uint32_t>(raw));
+            return;
+        }
+        if (type == sorted_node_string_tag) {
+            if (const auto id = SortedSetStorage::read_node_item_for_roots(storage_, owner)) visit(id);
+            return;
+        }
+        if (type == sorted_subset_string_tag) {
+            if (const auto lo = SortedSetStorage::read_sub_min_for_roots(storage_, owner)) visit(lo);
+            if (const auto hi = SortedSetStorage::read_sub_max_for_roots(storage_, owner)) visit(hi);
+            return;
+        }
+        if (type == sorted_rev_string_tag) {
+            if (const auto id = SortedSetStorage::read_rev_current_for_roots(storage_, owner)) visit(id);
             return;
         }
         const auto layout = storage_.layouts_.find(type);

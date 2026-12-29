@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "vm/typed/array_identity.h"
+#include "vm/typed/dynamic_variance.h"
 
 namespace novaclr::vm::typed {
 namespace {
@@ -297,7 +298,8 @@ Module::Module(const Image& source) : image(source), pe(source.bytes), tables(pe
                  base->second == "FormattableString" || base->second == "StringComparer" ||
                  (info.sealed && !info.abstract &&
                   (info.handle_base != HandleBase::None ||
-                   memory_manager_base(*this, info.base) || trace_listener_type(*this, info.base))) ||
+                   memory_manager_base(*this, info.base) || trace_listener_type(*this, info.base) ||
+                   io_record::stream_base(*this, info.base))) ||
                  ((info.base >> 24) == 1 && loader_context_ref(*this, info.base & rid_mask)));
             if (info.delegate && (!info.sealed || info.abstract)) {
                 throw metadata::ParseError{3, tables.offset(2, rid, 0), "invalid delegate flags"};
@@ -342,6 +344,13 @@ bool Module::assignable(Type expected, Type actual) const {
         if (object_matrix(expected)) return true;
         return !object_matrix(actual) && vector_assignable(*this, reference_matrix_element(expected.token),
                                                           reference_matrix_element(actual.token));
+    }
+    if (expected == Type{Kind::ObjectArray} && actual == Type{Kind::StringArray}) {
+        return true;
+    }
+    if (expected.kind == Kind::Object && (expected.token >> 24) == 27 &&
+        dynamic_variance::array_type_implements(*this, expected.token, actual)) {
+        return true;
     }
     if (expected.kind == Kind::ObjectArray && typed_reference_vector(actual)) {
         if (!expected.token) return true;
@@ -414,6 +423,11 @@ bool Module::assignable(Type expected, Type actual) const {
             (actual.token == network_option::RequestHeaders || actual.token == network_option::ReplyHeaders))
             return true;
         if (network_option::valid(expected.token)) return actual.kind == Kind::Null;
+        if (expected == io_record::stream_type && actual.kind == Kind::Object) {
+            const auto found = classes.find(actual.token);
+            return found != classes.end() && found->second.instance_supported &&
+                   io_record::stream_base(*this, found->second.base);
+        }
         return expected.token >= 1 && expected.token <= 22 &&
                (actual.kind == Kind::Null || (expected.token == 5 && actual == Type{Kind::IoRecord, 6}) ||
                 (expected.token == 7 && actual == Type{Kind::IoRecord, 8}) ||

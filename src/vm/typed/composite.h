@@ -83,6 +83,7 @@ struct CompositePattern {
 class Composites final {
 public:
     uint32_t create(uint32_t source, const StringPool& pool);
+    uint32_t store(CompositePattern pattern, const StringPool& pool);
     const CompositePattern& get(uint32_t handle) const;
     static CompositePattern parse(uint32_t source, const StringPool& pool);
     static std::u16string format(Number item, std::u16string_view format, const StringPool& pool);

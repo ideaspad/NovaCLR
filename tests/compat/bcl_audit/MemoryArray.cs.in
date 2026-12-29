@@ -258,7 +258,7 @@ public static class Program
                 Type type = target.DeclaringType;
                 if (type.IsGenericType) type = type.GetGenericTypeDefinition();
                 if (type == typeof(string) ? target.Name != "ToCharArray" || target.GetParameters().Length != 0 :
-                    type != typeof(Memory<>) && type != typeof(ReadOnlyMemory<>) || target.Name == "Equals") continue;
+                    type != typeof(Memory<>) && type != typeof(ReadOnlyMemory<>)) continue;
                 string name = type.FullName + "::" + target.Name;
                 Console.Error.WriteLine($"{method.Name}\t{method.MetadataToken:X8}\tIL_{i:X4}\t{code[i]:X2}\t" +
                                         $"{operand:X8}\t{target.MetadataToken:X8}\t{name}");

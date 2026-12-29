@@ -416,6 +416,8 @@ public:
         return {};
     }
 
+    uint32_t name_array(uint32_t id) { return at(id).members; }
+
     int32_t name_count(uint32_t id, StringPool& strings) {
         const auto array = at(id).members;
         return array ? strings.array_length(array) : 0;

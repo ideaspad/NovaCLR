@@ -21,7 +21,7 @@
     }
 
     Value complex_convert(const Value& input, uint8_t tag) {
-        if (tag == 0x85) return complex_pack({big_integer::as_double(big_values_.get(input.bits)), 0});
+        if (tag == 0x85) return complex_pack({big_integer::as_double(big_integer_read_int(input.bits)), 0});
         if (tag == 0x80) return complex_pack({complex_number::unpack(decimals_.to_floating(input.bits, false).bits), 0});
         if (tag == 0x82 || tag == 0x83) {
             const auto high = (uint64_t{input.count} << 32) | input.index;

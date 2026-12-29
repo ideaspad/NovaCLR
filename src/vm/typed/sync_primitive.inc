@@ -257,6 +257,8 @@ case Op::Register: case Op::Remove: {
     state.current += amount;
     return phase();
 }
+case Op::WaitAsync:
+    site.error(5, "SemaphoreSlim.WaitAsync requires CoreLib");
 default: break;
 }
 

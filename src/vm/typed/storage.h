@@ -53,6 +53,7 @@ class Storage final {
     friend class ListFields;
     friend class TypeMemory;
     friend class LinkedListStorage;
+    friend class SortedSetStorage;
     uint32_t new_struct_box_handle();
 public:
     explicit Storage(const Plan& plan);
@@ -233,6 +234,10 @@ public:
             edge(2 * sizeof(gc::RefSlot));
             return;
         }
+        if ((object->second & 0xfffffff0u) == 0xa7000000u) {
+            for (const auto child : sorted_set_edges(id, object->second)) visit(child);
+            return;
+        }
         const auto layout = layouts_.find(object->second);
         if (layout == layouts_.end()) return;
         for (const auto offset : layout->second.references) edge(offset);
@@ -286,6 +291,7 @@ private:
     bool accepts(Type expected, uint32_t ref) const;
     ObjectElement read_object_slot(uint32_t ref, std::size_t offset, uint32_t text) const;
     uint32_t write_object_slot(uint32_t ref, std::size_t offset, ObjectElement value);
+    std::vector<uint32_t> sorted_set_edges(uint32_t id, uint32_t tag) const;
     void charge(std::size_t bytes);
 
     const Image* const image_; // identity only, never dereferenced

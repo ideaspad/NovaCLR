@@ -1,5 +1,11 @@
 # 开发交接 · 2026-12-28
 
+<!-- NY23 verification -->
+2026-12-29  [NY23 开发快照](../evidence/runtime-joint.md)。恢复 20 个隔离工作项，合入 z844 至 z849 的六项修复及后续联编修正。新增用例采用独立微软参照，完整 .NET 10 BCL 和 C# 14 兼容性、版本发布仍未验收。
+
+先执行 python -B scripts/check_docs.py，再运行 python -B tests/compat/verify_runtime_resumed.py --help。按[联合构建记录](../evidence/runtime-joint.md)准备新的 16 件清单和独立输出目录。已知失败必须保留方法级、输入级对照，不得直接替换历史归档。
+<!-- end NY23 -->
+
 <!-- NY22 verification -->
 2026-12-29  [NY22 集成及 NY21 扩大复验](../evidence/runtime-joint.md)。在旧基线的 22 个失败入口之外，NY21 新增 20 个混合 JSON 写入和 2 个异步取消入口回归。NY22 隔离组合复跑这 22 项，普通与跟踪宿主分别通过 110 行。TASK-024 至 TASK-053 仍为 ACTIVE，未通过全量兼容及发布验收。
 

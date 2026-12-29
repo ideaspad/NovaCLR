@@ -117,10 +117,15 @@ public:
                         std::u16string_view replacement) {
         const auto old = chunk_layout(receiver, position);
         auto& b = buffers_[receiver - 1];
+        // Insert can leave spare space in a non-final chunk. Its already
+        // charged array may extend beyond the former tail's logical end.
+        // A retained alias must match that exact extent. A new array is
+        // bounded by the capacity available to the resizing IL instead.
         if (tail.offset != old.offset || tail.maximum != old.maximum || tail.length > old.length ||
-            tail.capacity < tail.length || tail.capacity > b.capacity - tail.offset ||
+            old.length > old.capacity || tail.capacity < tail.length || tail.offset > b.capacity ||
             (replacement.empty() ? tail.capacity != old.capacity :
-                replacement.size() != tail.capacity || old.length > replacement.size()))
+                tail.capacity > b.capacity - tail.offset || replacement.size() != tail.capacity ||
+                old.length > replacement.size()))
             throw StorageError{3, "invalid retained builder prefix"};
         if (!replacement.empty() && tail.length)
             std::copy_n(replacement.data(), tail.length, b.text.data() + tail.offset);

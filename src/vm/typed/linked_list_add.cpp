@@ -720,3 +720,5 @@ interp::Result LinkedListAdd::run_entry(ListAddStorage* receiver, uint64_t item,
 #include "vm/typed/linked_stack.inc"
 
 #include "vm/typed/linked_bit_array.inc"
+
+#include "vm/typed/linked_math_helpers.inc"

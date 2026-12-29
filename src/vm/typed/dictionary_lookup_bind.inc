@@ -274,6 +274,44 @@ struct LookupBinder : Definitions {
         member(at(L::Find,104).operand, face, "Equals", equal);
     }
 
+    void readonly_queries(uint32_t wrapper, uint32_t map_interface) {
+        const Pattern receiver{0x15,0x12,wrapper,2,0x13,0,0x13,1};
+        const Pattern contract_type{0x15,0x12,map_interface,2,0x13,0,0x13,1};
+        const Pattern backing{6,0x15,0x12,map_interface,2,0x13,0,0x13,1};
+        interface_spec(wrapper, contract_type);
+        interface_spec(dictionary, contract_type);
+        field(wrapper, "m_dictionary", backing, 0x21);
+        const auto query = [&](L::Target from, L::Target to, const Pattern& shape, bool getter) {
+            const auto name = graph.bodies[to].fn.method->name;
+            method(map_interface, name, shape, getter ? 0x0dc6u : 0x05c6u);
+            const auto& body = method(wrapper, name, shape, getter ? 0x09e6u : 0x01e6u);
+            // Check the fixed-width forwarding shape before decoding any operands.
+            // Otherwise a missing ldfld/callvirt turns the following metadata token
+            // into unrelated local-variable opcodes in the general decoder.
+            const bool byref = from == L::ReadOnlyTryGet;
+            const size_t call_offset = byref ? 8u : 7u;
+            const auto& bytes = core.image.bytes;
+            require(body.il_offset <= bytes.size() && body.il_size <= bytes.size() - body.il_offset &&
+                    body.il_size == call_offset + 6u, "invalid read-only dictionary forwarding length");
+            const auto* il = bytes.data() + body.il_offset;
+            require(il[0] == 0x02 && il[1] == 0x7b && il[6] == 0x03 && (!byref || il[7] == 0x04) &&
+                    il[call_offset] == 0x6f && il[call_offset + 5u] == 0x2a,
+                    "invalid read-only dictionary forwarder");
+            if (byref)
+                bind(from, body, 3, {2,0x7b,3,4,0x6f,0x2a});
+            else
+                bind(from, body, 2, {2,0x7b,3,0x6f,0x2a});
+            auto& linked = graph.bodies[from];
+            linked.fn.declaring_arguments = {{typed::Kind::I32}, {typed::Kind::I32}};
+            member(at(from, 1).operand, receiver, "m_dictionary", backing);
+            linked.fields.at(1) = L::Dictionary;
+            edge(from, from == L::ReadOnlyTryGet ? 4 : 3, to, contract_type, shape);
+        };
+        query(L::ReadOnlyContains, L::Contains, {0x20,1,2,0x13,0}, false);
+        query(L::ReadOnlyItem, L::Item, {0x20,1,0x13,1,0x13,0}, true);
+        query(L::ReadOnlyTryGet, L::TryGet, {0x20,2,2,0x13,0,0x10,0x13,1}, false);
+    }
+
     void queries() {
         bind(L::TryGet, method(dictionary, "TryGetValue", {0x20,2,2,0x13,0,0x10,0x13,1}, 0x01e6), 2,
              {2,3,0x28,0x0a,6,0x28,0x2d,4,6,0x71,0x81,0x17,0x2a,4,0xfe15,0x16,0x2a},
@@ -384,6 +422,16 @@ const typed::DictionaryLookup* ManagedCalls::bind_dictionary_lookup(const typed:
                   resolve("System.InvalidOperationException"), resolve("System.SR"));
     binder.find(resolve("System.ExceptionArgument"));
     binder.queries();
+    const auto wrapper = resolve("System.Collections.ObjectModel.ReadOnlyDictionary`2");
+    const auto map_interface = resolve("System.Collections.Generic.IDictionary`2");
+    if (!extends(wrapper, object) || core.view().classes.at(wrapper).attributes != 0x102001u)
+        throw ParseError{4, 0, "invalid read-only dictionary hierarchy"};
+    for (auto owner : {wrapper, map_interface}) {
+        if (core.signatures().type_arity(owner) != 2)
+            throw ParseError{4, 0, "invalid read-only dictionary arity"};
+        metadata::validate_generic_constraints(core.pe, core.tables, owner, {argument, argument});
+    }
+    binder.readonly_queries(wrapper, map_interface);
     index.dictionary_lookup = std::move(graph);
     return index.dictionary_lookup.get();
 }

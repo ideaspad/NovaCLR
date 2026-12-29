@@ -269,7 +269,9 @@ struct LinkedHashSet {
     }
 
     static Target entry(const Call& call) {
-        if (call.builtin != Builtin::IntList) return Size;
+        // Enumerable.ToHashSet shares SourceCtor's operand layout, but is a
+        // static projection. Only instance members have a HashSet call target.
+        if (call.builtin != Builtin::IntList || !call.signature.instance) return Size;
         const auto op = static_cast<ListOp>(call.id);
         if (is_hash_iterator_owner(call.owner)) {
             switch (op) {

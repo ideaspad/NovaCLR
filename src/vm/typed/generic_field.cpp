@@ -961,6 +961,8 @@ void check_scope(const Module& caller, const Plan& plan, uint32_t reference) {
     }
     if (!plan.reference_statics || plan.image != &caller.image)
         throw ParseError{3, 0, "missing imported value scope"};
+    if (const auto found = plan.classes.find(reference);
+        found != plan.classes.end() && found->second.value_type) return;
     std::map<uint32_t, std::vector<uint32_t>> children;
     std::set<uint32_t> seen;
     std::vector<uint32_t> pending;

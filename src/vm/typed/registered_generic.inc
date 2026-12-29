@@ -38,7 +38,8 @@ bool external_argument(const metadata::TypeNode& type) {
     return value.kind == E::ValueType && (value.type_token >> 24) == 1;
 }
 
-uint32_t reflected_argument(ManagedCalls& calls, const typed::Module& source, const metadata::TypeNode& type) {
+uint32_t reflected_argument(ManagedCalls& calls, const typed::Module& source, const metadata::TypeNode& type,
+                            uint32_t delegate_owner = 0) {
     using E = metadata::ElementType;
     const auto rank = type.kind == E::Array ? type.rank : 0;
     const auto vector = type.kind == E::SzArray;
@@ -57,7 +58,12 @@ uint32_t reflected_argument(ManagedCalls& calls, const typed::Module& source, co
     }
     if ((item.type_token >> 24) == 2 && (item.kind == E::ValueType || item.kind == E::Class)) {
         const auto& info = source.classes.at(item.type_token);
-        if ((info.attributes & 7u) != 1 || info.generic || info.value_type != (item.kind == E::ValueType) ||
+        // A declaring class can name its own private nested receiver in a
+        // closed delegate. This grants no visibility to another caller or image.
+        const bool own_receiver = delegate_owner && !rank && !vector && item.kind == E::Class &&
+            (info.attributes & 7u) == 3 && info.enclosing == delegate_owner;
+        if (((info.attributes & 7u) != 1 && !own_receiver) || info.generic ||
+            info.value_type != (item.kind == E::ValueType) ||
             typed::byref_like_attribute(source.image, source.tables, item.type_token, [](uint32_t) {}))
             throw ParseError{5, type.file_offset, "invalid generic type argument"};
         if (!rank && !vector) return item.type_token;
@@ -170,10 +176,21 @@ uint32_t ManagedCalls::reflected_member_owner(const Image& caller, const typed::
     return id;
 }
 
-uint32_t ManagedCalls::bind_reflected_generic(const typed::Module& source, uint32_t token) {
+uint32_t ManagedCalls::bind_reflected_generic(const typed::Module& source, uint32_t token, uint32_t caller_method) {
     using E = metadata::ElementType;
     if ((token >> 24) != 1 && (token >> 24) != 27) return 0;
-    if (const auto* previous = reflected_generic(source.image, token)) return previous->handle;
+    const auto method_owner = (caller_method >> 24) == 6 ? source.owners.find(caller_method) : source.owners.end();
+    const auto caller_type = method_owner == source.owners.end() ? 0u : method_owner->second;
+    if (const auto* previous = reflected_generic(source.image, token)) {
+        // TypeSpec identity is shared by the image, access is checked per use.
+        for (const auto arg : previous->arguments) {
+            if ((arg >> 24) != 2) continue;
+            const auto& info = source.classes.at(arg);
+            if ((info.attributes & 7u) == 3 && (!caller_type || info.enclosing != caller_type))
+                throw ParseError{5, 0, "inaccessible generic delegate argument"};
+        }
+        return previous->handle;
+    }
     const auto& tables = source.tables;
     const auto constructed = (token >> 24) == 27;
     uint32_t owner = token;
@@ -258,6 +275,28 @@ uint32_t ManagedCalls::bind_reflected_generic(const typed::Module& source, uint3
             throw;
         }
         metadata_owner = 0x02000000u | target.type_rid;
+        // Dynamic target delegates have an existing checked executable
+        // handle. Validate both definitions before allowing that TypeSpec
+        // path to run. A supplied facade or CallSite cannot be ignored.
+        if (constructed && root.kind == E::GenericInst &&
+            typed::dynamic_target(typed::dynamic_site_spec(source, token))) {
+            if (root.children.size() != arity + 1 || root.children.size() < 2)
+                throw ParseError{3, 0, "invalid dynamic target arity"};
+            const auto site = metadata::read_reference_path(tables, root.children.at(1).type_token);
+            const auto resolved = index_->catalog.resolve(caller.index, site.assembly_ref, site.type);
+            const auto& provider = *index_->modules.at(resolved.module);
+            if (provider.identity != metadata::read_assembly_ref(source.pe, tables, site.assembly_ref) ||
+                provider.module_init || !provider.access.visible(resolved.type_rid) ||
+                (index_->private_scope && !index_->registered_framework.count(&provider.image)) ||
+                !Index::pinned(provider.image,
+                    "eb9139d158b544c11b65cd32c6bfbbc2a11bfe5e9ec61ecc94999843afd5cd2c",
+                    "a8b117b189c9f41640b6ca9ade7f4a4fb31bb5fda9025f6bf90e09c47ba070d4"))
+                throw ParseError{4, 0, "unverified dynamic target provider"};
+            MemberIdentity member;
+            member.assembly = metadata::read_assembly_ref(source.pe, tables, path.assembly_ref);
+            index_->require_runtime_provider(core, member);
+            return 0;
+        }
     } else if (reference) {
         // The catalog requires an exact unsigned application AssemblyRef and
         // public TypeDef. A same-named type in another peer is not a fallback.
@@ -342,7 +381,18 @@ uint32_t ManagedCalls::bind_reflected_generic(const typed::Module& source, uint3
         if (head.definition == typed::nullable_definition_id &&
             (nodes[1].kind < E::Boolean || nodes[1].kind > E::R8))
             throw ParseError{5, nodes[1].file_offset, "unsupported nullable type argument"};
-        for (size_t i = 1; i < nodes.size(); ++i) head.arguments.push_back(self(self, 0, nodes[i]));
+        for (size_t i = 1; i < nodes.size(); ++i) {
+            const auto& arg = nodes[i];
+            if (spec == token && framework && caller_type && arg.kind == E::Class &&
+                (arg.type_token >> 24) == 2 && source.classes.at(arg.type_token).enclosing == caller_type) {
+                typed::Signature invoke;
+                if (typed::delegate_invocation(source, token, invoke)) {
+                    head.arguments.push_back(reflected_argument(*this, source, arg, caller_type));
+                    continue;
+                }
+            }
+            head.arguments.push_back(self(self, 0, arg));
+        }
         return intern(spec, std::move(head));
     };
     return project(project, token, root);

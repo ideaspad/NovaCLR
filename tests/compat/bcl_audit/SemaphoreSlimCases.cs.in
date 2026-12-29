@@ -1,0 +1,361 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+sealed class SemProbe
+{
+    public int Value;
+    public int Slot;
+    public SemProbe(int value, int slot) { Value = value; Slot = slot; }
+    public void Record(int unused) => Entry.LogProbe(Slot, Value + unused);
+}
+
+public static class Entry
+{
+    static int[] s_order = new int[8];
+    static int s_count;
+    static int[] s_probeLog = new int[2];
+
+    internal static void LogProbe(int slot, int value) => s_probeLog[slot] = value;
+
+    static async Task<int> RecordWaiter(Task gate, int id)
+    {
+        await gate;
+        int slot = Interlocked.Increment(ref s_count) - 1;
+        s_order[slot] = id;
+        return id * 10 + slot + 1;
+    }
+
+    static async Task<int> RecordBoolWaiter(Task<bool> gate, int id)
+    {
+        bool ok = await gate;
+        int slot = Interlocked.Increment(ref s_count) - 1;
+        s_order[slot] = ok ? id : -id;
+        return (ok ? id * 10 : -id * 10) + slot + 1;
+    }
+
+    static async Task AwaitAndRun(Task gate, Action<int> callback)
+    {
+        await gate;
+        callback(0);
+    }
+
+    static async Task<int> AwaitPairBody(Task first, Task<bool> second, Task<bool> instantFail, int x)
+    {
+        bool no = await instantFail;
+        if (no) return -11;
+        await first;
+        bool yes = await second;
+        if (!yes) return -12;
+        return x & 255;
+    }
+
+    public static int ImmediateAndCounts(int x)
+    {
+        using var single = new SemaphoreSlim(2);
+        if (single.CurrentCount != 2) return -1;
+        single.Wait();
+        if (single.CurrentCount != 1) return -2;
+        if (!single.Wait(0) || single.CurrentCount != 0) return -3;
+        if (single.Wait(0) || single.Wait(TimeSpan.Zero)) return -4;
+        if (single.Release() != 0 || single.CurrentCount != 1) return -5;
+        if (single.Release(2) != 1 || single.CurrentCount != 3) return -6;
+        using var bounded = new SemaphoreSlim(1, 3);
+        if (!bounded.Wait(TimeSpan.Zero) || bounded.CurrentCount != 0) return -7;
+        if (bounded.Release(3) != 0 || bounded.CurrentCount != 3) return -8;
+        if (!bounded.Wait(0, CancellationToken.None)) return -9;
+        if (!bounded.Wait(TimeSpan.Zero, CancellationToken.None)) return -10;
+        bounded.Wait(CancellationToken.None);
+        if (bounded.CurrentCount != 0) return -11;
+        return x & 255;
+    }
+
+    public static int ZeroTimeoutAndAsyncImmediate(int x)
+    {
+        using var sem = new SemaphoreSlim(0, 2);
+        if (sem.Wait(0) || sem.Wait(TimeSpan.Zero)) return -1;
+        Task<bool> t0 = sem.WaitAsync(0);
+        if (!t0.IsCompleted || !t0.IsCompletedSuccessfully || t0.Result) return -2;
+        Task<bool> ts0 = sem.WaitAsync(TimeSpan.Zero);
+        if (!ts0.IsCompleted || !ts0.IsCompletedSuccessfully || ts0.Result) return -3;
+        Task<bool> tc0 = sem.WaitAsync(0, CancellationToken.None);
+        if (!tc0.IsCompleted || tc0.Result) return -4;
+        if (sem.Release() != 0 || sem.CurrentCount != 1) return -5;
+        Task<bool> hit = sem.WaitAsync(0);
+        if (!hit.IsCompleted || !hit.Result || sem.CurrentCount != 0) return -6;
+        if (sem.Release() != 0) return -7;
+        Task plain = sem.WaitAsync();
+        if (!plain.IsCompleted || !plain.IsCompletedSuccessfully || sem.CurrentCount != 0) return -8;
+        if (sem.Release() != 0) return -9;
+        Task<bool> hitSpan = sem.WaitAsync(TimeSpan.Zero, CancellationToken.None);
+        if (!hitSpan.IsCompleted || !hitSpan.Result || sem.CurrentCount != 0) return -10;
+        return x & 255;
+    }
+
+    public static int AsyncFifoSingleAndBatch(int x)
+    {
+        s_count = 0;
+        for (int i = 0; i < s_order.Length; i++) s_order[i] = 0;
+        using var sem = new SemaphoreSlim(0, 4);
+        Task g1 = sem.WaitAsync();
+        Task g2 = sem.WaitAsync(CancellationToken.None);
+        Task<bool> g3 = sem.WaitAsync(-1);
+        Task<bool> g4 = sem.WaitAsync(Timeout.InfiniteTimeSpan);
+        if (g1.IsCompleted || g2.IsCompleted || g3.IsCompleted || g4.IsCompleted) return -1;
+        if (sem.CurrentCount != 0) return -2;
+
+        Task<int> w1 = RecordWaiter(g1, 1);
+        Task<int> w2 = RecordWaiter(g2, 2);
+        Task<int> w3 = RecordBoolWaiter(g3, 3);
+        Task<int> w4 = RecordBoolWaiter(g4, 4);
+        if (w1.IsCompleted || w2.IsCompleted || w3.IsCompleted || w4.IsCompleted) return -3;
+
+        if (sem.Release() != 0) return -4;
+        if (!g1.IsCompleted || g2.IsCompleted || g3.IsCompleted || g4.IsCompleted) return -5;
+        int r1 = w1.GetAwaiter().GetResult();
+        if (sem.CurrentCount != 0 || s_count != 1 || s_order[0] != 1) return -6;
+
+        if (sem.Release(2) != 0) return -7;
+        if (!g2.IsCompleted || !g3.IsCompleted || g4.IsCompleted) return -8;
+        int r2 = w2.GetAwaiter().GetResult();
+        int r3 = w3.GetAwaiter().GetResult();
+        if (sem.CurrentCount != 0 || s_count != 3 || !g3.Result) return -9;
+        if ((s_order[1] + s_order[2]) != 5) return -10;
+
+        if (sem.Release(2) != 0) return -11;
+        if (!g4.IsCompleted || !g4.Result) return -12;
+        int r4 = w4.GetAwaiter().GetResult();
+        if (s_count != 4 || s_order[3] != 4) return -13;
+        if (sem.CurrentCount != 1) return -14;
+        if (!sem.Wait(0) || sem.CurrentCount != 0) return -15;
+
+        int sum = r1 + r2 + r3 + r4;
+        if (sum != 11 + 22 + 33 + 44 && sum != 11 + 23 + 32 + 44) return -16;
+        return x & 255;
+    }
+
+    public static int AsyncAwaitResume(int x)
+    {
+        using var sem = new SemaphoreSlim(0, 2);
+        Task g1 = sem.WaitAsync();
+        Task<bool> g2 = sem.WaitAsync(-1, CancellationToken.None);
+        Task<bool> g0 = sem.WaitAsync(0);
+        Task<int> body = AwaitPairBody(g1, g2, g0, x);
+        if (body.IsCompleted) return -1;
+        if (sem.Release() != 0) return -2;
+        if (!g1.IsCompleted || g2.IsCompleted || body.IsCompleted) return -3;
+        if (sem.Release() != 0 || !g2.IsCompleted) return -4;
+        int res = body.GetAwaiter().GetResult();
+        if (sem.CurrentCount != 0) return -5;
+        return res;
+    }
+
+    public static int FullExceptionNoCorrupt(int x)
+    {
+        using var sem = new SemaphoreSlim(1, 2);
+        if (sem.Release() != 1 || sem.CurrentCount != 2) return -1;
+        bool threw = false;
+        try { sem.Release(); }
+        catch (SemaphoreFullException e)
+        {
+            if (e.HResult == unchecked((int)0x80131501) && e.Message.Length > 0) threw = true;
+        }
+        if (!threw || sem.CurrentCount != 2) return -2;
+
+        if (!sem.Wait(0) || sem.CurrentCount != 1) return -3;
+        threw = false;
+        try { sem.Release(2); }
+        catch (SemaphoreFullException) { threw = true; }
+        if (!threw || sem.CurrentCount != 1) return -4;
+
+        if (!sem.Wait(0) || sem.CurrentCount != 0) return -5;
+        Task pending = sem.WaitAsync();
+        if (pending.IsCompleted) return -6;
+        threw = false;
+        try { sem.Release(3); }
+        catch (SemaphoreFullException) { threw = true; }
+        if (!threw || pending.IsCompleted || sem.CurrentCount != 0) return -7;
+        if (sem.Release() != 0 || !pending.IsCompleted || sem.CurrentCount != 0) return -8;
+        return x & 255;
+    }
+
+    public static int ArgumentErrors(int x)
+    {
+        int mask = 0;
+        try { _ = new SemaphoreSlim(-1); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "initialCount" && (int)e.ActualValue! == -1 && e.Message.Length > 0) mask |= 1;
+        }
+        try { _ = new SemaphoreSlim(3, 2); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "initialCount" && (int)e.ActualValue! == 3) mask |= 2;
+        }
+        try { _ = new SemaphoreSlim(0, 0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "maxCount" && (int)e.ActualValue! == 0) mask |= 4;
+        }
+        try { _ = new SemaphoreSlim(0, -5); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "initialCount" && (int)e.ActualValue! == 0) mask |= 8;
+        }
+        using var sem = new SemaphoreSlim(1, 2);
+        try { sem.Release(0); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "releaseCount" && (int)e.ActualValue! == 0) mask |= 16;
+        }
+        try { sem.Release(-3); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "releaseCount" && (int)e.ActualValue! == -3) mask |= 32;
+        }
+        try { sem.Wait(-2, CancellationToken.None); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "millisecondsTimeout" && (int)e.ActualValue! == -2) mask |= 64;
+        }
+        try { sem.Wait(TimeSpan.FromMilliseconds(-2)); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "timeout") mask |= 128;
+        }
+        try { _ = sem.WaitAsync(-2, CancellationToken.None); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "millisecondsTimeout" && (int)e.ActualValue! == -2) mask |= 256;
+        }
+        try { _ = sem.WaitAsync(TimeSpan.FromMilliseconds(-2)); }
+        catch (ArgumentOutOfRangeException e)
+        {
+            if (e.ParamName == "timeout") mask |= 512;
+        }
+        if (mask != 1023 || sem.CurrentCount != 1) return -mask - 1;
+        return x & 255;
+    }
+
+    public static int DisposedErrors(int x)
+    {
+        var sem = new SemaphoreSlim(1, 2);
+        sem.Dispose();
+        sem.Dispose();
+        if (sem.CurrentCount != 1) return -1;
+        int mask = 0;
+        try { sem.Wait(); }
+        catch (ObjectDisposedException e)
+        {
+            if (e.ObjectName == "System.Threading.SemaphoreSlim" && e.HResult == unchecked((int)0x80131622)) mask |= 1;
+        }
+        try { sem.Wait(0); } catch (ObjectDisposedException) { mask |= 2; }
+        try { sem.Wait(TimeSpan.Zero); } catch (ObjectDisposedException) { mask |= 4; }
+        try { _ = sem.WaitAsync(); } catch (ObjectDisposedException) { mask |= 8; }
+        try { _ = sem.WaitAsync(0); } catch (ObjectDisposedException) { mask |= 16; }
+        try { sem.Release(); } catch (ObjectDisposedException) { mask |= 32; }
+        try { sem.Release(1); } catch (ObjectDisposedException) { mask |= 64; }
+        try { _ = sem.AvailableWaitHandle; } catch (ObjectDisposedException) { mask |= 128; }
+        if (mask != 255) return -mask - 1;
+        return x & 255;
+    }
+
+    public static int PreCanceledToken(int x)
+    {
+        using var cts = new CancellationTokenSource();
+        CancellationToken tok = cts.Token;
+        cts.Cancel();
+        using var sem = new SemaphoreSlim(1, 2);
+        int mask = 0;
+        try { sem.Wait(tok); }
+        catch (OperationCanceledException e) { if (e.CancellationToken == tok) mask |= 1; }
+        try { sem.Wait(0, tok); }
+        catch (OperationCanceledException e) { if (e.CancellationToken == tok) mask |= 2; }
+        Task t1 = sem.WaitAsync(tok);
+        if (t1.IsCompleted && t1.IsCanceled) mask |= 4;
+        Task<bool> t2 = sem.WaitAsync(0, tok);
+        if (t2.IsCompleted && t2.IsCanceled) mask |= 8;
+        try { t1.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException e) { if (e.CancellationToken == tok) mask |= 16; }
+        if (mask != 31 || sem.CurrentCount != 1) return -mask - 1;
+        return x & 255;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference StartTracked(Task gate, int value, int slot, Task[] holder)
+    {
+        var probe = new SemProbe(value, slot);
+        holder[slot] = AwaitAndRun(gate, probe.Record);
+        return new WeakReference(probe);
+    }
+
+    public static int GcWaiterRooting(int x)
+    {
+        s_probeLog[0] = 0;
+        s_probeLog[1] = 0;
+        var holder = new Task[2];
+        int v1 = (x & 255) + 17;
+        int v2 = (x & 255) + 41;
+        using var sem = new SemaphoreSlim(0, 2);
+        WeakReference w1 = StartTracked(sem.WaitAsync(), v1, 0, holder);
+        WeakReference w2 = StartTracked(sem.WaitAsync(), v2, 1, holder);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        if (!w1.IsAlive || !w2.IsAlive) return -1;
+
+        if (sem.Release() != 0) return -2;
+        holder[0].GetAwaiter().GetResult();
+        holder[0] = null!;
+        if (s_probeLog[0] != v1 || s_probeLog[1] != 0) return -3;
+        for (int i = 0; i < 8 && w1.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        if (w1.IsAlive || !w2.IsAlive) return -4;
+
+        if (sem.Release() != 0) return -5;
+        holder[1].GetAwaiter().GetResult();
+        holder[1] = null!;
+        if (s_probeLog[1] != v2) return -6;
+        for (int i = 0; i < 8 && w2.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        if (w2.IsAlive) return -7;
+        return x & 255;
+    }
+
+    public static int WaitHandleAndTimeouts(int x)
+    {
+        using var sem = new SemaphoreSlim(1, 2);
+        WaitHandle h = sem.AvailableWaitHandle;
+        if (h != sem.AvailableWaitHandle || !h.WaitOne(0)) return -1;
+        if (!sem.Wait(-2) || sem.CurrentCount != 0) return -2;
+        if (h.WaitOne(0)) return -3;
+        if (sem.Wait(-2)) return -4;
+        Task pending = sem.WaitAsync();
+        if (sem.Wait(0)) return -5;
+        if (sem.Release() != 0 || !pending.IsCompleted || sem.CurrentCount != 0) return -6;
+        if (h.WaitOne(0)) return -7;
+        if (sem.Release() != 0 || !h.WaitOne(0)) return -8;
+        return x & 255;
+    }
+}
+
+// Keep the IL mutation control independent of CancellationToken and IDisposable interface bindings.
+public static class ReleaseProbe
+{
+    public static int ReleaseAndCount(int x)
+    {
+        var sem = new SemaphoreSlim(0, 2);
+        bool single = sem.Release() == 0 && sem.CurrentCount == 1;
+        sem.Dispose();
+        return single ? (x & 255) : -5;
+    }
+}

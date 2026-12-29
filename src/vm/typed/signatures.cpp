@@ -18,6 +18,7 @@
 #include "vm/typed/array_handle.h"
 #include "vm/typed/array_bind.h"
 #include "vm/typed/array_identity.h"
+#include "vm/typed/dynamic_variance.h"
 #include "vm/typed/imported_instance.h"
 #include "vm/typed/imported_derived.h"
 #include "vm/typed/imported_nested.h"
@@ -88,6 +89,7 @@
 #include "vm/typed/enum_array.h"
 #include "vm/typed/enum_bind.h"
 #include "vm/typed/literal_catalog.h"
+#include "vm/typed/linked_linq_setops.h"
 #include "vm/typed/list_value.h"
 #include "vm/typed/linked_priority_queue.h"
 #include "vm/typed/int_map.h"
@@ -102,6 +104,8 @@
 #include "vm/typed/rune.h"
 #include "vm/typed/task_span.h"
 #include "vm/typed/throw_bind.h"
+#include "vm/typed/type_attributes.h"
+#include "vm/typed/user_inline_array.h"
 
 #include <string_view>
 
@@ -796,6 +800,8 @@ public:
             if (element == Element::GenericInst && !function && !allow_void &&
                 (local || closed_static || (definition && method_token &&
                  (module_.image.methods.at((method_token & rid_mask) - 1).flags & 0x10u)))) {
+                if (const auto buf = user_inline_buffer(); buf != Type{})
+                    return {Kind::InlineBufferAddress, buf.token};
                 if (const auto value = closed_value(); value != Type{})
                     return {Kind::StructAddress, value.token};
             }
@@ -865,13 +871,16 @@ public:
                 return {sizeof(void*) == 4 ? Kind::ByRef : Kind::NativeAddress};
             if (element == Element::R4 || element == Element::R8)
                 return {Kind::NativeAddress, static_cast<uint32_t>(element)};
-            const auto target = element_type(element);
+            const auto target = element_type(element, true);
             if (target == Type{Kind::I32}) return {Kind::ByRef};
             if (local_static_spec && !function && !allow_void && element == Element::MethodVar) {
                 const auto address = closed_integer_borrow(target);
                 if (address != Type{}) return address;
                 const auto kvp_addr = kvp_slot::byref_of_generic_argument(module_, target);
                 if (kvp_addr != Type{}) return kvp_addr;
+                if (target == Type{Kind::String}) return {Kind::ReferenceAddress, 0u};
+                if (target.kind == Kind::Object)
+                    return {Kind::ReferenceAddress, target.token ? target.token : static_cast<uint32_t>(Kind::Object)};
             }
             if (local && !function && (element == Element::Var || element == Element::MethodVar)) {
                 auto payload = closed_box_operand(target);
@@ -882,6 +891,7 @@ public:
             if (target.kind == Kind::Rune) return {Kind::RuneAddress};
             if (target.kind == Kind::HashCode) return {Kind::HashCodeAddress};
             if (target.kind == Kind::Struct) return {Kind::StructAddress, target.token};
+            if (target.kind == Kind::InlineBuffer) return {Kind::InlineBufferAddress, target.token};
             break;
         }
         case Element::Array: {
@@ -1143,6 +1153,7 @@ public:
                 for (auto it = contracts.lower_bound(0x1b000001u);
                      it != contracts.end() && it->first >> 24 == 27; ++it) {
                     if (!it->second.is_interface || it->second.generic) continue;
+                    if (dynamic_variance::is_bcl_contract(module_, it->first)) continue;
                     const auto blob = module_.tables.blob(module_.tables.get(27, it->first & rid_mask, 0));
                     if (blob.size > end_ - start) continue;
                     const auto* bytes = module_.image.bytes.data();
@@ -1151,6 +1162,7 @@ public:
                         return {Kind::Object, it->first};
                     }
                 }
+                if (const auto item = user_inline_buffer(); item != Type{}) return item;
                 if (const auto item = closed_value(); item != Type{}) return item;
                 if (const auto item = closed_reference(); item != Type{}) return item;
             }
@@ -1303,6 +1315,7 @@ public:
                 if (primitive != Type{}) return order_interface_type(primitive);
                 const auto extra = pq_extra_comparer_interface(static_cast<uint8_t>(element));
                 if (extra != Type{}) return extra;
+                if (element == Element::String) return {Kind::SortedSet, 0x100u | 14u};
                 break;
             }
             if ((local || (definition && method_token && !function && !closing && !type_operand)) &&
@@ -1363,7 +1376,16 @@ public:
                     pos_ = end_ - pairs.remaining();
                     return {Kind::IntMap, map_pair_iterator};
                 }
-                if (static_cast<Element>(read()) == Element::I4) return {Kind::IntMap, map_element_iterator};
+                {
+                    Shape ls_cur(module_, {pos_, end_ - pos_});
+                    if (const auto matched = linq_setops::match_sequence_or_cursor_arg(module_, token, true, ls_cur);
+                        matched.kind != Kind::Void) {
+                        pos_ = end_ - ls_cur.remaining();
+                        return matched;
+                    }
+                }
+                const auto item = static_cast<Element>(read());
+                if (item == Element::I4) return {Kind::IntMap, map_element_iterator};
                 break;
             }
             if (local && tag_kind == Element::Class && arity == 1 &&
@@ -1525,6 +1547,14 @@ public:
                     return {Kind::LinkedPriorityQueue, pq_type_token(elem, prio, sub)};
                 }
             }
+            if ((local || type_operand || (definition && !function)) &&
+                tag_kind == Element::Class && arity == 1 &&
+                linear_container_kind(module_, token) == Kind::IntSortedSet) {
+                const auto item = static_cast<Element>(read());
+                if (item == Element::I4) return {Kind::IntSortedSet};
+                if (item == Element::String) return {Kind::SortedSet, 14u};
+                break;
+            }
             if ((local || type_operand || (definition && !allow_void && !function)) &&
                 tag_kind == Element::Class && arity == 1) {
                 if (local && (token >> 24) == 1) {
@@ -1641,6 +1671,8 @@ public:
                         if (elem == Element::I4) return iterator;
                         if (iterator == container_iterator(Kind::IntHashSet) && elem == Element::String)
                             return string_hash_iterator;
+                        if (iterator == Type{Kind::IntListEnumerator, static_cast<uint32_t>(IteratorFamily::Sorted)} &&
+                            elem == Element::String) return {Kind::SortedSetEnumerator, 14u};
                         break;
                     }
                 }
@@ -1724,14 +1756,27 @@ public:
                 }
             }
             if (!local && !function && tag_kind == Element::Class && arity == 1 &&
-                runtime(module_, token, "IEnumerable`1", "System.Collections.Generic")) {
+                (runtime(module_, token, "IEnumerable`1", "System.Collections.Generic") ||
+                 runtime(module_, token, "IEnumerator`1", "System.Collections.Generic"))) {
+                const bool is_cur = runtime(module_, token, "IEnumerator`1", "System.Collections.Generic");
+                if (definition || closing) {
+                    Shape s(module_, {pos_, end_ - pos_});
+                    if (const auto matched = linq_setops::match_sequence_or_cursor_arg(module_, token, is_cur, s);
+                        matched.kind != Kind::Void) {
+                        pos_ = end_ - s.remaining();
+                        return matched;
+                    }
+                }
+                if (is_cur) break;
                 const auto saved = pos_;
                 const auto element = static_cast<Element>(read());
+                if (element == Element::String) return linq_setops::string_sequence;
                 // Keep the closed argument identity before reducing integer stack widths.
                 // An open MethodDef has no actual arguments to substitute here.
                 if ((definition || closing) && (element == Element::I4 ||
                     (closing && (element == Element::Var || element == Element::MethodVar) &&
                      argument(element) == Type{Kind::I32}))) return {Kind::IntEnumerable};
+                if (element == Element::String) return {Kind::IoRecord, network_option::header_values};
                 if (element == Element::Class) {
                     const auto item = named_token();
                     if ((definition || closing) && assembly_element(module_, item))
@@ -1742,7 +1787,18 @@ public:
                 break;
             }
             if (local && tag_kind == Element::Class && arity == 1 &&
-                runtime(module_, token, "IEnumerable`1", "System.Collections.Generic")) {
+                (runtime(module_, token, "IEnumerable`1", "System.Collections.Generic") ||
+                 runtime(module_, token, "IEnumerator`1", "System.Collections.Generic"))) {
+                const bool is_cur = runtime(module_, token, "IEnumerator`1", "System.Collections.Generic");
+                {
+                    Shape s(module_, {pos_, end_ - pos_});
+                    if (const auto matched = linq_setops::match_sequence_or_cursor_arg(module_, token, is_cur, s);
+                        matched.kind != Kind::Void) {
+                        pos_ = end_ - s.remaining();
+                        return matched;
+                    }
+                }
+                if (is_cur) break;
                 Shape numeric(module_, {pos_, end_ - pos_});
                 const auto item_tag = numeric_query::read_tag(numeric);
                 if (item_tag && item_tag != 8) {
@@ -1884,6 +1940,12 @@ public:
                             pos_ = end_ - record.remaining();
                             return {Kind::ValueTuple, projected};
                         }
+                        Shape pair_shape(module_, {start, end_ - start});
+                        if (const auto pair = linq_setops::match_pair_shape(pair_shape, false);
+                            pair != linq_setops::Elem::Int) {
+                            pos_ = end_ - pair_shape.remaining();
+                            return linq_setops::elem_value_type(pair);
+                        }
                     }
                     return tuple(start, tag_kind, arity);
                 }
@@ -1910,6 +1972,8 @@ public:
                     if (scalar == scalar_argument(Element::U1))
                         return {readonly ? Kind::ReadOnlyByteMemory : Kind::ByteMemory};
                     if (scalar == scalar_argument(Element::I4)) return {readonly ? Kind::ReadOnlyMemory : Kind::Memory};
+                    if (scalar == Type{Kind::Object})
+                        return {readonly ? Kind::ReadOnlyObjectMemory : Kind::ObjectMemory};
                     unsupported(start, "unsupported closed memory element");
                 }
                 const bool ro_span = runtime(module_, token, "ReadOnlySpan`1");
@@ -1951,6 +2015,10 @@ public:
                     payload = argument(element, true);
                 }
                 if (payload.kind != Kind::Struct) break;
+                if ((payload.token >> 24) == 2 &&
+                    byref_like_attribute(module_.image, module_.tables, payload.token, [](uint32_t) {})) {
+                    throw ParseError{3, start, "Nullable cannot wrap a byref-like type"};
+                }
                 return {Kind::NullableStruct, payload.token};
             }
             if ((definition || local || type_operand) && element == Element::Boolean &&
@@ -1965,6 +2033,10 @@ public:
                 if (runtime(module_, arg, "Decimal")) return value_span_type(Kind::Decimal, ro);
                 if (!ro && runtime(module_, arg, "TimeSpan")) return value_span_type(Kind::TimeSpan, false);
                 break;
+            }
+            if (element == Element::Object) {
+                if (runtime(module_, token, "Memory`1")) return {Kind::ObjectMemory};
+                if (runtime(module_, token, "ReadOnlyMemory`1")) return {Kind::ReadOnlyObjectMemory};
             }
             if (element == Element::Object || element == Element::String) {
                 if (runtime(module_, token, "ReadOnlySpan`1")) {
@@ -2001,14 +2073,14 @@ public:
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlyByteSpan};
                 break;
             }
-            if ((local || type_operand || (definition && !function)) &&
+            if ((local || type_operand || byref_field || (definition && !function)) &&
                 numeric_span_array(static_cast<uint8_t>(element)) != Kind::Void) {
                 const auto span_tag = static_cast<uint8_t>(element);
                 if (runtime(module_, token, "Span`1")) return {Kind::NumericSpan, span_tag};
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlyNumericSpan, span_tag};
                 break;
             }
-            if ((local || type_operand || (definition && !function)) && element == Element::R4) {
+            if ((local || type_operand || byref_field || (definition && !function)) && element == Element::R4) {
                 if (runtime(module_, token, "Span`1")) return {Kind::SingleSpan};
                 if (runtime(module_, token, "ReadOnlySpan`1")) return {Kind::ReadOnlySingleSpan};
                 break;
@@ -2038,6 +2110,22 @@ public:
             break;
         }
         default: break;
+        }
+        if (start < end_ && module_.image.bytes[start] == 0x15u &&
+            (local || ((definition || closing) && !function) || type_operand)) {
+            const auto& contracts = module_.classes;
+            for (auto it = contracts.lower_bound(0x1b000001u);
+                 it != contracts.end() && it->first >> 24 == 27; ++it) {
+                if (!it->second.is_interface || it->second.generic) continue;
+                if (!dynamic_variance::is_bcl_contract(module_, it->first)) continue;
+                const auto blob = module_.tables.blob(module_.tables.get(27, it->first & rid_mask, 0));
+                if (blob.size > end_ - start) continue;
+                const auto* bytes = module_.image.bytes.data();
+                if (std::equal(bytes + blob.offset, bytes + blob.offset + blob.size, bytes + start)) {
+                    pos_ = start + blob.size;
+                    return {Kind::Object, it->first};
+                }
+            }
         }
         unsupported(start, "unsupported typed slot");
     }
@@ -2154,6 +2242,7 @@ public:
     bool closed_static = false;
     bool definition = false;
     bool static_field = false;
+    bool byref_field = false;
     uint32_t method_token = 0;
     bool type_operand = false;
     bool struct_arrays = false;
@@ -2322,7 +2411,7 @@ private:
             result.kind == Kind::NFloatBits || result.kind == Kind::HalfBits ||
             result.kind == Kind::Int128Bits || result.kind == Kind::UInt128Bits ||
             result.kind == Kind::Interpolated || result.kind == Kind::AppendHandler ||
-            result.kind == Kind::Struct || result.kind == Kind::Rune ||
+            result.kind == Kind::Struct || result.kind == Kind::InlineBuffer || result.kind == Kind::Rune ||
             result.kind == Kind::ValueTuple || result.kind == Kind::IndexValue ||
             result.kind == Kind::RangeValue || wide_number(result.kind);
         if (value != (tag == Element::ValueType)) {
@@ -2574,6 +2663,40 @@ private:
         return node;
     }
 
+    Type user_inline_buffer() {
+        const auto saved = pos_;
+        if (pos_ < end_ && read() == static_cast<uint8_t>(Element::ValueType)) {
+            const auto coded = compressed();
+            if (!(coded & 3u) && (coded >> 2) && (coded >> 2) <= module_.tables.count(2) && compressed() == 1) {
+                const uint32_t def = 0x02000000u | (coded >> 2);
+                user_inline_array::Info info{};
+                if (user_inline_array::inspect(module_, def, info)) {
+                    if (!info.generic) {
+                        throw ParseError{3, saved, "non-generic InlineArray instantiated"};
+                    }
+                    const auto elem = static_cast<Element>(read());
+                    uint8_t tag = static_cast<uint8_t>(elem);
+                    if (elem == Element::Var || elem == Element::MethodVar) {
+                        const auto sub = argument(elem);
+                        if (sub == Type{Kind::I32}) tag = 8;
+                        else if (sub == Type{Kind::I64}) tag = 10;
+                        else if (sub == Type{Kind::F32}) tag = 12;
+                        else if (sub == Type{Kind::F64}) tag = 13;
+                        else if (sub == Type{Kind::String}) tag = 14;
+                        else if (sub == Type{Kind::Object}) tag = 28;
+                        else unsupported(saved, "unsupported generic InlineArray argument");
+                    }
+                    if (!user_inline_array::supported_element_tag(tag)) {
+                        unsupported(saved, "unsupported generic InlineArray element type");
+                    }
+                    return {Kind::InlineBuffer, user_inline_array::encode_token(def, tag)};
+                }
+            }
+        }
+        pos_ = saved;
+        return {};
+    }
+
     // The generic value layout keeps the exact element tag even where several
     // primitive arguments share an evaluation-stack type. The verifier checks
     // the complete owner against the registered images before use.
@@ -2746,13 +2869,13 @@ private:
         return result;
     }
 
-    Type element_type(Element tag) {
+    Type element_type(Element tag, bool byref = false) {
         if (tag == Element::I4) return {Kind::I32};
         if (tag == Element::Var || tag == Element::MethodVar) return argument(tag);
         if (tag == Element::ValueType || tag == Element::Class) {
             const auto target = named(tag, pos_ - 1);
             if (target.kind == Kind::Struct || target.kind == Kind::Rune ||
-                target.kind == Kind::HashCode ||
+                target.kind == Kind::HashCode || (byref && target.kind == Kind::InlineBuffer) ||
                 (target.kind == Kind::I32 && target.token >> 24 == 2)) return target;
         }
         unsupported(pos_ - 1, "unsupported element type");
@@ -3035,6 +3158,9 @@ Type generic_argument_type(const Module& module, const metadata::TypeNode& node)
             const auto element = node.children.front().type_token;
             if (const auto* storage = enum_array_storage(module, element)) return {storage->kind, element};
             if (((element >> 24) == 2 || (element >> 24) == 1) && module.type(element).kind == Kind::Struct) {
+                if ((element >> 24) == 2 && byref_like_attribute(module.image, module.tables, element, [](uint32_t) {})) {
+                    throw ParseError{3, node.file_offset, "cannot form array of byref-like type"};
+                }
                 return {Kind::StructArray, element};
             }
         }
@@ -3609,7 +3735,13 @@ Type Module::type(uint32_t token) const {
         // Release state machines may use automatic layout. They have a
         // dedicated checked representation, separate from ordinary structs.
         if (found->second.sealed && async_machine_type(*this, token)) return {Kind::AsyncMachine, token};
-        if (found->second.value_type) return {Kind::Struct, token};
+        if (found->second.value_type) {
+            user_inline_array::Info inline_info{};
+            if (user_inline_array::inspect(*this, token, inline_info)) {
+                return {Kind::InlineBuffer, user_inline_array::encode_token(token, inline_info.element_tag)};
+            }
+            return {Kind::Struct, token};
+        }
         if (exception_base(*this, token)) return {Kind::Exception, token};
         // Local interfaces and abstract classes are valid reference types.
         // Only newobj requires a concrete receiver with a supported layout.
@@ -3695,6 +3827,12 @@ Signature Module::signature(uint32_t token) const {
             Signature special{{Kind::MemoryHandle}, {{Kind::I32}}, true};
             if (memory_manager_override(*this, token, special)) return special;
         }
+        // Verified Stream.Seek override receives SeekOrigin as an Int32 enum.
+        if (instance && !arity && body.name == "Seek" && io_record::stream_base(*this, classes.at(owner).base)) {
+            uint32_t slot = 0;
+            if (io_record::stream_override_slot(*this, token, slot) && slot == 13u)
+                return Signature{{Kind::I64}, {{Kind::I64}, {Kind::I32}}, true};
+        }
     }
     const uint32_t count = slots.compressed();
     const Type result = slots.slot(true);
@@ -3770,6 +3908,9 @@ Field Module::field(uint32_t token) const {
     // Native integer slots are numeric instance data, never raw addresses.
     // Accept the same local auto-layout classes on both pointer widths.
     const auto& declaring = classes.at(owner);
+    const bool byref_owner = !is_static && !declaring.generic && declaring.value_type &&
+                             byref_like_attribute(image, tables, owner, [](uint32_t) {});
+    slots.byref_field = byref_owner;
     // Only a local vector of an exact value TypeDef can be projected into
     // this image's static storage. The verifier checks its nested root layout.
     if (is_static && !declaring.generic && !declaring.is_interface && !declaring.value_type &&
@@ -3778,10 +3919,13 @@ Field Module::field(uint32_t token) const {
         slots.struct_arrays = true;
     const bool static_objects = is_static && !declaring.generic && !declaring.is_interface &&
                                 !declaring.value_type && Shape(*this, range).end({6, 0x1d, 0x1c});
-    const bool static_strings = is_static && !declaring.generic && !declaring.is_interface &&
-                                !declaring.value_type && Shape(*this, range).end({6, 0x1d, 0x0e});
     const bool plain_class = declaring.instance_supported && !declaring.delegate &&
                              !declaring.is_interface && !(declaring.abstract && declaring.sealed);
+    // A StringPool vector handle fits the same traced 32-bit field slot used
+    // for generic string[] fields. Keep struct, open and interface layouts out.
+    const bool string_vector = (is_static || plain_class) && !declaring.generic &&
+                               !declaring.is_interface && !declaring.value_type &&
+                               Shape(*this, range).end({6, 0x1d, 0x0e});
     const bool narrow_static = is_static && (flags & 0x20u) && !declaring.generic &&
         !declaring.value_type && !declaring.is_interface &&
         ((shape.kind >= Element::Boolean && shape.kind <= Element::U2) || shape.kind == Element::U4);
@@ -3852,6 +3996,12 @@ Field Module::field(uint32_t token) const {
         list_field.take({6, 0x15, 0x12}) && list_field.type_ref(list_ref) &&
         list_type_ref(*this, list_ref, false) && list_field.end({1, 8})) {
         result = {Kind::IntList};
+    } else if (!declaring.generic && !declaring.value_type && (is_static || plain_class) &&
+               shape.kind == Element::GenericInst && shape.children.size() == 2 &&
+               shape.children[0].kind == Element::Class &&
+               linear_container_kind(*this, shape.children[0].type_token) == Kind::IntSortedSet &&
+               (shape.children[1].kind == Element::I4 || shape.children[1].kind == Element::String)) {
+        result = shape.children[1].kind == Element::I4 ? Type{Kind::IntSortedSet} : Type{Kind::SortedSet, 14u};
     } else if (flow.kind != Kind::Void && captured.end()) {
         result = flow;
     } else if (weak_field && shape.kind == Element::Class && runtime(*this, shape.type_token, "WeakReference")) {
@@ -3894,7 +4044,7 @@ Field Module::field(uint32_t token) const {
         result = {Kind::I32};
     } else if (static_objects) {
         result = {Kind::ObjectArray};
-    } else if (static_strings) {
+    } else if (string_vector) {
         result = {Kind::StringArray};
     } else if (is_static && !declaring.generic && !declaring.is_interface && shape.kind == Element::Class &&
                runtime(*this, shape.type_token, "MethodInfo", "System.Reflection")) {
@@ -3921,7 +4071,19 @@ Field Module::field(uint32_t token) const {
             unsupported(range.offset, "unsupported wide instance field layout");
         }
     }
+    const bool byref_span_field = byref_owner && (
+        result.kind == Kind::Span || result.kind == Kind::ReadOnlySpan ||
+        result.kind == Kind::ByteSpan || result.kind == Kind::ReadOnlyByteSpan ||
+        result.kind == Kind::CharSpan || result.kind == Kind::ReadOnlyCharSpan ||
+        result.kind == Kind::SingleSpan || result.kind == Kind::ReadOnlySingleSpan ||
+        result.kind == Kind::NumericSpan || result.kind == Kind::ReadOnlyNumericSpan ||
+        result.kind == Kind::ReadOnlyStringSpan || result.kind == Kind::ReadOnlyObjectSpan);
+    if (result.kind == Kind::Struct && (result.token >> 24) == 2 &&
+        byref_like_attribute(image, tables, result.token, [](uint32_t) {}) && !byref_owner) {
+        throw ParseError{3, range.offset, "byref-like field requires byref-like struct owner"};
+    }
     if ((flags & 0x7140) || result.kind == Kind::ByRef || result.kind == Kind::StructAddress ||
+        result.kind == Kind::InlineBuffer || result.kind == Kind::InlineBufferAddress ||
         result.kind == Kind::PackedBits || result.kind == Kind::BoxQueue || result.kind == Kind::BoxStack ||
         result.kind == Kind::BitVector || result.kind == Kind::BitSection ||
         result.kind == Kind::NativeAddress ||
@@ -3937,21 +4099,25 @@ Field Module::field(uint32_t token) const {
         (result.kind == Kind::Decimal && (is_static || !plain_class || declaring.generic ||
          declaring.value_type || shape.kind != Element::ValueType || !runtime(*this, shape.type_token, "Decimal"))) ||
         result.kind == Kind::Formattable ||
-        result.kind == Kind::CompositeFormat || result.kind == Kind::ReadOnlyObjectSpan ||
-        result.kind == Kind::ReadOnlyStringSpan || result.kind == Kind::ObjectSpan ||
-        result.kind == Kind::StringSpan ||
+        result.kind == Kind::CompositeFormat || result.kind == Kind::ObjectSpan || result.kind == Kind::StringSpan ||
+        (!byref_span_field && (
+            result.kind == Kind::ReadOnlyObjectSpan || result.kind == Kind::ReadOnlyStringSpan ||
+            result.kind == Kind::CharSpan || result.kind == Kind::ReadOnlyCharSpan ||
+            result.kind == Kind::ByteSpan || result.kind == Kind::ReadOnlyByteSpan ||
+            result.kind == Kind::SingleSpan || result.kind == Kind::ReadOnlySingleSpan ||
+            result.kind == Kind::NumericSpan || result.kind == Kind::ReadOnlyNumericSpan ||
+            result.kind == Kind::Span || result.kind == Kind::ReadOnlySpan)) ||
         result.kind == Kind::StringComparer || result.kind == Kind::CharMemory ||
         result.kind == Kind::ReadOnlyCharMemory ||
         result.kind == Kind::Builder || result.kind == Kind::Rune || result.kind == Kind::RuneAddress ||
         result.kind == Kind::HashCode || result.kind == Kind::HashCodeAddress ||
         result.kind == Kind::NullableInt || result.kind == Kind::Memory || result.kind == Kind::ReadOnlyMemory ||
         result.kind == Kind::I16Array || result.kind == Kind::U16Array ||
-        result.kind == Kind::CharArray || result.kind == Kind::CharSpan || result.kind == Kind::ReadOnlyCharSpan ||
+        result.kind == Kind::CharArray ||
         result.kind == Kind::CharAddress || (result.kind == Kind::ObjectArray && !static_objects) ||
-        (result.kind == Kind::StringArray && !static_strings) ||
-        result.kind == Kind::Segment || result.kind == Kind::StringSegment || result.kind == Kind::ByteArray || result.kind == Kind::ByteSpan ||
-        result.kind == Kind::ReadOnlyByteSpan || result.kind == Kind::Span ||
-        result.kind == Kind::ReadOnlySpan || result.kind == Kind::FieldHandle) {
+        (result.kind == Kind::StringArray && !string_vector) ||
+        result.kind == Kind::Segment || result.kind == Kind::StringSegment || result.kind == Kind::ByteArray ||
+        result.kind == Kind::FieldHandle) {
         unsupported(range.offset, "unsupported field storage");
     }
     Field field{result, owner, is_static, (flags & 0x20) != 0};

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include "vm/typed/linked_encoding_utf32.inc"
+
 namespace novaclr::vm::typed {
 namespace {
 

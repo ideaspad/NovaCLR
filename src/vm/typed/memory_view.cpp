@@ -11,8 +11,9 @@ constexpr Type array{Kind::Array}, segment{Kind::Segment}, i32{Kind::I32};
 constexpr Type characters{Kind::CharMemory}, text{Kind::ReadOnlyCharMemory}, chars{Kind::CharArray};
 constexpr Type bytes{Kind::ByteMemory}, read_bytes{Kind::ReadOnlyByteMemory}, byte_array{Kind::ByteArray};
 constexpr Type byte_segment{Kind::ByteSegment};
+constexpr Type objects{Kind::ObjectMemory}, read_objects{Kind::ReadOnlyObjectMemory}, object_array{Kind::ObjectArray};
 
-// Memory<T> and ReadOnlyMemory<T> close over Int32, Byte or Char. The MemberRef
+// Memory<T> and ReadOnlyMemory<T> close over Int32, Byte, Char or Object. The MemberRef
 // signature still uses !0, whereas MemoryExtensions uses !!0.
 bool owner(const Module& module, uint32_t row, Type& type) {
     const auto& tables = module.tables;
@@ -25,6 +26,7 @@ bool owner(const Module& module, uint32_t row, Type& type) {
         if (candidate.end({1, 8})) type = mutable_view ? memory : readonly;
         else if (candidate.end({1, 3})) type = mutable_view ? characters : text;
         else if (candidate.end({1, 5})) type = mutable_view ? bytes : read_bytes;
+        else if (candidate.end({1, 0x1c})) type = mutable_view ? objects : read_objects;
         else return false;
         return true;
     }
@@ -32,11 +34,13 @@ bool owner(const Module& module, uint32_t row, Type& type) {
 }
 
 bool generic(Shape& shape, Type type, uint8_t parameter) {
-    if (type == array || type == chars || type == byte_array) return shape.take({0x1d, parameter, 0});
-    const char* name = type == memory || type == characters || type == bytes ? "Memory`1" :
-                       type == readonly || type == text || type == read_bytes ? "ReadOnlyMemory`1" :
+    if (type == array || type == chars || type == byte_array || type == object_array)
+        return shape.take({0x1d, parameter, 0});
+    const char* name = type == memory || type == characters || type == bytes || type == objects ? "Memory`1" :
+                       type == readonly || type == text || type == read_bytes || type == read_objects ? "ReadOnlyMemory`1" :
                        type == segment || type == byte_segment ? "ArraySegment`1" :
-                       type.kind == Kind::Span || type.kind == Kind::CharSpan || type.kind == Kind::ByteSpan ?
+                       type.kind == Kind::Span || type.kind == Kind::CharSpan ||
+                       type.kind == Kind::ByteSpan || type.kind == Kind::ObjectSpan ?
                            "Span`1" : "ReadOnlySpan`1";
     return shape.take({0x15, 0x11}) && shape.runtime(name) && shape.take({1, parameter, 0});
 }
@@ -45,8 +49,7 @@ bool generic(Shape& shape, Type type, uint8_t parameter) {
 // constrained calls through Object. Validate the declaring type first.
 bool object_override(Type type, std::string_view name, const Shape& sig, uint32_t token, Call& result) {
     if (name == "Equals" && sig.end({0x20, 1, 2, 0x1c})) {
-        // No boxing contract for Memory yet. Only a known null is accepted.
-        result = {{i32, {{Kind::Null}}, true}, type, token, Builtin::MemoryView,
+        result = {{i32, {{Kind::Object}}, true}, type, token, Builtin::MemoryView,
                   static_cast<uint32_t>(MemoryOp::EqualsNull)};
         return true;
     }
@@ -87,9 +90,10 @@ bool member(const BindingRequest& request, Call& result) {
     if (!owner(request.module, request.parent >> 3, type)) return false;
     const bool utf16 = type == characters || type == text;
     const bool octets = type == bytes || type == read_bytes;
-    const Type backing = utf16 ? chars : octets ? byte_array : array;
-    const Type writable = utf16 ? characters : octets ? bytes : memory;
-    const Type immutable = utf16 ? text : octets ? read_bytes : readonly;
+    const bool refs = type == objects || type == read_objects;
+    const Type backing = utf16 ? chars : octets ? byte_array : refs ? object_array : array;
+    const Type writable = utf16 ? characters : octets ? bytes : refs ? objects : memory;
+    const Type immutable = utf16 ? text : octets ? read_bytes : refs ? read_objects : readonly;
     const auto name = request.name;
     auto sig = request.shape;
     const auto bind = [&](MemoryOp op, Type output, std::initializer_list<Type> args = {}, bool instance = true) {
@@ -110,7 +114,7 @@ bool member(const BindingRequest& request, Call& result) {
         }
         if (!generic(sig, type, 0x13)) return false;
         for (auto input : {backing, octets ? byte_segment : segment}) {
-            if (utf16 && input == segment) continue;
+            if ((utf16 || refs) && input == segment) continue;
             auto argument = sig;
             if (generic(argument, input, 0x13) && argument.end()) {
                 return bind(MemoryOp::AsMemory, type, {input}, false);
@@ -122,13 +126,14 @@ bool member(const BindingRequest& request, Call& result) {
         return bind(MemoryOp::Length, i32);
     } else if (name == "get_IsEmpty" && sig.end({0x20, 0, 2})) {
         return bind(MemoryOp::IsEmpty, i32);
-    } else if (name == "Pin" && sig.take({0x20, 0, 0x11}) &&
+    } else if (!refs && name == "Pin" && sig.take({0x20, 0, 0x11}) &&
                sig.runtime("MemoryHandle", buffers) && sig.end()) {
         return bind(MemoryOp::Pin, handle);
     } else if (name == "get_Span") {
         const Type span{utf16 ? (type == writable ? Kind::CharSpan : Kind::ReadOnlyCharSpan) :
                         octets ? (type == writable ? Kind::ByteSpan : Kind::ReadOnlyByteSpan) :
-                                (type == writable ? Kind::Span : Kind::ReadOnlySpan)};
+                        refs ? (type == writable ? Kind::ObjectSpan : Kind::ReadOnlyObjectSpan) :
+                               (type == writable ? Kind::Span : Kind::ReadOnlySpan)};
         if (sig.take({0x20, 0}) && generic(sig, span, 0x13) && sig.end()) return bind(MemoryOp::Span, span);
     } else if (name == "Slice") {
         auto one = sig;
@@ -198,9 +203,10 @@ bool extension(const BindingRequest& request, Call& result) {
     const auto name = request.name;
     const bool utf16 = request.method_argument_tag == 3;
     const bool octets = request.method_argument_tag == 5;
-    if (!utf16 && !octets && request.method_argument_tag != 8) return false;
-    const Type backing = utf16 ? chars : octets ? byte_array : array;
-    const Type writable = utf16 ? characters : octets ? bytes : memory;
+    const bool refs = request.method_argument_tag == 0x1c;
+    if (!utf16 && !octets && !refs && request.method_argument_tag != 8) return false;
+    const Type backing = utf16 ? chars : octets ? byte_array : refs ? object_array : array;
+    const Type writable = utf16 ? characters : octets ? bytes : refs ? objects : memory;
     if (name != "AsMemory" && name != "CopyTo" && name != "Trim" &&
         name != "TrimStart" && name != "TrimEnd") return false;
     if (!memory_extensions_owner(request)) return false;
@@ -210,7 +216,7 @@ bool extension(const BindingRequest& request, Call& result) {
     };
     if (name == "AsMemory") {
         for (const auto input : {backing, octets ? byte_segment : segment}) {
-            if (utf16 && input == segment) continue;
+            if ((utf16 || refs) && input == segment) continue;
             for (uint8_t n = 1; n <= 3; ++n) {
                 auto sig = request.shape;
                 if (!sig.take({0x10, 1, n}) || !generic(sig, memory, 0x1e) ||
@@ -237,7 +243,7 @@ bool extension(const BindingRequest& request, Call& result) {
         return sig.take({1}) && generic(sig, array, 0x1e) && generic(sig, memory, 0x1e) &&
                sig.end() && bind(MemoryOp::CopyTo, {}, {backing, writable});
     }
-    if (utf16) return false;
+    if (utf16 || refs) return false;
     const auto op = name == "Trim" ? MemoryOp::Trim : name == "TrimStart" ? MemoryOp::TrimStart : MemoryOp::TrimEnd;
     for (const auto type : {writable, octets ? read_bytes : readonly}) {
         auto shape = sig;

@@ -269,6 +269,50 @@ EnumInfo read_byte_enum(const Module& module, uint32_t token) {
     return read_enum_info(module, token, 5);
 }
 
+bool enum_has_flags(const Module& module, uint32_t token) {
+    if (!enum_storage_tag(module, token)) return false;
+    return has_flags(module, token & 0xffffffu);
+}
+
+bool read_enum_metadata(const Module& module, uint32_t token, uint8_t& tag, bool& flags,
+                        std::vector<uint64_t>& values, std::vector<std::u16string>& literal_names,
+                        bool need_names) {
+    tag = enum_storage_tag(module, token);
+    if (!tag) return false;
+    const size_t width = tag < 6 ? 1 : tag < 8 ? 2 : tag < 10 ? 4 : 8;
+    const auto& t = module.tables;
+    const auto rid = token & 0xffffffu;
+    const auto start = t.get(2, rid, 4) + 1;
+    const auto limit = rid == t.count(2) ? t.count(4) + 1 : t.get(2, rid + 1, 4);
+    if (limit - start > 65536) fail(token, 0, 7, "enum member limit");
+    flags = has_flags(module, rid);
+    std::map<uint32_t, uint64_t> constants;
+    for (uint32_t i = 1; i <= t.count(11); ++i) {
+        const auto parent = t.get(11, i, 1);
+        const auto field = parent >> 2;
+        if ((parent & 3u) || field < start || field >= limit) continue;
+        const auto blob = t.blob(t.get(11, i, 2));
+        if (t.get(11, i, 0) != tag || blob.size != width || constants.count(field))
+            fail(token, 0, 3, "invalid enum constant");
+        uint64_t value = 0;
+        const auto* bytes = module.image.bytes.data() + blob.offset;
+        for (size_t b = 0; b < width; ++b) value |= static_cast<uint64_t>(bytes[b]) << (b * 8u);
+        constants.emplace(field, value);
+    }
+    values.clear();
+    literal_names.clear();
+    std::set<std::string_view> unique;
+    for (uint32_t field = start; field < limit; ++field) {
+        const auto name = t.string(t.get(4, field, 1));
+        if (t.get(4, field, 0) != 0x8056 || !literal_signature(module, field, rid) ||
+            name.empty() || !unique.insert(name).second || !constants.count(field))
+            fail(token, 0, 3, "invalid enum literal");
+        values.push_back(constants.at(field));
+        if (need_names) literal_names.push_back(decode_name(name));
+    }
+    return true;
+}
+
 const std::u16string* enum_name(const EnumInfo& info, uint32_t bits) {
     const auto match = std::lower_bound(info.members.begin(), info.members.end(), bits,
         [](const EnumInfo::Member& member, uint32_t value) { return member.bits < value; });

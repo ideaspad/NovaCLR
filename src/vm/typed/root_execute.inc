@@ -14,6 +14,12 @@
             weak_to_builder_.emplace(identity, value.bits);
             return {Kind::Object, identity};
         }
+        if (value.kind == Kind::ByteArray && value.bits)
+            return {Kind::Object, observe_byte_array(value.bits)};
+        if (value.kind == Kind::IoRecord && value.bits &&
+            (io_record::BufferedStreams::is_buffered(value.bits) ||
+             io_record::MemoryStreams::is_stream(value.bits)))
+            return {Kind::Object, observe_stream(value.bits)};
         if (value.kind != Kind::Delegate || !value.bits) return value.numeric();
         auto identity = delegates_.weak_identity(value.bits);
         if (!identity) {
@@ -33,6 +39,10 @@
                 return {Kind::RandomValue, target.bits};
             const auto sb = weak_to_builder_.find(static_cast<uint32_t>(target.bits));
             if (sb != weak_to_builder_.end()) return {Kind::Builder, sb->second};
+            if (const auto arr = observed_byte_array(static_cast<uint32_t>(target.bits)))
+                return {Kind::ByteArray, arr};
+            if (const auto st = observed_stream(static_cast<uint32_t>(target.bits)))
+                return {Kind::IoRecord, st};
         }
         return target;
     }

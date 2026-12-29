@@ -143,7 +143,8 @@ def check_trace(dispatch, managed, caller, core, legacy):
     require(events == wanted, f"unexpected helpers {events - wanted} / {wanted - events}")
 
 
-def compare(hosts, out, caller, core, deps, tag, legacy=False, refusal=None, synthetic=None):
+def compare(hosts, out, caller, core, deps, tag, legacy=False, refusal=None, synthetic=None,
+            blocked=None, control_core=None):
     dispatch, managed = [out / f"{tag}.{item}.tsv" for item in ("dispatch", "managed")]
     oracle = synthetic or out / "oracle.tsv"
     if refusal:
@@ -171,6 +172,42 @@ def compare(hosts, out, caller, core, deps, tag, legacy=False, refusal=None, syn
                 f"{tag} refusal status or sentinel")
         require(dispatch.stat().st_size == 0 and managed.stat().st_size == 0,
                 f"{tag} started execution before validation finished")
+    elif blocked:
+        # Dependency checks run before execution, including any earlier Append
+        # in the same method. All other entries must have the same complete
+        # traces as their already validated control (including nested helpers).
+        inputs = (0, 1, -1, -2147483648, 2147483647)
+        messages = []
+        if legacy:
+            messages.extend(f"Entry::Full input={x} expected=125 actual=-1 status=0" for x in inputs)
+        for _, name, *values in table(oracle):
+            if name in blocked:
+                location, reason = blocked[name]
+                for x, value in zip(inputs, values, strict=True):
+                    messages.extend([
+                        f"Entry::{name} input={x} expected={value} actual=-2147483648 status=5",
+                        f"  invoke: {location}: {reason} [Entry.dll!Entry.{name}]",
+                    ])
+        require(status == 1 and stderr.decode("ascii").splitlines() == messages,
+                f"{tag} wrong pre-execution diagnostics")
+        expected = [f"PASS Entry::{name} 5" for name in NAMES
+                    if name not in blocked and not (legacy and name == "Full")] + expected
+        excluded = {"Entry::" + name for name in blocked}
+        baseline = "absent" if legacy else "linked"
+        reference, actual = digest(control_core), digest(core)
+        for path, stream, case_column in ((dispatch, "dispatch", 4), (managed, "managed", 0)):
+            wanted = []
+            for row in table(out / f"{baseline}.{stream}.tsv"):
+                if row[case_column] in excluded:
+                    continue
+                # Only the synthetic CoreLib digest may differ. Preserve all
+                # call sites, roots, load identities, event counts and ordering.
+                if stream == "managed":
+                    for col in (1, 5):
+                        if row[col] == reference:
+                            row[col] = actual
+                wanted.append(row)
+            require(table(path) == wanted, f"{tag} wrong {stream} or refused method started")
     else:
         # Deliberately preserve the pre-migration mismatch in hosts or dependency
         # sets still using the legacy handler. Never use it to generate oracle.tsv.
@@ -183,6 +220,9 @@ def compare(hosts, out, caller, core, deps, tag, legacy=False, refusal=None, syn
         check_trace(dispatch, managed, caller, core, legacy)
     require(stdout.decode("ascii").splitlines() == expected, f"{tag} host output")
     outcome = "pre-execution refusal" if refusal else "5 known ParamName mismatches" if legacy else "matched"
+    if blocked:
+        outcome = ("5 known ParamName mismatches, " if legacy else "other inputs matched, ") + (
+            f"{len(blocked) * 5} dependency refusals")
     print(f"{tag} {len(names) * 5} rows per host, {outcome}", flush=True)
 
 
@@ -205,7 +245,10 @@ def main():
     compare(hosts, out, caller, core, [facade, core], "linked")
     compare(hosts, out, caller, core, [core, facade], "reverse")
     compare(hosts, out, caller, core, [], "absent", legacy=True)
-    compare(hosts, out, caller, core, [core], "no-facade", legacy=True)
+    # InPlace reads ReadOnlyMemory<char>.Length for StringBuilder chunks.
+    # Selecting CoreLib without the facade cannot fall back to the native view.
+    compare(hosts, out, caller, core, [core], "no-facade", legacy=True, control_core=core,
+            blocked={"InPlace": ("0x06000007 IL_004E", "incomplete view dependencies")})
     compare(hosts, out, caller, core, [facade], "missing-core", refusal=["Tail"])
     compare(hosts, out, caller, core, [facade, core, core], "duplicate-core", refusal=["Tail"])
 
@@ -248,7 +291,14 @@ def main():
         threshold[i] = str(int(threshold[i]) - 1000)
     synthetic = out / "il-change.synthetic.tsv"
     synthetic.write_text("".join("\t".join(row) + "\n" for row in adjusted), encoding="ascii")
-    compare(hosts, out, caller, altered, [facade, altered], "il-change", synthetic=synthetic)
+    # Full also invokes String.op_Inequality. Its comparison graph and the
+    # span transfer in InPlace require the exact CoreLib digest. Threshold
+    # still executes the changed expansion and must show both capacity deltas.
+    compare(hosts, out, caller, altered, [facade, altered], "il-change", synthetic=synthetic,
+            control_core=core, blocked={
+                "Full": ("0x06000004 IL_002F", "invalid String comparison definition"),
+                "InPlace": ("0x06000007 IL_004E", "unsupported span transfer IL"),
+            })
     compare(hosts, out, caller, core, [facade, core], "recovered")
     for stream in ("dispatch", "managed"):
         require(len({digest(out / f"{tag}.{stream}.tsv") for tag in ("linked", "reverse", "recovered")}) == 1,

@@ -78,7 +78,9 @@ class ManagedRoots final {
     static uint32_t id(Number value) {
         if (!value.bits) return 0;
         if ((value.kind != Kind::Object && value.kind != Kind::LinkedList &&
-             value.kind != Kind::LinkedListNode && !root_bind::heap_array(value.kind)) ||
+             value.kind != Kind::LinkedListNode && value.kind != Kind::SortedSet &&
+             value.kind != Kind::SortedSetReverse && value.kind != Kind::SortedSetStringEnum &&
+             !root_bind::heap_array(value.kind)) ||
             value.bits > UINT32_MAX)
             throw StorageError{5, "weak target requires a managed heap object"};
         return static_cast<uint32_t>(value.bits);

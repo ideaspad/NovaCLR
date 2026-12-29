@@ -418,6 +418,10 @@ public:
     uint32_t get(uint32_t id, int32_t index) const;
     void set(uint32_t id, int32_t index, uint32_t value);
     bool instance(uint32_t id, Type target) const;
+    const std::vector<uint32_t>* member_names_view(uint32_t id) const {
+        const auto& value = node(id);
+        return value.form == Form::MemberNames ? &value.names : nullptr;
+    }
     DynamicValue invoke_default(uint32_t op, DynamicValue receiver, uint32_t expression_id);
     DynamicValue invoke(uint32_t op, uint32_t receiver, const std::vector<DynamicValue>& args,
                         StringPool& strings);

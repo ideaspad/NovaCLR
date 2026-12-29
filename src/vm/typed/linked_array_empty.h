@@ -50,12 +50,16 @@ public:
 
     LinkedArrayEmpty(const Module& core, uint32_t token, uint32_t array, Kind result, uint32_t identity = 0,
                      const Image* element_image = nullptr, uint32_t definition = 0,
-                     std::vector<uint32_t> views = {})
+                     std::vector<uint32_t> views = {}, Type projection = {})
         : image_(core.image), result_{result, identity}, element_image_(element_image), definition_(definition),
-          views_(std::move(views)) {
+          views_(std::move(views)), projection_(projection) {
         const auto named = named_vector_element(identity);
         require(named ? element_image && (definition >> 24) == 2 && (definition & 0xffffffu) > 1 &&
                         ((named >> 24) != 2 || named == definition) : !element_image && !definition);
+        // Framework wrappers project a named empty array into an execution-local pool.
+        // Its backing field still uses the resolved element definition.
+        require(projection_ == Type{} || (named && result == Kind::ObjectArray &&
+                (projection_.kind == Kind::DynamicHandle || projection_ == Type{Kind::UnicodeRangeArray})));
         const auto& t = core.tables;
         const auto& method = at(core, token);
         require((supported(result_) || typed_reference_vector(result_)) &&
@@ -104,7 +108,7 @@ public:
     }
 
     Call call(uint32_t token) const {
-        return {{result_, {}, false}, {}, token, Builtin::LinkedArrayEmpty};
+        return {{type(), {}, false}, {}, token, Builtin::LinkedArrayEmpty};
     }
     const Image& image() const { return image_; }
     const Image* element_image() const { return element_image_; }
@@ -112,7 +116,8 @@ public:
     const Function& entry() const { return entry_; }
     const Function& initializer() const { return initializer_; }
     Kind result() const { return result_.kind; }
-    Type type() const { return result_; }
+    Type type() const { return projection_ == Type{} ? result_ : projection_; }
+    uint32_t storage_identity() const { return result_.token; }
     size_t bytes() const { return entry_.method->il_size + initializer_.method->il_size; }
 
     // Local closed owners begin with a 32-bit TypeDef. Linked owners use a
@@ -179,6 +184,7 @@ private:
     const Image* element_image_;
     uint32_t definition_;
     std::vector<uint32_t> views_;
+    Type projection_;
     Function entry_, initializer_;
     uint32_t owner_ = 0;
     uint32_t field_ = 0;

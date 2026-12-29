@@ -177,6 +177,33 @@ LinkedTrySpan::LinkedTrySpan(const Module& linq, const Module& core, const Metho
     const auto element = static_cast<E>(from_type ? scope.declaring.front() : scope.method.front());
     const auto closed = local_integer_spec(linq, caller, operand, element, scope);
     require(closed.arguments.method.size() == 1, caller.il_offset, "invalid TryGetSpan closure");
+    initialize(linq, core, caller, operand, *closed.method, static_cast<uint8_t>(element));
+}
+
+LinkedTrySpan::LinkedTrySpan(const Module& linq, const Module& core, const Method& caller,
+                             uint32_t operand, const std::vector<TypeNode>& arguments) {
+    const auto scope = metadata::method_definition_scope(linq.tables, caller.token);
+    require(framework(metadata::token_identity(linq.pe, linq.tables), "System.Linq") &&
+            linked_core_module(core) && !scope.type_arity && scope.method_arity == arguments.size() &&
+            !arguments.empty() && arguments.size() <= 3 && arguments.front().kind == E::I4 &&
+            &linq.image.methods.at((caller.token & rid_mask) - 1) == &caller &&
+            operand >> 24 == 43 && !(linq.tables.get(43, operand & rid_mask, 0) & 1u),
+            caller.il_offset, "invalid TryGetSpan generic caller");
+    const auto closed = metadata::close_method_spec(linq.pe, linq.tables, operand, {}, arguments);
+    const auto& method = linq.image.methods.at((closed.method_token & rid_mask) - 1);
+    require(closed.declaring_arguments.empty() && closed.arguments.size() == 1 &&
+            closed.arguments.front().kind == E::I4 && !closed.arguments.front().type_token &&
+            closed.arguments.front().children.empty() && method.token == closed.method_token &&
+            linq.owners.at(caller.token) == closed.declaring_type &&
+            linq.owners.at(method.token) == closed.declaring_type &&
+            linked_static_body(method) && linked_module_access(method, true),
+            caller.il_offset, "invalid generic TryGetSpan call");
+    initialize(linq, core, caller, operand, method, static_cast<uint8_t>(E::I4));
+}
+
+void LinkedTrySpan::initialize(const Module& linq, const Module& core, const Method& caller,
+                               uint32_t operand, const Method& definition, uint8_t element_tag) {
+    const auto element = static_cast<E>(element_tag);
     Function parent;
     parent.method = &caller;
     decode(linq, parent);
@@ -185,7 +212,7 @@ LinkedTrySpan::LinkedTrySpan(const Module& linq, const Module& core, const Metho
     }), caller.il_offset, "missing direct TryGetSpan call");
 
     Contracts types(linq, core);
-    body_.method = closed.method;
+    body_.method = &definition;
     body_.origin = &linq.image;
     verify_definition(linq, target(), types);
     decode(linq, body_);

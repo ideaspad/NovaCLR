@@ -88,9 +88,9 @@ inline bool registered_handle(const Module& module, const Plan& plan, uint32_t t
     const auto* target = plan.dependencies->instance_class(module, ref, definition);
     if (!target) return false;
     const auto& cls = target->classes.at(definition);
-    if (cls.is_interface || cls.value_type || cls.delegate || (inherited && cls.sealed)) return false;
+    if (cls.delegate || (inherited && (cls.is_interface || cls.value_type || cls.sealed))) return false;
     if ((token >> 24) == 1) return !cls.generic;
-    if (!cls.generic) return false;
+    if (cls.is_interface || cls.value_type || !cls.generic) return false;
     const auto spec = metadata::read_type_spec(module.pe, module.tables, token, {});
     const auto& nodes = spec.type.children;
     if (nodes.size() < 2 || nodes.front().type_token != ref) return false;

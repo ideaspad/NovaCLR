@@ -47,6 +47,7 @@ struct Description {
     bool pool_storage = true;
     bool static_storage = true;
     bool array_element = false;
+    bool byref_like = false;
     std::vector<ValueMember> members;
 };
 
@@ -102,7 +103,11 @@ public:
         }
         if (closed && (kind != 0x08 || result.is_enum))
             throw ParseError{5, at, "expected sequential generic value type"};
-        reject_special_types(rid, arity);
+        result.byref_like = inspect_special_types(rid, arity);
+        if (result.byref_like) {
+            result.array_element = false;
+            result.static_storage = false;
+        }
         const auto ns = tables_.string(tables_.get(type_def, rid, 2));
         const auto name = tables_.string(tables_.get(type_def, rid, 1));
         charge(image_.assembly_identity.size() + ns.size() + name.size() + 256, at);
@@ -161,7 +166,7 @@ private:
         remaining_ -= amount;
     }
 
-    void reject_special_types(uint32_t rid, uint32_t arity) {
+    bool inspect_special_types(uint32_t rid, uint32_t arity) {
         charge(tables_.count(generic_param) + tables_.count(custom_attribute),
                tables_.offset(type_def, rid, 0));
         uint32_t found_mask = 0;
@@ -177,6 +182,7 @@ private:
         }
         if (count != arity)
             throw ParseError{3, tables_.offset(type_def, rid, 0), "invalid value layout arity"};
+        bool is_byref_like = false;
         for (uint32_t row = 1; row <= tables_.count(custom_attribute); ++row) {
             if (tables_.get(custom_attribute, row, 0) != ((rid << 5) | 3)) {
                 continue;
@@ -190,14 +196,45 @@ private:
                 continue;
             }
             const auto name = tables_.string(tables_.get(type_ref, parent >> 3, 1));
-            if ((name == "InlineArrayAttribute" || name == "IsByRefLikeAttribute") &&
-                tables_.string(tables_.get(type_ref, parent >> 3, 2)) == "System.Runtime.CompilerServices") {
+            if (tables_.string(tables_.get(type_ref, parent >> 3, 2)) != "System.Runtime.CompilerServices") {
+                continue;
+            }
+            if (name == "InlineArrayAttribute") {
                 throw ParseError{5, tables_.offset(custom_attribute, row, 1), "special value layout"};
             }
+            if (name == "IsByRefLikeAttribute") {
+                if (arity) {
+                    throw ParseError{5, tables_.offset(custom_attribute, row, 1), "generic byref-like layout"};
+                }
+                is_byref_like = true;
+            }
+        }
+        return is_byref_like;
+    }
+
+    bool is_span_field(const metadata::TypeNode& node) const {
+        using E = ElementType;
+        if (node.kind != E::GenericInst || node.children.size() != 2) return false;
+        const auto& owner = node.children[0];
+        if (owner.kind != E::ValueType || (owner.type_token >> 24) != type_ref) return false;
+        const auto coded = ((owner.type_token & 0xffffffu) << 2) | 1u;
+        const bool rw = runtime(coded, "Span`1");
+        const bool ro = !rw && runtime(coded, "ReadOnlySpan`1");
+        if (!rw && !ro) return false;
+        const auto& elem = node.children[1];
+        switch (elem.kind) {
+        case E::Boolean: case E::Char: case E::I1: case E::U1:
+        case E::I2: case E::U2: case E::I4: case E::I8: case E::U8:
+        case E::R4: case E::R8:
+            return true;
+        case E::String: case E::Object:
+            return ro;
+        default:
+            return false;
         }
     }
 
-    Shape shape(const metadata::TypeNode& node, size_t depth) {
+    Shape shape(const metadata::TypeNode& node, size_t depth, bool allow_byref_like) {
         using E = ElementType;
         switch (node.kind) {
         case E::Boolean: case E::I1: case E::U1: return {1, 1, false, {}};
@@ -206,6 +243,11 @@ private:
         case E::I8: case E::U8: case E::R8: return {8, 8, false, {}};
         case E::NativeInt: case E::NativeUInt: return {slot_size, slot_size, false, {}};
         case E::GenericInst:
+            if (is_span_field(node)) {
+                if (!allow_byref_like)
+                    throw ParseError{3, node.file_offset, "byref-like field in non-byref-like struct"};
+                return {8, 8, false, {}};
+            }
             if (reference_field(node) == ReferenceField::WeakTarget)
                 return {slot_size, slot_size, false, {0}};
             throw ParseError{5, node.file_offset, "unsupported generic value field signature"};
@@ -251,6 +293,8 @@ private:
                 }
             }
             const auto& nested = local ? build(node.type_token, depth + 1) : cache_.at(node.type_token);
+            if (nested.byref_like && !allow_byref_like)
+                throw ParseError{3, node.file_offset, "byref-like field in non-byref-like struct"};
             const auto& layout = nested.layout;
             charge(layout.reference_offsets.size() * sizeof(uint32_t), node.file_offset);
             return {layout.size_bytes, layout.alignment_bytes, !nested.is_enum, layout.reference_offsets};
@@ -301,6 +345,7 @@ private:
             return ReferenceField::Unsupported;
         }
         case E::GenericInst: {
+            if (is_span_field(node)) return ReferenceField::Span;
             // Layout only classifies the slot. Module::field also checks
             // the local target and binds the exact WeakReference<T> identity.
             if (node.children.size() != 2) return ReferenceField::Unsupported;
@@ -371,7 +416,7 @@ private:
                                     node.kind > ElementType::U8)) {
                 throw ParseError{3, at, "invalid enum backing field"};
             }
-            auto storage = shape(node, depth);
+            auto storage = shape(node, depth, result.byref_like);
             charge(storage.size, at);
             // Preserve the exact field identity even when two struct types
             // have identical sizes and underlying scalar representations.
@@ -386,6 +431,13 @@ private:
                 result.numeric_storage &= nested.numeric_storage;
                 result.pool_storage &= nested.pool_storage;
                 result.static_storage &= nested.static_storage;
+                result.array_element &= !nested.byref_like;
+            } else if (reference == ReferenceField::Span) {
+                result.integer_storage = false;
+                result.numeric_storage = false;
+                result.pool_storage &= result.byref_like;
+                result.static_storage = false;
+                result.array_element = false;
             } else {
                 const bool numeric = native || (node.kind >= ElementType::Boolean && node.kind <= ElementType::R8);
                 result.integer_storage &= i32;
@@ -560,6 +612,7 @@ struct ValueLayout::Data {
     bool pool_storage;
     bool static_storage;
     bool array_element;
+    bool byref_like;
     std::vector<ValueMember> members;
 };
 
@@ -575,7 +628,8 @@ ValueLayout ValueLayout::load_static(const metadata::Image& image, uint32_t type
     const auto& description = builder.build(type_token);
     return ValueLayout({description.layout, image.sha256, description.integer_storage,
                         description.numeric_storage, description.pool_storage,
-                        description.static_storage, description.array_element, description.members});
+                        description.static_storage, description.array_element,
+                        description.byref_like, description.members});
 }
 
 ValueLayout ValueLayout::load_imported(const metadata::Image& image, uint32_t token, const Resolver& resolver) {
@@ -584,7 +638,8 @@ ValueLayout ValueLayout::load_imported(const metadata::Image& image, uint32_t to
     const auto& description = builder.build(token);
     return ValueLayout({description.layout, image.sha256, description.integer_storage,
                         description.numeric_storage, description.pool_storage,
-                        description.static_storage, description.array_element, description.members});
+                        description.static_storage, description.array_element,
+                        description.byref_like, description.members});
 }
 
 // Keep the defining MVID and byte layout. Only the keys visible to the
@@ -628,11 +683,15 @@ bool ValueLayout::pool_storage() const noexcept {
 }
 
 bool ValueLayout::array_storage() const noexcept {
-    return data_->array_element && data_->pool_storage;
+    return !data_->byref_like && data_->array_element && data_->pool_storage;
 }
 
 bool ValueLayout::static_storage() const noexcept {
     return array_storage() && data_->static_storage;
+}
+
+bool ValueLayout::byref_like() const noexcept {
+    return data_->byref_like;
 }
 
 const ValueMember* ValueLayout::member(uint32_t field_token) const noexcept {

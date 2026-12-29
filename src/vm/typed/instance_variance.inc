@@ -1297,9 +1297,17 @@ struct InstanceImports::Contracts {
 void InstanceImports::index_contracts(ManagedCalls& dependencies) {
     if (!contracts_) contracts_ = std::make_shared<Contracts>(dependencies, member_budget_);
     contracts_->index(*this);
+    const auto linked = contracts_->links(module_);
+    dynamic_variance::index(module_, &linked);
     if (contracts_->requested.empty() && contracts_->faults.empty() &&
         contracts_->linked_owners.empty() && contracts_->nested_owners.empty())
         contracts_.reset();
+}
+
+void InstanceImports::check_contract_fault(uint32_t spec) const {
+    if (!contracts_) return;
+    const auto fault = contracts_->faults.find(spec);
+    if (fault != contracts_->faults.end()) throw fault->second;
 }
 
 bool InstanceImports::interface_call(Plan& plan, const Instruction& ins, uint32_t member,
