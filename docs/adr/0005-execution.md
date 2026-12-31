@@ -50,4 +50,12 @@ IL 校验、IR、解释器和离线生成器。
 
 ## 关联文档
 
+[ADR-0015 受管调用形状与跨后端交接（提案）](0015-managed-abi.md)
+
+[ADR-0011 类型化槽位指令与位置映射（提案）](0011-slot-interpreter.md)
+
+[ADR-0010 方法准备与产物发布提案](0010-method-preparation.md)
+
+[ADR-0009 单内核重构的适用范围](0009-single-kernel.md)
+
 [相关规范](../architecture/ARCHITECTURE.md) · [决策索引](README.md) · [追踪矩阵](../tasks/TRACEABILITY.md)

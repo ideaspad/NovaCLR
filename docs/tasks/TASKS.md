@@ -1,5 +1,9 @@
 # 任务状态与实施清单
 
+**单内核当前入口**　R0 至 R4 已按各自范围验收。现按[通用能力实施单](077-r5-closure.md)完成 TASK-077 至 079，先让同一默认候选闭合 TASK-071，再顺序重验 TASK-072、073、074。TASK-075 与 TASK-076 都是 TASK-074 的结案输入。TASK-071 至 079 的 ACTIVE 包含保留了部分开发成果、等待前序复核的工作。先查[交接](HANDOFF.md)和[原始拒绝](../research/r5-cli.md)。[R5](../evidence/kernel-r5.md)、[R6](../evidence/kernel-r6.md)、[R7](../evidence/kernel-r7.md)与 [R8 开发包](../evidence/kernel-r8.md)的既有结果只适用于对应快照。
+
+**单内核重构从 [TASK-055](055-single-kernel.md) 开始。** 已准备[目标架构](../architecture/ARCHITECTURE.md)、执行协议、参考输入和[验收矩阵](../development/kernel-validation.md)。R0.0 评审结论记录在 [ADR-0020](../adr/0020-kernel-baseline.md)。首个实施单元 TASK-066 已通过 [R0 安装与隔离复跑](../evidence/kernel-r0.md)。TASK-056 对应[方法准备提案](../adr/0010-method-preparation.md)。以下 NY 系列记录及 TASK-000 至 TASK-054 的状态只描述相应修订，不构成新内核的依赖、基线或验收结果。
+
 <!-- NY23 verification -->
 2026-12-29  [NY23 开发快照](../evidence/runtime-joint.md)。恢复 20 个隔离工作项，合入 z844 至 z849 的六项修复及后续联编修正。新增用例采用独立微软参照，完整 .NET 10 BCL 和 C# 14 兼容性、版本发布仍未验收。
 <!-- end NY23 -->
@@ -66,6 +70,8 @@
 
 [交接](HANDOFF.md) · [需求追踪](TRACEABILITY.md) · [路线图](../product/ROADMAP.md) · [债务](TECH_DEBT.md)
 
+**旧 NY 批次归档**　以下统计及“下一项”保留当时的任务顺序，不传递给单内核。
+
 **TASK-000 至 TASK-023 及 [TASK-054](054-bcl-audit.md) 已按各自验收范围完成，共 25 项。TASK-024 至 053 共 30 项仍在进行。** 下一项从 TASK-024 的受检装载与解析上下文开始，按[实测阻塞](../evidence/bcl-blockers.md)准备隔离夹具。 基础服务与托管路径分别验收，完整兼容由 TASK-053 最终裁定。本表区分公开 ABI、内部验证与产品交付。DONE 只覆盖实施单列出的平台、输入和用例。完整 .NET 兼容、外部类库再分发和产品发布均未据此批准。微软参考组已首测，LeanCLR 外部基准见债务表，独立于 M1。
 
 首次接手看[开发入口](../development/START_HERE.md)。READY 与 ACTIVE 需要满足[实施单](../templates/task-template.md)七项内容。TODO 代表规划，先验证本任务所需的前置产物，再补齐实施单。按[文档质量验收标准](../development/documentation-quality.md)复核接手路径。DONE 须在对应正文用文字为“复验证据”的相对链接指向仓库内的记录，并核对全部必验项。将阶段内已交付子集作为前置时，注明子集与测试证据，无须等待同任务中更晚的阶段。
@@ -127,6 +133,32 @@
 | TASK-052 | 宿主与后端一致性 | ACTIVE | TASK-049、TASK-050、TASK-051 |
 | TASK-053 | 完整兼容发布验收 | ACTIVE | TASK-052、TASK-010、TASK-054 |
 | TASK-054 | BCL 执行来源与共享依赖审计 | DONE | TASK-013、TASK-020 |
+| TASK-055 | 从零构建单内核，首个交付为 R0 宿主与构建 | ACTIVE | 独立参考夹具与 ADR-0009 |
+| TASK-056 | 入口准备范围与可选严格凭证（提案） | TODO | TASK-055 的 R1 至 R2 内部接口及 ADR-0010 评审 |
+| TASK-057 | 指令表示与解释执行（提案） | TODO | R1.2 至 R1.3 对应阶段与 ADR-0011 评审 |
+| TASK-058 | 元数据、类型系统与接口分派（提案） | TODO | R2 至 R4 对应阶段与 ADR-0012 评审 |
+| TASK-059 | 执行帧、精确根与异常（提案） | TODO | R3 至 R7 对应阶段与 ADR-0013 评审 |
+| TASK-060 | 运行时对象模型与存储布局（提案） | TODO | R3 至 R5 对应阶段与 ADR-0014 评审 |
+| TASK-061 | 方法调用 ABI 与桥接（提案） | TODO | R1 至 R6 对应阶段与 ADR-0015 评审 |
+| TASK-062 | CoreLib 引导与内部服务边界（提案） | TODO | R3 至 R5 对应阶段与 ADR-0016 评审 |
+| TASK-063 | 目标能力、托管探针与实际依赖（提案） | TODO | R0 评审来源，R1 至 R8 逐目标验证 ADR-0017 |
+| TASK-064 | 托管内存访问、保活与原子操作（提案） | TODO | R1 访存描述，R3 至 R7 对应阶段与 ADR-0018 评审 |
+| TASK-065 | 宿主失败快照、执行准入与关闭（提案） | TODO | R0 生命周期，首条调用与 R7 排空分别评审 ADR-0019 |
+| TASK-066 | R0 独立宿主与安装包 | DONE | TASK-055 的 R0.0 与 ADR-0020 |
+| TASK-067 | R1 标准程序集的受检标量调用 | DONE | TASK-066 与 ADR-0021 |
+| TASK-068 | R2 有限静态调用、闭合状态与跨库失败定位 | DONE | TASK-067 与 ADR-0022 |
+| TASK-069 | R3 显式框架授权与精确托管根 | DONE | TASK-068 与 ADR-0023 |
+| TASK-070 | R4 虚分派、筛选与初始化失败 | DONE | TASK-069 与 ADR-0023 |
+| TASK-071 | R5 原版数组填充和集合枚举 | ACTIVE | TASK-069、TASK-070、ADR-0023，结案还需 [TASK-077 至 079](077-r5-closure.md) |
+| TASK-072 | R6 静态链接的选择性 AOT 和可恢复混调 | ACTIVE | TASK-071 与 ADR-0024 |
+| TASK-073 | R7 协作暂停、精确根与异步排空 | ACTIVE | TASK-071、ADR-0025，混调另需 TASK-072 |
+| TASK-074 | R8 产品覆盖、目标交付和发布证据 | ACTIVE | TASK-072、TASK-073 与 ADR-0026 |
+| TASK-075 | R8 宿主值、强根与同步回调 | ACTIVE | TASK-073、ADR-0027，结果交 TASK-074 |
+| TASK-076 | R8 目标框架清单与执行语义 | ACTIVE | TASK-071、TASK-073、ADR-0028，结果交 TASK-074 |
+| TASK-077 | R5 区分静态依赖、运行时分派与代码生成 | ACTIVE | TASK-070、ADR-0020、ADR-0029，结果交 TASK-071 |
+| TASK-078 | R5 从闭合 IL 证明写入、借用与逃逸 | ACTIVE | TASK-070、ADR-0030，先验[可空地址与真实解引用](077-r5-closure.md)，再与 TASK-077 同一候选交 TASK-071 |
+| TASK-079 | R5 分离通用 CLI 语义与框架服务授权 | ACTIVE | TASK-070、ADR-0008、ADR-0031，联验需 TASK-077、TASK-078，结果交 TASK-071 |
+| TASK-080 | R5 弱目标、依赖边与终结工作 | ACTIVE | TASK-069、ADR-0031 与已采纳 ADR-0032（Option C 分阶段 C1/C2，仅限 R9+ 显式配置，R0..R8 默认封闭），结果交 TASK-079 |
 
 ## TASK-000 文档治理
 
@@ -1520,3 +1552,751 @@ Windows x64 安装树和解压包分别运行 23 组实时差分。Windows x64 �
 [复验证据](../evidence/bcl-blockers.md)对应 TEST-054 的来源与影响清单。[16 项验收索引](verification.md)及[第八批执行报告](../evidence/bcl-signed.md)保留 Windows x64 的输入、差分、首错和恢复。完成范围为审计及代表路径迁移，仍未证明全部动态目标、Wasm32 或完整后端兼容。
 
 [初次审计](../evidence/bcl-054.md)保留全量声明账、隔离删减与恢复实验。[第一阶段](../evidence/bcl-phase1.md)撤销三个 VB 绑定，[第二阶段](../evidence/bcl-phase2.md)再撤销八个 CoreLib 绑定。[第三阶段](../evidence/bcl-phase3.md)后，75 个声明已有原版执行证据，其中 16 个在其他调用点仍有原生分派。[Decimal 符号处理](../evidence/bcl-values.md)和[范围限制](../evidence/bcl-scale.md)完成后，原版执行证据覆盖 85 个声明，其中 21 个还有原生调用点。[第七批](../evidence/bcl-mixed.md)移除上述 21 项中的 17 个直接绑定，新增四个有内部执行证据的混合声明。[第八批](../evidence/bcl-signed.md)再撤销这四项的直接入口。当前原版 89 个、原生 19,993 个、交集 4 个、未知 34,524 个。剩余 13,209 个普通托管候选中，10,878 个非泛型候选已展开可确定的直接依赖。继续按真实调用者补齐 2,331 个泛型入口的实参，逐一核验缺失绑定与动态目标。静态可达数不能代替实测阻塞数。
+
+## TASK-055 从零构建单一运行时内核
+
+[REQ-055](../product/PRD.md) · [ADR-0009](../adr/0009-single-kernel.md) · [BR-055](../domain/business-rules.md) · [DESIGN-015](../design/015-single-kernel.md) · [TEST-055](../development/acceptance.md) · [实施单](055-single-kernel.md)
+
+- [x] R0.0 复核[六项取舍](../architecture/ARCHITECTURE.md)与下列阶段的判据。逐项反驳 Fill、跨帧异常、未决分派、浅复制和宿主失败恢复的推导
+- [x] R0.1 至 R0.4 完成唯一构建图、版本化 C 接口、独立安装及拒绝测试，见 [TASK-066 证据](../evidence/kernel-r0.md)
+- [x] R1 至 R4 贯通受检 IR、类型、对象、精确根和异常，按各自范围验收见 [R1](../evidence/kernel-r1.md)、[R2](../evidence/kernel-r2.md)、[R3](../evidence/kernel-r3.md)、[R4](../evidence/kernel-r4.md) 证据
+- [ ] R5 验证普通 BCL 原版 IL 与陌生闭合类型
+- [ ] R6 至 R8 分别验证混调、线程、目标及产品交付
+
+## TASK-056 入口准备范围与可选严格凭证（提案）
+
+[REQ-056](../product/PRD.md) · [ADR-0010](../adr/0010-method-preparation.md) · [BR-056](../domain/business-rules.md) · [DESIGN-015](../design/015-single-kernel.md) · [TEST-056](../development/acceptance.md)
+
+责任角色为 VM 和宿主维护者。先按[协议草案](../contracts/kernel.md)评估是否有必要向宿主公开准备凭证。此提案不阻塞 TASK-055 的普通调用和内部验证。先在 R1 至 R2 的标量、递归与初始化输入上试验，按 R3 至 R7 的能力增补根、虚调用、服务、混调和并发用例。
+
+- [ ] 分开记录确定直调区、扩张与分派守卫、排除依据、失败链、逻辑额度和真实驻留
+- [ ] 对照普通、预热与严格请求，执行[准备矩阵 P01 至 P07](../development/kernel-validation.md)，核对失败前缀、发布原子性、静态状态和持有期间新增准备次数
+- [ ] 比较首次执行、总启动、峰值与持有成本。给出是否公开、哪些能力可用及撤回条件，更新决策状态和契约
+
+不可证明闭合时拒绝严格请求。若无稳定收益，保留内部准备，暂不发布严格扩展。任何失败均保留原始输入和记录，不以重跑普通调用取代失败结果。
+
+## TASK-057 指令表示与解释执行（提案）
+
+[REQ-057](../product/PRD.md) · [ADR-0011](../adr/0011-slot-interpreter.md) · [BR-057](../domain/business-rules.md) · [DESIGN-016](../design/016-slot-interpreter.md) · [TEST-057](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+解释器与前端维护者负责。作为 TASK-055 的专项，从[选型研究](../research/runtime-core.md)和[联合验证 I1 至 I4](../development/kernel-validation.md)开始。当前完成方案推演，尚无实现验收。
+
+- [ ] 在 R1.2 固定实际 Clamp 与坏合流，定义每个操作的值、效果与位置。
+- [ ] 在 R1.3 生成并复查普通和宽记录。记录指令、旁表、准备与首调成本。
+- [ ] R3 至 R6 在同一受检图验证别名、异常、根与实际后端位置。
+
+位置、跳距、复制、预算或失败时机不一致，撤回相关编码优化。交付物按同一构建记录来源、正反例、首错及未测范围。
+
+## TASK-058 元数据、类型系统与接口分派（提案）
+
+[REQ-058](../product/PRD.md) · [ADR-0012](../adr/0012-type-system.md) · [BR-058](../domain/business-rules.md) · [DESIGN-017](../design/017-type-system.md) · [TEST-058](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+加载与类型维护者负责。作为 TASK-055 的专项，从[选型研究](../research/runtime-core.md)和[联合验证 T1 至 T5](../development/kernel-validation.md)开始。当前完成方案推演，尚无实现验收。
+
+- [ ] R2 建立作用域和两套泛型参数的绑定路径，固定合法环与非法扩张负例。
+- [ ] R3 交付目标布局和引用图。R4 加声明槽、精确实现及初始化异常。
+- [ ] R5 沿真实框架转发链验证，先关闭缓存再复验，分别统计实例与代码字节。
+
+错绑、静态串用或错误布局禁止发布。优先保留精确实例和无缓存路径。交付物按同一构建记录来源、正反例、首错及未测范围。
+
+## TASK-059 执行帧、精确根与异常（提案）
+
+[REQ-059](../product/PRD.md) · [ADR-0013](../adr/0013-frame-roots.md) · [BR-059](../domain/business-rules.md) · [DESIGN-018](../design/018-frame-roots.md) · [TEST-059](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+VM、GC 与后端维护者负责。作为 TASK-055 的专项，从[选型研究](../research/runtime-core.md)和[联合验证 G1 至 G5](../development/kernel-validation.md)开始。当前完成方案推演，尚无实现验收。
+
+- [ ] R1 约定逻辑位置。R3 建立分段帧、根图、借用旁表和全量回收。
+- [ ] R4 重放三条跨帧轨迹，R6 单独核对含引用的两种混调方向。
+- [ ] R7 先将等待和暂停分别验收，再对照增量屏障。保留超时与恢复记录。
+
+漏根、提前清理或过期暂停通知放行时，撤回对应后端或线程能力。交付物按同一构建记录来源、正反例、首错及未测范围。
+
+## TASK-060 运行时对象模型与存储布局（提案）
+
+[REQ-060](../product/PRD.md) · [ADR-0014](../adr/0014-object-model.md) · [BR-060](../domain/business-rules.md) · [DESIGN-019](../design/019-object-model.md) · [TEST-060](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+类型、VM 与 GC维护者负责。按[选型对照](../research/runtime-boundaries.md)复核[真实输入](../evidence/corelib-boundaries.md)，执行[专项 O1 至 O5](../development/kernel-validation.md)。当前仅完成方案推演。
+
+- [ ] R3.1 手算并核验两目标普通类、数组、字符串与装箱的布局账本。覆盖错对齐与越界。
+- [ ] R3.2 检查分配、临时根、扫描与清扫。R4 加构造器逃逸、装拆箱与数组写入。
+- [ ] R5 在实际浅复制调用上核验字段共享、身份独立和按批次的屏障。
+
+附对象字节分解、强制收集位置和回收前后的可达性，失配时撤下相应形态。
+
+## TASK-061 方法调用 ABI 与桥接（提案）
+
+[REQ-061](../product/PRD.md) · [ADR-0015](../adr/0015-managed-abi.md) · [BR-061](../domain/business-rules.md) · [DESIGN-020](../design/020-managed-abi.md) · [TEST-061](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+准备器、VM 与执行后端维护者负责。按[选型对照](../research/runtime-boundaries.md)复核[真实输入](../evidence/corelib-boundaries.md)，执行[专项 A1 至 A6](../development/kernel-validation.md)。当前仅完成方案推演。
+
+- [ ] R1、R2 交付标量形状、泛型上下文与错误签名样例。
+- [ ] R3、R4 交付值快照、可写槽、借用返回和两遍展开的交接轨迹。
+- [ ] R5 检查真实框架服务。R6 分别验收解释、AOT 及两个混调方向，故意破坏包装器原型或根。
+
+附参数区、结果区、根图、异常路径、复制量与各目标成本。不可恢复的入口不发布。
+
+## TASK-062 CoreLib 引导与内部服务边界（提案）
+
+[REQ-062](../product/PRD.md) · [ADR-0016](../adr/0016-corelib-bootstrap.md) · [BR-062](../domain/business-rules.md) · [DESIGN-021](../design/021-corelib-bootstrap.md) · [TEST-062](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+装载、CoreLib 与 VM维护者负责。按[选型对照](../research/runtime-boundaries.md)复核[真实输入](../evidence/corelib-boundaries.md)，执行[专项 B1 至 B6](../development/kernel-validation.md)。当前仅完成方案推演。
+
+- [ ] R3.1 由双目标实物导出最小引导集、服务记录和私有读取前置条件。注入坏身份、错位宽和缺项。
+- [ ] R3.2、R4 核对第一个根、空字符串、Collect、初始化与失败重入。
+- [ ] R5 保留原版包装和浅复制分支，查清每个必需服务、借用和效果。R6 重用相同服务契约。
+
+附输入摘要、闭包来源、失败点与生效阶段。拒绝未经核准的补丁、额外私有读取和不完整绑定。
+
+## TASK-063 目标能力、托管探针与实际依赖（提案）
+
+[REQ-063](../product/PRD.md) · [ADR-0017](../adr/0017-runtime-capabilities.md) · [BR-063](../domain/business-rules.md) · [DESIGN-022](../design/022-runtime-capabilities.md) · [TEST-063](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+装载、框架与制品维护者共同负责。以[锁定实现包](../evidence/kernel-contracts.md)和[实验 C1 至 C6](../development/kernel-validation.md)为起点。
+
+- [ ] R0 审查目标输入来源，R1 实现封闭目录与标量边界，R3 校验实际能力与私有服务。矛盾目标不得发布。
+- [ ] R4 至 R5 核对开关首读、接口与表达式树的实际分支。分别记录未提供、未获授权及未验证项。
+- [ ] R6 至 R8 验证能力摘要失配、旧代码拒绝和逐目标真机结果。不得从同位宽或包名推导兼容。
+
+交付宿主声明、探针来源、服务绑定及实际执行的对照。缺少可用实现包时保留对应平台限制。
+
+## TASK-064 托管内存访问、保活与原子操作（提案）
+
+[REQ-064](../product/PRD.md) · [ADR-0018](../adr/0018-managed-memory.md) · [BR-064](../domain/business-rules.md) · [DESIGN-023](../design/023-managed-memory.md) · [TEST-064](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+前端、后端与 GC 维护者负责。按[实验 M1 至 M6](../development/kernel-validation.md)核对每一处存储访问。
+
+- [ ] R1 在标量操作上验证宽度、对齐、顺序和失败位置。R3 用混合载荷及借用检验引用图与权限。
+- [ ] R5 至 R6 在原版 Clear、显式保活和重叠复制上交换后端，记录每个停顿位置的根与已提交区间。
+- [ ] R7 验证共享别名全部经同一同步协议、CAS 成败及停车竞争。未证明的组合不开放共享执行。
+
+交付真实访问范围、指令来源、可达性、屏障与交错轨迹。保留单线程基线。
+
+## TASK-065 宿主失败快照、执行准入与关闭（提案）
+
+[REQ-065](../product/PRD.md) · [ADR-0019](../adr/0019-host-lifecycle.md) · [BR-065](../domain/business-rules.md) · [DESIGN-024](../design/024-host-lifecycle.md) · [TEST-065](../development/acceptance.md) · [所属阶段](055-single-kernel.md)
+
+宿主、VM 和线程维护者负责。在[实验 H1 至 H6](../development/kernel-validation.md)中区分诊断寿命、执行资格和存储寿命。
+
+- [x] R0 纯 C 消费者验同步关闭、错误线程、诊断和重建，见 [R0 证据](../evidence/kernel-r0.md)。
+- [ ] R1 随首次业务调用验结构化处置。
+- [ ] R2 至 R5 比较同码不同阶段的写入、失败根及后续允许动作。禁止自动重放。
+- [ ] R7 分别验证已接纳工作的继续、注销确认、关闭超时与故障清理，再同 GC 竞争组合。
+
+交付失败快照、准入和释放顺序。持租用时即使超时也不释放存储。任务不要求某一引擎接入。
+
+## TASK-066 R0 独立宿主与安装包
+
+[REQ-066](../product/PRD.md) · [ADR-0020](../adr/0020-kernel-baseline.md) · [BR-066](../domain/business-rules.md) · [DESIGN-025](../design/025-kernel-host.md) · [TEST-066](../development/acceptance.md)
+
+### 目标与边界
+
+作为 [TASK-055](055-single-kernel.md) 的 R0.1 至 R0.4 交付，由宿主和构建维护者负责。只交付生命周期、包和依赖审计。R1 才引入装载与解释。
+
+### 前置与现场
+
+先执行 `python -B scripts/check_docs.py`，核对 R0.0 结论、工作区、各目录指令及 x64 MSVC 环境。实施前的根构建面向历史静态库。不得将已有八符号头冒充新表。
+
+### 文件与契约
+
+按 [DESIGN-025](../design/025-kernel-host.md) 约定根 CMake、cmake、include/novaclr/api.h、src/host、src/runtime、tests/kernel 和文档检查。公开头是字段与编号的唯一编译定义。
+
+### 实施顺序
+
+- [x] 外部 C11 工程固定查询、创建、诊断、关闭，验证首次缺接口。
+- [x] 建立显式源清单和安装包。实现单槽、代次、线程本地诊断与失败输出约束。
+- [x] 验错依赖、非所有者、过期句柄、短缓冲和并发创建。两配置独立安装后再消费，记录未测项。
+
+### 验收与失败
+
+错版本拒绝且输出指针不动，错线程关闭后原所有者仍可关。并发创建不能重叠成功。非法包含、错误链接或消费工程偷用源码应被识别。空测试、缺库、错误终态或未记录负例均停止交付。
+
+### 复验命令
+
+R0 的配置、构建、安装、独立消费命令见[分阶段实施第六节](055-single-kernel.md)。Debug 与 Release 使用不同的新目录。运行 `python -B scripts/check_docs.py --all --toolchain msvc` 复核文档、契约、声明和参照。
+
+### 交付与撤回
+
+交付可迁移的头、库、包配置及测试记录。保留首个异常和确切的构建输入，撤下失败安装包后在另一目录重验。下游先复跑 C 消费者，再处理 R1.1。
+
+[复验证据](../evidence/kernel-r0.md)覆盖 TEST-066、K01、H1 与 H2 的 R0 子集。2026-12-30 Windows x64 默认构建、独立双配置安装、C11 外部消费和反例恢复通过。已交叉复跑，未发布。
+
+## TASK-067 R1 标准程序集的受检标量调用
+
+[REQ-067](../product/PRD.md) · [ADR-0021](../adr/0021-scalar-entry.md) · [BR-067](../domain/business-rules.md) · [DESIGN-026](../design/026-scalar-entry.md) · [TEST-067](../development/acceptance.md)
+
+### 目标与边界
+
+宿主、加载器和解释器维护者负责 [TASK-055](055-single-kernel.md) 的 R1.1 至 R1.3。让 Windows x64 外部 C11 程序加载两份 DLL，释放输入后按完整签名解析，在独立静态库中执行受检的单帧 i32 方法。保留 R0 二进制前缀。跨方法调用、类型初始化、对象、托管异常、AOT 和其他平台各自验收。
+
+### 前置与现场
+
+从仓库根执行 `python -B scripts/check_docs.py`，预期退出 0 并打印 Docs OK。检查工作树及对应目录的 AGENTS.md。按[开发环境](../development/DEVELOPMENT.md)准备 PowerShell 7、x64 MSVC、CMake、Ninja、Python 3.11 和 .NET SDK 10.0.403。核对 [R0 安装记录](../evidence/kernel-r0.md)并保留两种配置的原始头库，缺少旧库时不能完成跨版本重链。按[实物第 6 节](../evidence/kernel-contracts.md)复建两份原件并核对摘要，微软进程只运行原始参照。
+
+### 文件与契约
+
+在 [api.h](../../include/novaclr/api.h) 保留 NCR_Api 布局。仅当 ncr_query 返回成功且表长足够时读取 NCR_ApiR1。src/host 与 src/runtime 负责所属线程、代次、目录和快照。src/metadata 复制并校验借入字节。src/il、src/ir、src/prepare 与 src/interp 交接受检方法、槽指令和位置表。根 CMakeLists.txt 显式列入新内核源文件，独立消费只能看到安装头库。字段与恢复条件同步到 [ABI](../contracts/ABI.md) 和 tests/kernel 下的 abi、compat、scalar。
+
+### 实施顺序
+
+- [x] 核对首个失败。2026-12-30 Windows x64，MSVC 将 [faults.cpp](../../tests/kernel/abi/faults.cpp) 与 R0 Debug 安装库重链，传入两份原件。客户端在请求完整 R1 表的第一条成功断言退出 1，尚未读取扩展字段。正式兼容测试另查返回码和输出指针。
+- [x] 组件复核。同日用 MSVC C++17、/W4 /WX 在独立临时目录直接编译运行 tests/kernel/ir 下的 decode、verify、encoding、execute、prepare 五个测试，均退出 0。prepare_test 读 KernelCases.dll，Wrap 在三步预算下停在 IL_0003，四步时完成回绕。仅证明这些组件路径。
+- [x] R1.1 用外部宿主验复制、封闭、错签名、双向装载和目录恢复。R1.2 核对错误边、旧值副本与合流。R1.3 核对实际进入、计费、失败快照和重复调用复用。
+- [x] 从同一候选隔离安装 Debug 与 Release，完成旧对象重链、依赖负例、独立 C11 差分和恢复。记录制品、工具、成本及各次执行主体。
+
+### 验收与失败
+
+按 [TEST-067](../development/acceptance.md) 逐项验收。错签名不得返回已缓存的另一入口。无效分支不得进入，合法循环耗尽仍须记录进入和步数。短缓冲不改原错误，关闭后仍可读取原快照。旧句柄操作新目录、失败污染普通输出、漏跑 DLL 用例或误用历史运行库均停止交付。
+
+### 复验命令
+
+在 x64 Developer PowerShell 的仓库根先生成原件。下列命令中 dotnet 须指向指定的 SDK。
+
+```powershell
+$work = Join-Path $env:TEMP ('nova-r1-' + [guid]::NewGuid())
+./tests/kernel/reference/verify.ps1 -Dotnet dotnet -OutDir $work
+$cases = "$work/original/KernelCases.dll"
+$probe = "$work/Probe.dll"
+Get-FileHash -Algorithm SHA256 -LiteralPath $cases,$probe
+```
+
+下列命令可在隔离安装树重做验收。实测的直接构建与隔离复跑分别见[执行记录第 1 至 3 节](../evidence/kernel-r1.md)。先将 `$r0` 设为原 R0 包的解压目录，内含 Debug 和 Release 两棵安装树。每轮使用全新目录，任何一步失败即停。
+
+```powershell
+$install = "$work/isolated"
+python -B tests/kernel/verify_install.py --toolchain msvc --cases $cases --probe $probe --out $install
+if ($LASTEXITCODE) { throw 'R1 installation failed' }
+foreach ($config in @('Debug', 'Release')) {
+    $prefix = "$install/迁移 SDK $config"
+    python -B tests/kernel/compat/verify.py --r0 "$r0/$config" --r1 $prefix --config $config --out "$work/compat-$config"
+    if ($LASTEXITCODE) { throw 'R0/R1 compatibility failed' }
+    ./tests/kernel/scalar/run.ps1 -Prefix $prefix -Configuration $config -Cases $cases -Probe $probe -OutDir "$work/scalar-$config"
+}
+```
+
+成功时检查双配置 CTest 包含 faults 和 prepare，compat.json 中两份目标文件各与两代库重链，正反装载的输出逐项匹配 microsoft.stdout。另执行 `python -B scripts/check_docs.py --all --toolchain msvc` 验资料和参照。
+
+### 交付与撤回
+
+交付安装头库、包配置、输入摘要、重链记录、独立消费者输出和首个拒绝位置。保留失败目录，撤下出错候选，用原件在新目录重验。不得将失败的业务请求自动转到另一内核。下一位先复跑两种配置的外部消费与负例，再按 R2 审查跨方法调用、初始化、预算和可见写入。
+
+[复验证据](../evidence/kernel-r1.md)覆盖 TEST-067 及 K02、K03 的 R1 边界。2026-12-30 Windows x64 两配置各 13/13，通过隔离复跑、前缀重链、正反装载各 15 项差分和单独准备计数。未独立接手，未发布。Wasm32 仅有标量专项实验。此状态限 R2 合入前的 R1 修订。
+
+## TASK-068 R2 有限静态调用、闭合状态与跨库失败定位
+
+[REQ-068](../product/PRD.md) · [ADR-0022](../adr/0022-closed-calls.md) · [BR-068](../domain/business-rules.md) · [DESIGN-026](../design/026-scalar-entry.md) · [TEST-068](../development/acceptance.md)
+
+### 目标与边界
+
+绑定、执行栈和宿主维护者交付 [R2.1、R2.2](055-single-kernel.md)。保持 R1 函数表和 i32 入口，支持可证明有限的静态调用、跨库转发和闭合泛型的整数静态字段。对象、动态派发、托管异常与平台服务另验。
+
+### 前置与现场
+
+从仓库根执行 `python -B scripts/check_docs.py`，预期退出 0。沿 [R1 记录](../evidence/kernel-r1.md) 准备 x64 Developer PowerShell 7、MSVC、CMake、Ninja、Python、SDK 10.0.403、同补丁实现与引用包 10.0.14。在新路径运行下列命令，不复用旧制品。旧 R1 库在 Statics 入口准备期拒绝，尚未进入方法，先保存失败证据。
+
+### 文件与契约
+
+[绑定](../../src/types/binding.cpp)核程序集、转发与声明，[实例表](../../src/types/instantiation.cpp)驻留作用域内身份。[准备](../../src/prepare/call_plan.cpp)与[驱动](../../src/runtime/call_driver.cpp)共用受检方法，[静态区](../../src/vm/static_state.cpp)不随[代码缓存](../../src/runtime/catalog.cpp)失效。对外使用 [NCR_ApiR1](../contracts/ABI.md)，内部可按 [cache.cpp](../../tests/kernel/abi/cache.cpp) 观察驱逐。
+
+### 实施顺序
+
+- [x] 保留 R1 首个拒绝，以同 Token、跨库前向引用、环和错版本校验目录。逐层核对有限递归和实参增长。
+- [x] 在一次请求中共享预算，处理初始化、帧压入和返回。执行前拒绝缺件，完成驱逐、重建和过期句柄测试。
+- [x] 真实 C11 进程交换定义的目录下标，分别触发准备拒绝、无写入限额和先写后限额。独立重建安装与恢复。
+
+### 验收与失败
+
+依 [TEST-068](../development/acceptance.md) 对账。任何一组声明缺失、使用旧测试输出、静态值因缓存改变、跨库诊断指错映像或写入后仍可执行业务均停止该项验收。Wasm32 与成本采集另列范围。
+
+### 复验命令
+
+```powershell
+$work = Join-Path $env:TEMP ('nova-calls-' + [guid]::NewGuid())
+./tests/kernel/reference/verify.ps1 -OutDir "$work/input"
+$cases = "$work/input/original/KernelCases.dll"
+$probe = "$work/input/Probe.dll"
+python -B tests/kernel/verify_install.py --toolchain msvc --cases $cases --probe $probe --out "$work/install"
+if ($LASTEXITCODE) { throw 'kernel installation failed' }
+foreach ($config in 'Debug','Release') {
+    $prefix = "$work/install/迁移 SDK $config"
+    foreach ($suite in 'scalar','calls','types') {
+        & "./tests/kernel/$suite/run.ps1" -Prefix $prefix -Configuration $config -Cases $cases -Probe $probe -OutDir "$work/$suite-$config"
+    }
+}
+```
+
+### 交付与撤回
+
+[复验证据](../evidence/kernel-r2.md)涵盖 R2 独立打包的两配置各 19/19、三组各 18 结果、缓存和拒绝链。解压归档后另在空目录核过清单、原始 DLL、两配置的三套脚本及从最小源树重建。作者和隔离复跑已完成，未由完全独立接手者签署。撤回以整包为单位，排空后重建上下文，不重放已有写入的请求。下一位以 R3 显式受信装载和真实唯一根试验接手。
+
+## TASK-069 R3 显式框架授权与精确托管根
+
+[REQ-069](../product/PRD.md) · [ADR-0023](../adr/0023-managed-execution.md) · [BR-069](../domain/business-rules.md) · [DESIGN-027](../design/027-managed-execution.md) · [TEST-069](../development/acceptance.md)
+
+### 目标与边界
+
+运行时、装载器和 GC 维护者负责 [R3.1、R3.2](055-single-kernel.md)。Windows x64 宿主逐件提交受信实现，业务仍通过 i32 入口。证明字段借用跨调用和回收的寿命。托管异常、线程和原版集合按后续阶段独立验收。
+
+### 前置与现场
+
+先在 x64 Developer PowerShell 7 执行 `python -B scripts/check_docs.py`，预期退出 0。依 [R2 重建](../evidence/kernel-r2.md) 配齐 MSVC、CMake、Ninja、Python 及 .NET SDK 10.0.403 和同补丁 10.0.14 引用与实现包。R2 库不能协商完整 R3 表。保留旧安装及未改写目标文件。
+
+### 文件与契约
+
+[头文件](../../include/novaclr/api.h)追加框架装载，查[宿主约定](../contracts/ABI.md)。[受信清单](../../src/loader/framework_input.cpp)限定角色和目标。[布局](../../src/types/layout_table.cpp)、[值区](../../src/vm/managed_values.cpp)、[堆](../../src/gc/precise_heap.cpp)与[实际调用驱动](../../src/runtime/call_driver.cpp)共享本次封闭目录的身份。业务进程不加载微软 VM。
+
+### 实施顺序
+
+先验证旧头与新库重链、实现包和用户输入的拒绝边界。再验泛型、字段图、不同指针宽度、字面量根、复制与唯一借用。最后跑普通和强制收集、外部 C11 进程、替换类型及隔离安装。
+
+### 验收与失败
+
+按 K06、K07 和 [TEST-069](../development/acceptance.md)。先保留原始输入、编译参数、实际根、调用及释放记录。只对比返回值不能判断引用图。错目标授权、把整数当引用、返回后对象无法回收或多次重放均阻止交付。
+
+### 复验命令
+
+```powershell
+$work = Join-Path $env:TEMP ('nova-framework-' + [guid]::NewGuid())
+$dn = (Get-Command dotnet -CommandType Application).Source
+$fx = Join-Path (Split-Path $dn -Parent) 'shared/Microsoft.NETCore.App/10.0.14'
+./tests/kernel/reference/verify.ps1 -Dotnet $dn -OutDir "$work/input"
+$cases = "$work/input/original/KernelCases.dll"
+$probe = "$work/input/Probe.dll"
+python -B tests/kernel/verify_install.py --toolchain msvc --cases $cases --probe $probe --framework-dir $fx --out "$work/install"
+if ($LASTEXITCODE) { throw 'framework installation failed' }
+foreach ($config in 'Debug','Release') {
+    $prefix = "$work/install/迁移 SDK $config"
+    ./tests/kernel/framework/run.ps1 -Stage R3 -Prefix $prefix -Cases $cases -Dotnet $dn -Configuration $config -OutDir "$work/public-$config"
+    ./tests/kernel/novel/run.ps1 -Case R3 -Prefix $prefix -Dotnet $dn -Configuration $config -OutDir "$work/novel-$config"
+}
+```
+
+### 交付与撤回
+
+[复验证据](../evidence/kernel-r3.md)记录了 Windows x64 两配置各 42/42、旧前缀重链、独立宿主与 12 次真实错补丁拒绝。解释帧和单独的内部地址测试分别验证一个根保活两个对象，撤根后释放。Wasm32 仅按实测范围记录。已完成作者自检和隔离复跑，未获完全独立接手签署。
+
+保存安装树、[驱动断言](../../tests/kernel/vm/managed_driver_test.cpp)、输入与逐项日志。失败时先阻止新调用，销毁本次目录，保留错误副本并重建原包。下一步在同一物理帧上验证筛选、处理与退出。
+
+## TASK-070 R4 虚分派、筛选与初始化失败
+
+[REQ-070](../product/PRD.md) · [ADR-0023](../adr/0023-managed-execution.md) · [BR-070](../domain/business-rules.md) · [DESIGN-027](../design/027-managed-execution.md) · [TEST-070](../development/acceptance.md)
+
+### 目标与边界
+
+类型与 VM 维护者负责 [R4.1、R4.2](055-single-kernel.md)。验证精确接收者、受限值调用、跨帧搜索和展开及失败初始化的寿命。未覆盖的接口规则逐项列出。
+
+### 前置与现场
+
+先执行 `python -B scripts/check_docs.py`，成功后在空目录执行 TASK-069 的全部复验命令。保留同一 PowerShell 会话中的 $work、$dn、$cases 及两套安装，重新运行时更换目录。原件参照和新增用户类型要分进程。
+
+### 文件与契约
+
+[分派图](../../src/prepare/dispatch_plan.cpp)绑定调用点，选择依据来自实际接收者。校验[异常区](../../src/il/eh_verify.cpp)后由[异常驱动](../../src/vm/exception_driver.cpp)保留原始帧和清理续点。[静态状态](../../src/vm/static_state.cpp)记录初始化结果，错误副本不得借用托管地址。
+
+### 实施顺序
+
+从纯用户接口的多个实现开始，逐一核实受限调用、装箱、空接收者和歧义。再核 Unwind 及跨帧用户夹具，检查替代异常和处理后复用。最后比较递归初始化、首次失败、缓存失败、驱逐和回收。
+
+### 验收与失败
+
+按 [TEST-070](../development/acceptance.md)。筛选顺序错误、栈顶在筛选前丢失、重复 Touch、错误被覆盖、异常后漏清理、初始化重新执行或无法恢复均判失败。
+
+### 复验命令
+
+在 TASK-069 的同一会话执行以下入口。跨帧和初始化专项还须复验实际处理器、写回次数与根图。
+
+```powershell
+foreach ($config in 'Debug','Release') {
+    $prefix = "$work/install/迁移 SDK $config"
+    ./tests/kernel/framework/run.ps1 -Stage R4 -Prefix $prefix -Cases $cases -Dotnet $dn -Configuration $config -OutDir "$work/eh-$config"
+    ./tests/kernel/novel/run.ps1 -Case R4 -Prefix $prefix -Dotnet $dn -Configuration $config -OutDir "$work/search-$config"
+}
+```
+
+### 交付与撤回
+
+[复验证据](../evidence/kernel-r4.md)包括双配置各 49 项、公开 C 故障副本、13 行补测、22 行逐项对照和 5 行准备拒绝。两轮驱逐后保持同一候选选择。完成作者自检和隔离安装复跑，未宣称完全独立接手。资源查找、接口版本差异、混调及其他平台另列。
+
+交付原始事件和同一候选的入口复跑。撤回时整个进程退出再重新链接，禁止从中断的 finally 或初始化器中段恢复。交接给原版集合枚举与混合后端时附带跨帧见证。
+
+## TASK-071 R5 原版数组填充和集合枚举
+
+[REQ-071](../product/PRD.md) · [ADR-0023](../adr/0023-managed-execution.md) · [BR-071](../domain/business-rules.md) · [DESIGN-027](../design/027-managed-execution.md) · [TEST-071](../development/acceptance.md)
+
+### 目标与边界
+
+准备层和 BCL 维护者负责 [R5.1 至 R5.3](055-single-kernel.md)。只对已验的调用边界授予运行时服务。证明 Array.Fill、List 及接口枚举来自原版方法，另验非空扩容和引用复制。
+
+**当前同源基线 `final11`。** [双配置同源复验与隔离安装证据](../evidence/kernel-r5.md)已覆盖双配 114/114 CTest（228/228）、109 生产单元、107 个 x64 / 105 个 Wasm32 归档对象（公开 C ABI 仅 `ncr_query`，零 `advapi32`/UCRT 泄漏）、`readonly_signatures` 45/45（0 延迟拒绝）、TEST-050 1,042/1,436（`C# 1–13` 628/628 100%）与 `surface` 3,438/5,322 MATCH（与 `final10` 5,322/5,322 零回退一致）。默认 R0..R8 宿主 R5 维持每配 94/116（两配置 188/232，44 条准备拒绝稳指 `060039e8 IL_0000`）；R9 `seal_profile(C2)` 显式配置已实测清除 `060039e8` 并按 `SR.UsingResourceKeys() == false` 诚实推进至下游非 ADR-0032 边界（`06000909` / `06003e16 IL_0072`）。后续结案待独立接手及下游非 ADR-0032 边界评估，按 K09、K10、O5、B5、真实异常及效果逐项复核。
+
+### 前置与现场
+
+在仓库根执行 `python -B scripts/check_docs.py`。复验 TASK-069 和 TASK-070 的输入、环境和失败样本，保留 $work、$dn、$cases 及安装路径。R3 或 R4 库可作为受阻参照，不能代替 R5 候选。
+
+### 文件与契约
+
+[准备层](../../src/prepare/managed_plan.cpp)保留完整验型和可重查的分支证据。[服务分类](../../src/bcl/net10/service_catalog.cpp)控制授权，[执行层](../../src/bcl/net10/managed_services.cpp)使用受限能力。按[原版 IL 决策](../adr/0008-bcl-il.md)核对每个候选，新增算法专用分派应拒绝。
+
+### 实施顺序
+
+先按[通用能力分工](077-r5-closure.md)把阻塞归于装载、类型、数据流、分派、对象或真实服务。保留原始位置和关联反例。先验冷边错误合流和作用域隔离，再验引用填充、非空扩容、结构体枚举器与接口清理。换入独立 DLL，增加相同 API 名、协变、空数组、迭代抛错和错位置。最后在同一默认配置复跑 11 行、相关专项和独立反证。
+
+对于错误路径引入的资源和文化依赖，保留原方法和根图。元素赋值与重叠复制要核对每个已提交写入。分别验证以线程静态为唯一根、临时窗口撤销、托管委托跨入口保存和禁止终止宿主。对照测试不得在微软进程内触发进程终止。
+
+### 验收与失败
+
+按 [TEST-071](../development/acceptance.md)。未明的快路、可能写入时隐式重试、静态猜测接收者、仅有最终值、受信来源错配均不能关闭本阶段。O5 与 B5 的独立试验须按各自范围记录。
+
+### 复验命令
+
+以下是原始调用与新 DLL 复验的子集，复用 TASK-069 的会话和路径。完整判定从 [R5 联合复验](077-r5-closure.md) 的新目录命令开始，使用分别指定的输出目录。
+
+```powershell
+foreach ($config in 'Debug','Release') {
+    $prefix = "$work/install/迁移 SDK $config"
+    ./tests/kernel/framework/run.ps1 -Stage R5 -Prefix $prefix -Cases $cases -Dotnet $dn -Configuration $config -OutDir "$work/all-$config"
+    ./tests/kernel/novel/run.ps1 -Case R5 -Prefix $prefix -Dotnet $dn -Configuration $config -OutDir "$work/new-$config"
+}
+```
+
+### 交付与撤回
+
+交付实现包的摘要、实际命中方法、写入、收集、异常与清理记录，保留每个反例。出错时撤回本次授权清单和库，恢复前一对匹配的头库及输入。下一位从解释基线复验生成、错误绑定与跨后端恢复。
+
+## TASK-072 R6 静态链接的选择性 AOT 和可恢复混调
+
+[REQ-072](../product/PRD.md) · [ADR-0024](../adr/0024-static-aot.md) · [BR-072](../domain/business-rules.md) · [DESIGN-028](../design/028-static-aot.md) · [TEST-072](../development/acceptance.md)
+
+### 目标与边界
+
+执行后端和 SDK 维护者负责 [R6.1 与 R6.2](055-single-kernel.md)。以 R5 的受检计划为准，按方法选择生成代码。离线工具独立安装，运行库按同一 VM 帧协议恢复。首批只验静态链接及明确列出的目标，不开放任意代码指针、在线编译或动态装入。
+
+### 前置与现场
+
+在根目录先执行 `python -B scripts/check_docs.py`。记录工作树、目标和工具版本，以 [R3 的输入制备](../evidence/kernel-r3.md) 与 [R4 的跨帧用例](../evidence/kernel-r4.md)核对方法身份、第一处失败和实际帧。R5 尚未放行的入口保留准备失败证据，不能用旧集合代替最终闭包。
+
+### 文件与契约
+
+构建图由 [CMake](../../CMakeLists.txt) 和[依赖图](../../tests/kernel/dependencies/rules.py)限定。按 [DESIGN-028 第 6 节](../design/028-static-aot.md)复核生成工具、静态制品、目录准备、调用驱动与宿主尾部扩展。协议变动时同步头库、制品证明、文档、安装消费者与旧对象重链。
+
+### 实施顺序
+
+先逐步截断纯标量，比较输出、计费及首错。再改最后一条制品绑定，核实没有半批可见。随后对同一闭包切换两种单后端和两种混调方向，加入初始化器、引用返回、GC、搜索与清理。最后从安装目录独立发射并链接 C11 程序，核对静态库不含生成器。
+
+### 验收与失败
+
+按 [TEST-072](../development/acceptance.md)。绑定失败后自动改用解释器、已提交输出、方法重复进入、暂停丢根、展开时序差异、缺少预期原生符号和错误平台均阻止对应组合。制品生成成功不能作为实际运行的依据。
+
+### 复验命令
+
+在 Windows x64 的 MSVC Developer PowerShell 7 中先按 TASK-069 保留 `$dn`、`$cases`、`$probe`、`$fx` 和 `$work`。在已含离线工具的候选修订上执行。若 CMake 报所给开关未被使用或没有安装工具，立即记录缺件。
+
+```powershell
+foreach ($config in 'Debug','Release') {
+    $build = "$work/aot-$config"
+    $prefix = "$work/sdk-$config"
+    cmake -S . -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$config" -DNOVACLR_BUILD_AOT_TOOL=ON "-DNOVACLR_CASES=$cases" "-DNOVACLR_PROBE=$probe" "-DNOVACLR_FRAMEWORK_DIR=$fx"
+    if ($LASTEXITCODE) { throw 'configure' }
+    cmake --build $build
+    if ($LASTEXITCODE) { throw 'build' }
+    ctest --test-dir $build --no-tests=error --output-on-failure
+    if ($LASTEXITCODE) { throw 'tests' }
+    cmake --install $build --prefix $prefix
+    if ($LASTEXITCODE -or !(Test-Path "$prefix/bin/ncr_aot.exe")) { throw 'missing tool' }
+    ./tests/kernel/static/verify.ps1 -Prefix $prefix -Cases $cases -Configuration $config -Dotnet $dn -OutDir "$work/static-$config"
+    ./tests/kernel/mixed/verify.ps1 -Library "$prefix/lib/novaclr.lib" -Cases $cases -Configuration $config -Dotnet $dn -OutDir "$work/mixed-$config" -Fill -Dispatch
+}
+```
+
+独立截断、生成物损坏、未装工具和跨版本重链另按[专项步骤](../design/028-static-aot.md)执行。
+
+### 交付与撤回
+
+附各目标库、实际客户端、生成命令、制品与程序摘要、命中次数、根与恢复记录、拒绝和未测路径。撤回前停止准入并排空，重链至同批旧包后重建。交接 R7 时保留轮询点、未扣的预算、调用方根图和静态制品租用。
+
+## TASK-073 R7 协作暂停、精确根与异步排空
+
+[REQ-073](../product/PRD.md) · [ADR-0025](../adr/0025-cooperative-gc.md) · [BR-073](../domain/business-rules.md) · [DESIGN-029](../design/029-cooperative-gc.md) · [TEST-073](../development/acceptance.md)
+
+### 目标与边界
+
+按 [K12、G5 与 H4 至 H6](../development/kernel-validation.md)证明等待、恢复、收集和关闭不会丢根或重复执行业务。首个宿主范围是 Windows x64 上由创建线程推进的一次定时器作业。多托管执行者、通用 Task 调度和并行标记不在本批范围。
+
+### 前置与现场
+
+先在仓库根执行 `python -B scripts/check_docs.py --contracts`，再按 TASK-072 准备同一修订的两套全新构建目录和安装前缀。使用任务中的 `$work`、`$dn`、`$cases`、`$fx`。改变运行库或调试迭代器配置之后，重建调用内部 C++ 接口的程序。旧 C11 宿主另留可重链的对象和原 SDK。
+
+### 文件与契约
+
+[协作流程](../design/029-cooperative-gc.md)定义所有者、阻塞登记、暂停代次和清理权。[公开协议](../contracts/ABI.md)定义表尾、错误输出和最终报告。先读[安装调用示例](../examples/kernel/timer.c)，再核对 [执行门](../../src/threading/execution_gate.cpp)、[平台生产者](../../src/pal/windows_timer.cpp)、[协作驱动](../../src/runtime/cooperative_driver.cpp)和[精确堆](../../src/gc/precise_heap.cpp)。
+
+### 实施顺序
+
+先用两个真实线程复演执行、阻塞、超时和迟到通知。接入有静态和异常根的完整图，加入回调已入桥但尚未返回的竞争。接着比较冻结图和片间改写后的保活集合。最后接入安装消费者、混调、缺少空间、分配失败、跨版本重链和 Wasm32 同步恢复。
+
+### 验收与失败
+
+按 [TEST-073](../development/acceptance.md)分组核对。超时之前已经部分扫描、迟到票据能恢复错误上下文、失去唯一引用、取消后继续业务、未静默即释放、少一字节仍消费报告均阻止该组合进入下一阶段。
+
+### 复验命令
+
+在 TASK-072 的环境中执行。运行第二次时请更换输出目录。
+
+```powershell
+foreach ($config in 'Debug','Release') {
+    $build = "$work/aot-$config"
+    $prefix = "$work/sdk-$config"
+    ctest --test-dir $build --output-on-failure --no-tests=error
+    if ($LASTEXITCODE) { throw 'joint tests' }
+    ./tests/kernel/threading/verify_cooperative_aot.ps1 -BuildDir $build -Cases $cases -Framework $fx -Config $config -OutDir "$work/paused-$config"
+    ./tests/kernel/drain/verify.ps1 -Prefix $prefix -Cases $cases -Dotnet $dn -Configuration $config -OutDir "$work/drain-$config"
+}
+```
+
+另用同配置 R6 的安装根传给 `-LegacyPrefix`，并按 [DESIGN-029 第 9 节](../design/029-cooperative-gc.md)在真实 Wasm 环境核对拒绝。
+
+### 交付与撤回
+
+交付同一修订的库、头、构建选项及根、事件、释放和报告轨迹。撤回时先封住准入，推进已有请求直到 CLOSED，保留旧上下文的生产者和程序直到全部静默。只在仍可信的健康堆上重做全量收集。未能确认静默时保存责任和证据，禁止强制释放。
+
+## TASK-074 R8 产品覆盖、目标交付和发布证据
+
+[REQ-074](../product/PRD.md) · [ADR-0026](../adr/0026-release-evidence.md) · [BR-074](../domain/business-rules.md) · [DESIGN-030](../design/030-release-evidence.md) · [TEST-074](../development/acceptance.md)
+
+### 目标与边界
+
+按 [K13](../development/kernel-validation.md)与 [TEST-049 至 054](../development/acceptance.md)在新内核上取证。分别报告工具、研究观察、候选预审和产品批准。当前工作限于本地构建、独立执行、测试和审查，不发布制品。
+
+### 前置与现场
+
+先执行 `python -B tests/kernel/release/review.py`，无输入时必须列明八组缺件并返回 3。取同一修订、同一实现包补丁及逐目标安装后的库。记录计划、候选、应用来源、授权、后端、运行环境和原始日志摘要。未取得的产品输入保留为缺件。
+
+### 文件与契约
+
+按 [DESIGN-030](../design/030-release-evidence.md)核对[冻结计划](../../tests/kernel/release/README.txt)、[集中核验](../../tests/kernel/release/review.py)、[候选预审](../../tests/kernel/release/product.txt)和[独立回退](../../tests/kernel/release/rollback/README.txt)。[原版路径判据](../tasks/054-bcl-audit.md)仍独立适用。产品分母不随跑通的子集变化。
+
+### 实施顺序
+
+先锁定声明、语言、编码、应用与后端矩阵。独立安装后验证宿主、目标混装、回调与视图失效。再分别运行语言、框架、IL、上游和真实应用，按执行主体保存入口证据。最后审计原版路径、性能、符号、许可和回滚。逐项比较计划与实物，再请相应责任人独立审核。
+
+### 验收与失败
+
+按 [TEST-074](../development/acceptance.md)核对身份与目标、分母与行为、工具负例、产品交付四组条件。空输入退出 3 仅证明缺件检查生效。收据和候选不一致即停止该组核验。逐项复验 TEST-049 至 054，缺少正式目标、完整分母、批准的应用与独立记录时保留阻塞项。实际发布另需独立审核与授权。
+
+### 复验命令
+
+用 Python 3.11 以上版本，从仓库根检查工具与空输入。实际输入、参数互斥和预审操作见 [DESIGN-030 第 9 节](../design/030-release-evidence.md)。
+
+```powershell
+foreach ($name in 'test_check','test_review') {
+    python -B "tests/kernel/release/$name.py" -v
+    if ($LASTEXITCODE) { throw $name }
+}
+python -B tests/kernel/release/review.py
+if ($LASTEXITCODE -ne 3) { throw 'unexpected empty review result' }
+```
+
+预审后令 `$product` 为新生成的预审结果目录，`$zip` 为同一归档，运行 `python -B tests/kernel/release/test_product.py --root . --zip $zip --report $product`。未提供回退材料的跳过项单列。
+
+另从[语言矩阵](../../tests/kernel/coverage/csharp/README.txt)、[编码实测](../../tests/kernel/coverage/il/README.txt)、[实现包](../../tests/kernel/framework/manifest.txt)、[成员观测](../../tests/kernel/surface/README.txt)、[上游输入](../../tests/kernel/inventory/expanded.txt)和[审计](../../tests/kernel/inventory/observation.txt)重建各自输入。
+
+### 交付与撤回
+
+交付按目标、补丁和候选可复算的原始记录、未覆盖清单、独立接手命令和批准状态。发生差异时封住新准入，按 R7 协议排空，再用已核准的整套上一版本恢复。没有可用的已核准组合时只能本地演练，保留失败现场和新旧制品，不切换生产。
+
+## TASK-075 R8 宿主值、强根与同步回调
+
+[REQ-075](../product/PRD.md) · [ADR-0027](../adr/0027-host-values.md) · [BR-075](../domain/business-rules.md) · [DESIGN-031](../design/031-host-values.md) · [TEST-075](../development/acceptance.md)
+
+### 目标与边界
+
+从 [K13](../development/kernel-validation.md) 和 [TEST-052](../development/acceptance.md) 分离出可独立核验的同步值通道。首批只在普通封闭目录运行，没有任意原生库加载、任意对象封送和未经验证的后端切换。
+
+### 前置与现场
+
+仓库根先执行 `python -B tests/kernel/test_contract_docs.py -v`。沿用 TASK-072 的同版 Debug 与 Release 安装、`$work`、`$dn` 和 `$fx`，在 Windows x64 MSVC 环境下将微软参照与两个 C11 目录物理分开。
+
+### 文件与契约
+
+先按[契约](../contracts/host-values.md)检查[表尾](../../include/novaclr/api.h)，再核对[宿主适配](../../src/host/api.cpp)、[方法目录](../../src/runtime/catalog.cpp)、[托管堆](../../src/vm/managed_heap.cpp)、[原版调用驱动](../../src/runtime/call_driver.cpp)和[独立消费者](../../tests/kernel/host_values/consumer.c)。
+
+### 实施顺序
+
+先验证精确签名与向后协商，再验证持有和释放对象时的根图。分离普通结果与异常通道，最后用实际 ImplMap 声明加当次授权进入同步桥。错误权限和返回失败分别观察调用前与调用后的状态。
+
+### 验收与失败
+
+依 [TEST-075](../development/acceptance.md) 和 [DESIGN-031](../design/031-host-values.md) 核对。少一次授权检查、异常覆写普通结果、回调后重试、漏根或跨代复用均阻止此组合。研发版目标的结果不能填入正式目标栏目。
+
+### 复验命令
+
+同一工作树的独立输入只生成一次。下列目录首次运行之前必须不存在。
+
+```powershell
+$values = "$work/values-ref"
+./tests/kernel/host_values/reference.ps1 -OutDir $values -Dotnet $dn
+foreach ($config in 'Debug','Release') {
+    ./tests/kernel/host_values/run.ps1 -Configuration $config -Prefix "$work/sdk-$config" -Framework $fx -Reference $values -OutDir "$work/values-$config"
+    ./tests/kernel/value_binding/run.ps1 -Dotnet $dn -Configuration $config -OutDir "$work/binding-$config"
+}
+```
+
+### 交付与撤回
+
+附输入、实现包、安装前缀、引用和事件轨迹、旧表协商与异常通道证据。停止准入，等待同步桥退出，再释放强根或关闭。旧宿主只协商旧长度。任何曾暴露给调用方的句柄均不得跨新实例使用。
+
+## TASK-076 R8 目标框架清单与执行语义
+
+[REQ-076](../product/PRD.md) · [ADR-0028](../adr/0028-target-execution.md) · [BR-076](../domain/business-rules.md) · [DESIGN-032](../design/032-target-execution.md) · [TEST-076](../development/acceptance.md)
+
+[Wave 7 实施计划](076-surface-plan.md)已在 `final10` 清零全部三组 116/116 目标首拒并在同源基线 `final11` 全量复验保持 `5,322/5,322` 默认宿主零回退（`3,438 MATCH` / `1,122` `direct_all_match` / `0` `DIFFER`、独立纯 C11 新目录复跑 Part 1 136/136 + Part 2 R9 3/3 套件通过），同步落地 `pack.py` 935 文件补全与 42/42 R0..R9 重链。沿用本任务验收口径，保持 ACTIVE。
+
+### 目标与边界
+
+按 [TEST-049、TEST-050、TEST-051 与 TEST-054](../development/acceptance.md)复核当前目标的框架角色、元数据身份、CLI 数值和控制流、内存序及真实执行位置。已通过的单项不能推导对全语言或完整目标的支持。
+
+### 前置与现场
+
+仓库根先运行 `./tests/kernel/framework/manifest.ps1 -Framework $fx`，`$fx` 指 SDK 10.0.403 的 Windows x64 Microsoft.NETCore.App 10.0.14 实现目录。按 TASK-072 装好同一修订 Debug 和 Release。从对应源码和库成套构建私有观察器。
+
+### 文件与契约
+
+[目标设计](../design/032-target-execution.md)、[框架清单](../../tests/kernel/framework/manifest.txt)、[指令测量](../../tests/kernel/coverage/il/README.txt)、[块操作](../../tests/kernel/block/README.txt)和[帧转移](../../tests/kernel/tail/README.txt)分别规定身份、测量口径、使用条件及拒绝路径。
+
+### 实施顺序
+
+先锁实现包和独立参照。预先登记正例、失败位置与计费，再从解码、验证、IR、槽执行追到真实入口。补上组合测试和授权撤销测试。以不同声明、不同程序集的同号令牌和不同生存期检验关联，最后复核制品及真实后端。
+
+### 验收与失败
+
+依 [TEST-076](../development/acceptance.md)。预期拒绝与真正执行分别记账。必须同时记录未观察的编码、缺少授权的服务及实测差异。更换实现或库后旧报告不得复用。服务失配引发占位递归、帧借用逃逸或部分写入时停止该组合。
+
+### 复验命令
+
+沿用 TASK-072 的 `$work`、`$dn` 和 `$fx`。先采参照输入，两个原生配置使用同一组输入。
+
+```powershell
+./tests/kernel/reference/verify.ps1 -Dotnet $dn -OutDir "$work/measure-ref"
+foreach ($config in 'Debug','Release') {
+    $lib = "$work/sdk-$config/lib/novaclr.lib"
+    $options = @('--runtime',$fx,'--candidate',$lib)
+    if ($config -eq 'Debug') { $options += '--debug' }
+    python -B tests/kernel/coverage/il/measure.py @options --fixtures "$work/measure-ref" --out "$work/il-$config"
+    if ($LASTEXITCODE) { throw 'measurement' }
+    python -B tests/kernel/coverage/il/test_measure.py "$work/il-$config"
+    if ($LASTEXITCODE) { throw 'replay' }
+}
+```
+
+另在新目录加入 `--require-complete`。有未执行编码时必须返回 3。按专项说明补测真实指令轨迹和别名，普通测量返回 0 仅说明记录有效。
+
+### 交付与撤回
+
+保留逐条原始轨迹、未测集合、首错与修订标识，交 TASK-074 核对。撤回服务或变更能力前先排空上下文，再重建目录和全部相关计划。未核验目标不可复用另一份实现清单。
+
+## TASK-077 R5 区分静态依赖、运行时分派与代码生成
+
+[REQ-077](../product/PRD.md) · [ADR-0029](../adr/0029-call-obligations.md) · [BR-077](../domain/business-rules.md) · [DESIGN-033](../design/033-call-obligations.md) · [TEST-077](../development/acceptance.md)
+
+见[实施单](077-r5-closure.md)。先运行 `python -B scripts/check_docs.py`，保留预检、首次失败和恢复证据。
+
+## TASK-078 R5 从闭合 IL 证明写入、借用与逃逸
+
+[REQ-078](../product/PRD.md) · [ADR-0030](../adr/0030-cli-summaries.md) · [BR-078](../domain/business-rules.md) · [DESIGN-034](../design/034-cli-summaries.md) · [TEST-078](../development/acceptance.md)
+
+### 目标与边界
+
+为用户与原版方法实现同一种按区域和出口划分的写入、借用及逃逸分析。适用键与保守规则见 [DESIGN-034](../design/034-cli-summaries.md)。
+
+**可空地址、借用与写摘要进展（`final10`）。** [双配置同源复验与隔离复跑](../evidence/kernel-r5.md)在 `final9` 基础上继续补齐 `verify_borrow_return` 纯调用者无关闭合死分支裁剪与后置 `InternalError` 不可弱化锁（清零 `06008369` 100/100）、闭合 `readonly. ldelema + constrained. callvirt` 只读接收者三层证明（`ConstrainedReadonly` + `slot_code.cpp` Shape 2 + 运行期 `.read_only()` 写陷阱，清零 `0600A28C IL_0039` 及 6 处 CoreLib 位点）及 `NativeUInt32`/`System.Array` 范围守卫传播；同步保持 `readonly_signatures` **45/45 C ABI 匹配（0 延迟拒绝）**、`TwinUse` 30/30、`NCB1` 混调证明、多点 `LocalAllocPlan`、`PinnedStringView`/`PinnedArrayView` 与 `meet_fact` 格健全性加固。`refcheck` 原件与重建两配均 37 match / 8 exception / 5 missing，`Dict` 稳在 **`11000eb9`**（`RandomizedStringEqualityComparer::.ctor` `PINNED(BYREF(MarvinSeed))`，`--require-all` 仍退出 3）。
+
+### 前置与现场
+
+在仓库根执行 `python -B scripts/check_docs.py`。沿[摘要求解](../../src/il/write_summary.cpp)、[调用与缓存](../../src/prepare/write_analysis.cpp)、[调用点消费](../../src/prepare/managed_plan.cpp)核对当前逻辑。[首次复核中的旧判定](../research/r5-cli.md)只用于追踪迁移。用[写入测试](../../tests/kernel/il/write_summary_test.cpp)先复现非末尾双 out、同一方法两套来源序列、同址先读及正常出口漏写。
+
+### 文件与契约
+
+[受检事实](../../src/ir/checked.h)、[验证器](../../src/il/verify.cpp)、[传递规则](../../src/il/transfer.cpp)、[框架适配边界](../design/035-runtime-boundaries.md)。执行端只消费已完成的证明。
+
+### 实施顺序
+
+先完成区域、别名和直接正常写，再加入 EH、递归、真实接收者和返回寿命。用不同令牌与编译配置验证，逐项替换旧推断，最后核对服务声明和制品一致性。
+
+### 验收与失败
+
+不完整写入、潜在先读、过期返回和权限扩大分别验证。正例必须使用真实 CLR 调用，不得凭观察器解析成功通过。
+
+### 复验命令
+
+按[R5 联合复验](077-r5-closure.md)重跑双构建和 [TEST-078](../development/acceptance.md)。对照两套程序集的等价 IL 与错位写入反例。
+
+### 交付与撤回
+
+移交原始 DLL、参数映射、正常出口集合、异常边和撤回反例。若结果变弱，撤销受影响的授权，重新生成全部依赖制品。
+
+## TASK-079 R5 分离通用 CLI 语义与框架服务授权
+
+[REQ-079](../product/PRD.md) · [ADR-0031](../adr/0031-runtime-boundaries.md) · [BR-079](../domain/business-rules.md) · [DESIGN-035](../design/035-runtime-boundaries.md) · [TEST-079](../development/acceptance.md)
+
+### 目标与边界
+
+在[原版 IL](../adr/0008-bcl-il.md) 路线上补齐通用类型、对象、委托、资源及真实运行时服务能力。保持默认目标和宿主授权。
+
+**通用能力进展（`final11`）。** [同源双配复验](../evidence/kernel-r5.md)在 `final10` 基础上补齐 ECMA-335 `CallVirt` 非空接收者传播，并通过受控高位隔离服务（24 项 `TracingService` `0x80000201u..0x80000218u`，仅限 R9 `seal_profile(C2)` 显式启用）支撑原版 `.NET 10.0.14` `EventSource`/`EventProvider` 生命周期；默认 R0..R8 宿主 `surface` 合并稳守 `3,438/5,322 MATCH`（`1,122` `direct_all_match`，与 `final10` 5,322/5,322 零回退一致，默认宿主零放行蔓延），TEST-050 `five` 稳守 `1,042/1,436`（`C# 1–13` 628/628 100%）。默认宿主授权保持不变，尚未结案。
+
+### 前置与现场
+
+先运行 `python -B scripts/check_docs.py`。核对 [R5 历史失败](../evidence/kernel-r5.md)和[当前复核](../research/r5-cli.md)，按[R5 联合复验](077-r5-closure.md)冻结同一候选。
+
+### 文件与契约
+
+[绑定](../../src/types/binding.cpp)、[布局](../../src/types/layout_table.cpp)、[分派](../../src/types/dispatch_map.cpp)、[服务目录](../../src/bcl/net10/service_catalog.cpp)、[托管访问](../../src/vm/managed_access.cpp) 与 [DESIGN-035](../design/035-runtime-boundaries.md)。
+
+### 实施顺序
+
+先分类既有授权，再从真实依赖提取通用操作。按模块独立验证，新用户 DLL 不改框架规则。补齐必要私有布局、所有消费者与拒绝，再验证默认错误分支。
+
+### 验收与失败
+
+同名伪造、误认重载、额外使用者、丢根、漏写屏障或改变资源文本均不通过。仅前移首错保留为未完成。
+
+### 复验命令
+
+照[R5 联合复验](077-r5-closure.md)运行 Fill、集合、引用复制、克隆、权限移除以及 [TEST-079](../development/acceptance.md) 的组合反例。
+
+### 交付与撤回
+
+移交逐项授权理由、真实进入和副作用、默认与显式配置的独立结果。出现通用规则依赖框架名字时退回上一套可信程序，保留失败证据。
+
+## TASK-080 R5 弱目标、依赖边与终结工作
+
+[REQ-080](../product/PRD.md) · [ADR-0032](../adr/0032-finalization.md) · [BR-080](../domain/business-rules.md) · [DESIGN-036](../design/036-weak-lifetime.md) · [TEST-080](../development/acceptance.md)
+
+### 目标与边界
+
+按已采纳的 [ADR-0032](../adr/0032-finalization.md) 与 [DESIGN-036](../design/036-weak-lifetime.md) 分阶段实施 **Option C（Phase C1 + Phase C2）**：在保持既有 R0..R8 默认封闭、R6 静态包非终结（子方案 B-1）、Wasm32 `NCR_UNSUPPORTED` 及 `PinningRequired`/`ComInteropRequired` 封闭的前提下，通过 `NCR_ApiR9::seal_profile` 交付统一协作终结会话（C1）与宿主注入受控 `PlatformEventTracing` + 真实 Win32 ETW 适配器（C2，闭合 `TEST-080.4`）。需要真实终结与事件源的路径同时依赖本项和 TASK-079。
+
+**当前基线进展（`final11` Wave 8 Option C Phase C1 + Phase C2 实施完备，`TEST-080.4` 真实 Win32 ETW 闭环已落盘）。** [同源复验](../evidence/kernel-r5.md)已在 `final11` 全量复验 30/30 TASK-080 与 Wave 8 CTest D+R（含 `kernel.profile_abi`、`kernel.finalizer_unified` 8/8 × 3、`kernel.tracing_services` 24 项、`kernel.tracing_e2e` 及 **`kernel.tracing_win32_etw` 7/7 真实 `advapi32` Win32 ETW 场景闭合 `TEST-080.4`**）、`verify_cwt_lifetime.ps1` 2/2、外部纯 C11 默认公开 ABI 负控 12/12（R1+R8 零步零效果拒绝）、纯 C11 R9 硬边界探针（C1/C2 正例 + 6/6 硬边界拒检）、独立纯 C11 新目录复跑 Part 2（3/3 套件 + 6/6 `.NET 10.0.14` 参照 + `ArrayPoolEventSource` 双提供方与回滚）、R6 B-1 `ncr_aot.exe`（2/2 正例 + 26/26 负控）及 Wasm32 `verify_profile_wasm`（Node + Chrome `R9 PROFILE UNSUPPORTED OK`）。待无先验上下文的第三方独立接手签署前，本任务保持 `ACTIVE`。
+
+### 前置与现场
+
+先运行 `python -B scripts/check_docs.py`。按[同一候选复验](077-r5-closure.md)构建，冻结工作树和真实框架摘要。保留原始已拒绝的对象和调用图。
+
+### 文件与契约
+
+[精确堆](../../src/gc/precise_heap.cpp)、[根图](../design/018-frame-roots.md)、[域关闭](../design/024-host-lifecycle.md)、[内核契约](../contracts/kernel.md)和 [DESIGN-036](../design/036-weak-lifetime.md)。
+
+### 实施顺序
+
+先测多轮收集、依赖边和工作根，再测构造、重登记、回执及关闭。进入真实服务前核对目标和候选的终结闭包与受控执行权。不得借旧实现的同步等待放行默认调用。
+
+### 验收与失败
+
+依赖环自我保活、清空过早或过晚、撤销后领取、重复执行、跨域泄漏或把等待线程当作终结执行者均不通过。未完成的组合必须明确拒绝。
+
+### 复验命令
+
+对两种配置分别执行 `ctest --test-dir $build --output-on-failure --no-tests=error`，以 [TEST-080](../development/acceptance.md) 对照实际已注册的测试和单独运行的用户 DLL。未注册、没有样本和没有授权分别记缺口。
+
+### 交付与撤回
+
+交付根、对象、代次、标记、工作状态和外部释放轨迹。先封住未验证能力，撤回未取工作并等待已取工作确认结束后更换候选。

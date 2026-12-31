@@ -1,0 +1,85 @@
+TEST-049 / TEST-053 本机开发包预审
+
+仅面向来源已知、独立冻结 SHA-256、无人并发写入的 Windows x64 本机制品。需要
+PowerShell 7、x64 MSVC 开发环境和 Python 3.11+。运行目录为仓库根，所有输出必须是新目录。
+回滚、诊断与生产库前测会在本机链接并运行候选，明确选择的回滚驱动也会执行。
+原始目录含构建机路径、测试源与私有符号，不可直接作为产品包或上传材料。
+
+    $tools = './tests/kernel/release'
+    $base = @('--root',$PWD.Path,'--zip',$archive,'--sha256',$independentDigest)
+    $work = (New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+    python -B "$tools/product.py" @base --stage R7 --out "$work/minimal"
+
+上面只核对包和导入表。完整演练需添加以下实物。
+
+* $archive 是自行构建的候选 ZIP。$independentDigest 须事先独立保留，不能从待验文件自取。
+  product.py 另固定 R3、R4 和 R7 扩展样本的路径清单摘要。新布局须单独评审允许的文件，
+  经排序、换行符 LF 连接、末尾无 LF、编码 UTF-8 后，传入独立的 --members-sha256。
+  不能从待验包直接复制文件列表作为评审输入。符号脚本仅支持内置已知清单。
+* $build 为候选原构建根，含 build-Debug 和 build-Release。--symbols 不接收替代构建产物。
+  $static 为同仓 tests/kernel/inventory/collect.py 的完整锁定结果。$cases 来自
+  tests/kernel/reference/verify.ps1 的 original/KernelCases.dll。$fx 是已授权本机
+  win-x64 Microsoft.NETCore.App 10.0.14 实现目录。$previous 和 $priorDigest 是完整 R3
+  旧开发包及其独立摘要。回滚复用同仓 rollback/run.py 与 host.c 中的 activate 及宿主。
+  独立编译基线、候选、恢复后三个进程，核对整包、头库、外部输入、宿主代际、句柄、
+  故障前后实调、排空与关闭。模拟的是业务下游故障，未覆盖实际引擎、持久化状态和在线更新。
+
+    python -B "$tools/product.py" @base --stage R7 --symbols $build --inventory $static --prior $previous --prior-sha256 $priorDigest --rollback-tool "$tools/rollback/run.py" --cases $cases --framework $fx --out "$work/check"
+    python -B "$tools/test_product.py" --root $PWD.Path --zip $archive --report "$work/check"
+    python -B "$tools/symbolize.py" @base --report "$work/check" --out "$work/lines"
+
+product.json 固定 schema 1。各检查仅有 MISSING 或 PARTIAL，任何遗漏都不能换成合格。
+inventory.json 只确认 54,602 个冻结声明和语料锁，不能用于计算 TEST-049 实际执行。
+distribution.csv 按 ZIP 成员逐件保留摘要与处置建议。symbols.json 记录 PE 的 RSDS、
+静态归档内可观察到的 LF_TYPESERVER2 引用、PDB 信息流的 GUID 和 age。按二进制模式
+搜索引用是辅助检查，不能证明所有归档成员都有足够调试信息，也不能证明没有其他路径。
+工件进入 private/ 时保留独立摘要。symbolize.py 使用公开头和真实库重链 /DEBUG:FULL
+本机诊断宿主，以隔离目录的 DbgHelp 检查 ncr_query 的名称和原始文件行，另做缺 PDB
+反例。链接器仍可能读取产物原有编译路径，不代表已在干净机器离线重建全部符号。
+probe.pdb 只可关联同次链接的 probe.exe，不能移作应用或工具的符号凭证。
+
+受控外部生产库前测
+
+    python -B "$tools/library.py" --root $PWD.Path --install $release --runtime $fx --fetch --out "$work/library"
+    python -B "$tools/library.py" --root $PWD.Path --install $release --runtime $fx --cache "$work/library/reference" --out "$work/repeat"
+
+$release 为独立核对后的 Release 安装根，含 include 和 lib。需 SDK 10.0.403，配套引用、
+实现包均为 10.0.14。--fetch 只取 Math.NET Numerics v5.0.0 原始 Euclid.cs 和 LICENSE.md，
+URL 和独立摘要固定在 library.py。保留完整文件头与许可，逐文件验摘要，原样重编成独立
+Euclid.dll，未打包给用户。微软侧只用 LibraryReference.cs 直接调用，候选侧用未修改的
+novel.c 和真实 C 接口，每个输入新建一个进程。选该源中三个 int(int) 公共入口，19 个
+有效整数输入。仅代表该独立文件的已测路径。完整 Math.NET NuGet 包、所有库依赖、
+批准的实际应用和长期部署负载仍无本项证据。
+
+product.py、symbolize.py、library.py 成功产出材料时固定退出 3，退出 1 为采集失败，
+2 为参数错误。test_product.py 的校验通过才返回 0。缺少可选材料时的跳过必须单列。
+
+许可与出包范围
+
+1. 按 LICENSE、THIRD_PARTY_NOTICES.txt、docs/operations/DEPLOYMENT.md，自研源码、
+   头和示例适用仓库 MIT，分发副本或实质部分须保留许可和版权。仍需审核具体候选的
+   完整来源、依赖与目标授权。未经批准不发布。现有第三方说明描述早期标量包，
+   提到 Probe.dll 和旧表数据，不能直接充当新包逐项声明。不得擅自删除已有权利声明。
+2. 对外候选仅考虑审核后的 Release 库、公开头、匹配配置、说明、示例和适用的许可证、
+   通知及验证摘要。生成的 CMake 配置、静态库和可选 ncr_aot.exe 各自审查来源及依赖。
+   Debug、测试数据、原始日志、私有符号、内部 C++ 契约与开发源码在本次范围内只做本机
+   验证。Release 的本机路径标记另行清理、复建并复验。上述分类是本项目打包选择，
+   不改变源文件本身已有许可。
+3. 系统 DLL 和 VC 运行库由宿主环境满足。核实对应 Visual Studio 许可和 REDIST 清单。
+   Debug CRT 不能作为产品运行库交付。不得把外部 SDK、CoreLib、实现或引用包、xUnit、
+   Math.NET、Node、Emscripten、Ninja、CMake 或其他工具从开发机直接拷进产品包。
+   .NET 仓库的源码许可与实际二进制包的许可、通知和再分发批准分别核实。
+4. 仍需明确获准应用的权属与授权范围、完整版本与输入、实际调用轨迹及预期结果、
+   同版本解释和 AOT 验证、干净目标环境、符号归档与调用栈复现、真实回滚目标和授权人。
+   还需对照 tests/kernel/release/inputs.csv 补齐上游差异评审、性能、风险与所有声明目标。
+
+官方材料
+
+* https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170
+* https://learn.microsoft.com/en-us/cpp/windows/preparing-a-test-machine-to-run-a-debug-executable?view=msvc-170
+* https://learn.microsoft.com/en-us/cpp/build/reference/debug-generate-debug-info?view=msvc-170
+* https://learn.microsoft.com/en-us/windows/win32/api/dbghelp/nf-dbghelp-symgetlinefromaddr64
+* https://github.com/dotnet/runtime/blob/v10.0.14/LICENSE.TXT
+* https://github.com/dotnet/runtime/blob/v10.0.14/THIRD-PARTY-NOTICES.TXT
+* https://github.com/mathnet/mathnet-numerics/blob/v5.0.0/src/Numerics/Euclid.cs
+* https://github.com/mathnet/mathnet-numerics/blob/v5.0.0/LICENSE.md

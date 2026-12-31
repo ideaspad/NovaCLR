@@ -1,0 +1,76 @@
+TEST-053  Windows x64 本地 Release 预演
+
+本目录的 release_sdk.py 与 pack.py 分别处理单配置预演和双配置开发包。两个入口保持独立。
+以下流程仅在本地生成、解包和执行受信代码。所有输入应经过来源核对。没有签名、外发、审批、
+安装到系统或生产切换步骤。任一命令非零即停，保留首错及命令记录，换新目录再试。
+
+环境
+  Windows x64，PowerShell 7，MSVC x64 开发者环境，Windows SDK、CMake、Ninja、Python 3.11+。
+  需要 cl、lib、dumpbin、DbgHelp。MSVC 19.52 已实测。/Z7、/pathmap、
+  /experimental:deterministic、/Brepro 或完整链接符号不可用时须先查工具链及编译日志。
+  回退演练另需本地旧 R4 开发 ZIP、经独立核实的摘要、.NET SDK 10.0.403、
+  Windows x64 的 Microsoft.NETCore.App 10.0.14 三件实现 DLL 和匹配的 KernelCases.dll。
+  不要从未知 ZIP 解压并运行其中的脚本。普通打包与重链探针不需要 .NET。
+
+从仓库根目录构建
+  以下均为独立 PowerShell 命令。输出在源树外，执行前选择全新目录。Windows 长路径不可用时
+  宜采用较短的工作路径。$python 也可指定独立 Python 可执行文件。
+
+  $src = (Get-Location).Path
+  $tool = Join-Path $src 'tests/kernel/release'
+  $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+  $work = (New-Item -ItemType Directory (Join-Path $env:TEMP ("nova-" + [guid]::NewGuid().ToString('N').Substring(0,8)))).FullName
+  $build = Join-Path $work 'build'
+  & $python -B "$tool/release_sdk.py" build --source $src --out $build --jobs 3 --aot-tool
+  if ($LASTEXITCODE) { throw 'Release rehearsal failed' }
+  Get-Content "$build/pins.txt"
+
+  省略 --aot-tool 可仅构建静态库，控制测试会明确跳过需要工具 PDB 的反例。
+  此步骤按当前 dependencies/rules.py 构建准入清单，构建前后核对摘要，执行独立依赖和库归档审计。
+  SDK 中只有 Release 安装物、C11 消费端、许可和说明、版本与校验清单。release_notices.txt
+  作为本次物料说明加在原始 THIRD_PARTY_NOTICES.txt 前。Release 库内含 /Z7 对象调试记录，
+  会增大库体积，并保留符号与映射路径等内部信息。路径检查不能代替完整信息披露评审。
+  私有归档留存配对的诊断程序、PDB、链接映射、可选工具 PDB、来源文件和摘要，可能含本机信息。
+  归档、诊断数据、日志和控制组目录都不得外发。用户最终链接的宿主必须另存自身 EXE 和 PDB。
+
+隔离复验与负控
+  建议在另一目录使用相同版本的本地工具。先从独立可信记录核对两个 SHA-256，不能拿刚读取的
+  ZIP 自身摘要当来源证明。下列 Read-Host 提示输入两个已核实的 64 位十六进制值。
+  首次构建的 pins.txt 可另存为后续重放基准，不能代表外部授信。
+
+  $sdk = Join-Path $build 'NovaCLR-win-x64-Release.zip'
+  $private = Join-Path $build 'NovaCLR-win-x64-PrivateSymbols.zip'
+  $pin = Read-Host 'Verified Release SHA-256'
+  $symbols = Read-Host 'Verified PrivateSymbols SHA-256'
+  & $python -B "$tool/release_sdk.py" verify --sdk $sdk --sha256 $pin --symbols $private --symbols-sha256 $symbols --out "$work/verify"
+  if ($LASTEXITCODE) { throw 'Isolated verification failed' }
+  & $python -B "$tool/test_release_sdk.py" --source $src --build $build --sha256 $pin --symbols-sha256 $symbols --out "$work/controls"
+  if ($LASTEXITCODE) { throw 'Negative controls failed' }
+
+  verify/verified.json 记录配对 PDB 与迁移后全新链接程序对 ncr_query 的源码定位。
+  两次均须定位到同一份源码中的函数行，去掉 PDB 后须无符号。核对 CMake Release 消费端、
+  Debug 配置拒绝及可选命令行工具。执行位置只有系统搜索路径，不依赖原安装目录。
+  controls/controls.json 记录独立重编译的三组结果。保留 /Z7 和路径映射时应定位到
+  X:\NovaCLR\source\src\host\api.cpp，取消 /Z7 后无源码行，取消映射后出现本机路径。
+  还会检查错误摘要、配错 PDB、私有物料混入、重写来源、路径泄漏和解包后文件变更。
+  源文件检查以本地同版本树为准。内核方法以外的每个地址能否正确符号化尚需分别取证。
+
+本地 R4 回退演练
+  首先确认旧版文件存在且确为受信 R4 双配置开发包。支持的 R4 目录清单由同版 pack.py 约束。
+  替换下面的 R4 文件位置。默认 dotnet 必须来自上述固定 SDK。验证脚本只运行本树的宿主源码。
+
+  $prior = Read-Host 'Trusted R4 Windows x64 development ZIP path'
+  $priorPin = Read-Host 'Verified R4 SHA-256'
+  $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+  $fx = Join-Path (Split-Path -Parent $dotnet) 'shared/Microsoft.NETCore.App/10.0.14'
+  & "$src/docs/examples/kernel/reference.ps1" -Dotnet $dotnet -OutDir "$work/reference"
+  & $python -B "$tool/release_rollback.py" --source $src --prior $prior --prior-sha256 $priorPin --sdk $sdk --sha256 $pin --symbols $private --symbols-sha256 $symbols --cases "$work/reference/KernelCases.dll" --framework $fx --out "$work/rollback"
+  if ($LASTEXITCODE) { throw 'Rollback rehearsal failed' }
+
+  先核验 R4 归档、候选与私有符号配对、全部候选构建输入、公开头和说明，严格锁定四份托管输入。
+  baseline、candidate、restored 分别重链接 C11 宿主，以全新代号启动独立进程。托管入口、
+  旧句柄拒绝和代次错配均有断言。错代启动必须在接触运行时前退出 22。候选模拟下游失败，
+  停止接纳、排空一个排队调用并关闭，退出 23。旧包恢复后，复核库、头、依赖和行为与基线一致。
+  rollback/rollback.json 为演练记录。未加载旧内核来替代候选执行。未覆盖真实生产进程、
+  正在运行的业务、网络连接、数据库、存档或其他外部状态。R4 只是本机基线，不代表批准的旧版本。
+  以上结果不得单独作为 TEST-053 整体通过依据。

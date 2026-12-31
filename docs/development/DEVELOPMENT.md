@@ -2,7 +2,7 @@
 
 [工作流程](workflow.md) · [编码与文件规范](coding-style.md) · [Git](git-workflow.md) · [测试](TESTING.md) · [安全](SECURITY.md)
 
-首次接手读[开发入口](START_HERE.md)。首个原生任务按[实施单](../tasks/002-context.md)取用四符号样例。可通过[加载器](../tasks/003-loader.md)与[解释器](../tasks/004-interpreter.md)在 C11 主程序中执行受支持的静态 i32 方法。
+首次接手读[开发入口](START_HERE.md)。现行工作从[分阶段实施单](../tasks/055-single-kernel.md)进入。先核对[宿主函数表](../contracts/ABI.md)，仅用生命周期的程序可继续请求 R0 前缀，执行标量方法和装载框架分别需要 R1 和 R3 前缀。 R6 静态包、R7 定时器和 [R8 多值方法](../contracts/host-values.md)分别按目标头协商。MSVC Debug 的 C++ 消费者使用导入的 CMake 目标，手工链接时配套 `/MDd /D_ITERATOR_DEBUG_LEVEL=0`。C11 仍用 `/MDd`。Release 保持 `/MD`。
 
 ## 环境和依赖
 
@@ -15,7 +15,7 @@
 | .NET SDK | 构建微软行为参照 | 10.x，项目指定 net10.0 / C# 14。复现时记录 SDK 与实际运行时 |
 | Node.js | [Wasm 入口实验](../research/dhe-experiments.md) | 实测 v26.8.1，仅独立运行该实验时使用 |
 | MSVC 或 GCC、G++ | 公开声明与消费方编译检查 | C11 / C++17，MSVC 用 VS 2022 x64 Developer PowerShell，GCC 为检查器默认值 |
-| CMake、CTest、Ninja | TASK-002 本机复验方案 | CMake ≥ 3.20。Windows x64 使用 dumpbin 或 nm 核对静态库符号 |
+| CMake、CTest、Ninja | TASK-066 安装及依赖审计 | CMake ≥ 3.20。Windows x64 使用 dumpbin 或 nm 核对静态库符号 |
 
 在项目根运行。若已经具备上述工具，不必重复安装。PowerShell 独立环境示例使用项目外的专用目录。
 
@@ -32,7 +32,9 @@ $py = "$env:TEMP\NovaCLR-docs-venv\Scripts\python.exe"
 
 ## 原生静态库构建与安装
 
-在同一开发环境运行 `python tests/host/verify_install.py --toolchain msvc`。需要 Python 3.11 以上版本、原生工具链和 .NET 10 SDK。SDK 用于编译输入与独立参照。此[脚本](../../tests/host/verify_install.py)在项目外分别完成 Debug、Release 的 CTest 和四个独立 C11 消费程序，成功自动清理，失败打印保留目录。MinGW-w64 环境将两处工具链参数换成 `--toolchain gcc`。复验输出及分步命令见[实施单](../tasks/002-context.md)。
+在 x64 MSVC Developer PowerShell 运行 `python -B tests/kernel/verify_install.py --toolchain msvc`。需要 Python 3.11 以上、支持 /sourceDependencies 的 MSVC、lib、dumpbin、CMake 与 Ninja。此项不运行 dotnet。可加 `--out <仓库外尚不存在的目录>` 保留构建树、编译报告、独立安装包与错误注入样本。默认用临时目录，退出后清理。
+
+[验证器](../../tests/kernel/verify_install.py)先检查完整工作树的默认 Release 目标，再复制显式生产源、头、构建清单及测试到独立目录。在 Debug 和 Release 中分别构建、执行、安装、搬迁并另建 C 项目消费。调用 [MSVC 依赖审计](../../tests/kernel/dependencies/audit.py)检查真实头、静态库来源、符号和最终链接。依赖反例仅修改隔离副本。混用配置、过期标识或错误线程关闭必须拒绝，恢复后重验。
 
 需要保留制品时，在空目录单独配置。以下用 MSVC Debug，构建和安装目录均在新建的临时路径下。每步退出 0 才继续。
 
@@ -42,14 +44,18 @@ cmake -S . -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER
 cmake --build "$work/build"
 ctest --test-dir "$work/build" --output-on-failure --no-tests=error
 cmake --install "$work/build" --prefix "$work/install"
-dumpbin /linkermember:1 "$work/install/lib/novaclr.lib" | Select-String 'novaclr_'
+dumpbin /linkermember:1 "$work/install/lib/novaclr.lib" | Select-String 'ncr_query'
 ```
 
 MSVC 和单配置 Ninja 默认将项目头文件列为显式依赖，避免编译器在并行构建时改变输出编码而漏记头文件。使用支持 `/sourceDependencies` 的 MSVC、Python 3.11 以上版本且未指定额外编译器启动程序时，可在上面的配置命令加入 `-DNOVACLR_MSVC_SOURCE_DEPENDENCIES=ON`。转换器按每个对象的编译报告生成 Ninja 依赖文件。修改已有头文件或 `.inc` 只会重编实际依赖它们的对象。切换模式、增删或改名项目头文件、修改转换器时，所选目标按完整头清单重编。缺失或格式异常的依赖报告会使本次编译失败。默认的纯原生构建仍可不安装 Python。
 
-在 x64 Developer PowerShell 运行 `python -B tests/host/verify_msvc_dependencies.py` 可独立核对增量依赖。附加 `--out <新目录>` 可保留试件与日志。该命令使用微型 C 和 C++ 目标，不构建运行时全库。
+核对 增量依赖时，启用上述精确模式。运行 `ninja -C "$work/build" -t deps`，确认 host 可见公开头与 runtime 门面，实际依赖符合[生产头图](../../tests/kernel/dependencies/rules.py)。中文输出环境不能用 `/showIncludes` 的空记录证明没有依赖。外部 C 工程可加 `-DNOVACLR_CONSUMER_REPORT=ON` 直接读取 consumer-deps.json。
 
-## 内部联合验收
+带被测程序集的安装验证需要另提供固定输入。[R3 的第 2 节](../evidence/kernel-r3.md)给出 DLL 生成、`--cases`、`--probe`、`--framework-dir` 及外部调用的复跑命令。CMake 单独构建对应 `NOVACLR_CASES`、`NOVACLR_PROBE` 与 `NOVACLR_FRAMEWORK_DIR`。框架是微软 win-x64 10.0.14 实现目录，不能传 SDK 引用目录。新增语言或框架用例按[联合判据](kernel-validation.md)分别保留参考进程和 NovaCLR 原始输出。
+
+## NY23 历史联合验收
+
+以下联合验收、SDK 扩展与兼容实验只适用于原修订。单内核根构建不再提供这些选项。按历史证据复核时使用对应完整源码及工具链。
 
 在安装 .NET 10.0.10 win-x64 运行时与同版引用包的 x64 Developer PowerShell 使用单独构建目录。以下实验开关默认关闭。只构建纯原生库时设 `-DBUILD_TESTING=OFF`，此时无需 Python 或 dotnet。
 
@@ -99,7 +105,7 @@ if ($LASTEXITCODE) { throw "Native tests failed" }
 
 先核对最近的 AGENTS.md、相关需求及验收。新增依赖说明授权、目标体积、替代方案、锁定方式和回退。C ABI、数据记录、兼容能力和平台服务分别按其版本规则演进。完成时附命令、环境、失败复现与未执行项。
 
-## 完整兼容性工作的第一批回归
+## NY23 历史兼容性回归
 
 在 x64 Developer PowerShell 中从仓库根执行。沿用上文 .NET 10.0.10 实现包，另安装 10.0.403 SDK 及配套 10.0.14 引用包与实现。构建目录须独立。开启 NOVACLR_COMPAT_TESTS 后会运行真实编译器、独立对照及 C11 消费者，默认构建不强制这些额外依赖。
 

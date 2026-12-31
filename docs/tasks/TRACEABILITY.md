@@ -4,6 +4,8 @@
 
 每行指向同一能力的权威定义。ADR 列表示主决策。决策状态见[决策索引](../adr/README.md)，完成范围见[任务表](TASKS.md)。TASK-000 是文档治理任务，无运行时能力声明。
 
+R5 的 [TEST-078 判空和实际解引用](../development/acceptance.md)同时依赖 [ADR-0029](../adr/0029-call-obligations.md) 的全部入口验证和 [ADR-0030](../adr/0030-cli-summaries.md) 的借用摘要。按[同源命令](077-r5-closure.md)关联至 [TEST-071 联验记录](../evidence/kernel-r5.md)，两类输入分开计数。
+
 | 需求 | 决策 | 规则 | 设计 | 任务 | 验收 |
 | --- | --- | --- | --- | --- | --- |
 | [REQ-001](../product/PRD.md) | [ADR-0003](../adr/0003-baseline.md) | [BR-001](../domain/business-rules.md) | [DESIGN-001 参考语料与差分](../design/001-reference.md) | [TASK-001](TASKS.md) | [TEST-001](../development/acceptance.md) |
@@ -60,6 +62,32 @@
 | [REQ-052](../product/PRD.md) | [ADR-0002](../adr/0002-net10.md) | [BR-052](../domain/business-rules.md) | [DESIGN-013 兼容性](../design/013-compatibility.md) | [TASK-052](TASKS.md) | [TEST-052](../development/acceptance.md) |
 | [REQ-053](../product/PRD.md) | [ADR-0002](../adr/0002-net10.md) | [BR-053](../domain/business-rules.md) | [DESIGN-013 兼容性](../design/013-compatibility.md) | [TASK-053](TASKS.md) | [TEST-053](../development/acceptance.md) |
 | [REQ-054](../product/PRD.md) | [ADR-0008](../adr/0008-bcl-il.md) | [BR-054](../domain/business-rules.md) | [DESIGN-014 原版 IL 与审计](../design/014-bcl-execution.md) | [TASK-054](TASKS.md) | [TEST-054](../development/acceptance.md) |
+| [REQ-055](../product/PRD.md) | [ADR-0009](../adr/0009-single-kernel.md) | [BR-055](../domain/business-rules.md) | [DESIGN-015 单内核](../design/015-single-kernel.md) | [TASK-055](TASKS.md) | [TEST-055](../development/acceptance.md) |
+| [REQ-056](../product/PRD.md) | [ADR-0010](../adr/0010-method-preparation.md) | [BR-056](../domain/business-rules.md) | [DESIGN-015 单内核](../design/015-single-kernel.md) | [TASK-056](TASKS.md) | [TEST-056](../development/acceptance.md) |
+| [REQ-057](../product/PRD.md) | [ADR-0011](../adr/0011-slot-interpreter.md) | [BR-057](../domain/business-rules.md) | [DESIGN-016](../design/016-slot-interpreter.md) | [TASK-057](TASKS.md) | [TEST-057](../development/acceptance.md) |
+| [REQ-058](../product/PRD.md) | [ADR-0012](../adr/0012-type-system.md) | [BR-058](../domain/business-rules.md) | [DESIGN-017](../design/017-type-system.md) | [TASK-058](TASKS.md) | [TEST-058](../development/acceptance.md) |
+| [REQ-059](../product/PRD.md) | [ADR-0013](../adr/0013-frame-roots.md) | [BR-059](../domain/business-rules.md) | [DESIGN-018](../design/018-frame-roots.md) | [TASK-059](TASKS.md) | [TEST-059](../development/acceptance.md) |
+| [REQ-060](../product/PRD.md) | [ADR-0014](../adr/0014-object-model.md) | [BR-060](../domain/business-rules.md) | [DESIGN-019](../design/019-object-model.md) | [TASK-060](TASKS.md) | [TEST-060](../development/acceptance.md) |
+| [REQ-061](../product/PRD.md) | [ADR-0015](../adr/0015-managed-abi.md) | [BR-061](../domain/business-rules.md) | [DESIGN-020](../design/020-managed-abi.md) | [TASK-061](TASKS.md) | [TEST-061](../development/acceptance.md) |
+| [REQ-062](../product/PRD.md) | [ADR-0016](../adr/0016-corelib-bootstrap.md) | [BR-062](../domain/business-rules.md) | [DESIGN-021](../design/021-corelib-bootstrap.md) | [TASK-062](TASKS.md) | [TEST-062](../development/acceptance.md) |
+| [REQ-063](../product/PRD.md) | [ADR-0017](../adr/0017-runtime-capabilities.md) | [BR-063](../domain/business-rules.md) | [DESIGN-022](../design/022-runtime-capabilities.md) | [TASK-063](TASKS.md) | [TEST-063](../development/acceptance.md) |
+| [REQ-064](../product/PRD.md) | [ADR-0018](../adr/0018-managed-memory.md) | [BR-064](../domain/business-rules.md) | [DESIGN-023](../design/023-managed-memory.md) | [TASK-064](TASKS.md) | [TEST-064](../development/acceptance.md) |
+| [REQ-065](../product/PRD.md) | [ADR-0019](../adr/0019-host-lifecycle.md) | [BR-065](../domain/business-rules.md) | [DESIGN-024](../design/024-host-lifecycle.md) | [TASK-065](TASKS.md) | [TEST-065](../development/acceptance.md) |
+| [REQ-066](../product/PRD.md) | [ADR-0020](../adr/0020-kernel-baseline.md) | [BR-066](../domain/business-rules.md) | [DESIGN-025](../design/025-kernel-host.md) | [TASK-066](TASKS.md) | [TEST-066](../development/acceptance.md) |
+| [REQ-067](../product/PRD.md) | [ADR-0021](../adr/0021-scalar-entry.md) | [BR-067](../domain/business-rules.md) | [DESIGN-026](../design/026-scalar-entry.md) | [TASK-067](TASKS.md) | [TEST-067](../development/acceptance.md) |
+| [REQ-068](../product/PRD.md) | [ADR-0022](../adr/0022-closed-calls.md) | [BR-068](../domain/business-rules.md) | [DESIGN-026](../design/026-scalar-entry.md) | [TASK-068](TASKS.md) | [TEST-068](../development/acceptance.md) |
+| [REQ-069](../product/PRD.md) | [ADR-0023](../adr/0023-managed-execution.md) | [BR-069](../domain/business-rules.md) | [DESIGN-027](../design/027-managed-execution.md) | [TASK-069](TASKS.md) | [TEST-069](../development/acceptance.md) |
+| [REQ-070](../product/PRD.md) | [ADR-0023](../adr/0023-managed-execution.md) | [BR-070](../domain/business-rules.md) | [DESIGN-027](../design/027-managed-execution.md) | [TASK-070](TASKS.md) | [TEST-070](../development/acceptance.md) |
+| [REQ-071](../product/PRD.md) | [ADR-0023](../adr/0023-managed-execution.md) | [BR-071](../domain/business-rules.md) | [DESIGN-027](../design/027-managed-execution.md) | [TASK-071](TASKS.md) | [TEST-071](../development/acceptance.md) |
+| [REQ-072](../product/PRD.md) | [ADR-0024](../adr/0024-static-aot.md) | [BR-072](../domain/business-rules.md) | [DESIGN-028](../design/028-static-aot.md) | [TASK-072](TASKS.md) | [TEST-072](../development/acceptance.md) |
+| [REQ-073](../product/PRD.md) | [ADR-0025](../adr/0025-cooperative-gc.md) | [BR-073](../domain/business-rules.md) | [DESIGN-029](../design/029-cooperative-gc.md) | [TASK-073](TASKS.md) | [TEST-073](../development/acceptance.md) |
+| [REQ-074](../product/PRD.md) | [ADR-0026](../adr/0026-release-evidence.md) | [BR-074](../domain/business-rules.md) | [DESIGN-030](../design/030-release-evidence.md) | [TASK-074](TASKS.md) | [TEST-074](../development/acceptance.md) |
+| [REQ-075](../product/PRD.md) | [ADR-0027](../adr/0027-host-values.md) | [BR-075](../domain/business-rules.md) | [DESIGN-031](../design/031-host-values.md) | [TASK-075](TASKS.md) | [TEST-075](../development/acceptance.md) |
+| [REQ-076](../product/PRD.md) | [ADR-0028](../adr/0028-target-execution.md) | [BR-076](../domain/business-rules.md) | [DESIGN-032](../design/032-target-execution.md) | [TASK-076](TASKS.md) | [TEST-076](../development/acceptance.md) |
+| [REQ-077](../product/PRD.md) | [ADR-0029](../adr/0029-call-obligations.md) | [BR-077](../domain/business-rules.md) | [DESIGN-033](../design/033-call-obligations.md) | [TASK-077](TASKS.md) | [TEST-077](../development/acceptance.md) |
+| [REQ-078](../product/PRD.md) | [ADR-0030](../adr/0030-cli-summaries.md) | [BR-078](../domain/business-rules.md) | [DESIGN-034](../design/034-cli-summaries.md) | [TASK-078](TASKS.md) | [TEST-078](../development/acceptance.md) |
+| [REQ-079](../product/PRD.md) | [ADR-0031](../adr/0031-runtime-boundaries.md) | [BR-079](../domain/business-rules.md) | [DESIGN-035](../design/035-runtime-boundaries.md) | [TASK-079](TASKS.md) | [TEST-079](../development/acceptance.md) |
+| [REQ-080](../product/PRD.md) | [ADR-0032](../adr/0032-finalization.md) | [BR-080](../domain/business-rules.md) | [DESIGN-036](../design/036-weak-lifetime.md) | [TASK-080](TASKS.md) | [TEST-080](../development/acceptance.md) |
 
 ## REQ-012 的阶段依赖
 

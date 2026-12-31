@@ -1,0 +1,702 @@
+# R5 原版数组填充、集合枚举与缺登记反例复验
+
+2026-12-31（UTC+8） · [REQ-071](../product/PRD.md) · [TASK-071](../tasks/TASKS.md) · [TEST-071](../development/acceptance.md) · [R5.1 至 R5.3](../tasks/055-single-kernel.md) · [K09、K10、P04、O5、B5](../development/kernel-validation.md)
+
+## 2026-12-31 Wave 8 ADR-0032 采纳实施（Option C：`NCR_ApiR9` Phase C1 + Phase C2 / `TEST-080.4` 真实 Win32 ETW）与全阶段同源复验（final11）
+
+Windows x64 工作树作者自检、独立干净重建、独立纯 C11 新目录隔离复跑与 15 路并行只读验证，MSVC 19.52.37032、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，Wasm32 侧采用 Emscripten 3.1.56 / pack 10.0.16（Clang 19.1.0，`-Wall -Wextra -Werror`）、Node v26.15.1 与 HeadlessChrome/159.0.0.0。项目负责人基于 [ADR-0032 评审决策材料](adr-0032-decision.md) 正式批准将 [ADR-0032](../adr/0032-finalization.md) 由 `Proposed` 转为 **`Accepted`**（Option C 分阶段实施 Phase C1 + Phase C2，见 [DESIGN-036](../design/036-weak-lifetime.md) 与 [ABI 契约](../contracts/ABI.md)）。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final11` 构建并安装同源双配置 SDK（`source-{Debug,Release}.json` 377 文件摘要完全一致），独立执行 `verify_install.py --toolchain msvc --aot-tool` 退出 0、`scripts/check_docs.py --all --toolchain msvc` 退出 0。本轮通过新增版本化 **`NCR_ApiR9::seal_profile`** 在封闭期显式不可变交付 Phase C1 统一协作终结会话（`NCR_CAP_RUNTIME_LIFETIME`）与 Phase C2 受控平台事件追踪（`NCR_CAP_PLATFORM_EVENT_TRACING`，以 100% 原版 `.NET 10.0.14` IL 与真实 Win32 ETW `advapi32` 宿主适配器端到端闭合 **`TEST-080.4`**），同时严格保持 **R0 至 R8 表前缀与默认宿主 100% 不变且封闭（零默认放行蔓延）**、**`PinningRequired`/`ComInteropRequired`/实验开关/`0x0600058a` 封闭**、**R6 静态 AOT 子方案 B-1（`protocol = 3`、`NCB1` `0u` 见证）**、**Wasm32 `seal_profile` 返回 `NCR_UNSUPPORTED`** 及 **`novaclr.lib` 公开 C ABI 仅 `ncr_query` 且零 `advapi32`/UCRT 泄漏**，并修复 `pack.py` 打包缺漏（补入 `TwinFields.cs`/`TwinUse.cs`/`Boundaries.cs`）。全部 Wave 8 实现均经双路独立只读健全性审计确认 SOUND（0 遗留缺陷）；TASK-071、TASK-076 至 TASK-080 保持 ACTIVE（未获无先验背景的第三方独立接手）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json`（377 文件） | `5e389cda0c43b17838e8ada4dc5deacd5e0a5f3f3277606ef88936da5730a130` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `6ee4f020e09f89dc87dc542f04fa9fba17eb1b8e81e664b9949b58e79944303e` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `490586b3e387b575493fd2f4871e6424df5d493154607dc71b8a2e78e2c9f809` |
+| 安装公开头 `include/novaclr/api.h`（R9 `NCR_ApiR9`） | `af03ea36be350f3eb605a8e224ae4fc0cf3c8afcf9fc863155de64e954935561` |
+| 已采纳决策文档 `docs/adr/0032-finalization.md`（`Accepted`） | `b572e2dd983333f2a4f64fc0c677e7441dfc35b2c771b77fc89f3d396fcf13e3` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `bc6c95b7009d5c1753639b7708936ec7c8c959ec47d87cfec04ed4988b5a80f6` / `36a876662b3b1ddbcdcd5a521d9af9d3b5b9e9835ecb24b86eda2b567e9674e6` |
+| 默认联验 `installed-joint/installed.json` / `obs/rows.csv`（`rows.csv` 与 `final10` 逐字节一致） | `5019219e71c89082389b2acfe93495455d2b72daf4e830868773b73288139e4b` / `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json` | `64ec492c5c5c1759d59d989a729499860e41759c3133bc3bd583b0f83869ff0f` |
+| `refcheck` 原件 / 重建 `identity.json`（`rows.csv` `5459e0cc...` 与 `final10` 逐字节一致） | `23ec3099733bb9a00408d4c8aa4824afa06bdae05dbd3751fc1bf1903def9b0e` / `b0d26b4c1f0bf87b9acbae43706ebbe433d775f2d7eafb5f8e81f27e6f9e3d75` |
+| TEST-050 `trio/summary.json` / `five/summary.json`（与 `final10` 逐字节一致） | `aad6a2f60a8b36ab78f6440cc507529ba5280591d18ebf553e3901af98ffe8a9` / `ad9d4215a36c60db367376c71ffab6b92008423a2efa776388a19967820e29ef` |
+| `surface` `--extra` Release / Debug `summary.json` | `bfc9f02eda6ce5979671a0b4045c4c11281513387e3c429024150a9a6bf68e15` / `666f4d4358716e8f2db0fe9bca1770449e04d95d5824d81dd40914b8946551f0` |
+| `surface` `--numeric` Release / Debug `summary.json` | `fe6f8293c4eff629cf7fcc7a40bcebb20453cfca0203251b72f16ab6d6dd313c` / `f11f32f284653bc79c931d7810d664ccf4136fc744aea7139027ff991f12aca9` |
+| `surface` `combine-{Release,Debug}.json` / `transition-final10-to-final11.json` | `535bd24e974e81a3ab6af0ed8c6e5257c3f72ea0410290009002b8fe5d9b894e` / `4b7aca2a6f72dbfdeba8f18370aa4312cd291bae34a424a7d3e8d615b81682e3` / `10d0d88b8a74f4359e2f4c76eac2c9e3ae7de6eb3922007cf4187c8fd49f71e1` |
+| R8 发行包 `NovaCLR-win-x64-Release.zip` / `PrivateSymbols.zip` / `verified.json` | `a7b5aed6ece426e5aee25debd1cc1d0833e406a538d543631a7d6aa44e558612` / `10168f677bf245667462c485d544f8557264eb8f3d39ae831baf98dd876ac706` / `fe885a11fb2aba4384cb3dbb94cb6cee5ae3557c5e13e76836bc5b57480d2056` |
+| R8 本地包 `novaclr-r8-final11.zip`（935 项 / 912 源，补全 3 个 `NullableBorrows` 源文件） | `5248b8bba596352d21ed25e26d60a3e0dc0f048eaaab70bc03ada49bd3d79a3f` |
+| Wasm32 `libnovaclr.a`（主构建 / 布局 Release / 布局 Debug） | `3b9f56122cc8cff52bc2cf5397f899e4707e5b86892b3a93c4792221fd30420c` / `88f15e6a0e02bfb89b413a527ca8fc3e78d030dc93337be1b8ca8ad49fcbf631` / `9fc0a353df69f8e39d4d37f3e4eae3578dcd9a8e6764242714c1c8d5470cc8af` |
+| Wasm32 `verify_timer_wasm` `timer.wasm` / `verify_profile_wasm` `profile.wasm` | `93af247a8d7113e9d3e395998f32432e1d9dfd35f89693e4137489a6372fc166` / `ef7f56693f7895abfa436e0eb2e2a84523c6d496e66e2a776f650d7b4dc441b3` |
+| 成本与 IL 覆盖 `cost-Release/report.json` / `il-managed-{Release,Debug}/summary.json` | `5daeaf7c943443e8d4ea411f8487fbdf01637f26c2482f43653bcd09d4967b14` / `12fc3143b29b3094ca5470c93f33f33b6f91064c726a34dc3954088ef745fa63` / `7467892f7e17494f95771f3f5b25891ad3c48fa0db3d341fde48fb895391516e` |
+| 独立纯 C11 新目录复跑 `part1` `replay_report.json` / `host-{R,D}/host.log` | `5fef7dc041c87eb77764ed13113b0e9470e2ef46a8a3b8864274c73b3cb2eea1` / `3815cde7c5270a7e856d77f1e009310ad7a4600d00ecce0d927e96260b217a73` |
+| 独立纯 C11 新目录复跑 `part2` `final11_replay_report.json` / `host-{R,D}/r9_host.log` / `R9ReplayCases.dll` | `dfea03f1e02fec3ecc6ae06bfd66e81c32fc3afb1b04d3b49097230b3918f49c` / `1e07e8ba03c481ddc1dfaffa6c4a121685881685e2dca1cdacef75ab9fac961a` / `5a14434279ca3444bede8db27c2c1846f71475bbdd7c2ab428ec4d316b114c50` |
+
+### Wave 8 ADR-0032 Option C 核心增量（全部经双路独立只读健全性审计确认 SOUND）
+
+- **Track 8A · `NCR_ApiR9::seal_profile` 协议、契约检查器与 R0..R9 重链：** 在[公开头](../../include/novaclr/api.h)追加冻结 `NCR_ApiR8` 之后的单槽 `NCR_ApiR9::seal_profile`（Win-x64 152 B / Wasm32 80 B）及零填充结构 `NCR_Profile`（32 B）、`NCR_TraceEvent`（96 B）、`NCR_TracingHostGate`（48/28 B）、`NCR_TracingProvider`（80/52 B），同步更新 [ABI 契约](../contracts/ABI.md)、[状态码契约](../contracts/error-codes.md)、[文档与契约检查器](../../scripts/check_docs.py)（19 项声明 + `ABI_SAMPLES[8]` [R9 消费者](../../tests/kernel/profile/consumer.c)）、[契约变异测试](../../tests/kernel/test_contract_docs.py)与 [R0..R9 重链脚本](../../tests/kernel/compat/relink.py)；`<novaclr/api.h>` 严格隔离于[宿主入口](../../src/host/api.cpp)，内部运行时通过[生命周期桥接](../../src/runtime/lifecycle.h)纯 POD 交互，并注册永久 CTest `kernel.profile_abi`（[配置契约测试](../../tests/kernel/profile/profile_test.cpp)）。
+- **Track 8B · Phase C1 统一协作驱动与终结执行者（`NCR_CAP_RUNTIME_LIFETIME`）：** 在[执行门控](../../src/threading/execution_gate.cpp)、[协作驱动](../../src/runtime/cooperative_driver.cpp)、[调用驱动](../../src/runtime/call_driver.cpp)、[托管计划器](../../src/prepare/managed_plan.cpp)（含 ECMA-335 `CallVirt` 非空接收者 `arg 0 = NonNull` 传播）与[域目录](../../src/runtime/catalog.cpp)统一 `CooperativeDriver` 与 `FinalizerExecutor` 为单一 `ExecutionGate` 协作会话：硬编码零实验开关 `LifetimePlanOptions{false, false}`，支持 `seal_profile` 与 `seal`/`seal_static` 三向互斥、准备期事务性传递终结器发现与缓存固定、`SyncScope` 覆盖 `invoke_values` `host_publish`、增量 GC `fell_back = true`、同步/定时器协同及 `request_close` + `advance` 交付 32 字节 `NCR_CloseReport`（终结器未处理异常锁存为 `NCR_CALLBACK_FAILED`，关闭绝不代跑用户终结器），并注册永久 CTest `kernel.finalizer_unified`（[统一终结测试](../../tests/kernel/runtime/finalizer_unified_test.cpp)）。
+- **Track 8C · Phase C2 受控平台事件追踪与 `TEST-080.4` 真实 Win32 ETW 闭环（`NCR_CAP_PLATFORM_EVENT_TRACING`）：** 新增[追踪服务目录](../../src/bcl/net10/tracing_services.cpp)（24 项高位隔离服务 `0x80000201u..0x80000218u`，含 6 处字节偏移保真投影及严格限定于 `0x06009b32`/`0x06009ac8` 的 `EnterEventListenersLock`/`ExitEventListenersLock`，精确校验 `.NET 10.0.14` IL 与局部签名、`I_00245B58` GUID 命名空间 `482C2DB2-C390-47C8-87F8-1A15BFC130FB` 及 `Family` 子类写事件规则）与[追踪会话](../../src/runtime/tracing_session.cpp)（以可终结 `OverrideEventProvider` 绑定 `vm::ResourceOwnershipTable`、`(event_source, frame_depth)` `InitScope` 非阻塞回滚与双句柄清零、互斥叶锁 DAG、免 GC 预分配 `listeners_lock_`、三态 `poll_quiescent`/`release_source` 单次释放不变量及零 UCRT `snprintf` 纯 C++ 格式化），注册 3 项永久 CTest `kernel.tracing_services`、`kernel.tracing_e2e` 与 **`kernel.tracing_win32_etw`**（[真实 Win32 ETW 测试](../../tests/kernel/runtime/tracing_win32_etw_test.cpp)，7 项真实 `advapi32` `EventRegister`/`EventSetInformation`/`EnableCallback`/`EventWriteTransfer`/工作项 `EventUnregister` 排空场景，总 CTest 由 109 增至 **114**）。
+- **R6 静态 AOT 子方案 B-1、Wasm32 显式拒绝与 `pack.py` 打包补全：** 在[混调清单](../../src/aot/mixed_manifest.cpp)加入 `plan.tracing_enabled` 拒检并扩充[静态终结守卫测试](../../tests/kernel/static/finalizer_aot_test.cpp)至 `[1/5]..[5/5]`（覆盖 `0x80000201u..218u`、`seal_profile` 互斥与实时 `ncr_aot.exe` 拒检）；新增 Wasm32 拒绝用例[profile_unsupported.c](../../tests/kernel/targets/profile_unsupported.c)与[verify_profile_wasm.py](../../tests/kernel/targets/verify_profile_wasm.py)（Node + HeadlessChrome/159 双验证 `NCR_UNSUPPORTED` 及普通 `seal` 恢复）；在[打包脚本](../../tests/kernel/release/pack.py)补入 `TwinFields.cs`/`TwinUse.cs`/`Boundaries.cs`（R8 本地包增至 **935 文件 / 912 源**），独立解包后 `ref_fields.ps1 -Suite NullableBorrows` 双配置 40/40 通过。
+
+### `final10 -> final11` 五维迁移仪表板（明确区分 R0..R8 默认宿主与 R9 显式配置，D == R）
+
+| 验证面与宿主配置 | 新增匹配 | 新增直入 IL 声明 | 已清首拒推进至下游 | 新增回退 | 完整场景通过 |
+| --- | --- | --- | --- | --- | --- |
+| **R0..R8 默认宿主 `surface`（5,322 调用 / 1,779 声明）** | `0` | `0`（稳守 `1,122`，失 `0`） | `0`（`1,884` 同拒，零默认放行蔓延） | `0`（`DIFFER = 0`） | `3,438 / 5,322` `match_stable`（与 `final10` 逐行 `5,322/5,322` 一致） |
+| **R0..R8 默认宿主 `installed` / `extensions` / `TEST-050`** | `0` | `0` | `0`（`installed` 44/44 与 `extensions` 60/60 稳拒 `060039e8`） | `0` | `installed` `188/232`、`extensions` 参数 `320/320`、`TEST-050` `1,042/1,436`（`C# 1–13` 628/628 100%，`84/84` 负控） |
+| **R9 `seal_profile(C1)` 公开宿主（`NCR_CAP_RUNTIME_LIFETIME`）** | 新增 11 类公开 C1 场景（C11 复跑 `6/6` + `CwtLifetimeCases` `5/5`） | `—`（新公开 R9 能力） | `TEST-050/G4` 清除 `06000043` 推进至 `0600037a`（`ComInteropRequired` 封闭） | `0` | `kernel.profile_abi`、`kernel.finalizer_unified`（8/8 × 3）、纯 C11 复跑 6/6 `.NET 10.0.14` 参照 + R8 强租用 + 终结故障 `NCR_CloseReport` + 6/6 硬边界拒检 |
+| **R9 `seal_profile(C2)` 公开宿主（`RUNTIME_LIFETIME \| PLATFORM_EVENT_TRACING`）** | `0`（既有默认 `SR=false` 语料）+ 全套公开事件源场景 | `—`（严格原版 `.NET 10.0.14` IL，禁 `SR=true` 捷径） | 实测清除 `060039e8`：`installed`/`extensions`/`TEST-050` 推进至 `06000909`，`surface/S00140` 推进至 `06003e16 IL_0072`，`ArrayPool.Shared` 推进至 `06000286` | `0` | **`TEST-080.4` 闭合**：`kernel.tracing_services`（24 项）、`kernel.tracing_e2e`、**`kernel.tracing_win32_etw`（7/7 真实 Win32 ETW 场景）**、纯 C11 `DirectEventSource`（42/42）与独立复跑 `r9_phase_c2` 全绿 |
+
+### 同源 `final11` 全阶段验证实测结果（15 路并行验证全绿，Debug 与 Release 一致，零回退）
+
+| 校验项 | 结果（同源 `final11` SDK，Debug == Release） |
+| --- | --- |
+| 主构建 CTest、头依赖、目标、归档与隔离安装（`@integrator` / `@archive-hygiene`） | 两配置各 **114/114 PASS**（合计 **228/228**，`/W4 /WX` 零警告，新增 5 项 Wave 8 CTest）；`rules.py` 与 `CMakeLists.txt` 精确同步；`audit_headers(..., aot_tool=True)` 各 **109 个生产单元**（107 运行库 + 2 AOT 工具，149 生产头）零越层；`audit_archive` + `audit_interface` 各 **107 个 x64 生产对象、公开 C ABI 仅 `ncr_query`、0 UCRT 泄漏、`Threads::Threads;bcrypt` 不变**；`dumpbin /directives` + `/symbols` 确认 **`0` `advapi32`/Win32 ETW 导入**；纯 C11 `tests/kernel/profile/consumer.c` 双配 `R9 profile consumer OK`；`verify_install.py --toolchain msvc --aot-tool` **退出 0**；`scripts/check_docs.py --all --toolchain msvc` **退出 0** |
+| 独立干净目录重建与健全性复核（`@borrow-audit`） | 独立空目录全量重建（377/377 源码清单匹配 `5e389cda...`）：**228/228 CTest PASS** + Wave 8 11 项核心 CTest × 3 轮压测 **66/66 PASS**、8/8 D+R 审计（109 单元 / 107 对象仅 `ncr_query` / 0 `advapi32` / 0 UCRT）、4 组 C11+C++17 `consumer.c` 全绿、Wave 6 4 配置对抗/篡改套 **816/816** 正例 + **24/24** 负控 + **48/48** 篡改组 0 失败 |
+| TASK-080 / Wave 8 Option C 与真实 Win32 ETW `TEST-080.4` 审计（`@t80-weak-audit` / `@t80-aot-guard`） | `0032-finalization.md` 与 `docs/adr/README.md` 同步 `Accepted`；零实验开关/零 `0x0600058a`/零生产代码 `advapi32` 扫描 0 命中；**30/30** TASK-080 与 Wave 8 CTest D+R PASS（含 `tracing_win32_etw` 7/7 真实 Win32 ETW 场景）+ 5×3 压测 30/30 PASS；`verify_cwt_lifetime.ps1` **2/2** PASS；纯 C11 默认公开 ABI 负控 **12/12 R1 + 12/12 R8** D+R 零步零效果拒绝；纯 C11 R9 硬边界探针 D+R 通过（C1/C2 均 5/5 正例 + 2/2 `FromIntPtr` 类型混淆拒检 + 6/6 `Pinning`/`ComInterop`/`SR=false` 封闭拒绝）；R6 B-1 `finalizer_aot_test` 5/5 × 3 D+R + `ncr_aot.exe` 2/2 正例（D==R 逐字节一致，`protocol=3u`、`NCB1`）+ **26/26** 负控（含 `RentPool` `060039e8` 与 `AllocEs` `EventSource`）全拒 |
+| 独立纯 C11 新目录隔离复跑（`@t80-wait-oracle`，0 私有头） | `E:/nova-sw-t80-wait-oracle/final11-replay/verify-final11`（`/TC /std:c11 /W4 /WX`，`/sourceDependencies` 确认 `0` 条 `src/` 私有头，D == R 日志逐字节一致）：**Part 1** R0..R8 默认与 Wave 7 A/B/C **68/68**/配（**136/136**，零默认放行蔓延）；**Part 2** R9 `seal_profile` **3/3 套件 D+R 全绿**（校验与 4/4 默认零泄漏、Phase C1 **6/6 `.NET 10.0.14` 参照逐位一致** + R8 强租用 + 终结异常 `NCR_CloseReport`、Phase C2 双提供方 `ArrayPoolEventSource` + RFC-4122 v5 GUID + 38 B 元数据 + 跨线程 `NCR_TracingHostGate` + 6 类事件 + `EarlyInitRollback` 2/2 + `poll_quiescent` 故障锁存与单次 `release_source` + `ArrayPool.Shared` 清除 `060039e8` 推进至 `06000286`） |
+| 默认 R5 联验、`extensions`、`refcheck`、TEST-050 与实时 R9 C2 推进（`@r5-blocker-trace`） | `installed.py` **188/232**（44/44 稳指 `060039e8`，`rows.csv` 与 `final10` 逐字节一致，`test_installed.py` 6/6，`test_evidence.py` 3/3）；`extensions.py` 参数 **320/320**、`index`/`snapshot` 各 4/34；`refcheck` 原件与重建均 **37 match / 8 exception / 5 missing / 14/14 warm**（`Dict` 稳在 `11000eb9`，`test_run.py` 5/5）；**TEST-050** `trio` 与 `five` 均 **1,042/1,436 match / 394 拒绝 / 84/84 负控**（`C# 1–13` **628/628 100.0%**，`C# 14` 414/808，0 回退）；实时纯 C11 R9 C1/C2 推进 **42/42 PASS**（`DirectEventSource` 仅 C2 返回 `NCR_OK`，`060039e8` 在 C2 实测清除并推进至 `06000909` / `06003e16 IL_0072`，`G4` 清除 `06000043` 推进至 `0600037a`） |
+| Wave 7 A/B/C、跨目标布局与 18/18 核心回归（`@pinned-trim` / `@dict-factory` / `@plan-obligations` / `@types-layout` / `@archive-hygiene`） | **Group A：** `w7_bitcast` 公开 C ABI **80/80** + 11/11 `Parse`/`Convert` 清零 `06008369` + 64/64 负控 + 内部 160/160 + `String::Trim*` 208/208 零回退。**Group B：** 4 组合 136 行 **544/544**（与 `final10` 逐字节一致，`ok=44`/配 = 176/176，`ref_0266=0`，38×`060039e8` 在默认 `seal` 维持封闭）。**Group C：** D+R 364 行 **728/728**（直接 `MATCH` **280/280**，`0600A28C_IL0039=0`，对抗负控 **96/96**）。**跨目标 `{8,8}/{4,8}/{4,4}`：** Win-x64 D+R 与原生 Emscripten Wasm32+Node **3/3** 全绿 + 18/18 类型/元数据 CTest。**核心回归：** **18/18**（含 `readonly_signatures` **45/45 C ABI 0 延迟拒绝**、`byref_errors`、`NullableBorrows`、`RefFields`、`verify_r5`、`verify_countdown`、`verify_closure`、`pinned_count`、`verify_windows_locale`）100% PASS |
+| R6 / R7 / R8 / Wasm32 / `release_sdk` 全量 `final11` 复验（`@aot-interp` / `@gc-finalizer` / `@eh-flow` / `@wasm-verify`） | **x64 R6 100%：** `verify_segments`、`aot/verify`（162 向量 / 22,594 截点）、`aot/verify_package`（包 4501）、`static/verify`（76 变异 + `TEST_ACTIVATIONS` 22 方法 / 12,329 字）、`mixed/verify`、`static/verify_borrows`、`static/shapes`（36/36）、**`compat/{verify,relink}`（42/42 R0..R9 双向重链含 `--r8 final10 --r9 final11` + Wasm32 R9 布局 `[20,40,44,48,64,76,80,32,96,28,52]`）**、`cost`（`BM-101 106.891 ns/op`，`BM-102 136.900 us`，`BM-103 8.909/15.266 us`，14 项拒检 OK）、`coverage/il`（218/219 执行，0 晚拒，11/40 变异拒绝）及 8 项独立脚本全绿。**Wasm32 8/8 100%：** Emscripten 3.1.56 `-Wall -Wextra -Werror` 零告警，`verify_wasm_objects`、`verify_wasm`（基础与 `--aot-tool` + `--negative-fx`，Node + HeadlessChrome/159）、`verify_wasm_graph`（**105 单元 / 105 对象 / 5 包文件 / 仅 `ncr_query`**）、`verify_timer_wasm`（Node + Chrome）、**`verify_profile_wasm`（`-Wpadded` 零填充，Node + HeadlessChrome/159 `R9 PROFILE UNSUPPORTED OK`）**、`verify_target_layout`（R+D 双通过，win-x64 `105` / wasm32 `108` 字）。**x64 R7 100%：** 14/14 套件（含 R6 `-LegacyPrefix` 重链 + `seal_static(7011)` 6/6、`verify_thread_static` 17/17、`verify_deferred -Repeats 3` 16×3）+ **82/82** R7/GC/终结/统一/追踪 CTest D+R（含 `kernel.finalizer_unified` 8/8 × 3）全绿。**R8 与发行包 100%：** `surface` 5,322/5,322 零回退零差异、`test_contract_docs`、`manifest`（172 文件）、`tail`（40/40）、`host_values`（14/14）、`boxing`（210+310）、`integers`（14,352 + `narrow` 696）、`numeric`（4,292 + `tanh` 36）、`value_binding`、`variance -AllowFinalizerGap`（20/20 + 2 ADR-0032）、**`pack --stage R8 --aot-tool`（935 文件 / 912 源，17/17 `test_pack`，解包源码独立复跑 `ref_fields.ps1 -Suite NullableBorrows` D+R 40/40 PASS）**、`product`（exit 3 / 11 项未闭合，`test_product` 6/6）与 `release_sdk`（`build --aot-tool` + `verify` + 私有符号化 + `test_release_sdk` 9/9）全绿 |
+
+*证据层级区分（依[文档质量验收标准](../development/documentation-quality.md)）：* **作者自检**为集成者双配置 228/228 CTest 与 `verify_install.py --toolchain msvc --aot-tool` 及各模块作者双配验证；**隔离复跑**为独立只读复核者在全新目录执行的纯 C11 Part 1（136/136）与 Part 2 R9 C1/C2 复跑（`0` 私有头）以及独立空目录全量重建（228/228 + 66/66 压测）；**独立接手**尚待无先验上下文的第三方按[实施单](../tasks/077-r5-closure.md)及 `E:/nova-sw-t80-wait-oracle/final11-replay/run_final11_replay.ps1` 完成签署。保留工作区既有未跟踪文件 `src/interp/内部 header.h`（14 B，`aecb9819...`）；`git diff --check` 退出 0，0 新增 CRLF；`final11` 冻结后仅作文档同步，非 `docs/` 树 6,694 文件零变更。
+
+## 2026-12-31 Wave 7 三组首拒清零（A+B+C 116/116）、ADR-0032 评审材料与全阶段同源复验（final10）
+
+Windows x64 工作树作者自检、独立隔离纯 C11 复跑与 14 路并行只读验证，MSVC 19.52.37032、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，Wasm32 侧采用 Emscripten 3.1.56 / 10.0.16（Clang 19.1.0，`-Wall -Wextra -Werror`）、Node v26.15.1 与 HeadlessChrome/159，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)与 [Wave 7 实施计划](../tasks/076-surface-plan.md)在 `E:/nova-sw-integrator/final10` 构建并安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，独立执行 `verify_install.py --toolchain msvc --aot-tool` 退出 0。Wave 7 全部三组通用能力（Group A `06008369` 100 次 + Group B `06000266` 12 次含范围守卫补强 + Group C `0600A28C IL_0039` 4 次含全部 6 处 CoreLib 只读受限虚调用）均经独立只读健全性审计确认 SOUND（0 缺陷），**116 / 116 目标 `surface` 首拒全部清零（0 残留、0 回退、0 `DIFFER`、0 溢出、Release == Debug）**。同期交付面向项目负责人的 [ADR-0032 评审决策材料](adr-0032-decision.md)，[ADR-0032](../adr/0032-finalization.md) 严格维持 `Proposed` 且逐字节冻结（`a62c370cf4fc6eaff0cb075ef628f880db2ccdc3d17c73f073b314c4f42a2154`），公开 C ABI（`ncr_query`）零终结器/弱引用/ETW/EventPipe/环境变量放行；TASK-071、TASK-076 至 TASK-080 保持 ACTIVE（未获无先验背景的第三方独立接手）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json`（368 文件） | `bd83f924a42502092349a60af5c5a1d58ec0be84ca98bd1d308267fe1b2973d3` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `c5482d3fe5b041e66377f69a42c00acf0f6958730eb4125db29fff2c40c84f1b` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `d4c7058834709398018aad50171c3223dd2168fdb4a25c58944e23b47bcdd61e` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `142e048f5594936c0de72cb20aa0c15be3b45fa9496bb0705ff00c9d6bddf8fb` / `b66c9939f38da34c4eaec4892fa1c01377a14acccf9cb437020e7361edcf5f91` |
+| 默认联验 `installed-joint/installed.json`（集成 / 独立复跑） | `773a52fdbc3e39ed2086aaf3771110a5aa0a29df1b52d2c08ecbf96f3ca32dda` / `fe45e271cbe8cabafbe0c27be15be1d5e2bea8f7ad66678e60cb4f3889806930` |
+| 默认联验 `installed-joint/obs/rows.csv`（与 `final9` 逐字节一致） | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json`（集成 / 独立复跑） | `efc23c9ae0181cc00f0e0144da1fb3356fd041238ab66a789735c59505437dbc` / `706a107d12259b67b814922305dcd42b7b5e5c87f946a02451af62802a0e8da4` |
+| `refcheck` 原件 / 重建 `identity.json`（集成 / 独立复跑） | `86daf5a3451227e2f4203f80d56c7f9da0c35f51f9b5d42e4fab16331a660286` / `987ac24d279a098e091eaa59297a5c8bb2bac4dbdab75c138077dc67f3c12fda`（独立：`a93d0b801bffaf3dc33e85fbd5ebb7328258c194d9c5eeb5e447b912f9e12da6` / `049319705a3adab51a3b0ed4c12c1eb3049906dc8895215654d7f724e13a441b`） |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff-final9` / `trio-diff-a16` | `aad6a2f60a8b36ab78f6440cc507529ba5280591d18ebf553e3901af98ffe8a9` / `9aa394e59ecc0a6c77c8186234294b3252657dae57ea9af46aeaa5c3c71b86d7` / `2e44d0a54565ca221b41c461f2088d3e2e02397769e905a7537c9b703258019b` |
+| TEST-050 `five/summary.json` / `five-diff-final9` / `five-diff-a16` | `ad9d4215a36c60db367376c71ffab6b92008423a2efa776388a19967820e29ef` / `3b5628d0110c6989e7ed734e994137f075b1fee456577b9cee0d48e2b582c0f6` / `24e668d1115c48be8483a812a924f8e4676be21f12636e78d54e791a1c931670` |
+| `surface` `--extra` Release / Debug `summary.json` | `9fbb0edad61e0cc5f037accb121e6c8fc953704de7ea8948aec2a5e92f28a06a` / `6ea50ddb35850541981d13adac134478b1728aabbe7b2f666aafd693a4f2ed07` |
+| `surface` `--numeric` Release / Debug `summary.json` | `9e4cc9b9858f2fe56b73bde7abea5e6882d48e68ffb92809a34cd5842121909c` / `7299c282552a7986df37e58f13e7fdd0de5a944fecd911f99d7595cf31e26064` |
+| `surface` `combine-{Release,Debug}.json` / `transition-final9-to-final10.json` | `ee7b814a6bd3780368acb8e43d81a9b707a0fc27de67567db02a20c58875a9cd` / `c1b0e84e37eb8fa6e7933c83a78baa730ef704e23869012e9ead467538ffa31e` / `cf030a244b333246ce186408b6920f0a500836b20d676bc7b0c8ab7f13c1db81` |
+| R8 发行包 `NovaCLR-win-x64-Release.zip` / `PrivateSymbols.zip` / `verified.json` | `cdfc42e1625d5058a4868e05f87b1db256325ddebd74983c264a43a70f8ad40b` / `b487512f74a7f766762222e1f8cf88b8f76023ad71a7c1db1a79019e4c868943` / `c0afca6ea552537d207c8c1e4f5c9dd50dcbe8efde4f4b6395fbd929e170aad1` |
+| R8 本地包 `novaclr-r8-final10.zip`（923 项 / 900 源） | `e57063f48ca1079e72b01b21ca09c51b9ed5c7812493ef875b7027b86e5890f3` |
+| Wasm32 `libnovaclr.a`（Release / Debug）/ `verify_timer_wasm` `timer.wasm` | `46233ff027377f224c32410e693d4751fdb9dda1ed9cd8b5f3a48c7a60b96b18` / `07aae5a984d3ab7950c2e3096821149fee7311b0c19fcf73cbff7bb08a0d0cc5` / `23a2653a2f8928b57e03dab8b9dd1fb2061c5fb9d292c8f4b1b851400c0c58f7` |
+| 成本与 IL 覆盖 `cost-Release/report.json` / `il-managed-{Release,Debug}/summary.json` | `f7ce50e1cfe3e30df6e11945c65cf8341e8289d91b366e4e2cbf9c96be1cc800` / `f534f273e5fc4d1b3b0989eba4f030930c942ab724cdfcec915d90753e5fda7d` / `ecbf273c40c3f597e2d4264aebe0fb01b51ad531b11d2840644149a27e4c36ff` |
+| TASK-080 `verify_cwt_lifetime` `CwtLifetimeCases.dll` / `oracle.txt` / `observed.txt` | `578828a7c49d9b17949f2df9b831f1f73aa7c8cd0936054b520accbe67c01174` / `122f2d27d4e03e122a04aee7fe454683c4177b531057c253226a7d046864620f` / `51d14ddc2574af5ae3b4ec055433203f5017974d73db82a40f58c39423feae20` |
+| 独立纯 C11 新目录复跑 `replay_report.json` / `host-{Release,Debug}/host.log` | `b51d25772962a5812a248c207ed3b7db0715f5349c23608a2a3756e66dffd7e7` / `3e8a20a082ac395d397c1068bf6e5cfa7a53b15b3a7c3429076016ec2c0413ca` |
+
+### Wave 7 通用能力增量（Group A + B + C，全部经独立只读健全性审计确认 SOUND）
+
+- **Group A · `verify_borrow_return` 闭合类型死分支裁剪（`0x06008369`，零 `bit_cast.h` 放宽）：** 实测确认全部 100/100 次 `06008369` 首拒均源于 `NumberFormatInfo::*TChar<char>`（`060037cb`/`060037bb`）中 `typeof(TChar) == typeof(char)` 恒假死 UTF-8 分支里的 `Unsafe::BitCast<ReadOnlySpan<byte>, ReadOnlySpan<char>>`。在不放宽[位转换服务](../../src/bcl/net10/bit_cast.h)（逐字节冻结 `2736bf2b...`，保留跨类型 `ReadOnlySpan<char>` 到 `ReadOnlySpan<byte>` 硬拒）的前提下，在[验证器](../../src/il/verify.cpp)、[借用校验](../../src/il/borrow.cpp)与[受管计划器](../../src/prepare/managed_plan.cpp)新增纯调用者无关的 `ManagedInput::fold_closed_call` 预分析（于 `check_unfolded` 之后在隔离 `Graph` 副本运行，仅裁剪闭合条件分支并经主 `analyze` 后置 `InternalError` 不可弱化校验锁死），并扩充[位转换测试](../../tests/kernel/bcl/bit_cast_identity_test.cpp)覆盖 CoreLib 进展、`-0.0`/qNaN/sNaN 逐位一致及全部极性与调用者事实隔离反例。
+- **Group B · `Array::InternalGetValue` 受限投影、堆装箱与范围守卫补强（`0x06000266`，零原始指针映射）：** 在[服务目录](../../src/bcl/net10/service_catalog.cpp)、[数组赋值](../../src/bcl/net10/array_assignment.cpp)（`view_mask_ = 0x13u` 认证 106B 原版 `06000266` 9 处视图与 `ComponentSize` 下沉，`.read_only()` `ReferenceView` 仅限引用数组）、[受管服务](../../src/bcl/net10/managed_services.cpp)与[调用驱动](../../src/runtime/call_driver.cpp)落地 `Service::ArrayGetValueQuery` 与 `Service::BoxArrayElement`（`byte_distance` 精确步长核验、空 `Nullable<T>` 零分配返回 `null`、`before_allocation` 后重导元素地址 `copy_from` 防移动/保活根与 `LimitExceeded` 限额）；同步在[字段事实](../../src/prepare/field_facts.cpp)、[流事实](../../src/il/facts.cpp)（`native_ranked` `NativeUInt32`）与[计划图](../../src/prepare/plan_graph.h)（严格限 `System.Array` 的 `is_array_base`）打通范围守卫循环 `if ((uint)i < (uint)arr.Length) arr.GetValue(i)` 直接执行，并注册永久 CTest `kernel.array_get_value`（[数组取值测试](../../tests/kernel/bcl/array_get_value_test.cpp)，总 CTest 由 108 增至 **109**）。
+- **Group C · 闭合 `readonly. ldelema + constrained. callvirt` 只读接收者证明（`0x0600A28C IL_0039` 及全部 6 处 CoreLib 位点）：** 在[虚写入分析](../../src/prepare/virtual_writer.h)（`ConstrainedReadonly` 强制 `(flags & 0x50u) == 0x40u`、引用约束严格 `{Dereference, Unbox}` 且目标数 `>= 1`、值约束精确单例 `Box` 或 `WriteTarget::DispatchMember` `WriteAnalysis::is_readonly(0)` 认证 `BorrowValue`，`finish` 双向 1 对 1 校验）、[验证器](../../src/il/verify.cpp)、[类型传递](../../src/il/transfer.cpp)（保留 `transfer.cpp:114` 通用赋值检查不变）、[槽码编码器](../../src/interp/slot_code.cpp)（Shape 2 `check_call_roots`）与[调用驱动](../../src/runtime/call_driver.cpp)（编译期与运行期防御性 `.read_only()` 写陷阱）建立三层纵深证明，零 IR/AOT/`NCB1` 格式变更，覆盖 `GenericArraySortHelper<T>::BinarySearch`、`GenericEqualityComparer<T>::{IndexOf,LastIndexOf}`、`ObjectEqualityComparer<T>::{IndexOf,LastIndexOf}`、`Enum::AreSorted` 与用户 C# 14 受限检索，并补入[写入摘要测试](../../tests/kernel/il/write_summary_test.cpp)、[编码测试](../../tests/kernel/ir/encoding_test.cpp)、[分派框架测试](../../tests/kernel/types/dispatch_framework_test.cpp)与[托管驱动测试](../../tests/kernel/vm/managed_driver_test.cpp)。
+- **Wave 7.1C · ADR-0032 评审决策材料（不改提案状态）：** 交付独立评审文档 [ADR-0032 评审决策材料](adr-0032-decision.md)，收录 `final10`/`final9` 定量首拒面、3,860 次 5 模式实测灵敏度对照、四轴生命周期边界、`TEST-079`/`TEST-080` 八维缺口表、三条负责人裁决轴、四候选方案权衡矩阵与七角色签字放行清单。
+
+### `final9 -> final10` R8 `surface` 逐行对照（5,322 次调用 / 1,779 声明，Release == Debug）
+
+| 分组 / 汇总维度 | `final9` 状态 | `final10` 状态与确切迁移分布 | 备注 |
+| --- | --- | --- | --- |
+| **A 组 · `numeric` `06008369`（`BitCast`）** | `100` 次拒绝（`29` 声明） | **`100 -> 0`（100% 清零）**：`98` 次移至 ADR-0032 `060039E8 IL_0000`；`2` 次（`S00128` `UInt16::Parse`）移至 `06003D10 IL_0002`（`Unverified RVA field projection`） | `BitCast requires ordinary value storage` 归零 |
+| **B 组 · `extra` `06000266`（`Array::InternalGetValue`）** | `12` 次拒绝（`6` 声明） | **`12 -> 0`（100% 清零）**：`8` 次 `Array.GetValue` 移至 ADR-0032 `060039E8 IL_0000`；`2` 次 `S00166` 移至 `0600A2B5 IL_000a`；`2` 次 `S00947` 移至 `110005D0` | 独立公开调用（常界/范围守卫/R8）直接 `MATCH` |
+| **C 组 · `extra` `0600A28C IL_0039`** | `4` 次拒绝（`2` 声明） | **`4 -> 0`（100% 清零）**：全部 `4` 次（`S00051`/`S00726` `Array.BinarySearch<int>`）移至 ADR-0032 `060039E8 IL_0000`（外层 `0600A28B` `catch`） | `--extra` 上 `NCR_BAD_IMAGE` 归零；独立 `BinarySearch<T>` 与 `Array.IndexOf<double/float>` 直接 `MATCH` |
+| **`--extra` 汇总（2,142 调用 / 899 声明）** | `1,594` MATCH、`502` ADR-0032、`46` 其他 | `1,594` MATCH（`631 direct_all_match`）、**`514` ADR-0032（93.8%，242 声明）**、仅余 **`34`** 次非 ADR-0032（6 处位点） | `recheck.py` R==D，`12/12` 负控通过，`0` `NCR_BAD_IMAGE` |
+| **`--numeric` 汇总（3,180 调用 / 880 声明）** | `1,844` MATCH、`882` ADR-0032、`454` 其他 | `1,844` MATCH（`491 direct_all_match`）、**`980` ADR-0032（73.4%，255 声明）**、余 **`356`** 次非 ADR-0032（21 处位点） | `recheck.py` R==D，`12/12` 负控通过 |
+| **合并汇总（5,322 调用 / 1,779 声明）** | `3,438` MATCH、`1,384` ADR-0032、`500` 其他 | `match_stable = 3,438`、`new_match = 0`、**`still_rejected_moved = 116`**、`same_rejection = 1,768`、**`regression = 0`、`differ = 0`、`spillover = 0`**、`direct_all_match = 1,122`（`direct_il_lost = 0`）；ADR-0032 **`1,494 / 1,884`（79.3%，497 声明，+110）**，非 ADR-0032 压降至 **`390`**（-110） | 100% 符合 [Wave 7 实施计划](../tasks/076-surface-plan.md) 诚实首拒迁移判据 |
+
+### 同源 `final10` 全阶段验证实测结果（14+ 路验证全绿，Debug 与 Release 一致，零回退）
+
+| 校验项 | 结果（同源 `final10` SDK，Debug == Release） |
+| --- | --- |
+| 主构建 CTest、头依赖、目标与归档符号 | 两配置各 **109/109 PASS**（合计 **218/218**，`/W4 /WX` 零警告，新增 `kernel.array_get_value`）；`rules.py` 与 `CMakeLists.txt` 精确同步；`audit_headers(..., aot_tool=True)` 各 **107 个生产单元**（105 运行库 + 2 AOT 工具，147 生产头）零越层；`audit_archive` + `audit_interface` 各 **105 个 x64 生产对象、公开 C ABI 仅 `ncr_query`、0 UCRT 泄漏**；`verify_install.py --toolchain msvc --aot-tool` **退出 0** |
+| Wave 7 专项公开 C ABI 与跨目标验证（A + B + C） | **Group A：** `w7_bitcast_probe` 4 组合 **584/584** 位级一致（`-0.0`/qNaN/sNaN across `Half`/`float`/`double`/`Int128`/`UInt128`）+ 28/28 负控 + 8/8 清除 `06008369`；`w7_branch_audit` **142/142** 原始 IL（12 分支指令全极性 + EH + `Switch` + `InternalError` 锁）+ 96/96 C# 14 + 64/64 负控；`w7_bitcast_layout` `{8,8}`/`{4,8}`/`{4,4}` x64 D+R 与原生 Emscripten Wasm32+Node 三目标全绿；`w7_bitcast` C ABI **80/80**（`GenericClosedBranchIdentity` 翻转 `MATCH`）+ 11/11 `Parse`/`Convert` 清零 `06008369` + 内部 160/160 + 64/64 负控 + `String::Trim*` 208/208 零回退。**Group B：** `w7_group_b` 4 组合 136 行 **544/544**（`ref_0266`: `128 -> 0`，直接 `MATCH` `2 -> 44`/配 = **176/176**，含 `Nullable<T>`、`PairWithRef` 压力 GC 深复制、范围守卫循环、5/5 R8 `object(i32)` 与 OOM/步限恢复）。**Group C：** `w7_group_c` D+R 364 行（`GroupCCases` + 控制流重排 `GroupCAltCases`）：直接 `MATCH` **140/140**/配（合计 **280/280**，含 `0600A2CB` `Array.IndexOf<double/float>` 与抛错只读路径）、`0600A28C_IL0039` `176 -> 0`、12 类对抗负控 **48/48**/配（合计 **96/96**）全部在 Stage 8 零步拒绝 |
+| 独立纯 C11 新目录复跑（隔离复跑，0 私有头） | `E:/nova-sw-t80-wait-oracle/final10-replay/verify-final10-isolated`（`/TC /std:c11 /W4 /WX`，`/sourceDependencies` 确认 24 条包含中 **0 条 `src/` 私有头**）：`final10` **68/68**/配（合计 **136/136**，D == R `host.log` 逐字节一致），同步保留同目录结构 `final9` 基线对照（68/68），并在全新目录独立重算 `final10-surface` `recheck.py`/`combine.py` 及 5,322 行 `final9 -> final10` 迁移对照（`combine-{Release,Debug}.json` 逐字节吻合）：A 组 5/5 死分支、B 组 8/8 数组取值、C 组 6/6 受限检索均由 `final9` 拒检翻转为 `final10` `.NET 10.0.14` 逐位 `MATCH`，全部 `surface` 镜像清除原首拒，A/C/TASK-080 全部强制负控零步拒绝且输出哨兵未动、上下文可恢复 |
+| 独立干净目录健全性复建（`@borrow-audit`） | 独立空目录全量重建 `329/329` 目标（源码清单匹配 `bd83f924...`）：**218/218 CTest PASS**（含 20/20 Wave 7 核心 CTest）、8/8 D+R 头/目标/归档/接口审计 PASS、4 组合 Wave 6 对抗与篡改套 **816/816** 正例 + **24/24** 负控 + **48/48** 篡改组 0 失败 |
+| 默认 R5 联验、`extensions`、`refcheck` 与核心回归 | `installed.py` **188/232**（44/44 全指 `060039e8`，`obs/rows.csv` 与 `final9` 逐字节一致，`test_installed.py` 6/6 负控通过，`test_evidence.py` 3/3 通过）；`extensions.py` 参数 **320/320**、`index`/`snapshot` 各 4/34（60/60 非匹配全指 `060039e8`）；`refcheck` 原件与重建均 **37 match / 8 exception / 5 missing / 14/14 warm**（`Dict` 稳在 `11000eb9`，`test_run.py` 5/5）；**18/18** 双配核心回归（含 `readonly_signatures` **45/45 C ABI 0 延迟拒绝**、`byref_errors`、`NullableBorrows`、`RefFields`、`verify_r5`、`verify_countdown`、`verify_closure`、`pinned_count`、`verify_windows_locale`）100% PASS |
+| TEST-050 真实 C# 矩阵（D == R，与 `final9` 逐字节一致） | `trio` 与 `five` 均 **1,042/1,436 match**、**394 拒绝**、**84/84 controls**（`0` 回退）；按语言版本：**`C# 1–13` `628/628`（100.0%）零拒绝 + `14/14` 负控**，**`C# 14` `414/808`（51.2%）+ `70/70` 负控**，全部 394 条拒绝均在 C# 14（`five` 中 **344/394 = 87.3%** 为 ADR-0032 + 30 `Lock::TryEnterSlow` + 20 `0600058a IL_0049`） |
+| TASK-080 内部生命周期、纯 C11 负控与静态 AOT 守卫 | `0032-finalization.md` 与 `docs/adr/README.md` 严格 `Proposed`；`src/host/*` 与 `include/novaclr/*` **0 泄漏**；**20/20** TASK-080 CTest D+R PASS；`verify_cwt_lifetime.ps1` **2/2** PASS；纯 C11 公开 ABI 负控 **2/2** PASS（**12/12** 入口在 R1 `invoke_i32` 与 R8 `invoke_values` 零步零效果拒绝）；静态 AOT `kernel.finalizer_aot` 12/12 + `ncr_aot.exe` 22/22 TASK-080 负控 + 58/58 Group A 闭合分支终结探针 + 4/4 Group B/C `FinElem[]` 负控全数通过 |
+| R6 / R7 / R8 / Wasm32 / `release_sdk` 全量 `final10` 复验 | **x64 R6 100%：** `verify_segments`、`aot/verify`（162 向量 / 22,594 截点）、`aot/verify_package`（包 4501，6 方法 / 1,644 字）、`static/verify`（76 变异 + `TEST_ACTIVATIONS` 22 方法 / 12,329 字）、`mixed/verify`、`static/verify_borrows`、`static/shapes`（36/36）、`compat/{verify,relink}`（20/20 + Wasm32 布局）、`cost`（`BM-101 109.962 ns/op`，`BM-102 154.600 us`，`BM-103 9.214/15.671 us`，14 项拒检 OK）、`coverage/il`（218/219 执行，0 晚拒，11/40 变异拒绝）及 8 项独立脚本全绿。**Wasm32 7/7 100%：** Emscripten 3.1.56 `-Wall -Wextra -Werror` 零告警，`verify_wasm_objects`、`verify_wasm`（基础与 `--aot-tool` + `--negative-fx`，Node + HeadlessChrome/159）、`verify_wasm_graph`（**103 单元 / 103 对象 / 5 包文件 / 仅 `ncr_query`**）、`verify_timer_wasm`（Node + Chrome）、`verify_target_layout`（R+D 双通过，win-x64 `105` / wasm32 `108` 字）。**x64 R7 100%：** 14/14 套件（含 R6 `-LegacyPrefix` 重链 8/8 + `seal_static(7011)` 6/6、`verify_thread_static` 17/17、`verify_deferred -Repeats 3` 16×3）+ **72/72** CTest D+R 全绿。**R8 与发行包 100%：** `test_contract_docs`、`manifest`（172 文件）、`tail`（40/40）、`host_values`（14/14）、`boxing`（210+310）、`integers`（14,352 + `narrow` 696）、`numeric`（4,292 + `tanh` 36）、`value_binding`、`variance -AllowFinalizerGap`（20/20 + 2 ADR-0032）、`pack --stage R8 --aot-tool`（923 文件 / 900 源，17/17 `test_pack`）、`product`（exit 3，`test_product` 6/6）与 `release_sdk`（`build --aot-tool` + `verify` + 私有符号化 + `test_release_sdk` 9/9）全部零回退通过 |
+
+*证据层级区分（依[文档质量验收标准](../development/documentation-quality.md)）：* **作者自检**为集成者双配置 218/218 CTest 与 `verify_install.py --toolchain msvc --aot-tool`；**隔离复跑**为独立只读复核者在全新目录执行的纯 C11 68/68 正反例复跑（`0` 私有头）与独立干净重建 218/218；**独立接手**尚待无先验上下文的第三方按[实施单](../tasks/077-r5-closure.md)及 `E:/nova-sw-t80-wait-oracle/final10-replay/run_replay.ps1` 完成签署。保留工作区既有未跟踪文件 `src/interp/内部 header.h`（14 B，`aecb9819...`）；`git diff --check` 退出 0，0 新增 CRLF。
+
+## 2026-12-31 Wave 6 通用能力收口、TASK-080 内部生命周期与全阶段（R5–R8 / Wasm32 / `release_sdk`）同源复验（final9）
+
+Windows x64 工作树作者自检与 8 路并行独立只读验证，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，Wasm32 侧采用 Emscripten 3.1.56 / 10.0.16（Clang 19.1.0，`-Wall -Wextra -Werror`）、Node v26.15.1 与 HeadlessChrome/159，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final9` 构建、安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，并独立执行 `verify_install.py --toolchain msvc --aot-tool`。Wave 6 全部 Track 1 / Track 2（TASK-080 内部选择启用）/ Track 3 能力均经独立只读健全性审计确认 SOUND（0 遗留健全性缺陷）并通过独立 4 配置对抗与篡改验证（`816/816` 正例 + `24/24` 准备负控 + `48/48` 计划篡改组）。[ADR-0032](../adr/0032-finalization.md) 严格维持 `Proposed`，公开 C ABI（`ncr_query`）与默认宿主零终结器/弱引用/ETW/EventPipe/环境变量放行；TASK-071、TASK-077 至 TASK-080 保持 ACTIVE（未获独立接手，默认 R5 保留 44/232 条 `060039e8` 终结/ETW 拒绝，TEST-080.4 平台资源登记仍待 ADR-0032 评审）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json` | `7360e46c8546718e0c944c80b1da8b5cb4519481258a85db98c1eee532e8f839` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `b4716ef20e635d81a0167cfe8d41264c6051ed240089a7f9efbd7043ea083740` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `14ea5abc0976f6ff9b0359882200734d04925b27acff87a0c66303b2ef84022e` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `8951bda57989c5f85d7893f5413fd8e5599d99e971b60d979f62bbcaabf127da` / `0d97ed4657430b17e06f0bd73017b074bc3639bad17ea8ad847f41a14a83befc` |
+| 默认联验 `installed-joint/installed.json`（集成 / 独立复跑） | `488140e765527b20b09b90d5e8b8b068f0cbfba352b8a63bda344bf6349e9b56` / `68b113bf544d5eef7bbca7c95d4904dad693306214b1c4df305fb0f87c446641` |
+| 默认联验 `installed-joint/obs/rows.csv` | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json`（集成 / 独立复跑） | `dc54bee3193481549b01e230e0b98661532bf201753b5417cc0051091fa61366` / `4e2c9b95948e58bfa06561972f99a20713e746ed9220cfd106a3da350dc53637` |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff-final8` / `trio-diff-a16` | `aad6a2f60a8b36ab78f6440cc507529ba5280591d18ebf553e3901af98ffe8a9` / `811a9ea6a065fad08536c289f1ea49ced6810bc6b419a6ca4d0c75c7d67a2201` / `6e37b6e33384e41a1ed2e9c71878079e1813f1d36e7fe60ca4ec79ddfa07141d` |
+| TEST-050 `five/summary.json` / `five-diff-final8` / `five-diff-a16` | `ad9d4215a36c60db367376c71ffab6b92008423a2efa776388a19967820e29ef` / `54b9b27c169de092de087521f32f66567f3b283cce1e8a80ce1a174b85954119` / `5513454b7ff17258b094abad1c183335dcc583863e06d76092fac56f255f4987` |
+| `surface` `--extra` Release / Debug `summary.json` | `f870df3faeedb459918550dda2c2fea75d2f07e2953a5f2e49146afdd05308b1` / `506939aa5116b7e16ed8d286d4d08d1c4b21fa1fc76ebbd5ff485869ddfa4977` |
+| `surface` `--numeric` Release / Debug `summary.json` | `2389a97ea8b15c02207f2d0a8903439e769e178659c1b4607d7f79fc42fd5c56` / `4d1388804362fb7ff078545d8bb21f82911276e148031fb49a001d57963cdfe3` |
+| `surface` `combine-{Release,Debug}.json` | `3c54dc12502d661055ce1848521005c3883373a8e003141222bc3eb377b7c79a` / `fcf8d20f6d4e1199fb286a49c11a1c96b27645c8dc024e9b73539e566eafd111` |
+| R8 发行包 `NovaCLR-win-x64-Release.zip` / `PrivateSymbols.zip` / `verified.json` | `763515b2f9e6239d7b6355f770f76880ad8b4ad5a3da26041eab710e03ff8502` / `4a1ce0af869c9be5918b1d04d22e686f6ef45883797cf67bef63d904636cf357` / `90cd9f5c9758a0e5cdb92e7e30b2824bb25e739d5910de15cd04add56f6b2379` |
+| R8 本地包 `novaclr-r8-final9.zip`（922 项 / 899 源） | `f3d6228149009d32eeb5f20edc52ca844c8152034cb8913a92eca746f12d2f2d` |
+| Wasm32 `libnovaclr.a`（Release / Debug）/ `verify_timer_wasm` `timer.wasm` | `c2dc71c8ad7e5b58834fedf9da723eec34d86d55f5fc4ac851b53b3b5bade000` / `dfda26bb0ea55b7fef693f1b9a72303baa935f4f8d69538b62c2540de7592543` / `20854da0f182f5954251609919185c08765a91cae852e53d974fc28d3c50b053` |
+| 成本与 IL 覆盖 `cost-Release/report.json` / `il-managed-{Release,Debug}/summary.json` | `2e0358acc1d50dc439a1f2eaa739d3fdb99ed99099026270507f2afb5a40d4e0` / `5f3fab7f0fbaee0507c722339247327ff52374e5fe9fbf6b08ab75aba9a4e72e` / `b8d0de8660e6dac61da0b4e9e4098999b1d1d68554287b4953cd749bef5dd517` |
+| TASK-080 `verify_cwt_lifetime` `CwtLifetimeCases.dll` / `oracle.txt` / `observed.txt` | `578828a7c49d9b17949f2df9b831f1f73aa7c8cd0936054b520accbe67c01174` / `122f2d27d4e03e122a04aee7fe454683c4177b531057c253226a7d046864620f` / `51d14ddc2574af5ae3b4ec055433203f5017974d73db82a40f58c39423feae20` |
+
+### Wave 6 通用能力与 TASK-080 内部增量（全部经独立只读健全性审计确认 SOUND）
+
+- **固定字符串/数组视图与 `localloc` 组合（`0x110001e8` / `0x11000021` / `0x110001df`）：** 在[固定字符串视图](../../src/prepare/pinned_string.cpp)、[栈分配计划](../../src/prepare/local_alloc.cpp)与[槽码编码器](../../src/interp/slot_code.cpp)（新增 `ManagedOp::AddressLoad`）中打通 `LocalAllocPlan` 与 `PinnedStringView` 的有界组合（清除 `0x110001e8` `String::GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow`，`refcheck` `Dict` 由 `110001e8` 前移至 `11000eb9` `RandomizedStringEqualityComparer::.ctor`）、`Service::PinnedArrayView`（清除 `0x11000021` `String::Trim*`）、双固定视图（清除 `0x110001df` `CompareOrdinalHelper`）以及 [cli_tables.cpp](../../src/metadata/cli_tables.cpp) 中 ECMA-335 II.24.2.4 `#US` 尾标志对 `low >= 0x80`（如 NBSP）的修正；配合[流事实](../../src/il/facts.cpp)与[字段事实](../../src/prepare/field_facts.cpp)的倒计数 `BelowLength`、`Char::IsLatin1`（`Latin1CharInfo`）和 `ReadOnlySpan::get_IsEmpty` 非空传播，在默认 ADR-0032 宿主下解锁全部 12/12 `String::Trim*` 与 12 项 `Char::Is*` 谓词。
+- **TASK-080 内部生命周期语义、所有权与 AOT 边界（ADR-0032 保持 `Proposed`）：** 在[精确堆](../../src/gc/precise_heap.cpp)按 [DESIGN-036](../design/036-weak-lifetime.md) §6 对齐 `.NET 10.0.14` 重复登记/抑制计数（构造后重登记 2 次触发 3 次回调、连续抑制 1 或 2 次余 2 次）、反序依赖链与全量/增量一致；新增[外部资源所有权](../../src/vm/resource_ownership.cpp)（`kernel.resource_ownership`）实现撤销、排空与最后使用者释放；在[生命周期服务目录](../../src/bcl/net10/lifetime_services.cpp)（`default_authorized = false` 永不变更）补齐全部 22 项 CoreLib 生命周期原语的纯 `const` 站点校验；在[托管堆](../../src/vm/managed_heap.cpp)、[调用驱动](../../src/runtime/call_driver.cpp)与[协作驱动](../../src/runtime/cooperative_driver.cpp)落地严格**仅限内部选择启用**的终结/弱引用/依赖句柄/CWT 执行通道（严格拒绝 `GCHandleType::Pinned`，公开 C ABI 永不开放），并在[混调清单](../../src/aot/mixed_manifest.cpp)落实 DESIGN-036 §7 静态 AOT `NCB1` 终结器边界拒检（`kernel.{cwt_lifetime,finalizer_oracle,finalizer_aot,finalizer_override}` + [verify_cwt_lifetime.ps1](../../tests/kernel/runtime/verify_cwt_lifetime.ps1)）。
+- **Track 3 非 ADR-0032 `surface` 通用能力与 `readonly_signatures` 45/45：** 新增[索引搜索测试](../../tests/kernel/bcl/index_of_any_except_test.cpp)覆盖 `0x06001982` `MemoryExtensions::IndexOfAnyExcept` 与 `Service::ByteDistance`（`Overlaps`）；在[分派表](../../src/types/dispatch_map.cpp)与[分派计划](../../src/prepare/dispatch_plan.cpp)落地认证 `SZArrayHelper<T>` 5 个泛型数组接口分派（精确与协变引用元素，拒绝值类型双关与 `ldvirtftn`）并扩展 `DispatchPlan::factories_` 映射支撑 `ArraySortHelper<T>`；在[借用校验](../../src/il/borrow.cpp)与[验证器](../../src/il/verify.cpp)放行通用 `ref struct` 成员借用返回（`ValueListBuilder<T>::AsSpan`、`ValueStringBuilder::AsSpan`）与虚接口借用返回（`readonly_signatures` 由 `35/45` 跃升至 **`45/45`，0 延迟拒绝**）以及 `Number::TryParseDecimal`/`TryParseFloat`/`Enum::Parse` 值类型写摘要（`Uninitialized local address escapes` `80 -> 0`）；在[运行时类型视图](../../src/prepare/runtime_type.cpp)、[数组赋值](../../src/bcl/net10/array_assignment.cpp)（含 `ArrayAssignmentProof::fold` 与[存储视图](../../src/bcl/net10/storage_views.h)重置）、[受管服务](../../src/bcl/net10/managed_services.cpp)与[类型查询](../../src/bcl/net10/type_queries.cpp)落地 `RuntimeType`/`Enum`/`Array` 认证元数据与降阶整型数组复制投影；清零 `surface` 上 10 个非 ADR-0032 诊断桶。
+- **健全性加固与 6 项验收补强 CTest：** 修正[受检 IR](../../src/ir/checked.h)中 `meet_fact` 跨字段键合并误留 `order_key`/`length_key` 的格健全性缺陷，补齐 `classify_lifetime_boundary` 守卫，并新增 6 项验收 CTest（`kernel.seal_eviction_order`、`kernel.borrow_stack_growth`、`kernel.callback_controls`、`kernel.finalizer_override`、`kernel.managed_poll_budget`、`kernel.shadow_failfast`），总 CTest 由 97 增至 **108**（+11）。
+
+### 同源 `final9` 全阶段验证实测结果（8 路独立验证全绿，Debug 与 Release 一致，零回退）
+
+| 校验项 | 结果（同源 `final9` SDK，Debug == Release） |
+| --- | --- |
+| 主构建 CTest、头依赖、目标与归档符号 | 两配置各 **108/108 PASS**（合计 **216/216**，`/W4 /WX` 零警告，新增 11 项 CTest）；`rules.py` 与 `CMakeLists.txt` 精确同步；`audit_headers(..., aot_tool=True)` 各 **107 个生产单元**（105 运行库 + 2 AOT 工具，147 生产头）零越层；`audit_archive` + `audit_interface` 各 **105 个 x64 生产对象、公开 C ABI 仅 `ncr_query`、0 UCRT 泄漏** |
+| 隔离安装 `verify_install.py --toolchain msvc --aot-tool` | **退出 0**：隔离两配置各 **108/108 PASS**，归档 **105 个 x64 生产对象**，公开 C ABI 仅 `ncr_query`，全部正反头/消费/符号/归档/AOT 生成负控通过 |
+| 默认 R5 联验 `installed.py` + `--verify` + `test_installed.py` | 集成与独立复跑一致：采集退出 `3`、只读复算退出 `3`、6/6 篡改负控退出 `0`；每配 Fill `72/90`、All `6/6`、Assignment `16/20`，合计 **188/232**，`obs/rows.csv` 与 `final8` 逐字节一致，44/44 条首拒全部指向 `060039e8 IL_0000`（ADR-0032） |
+| 附加联验 `extensions.py` | 退出 `1`，三组 `parity=true`：参数两配各 **320/320**；`index` 与 `snapshot` 两配各 **4 match**、`26 prepare_rejected`、`4 observation_failed`；全部 60 条非匹配失败令牌 **100% 指向 `060039e8`** |
+| `refcheck`（`--rebuild` 与 `--original`） | `test_run.py` **5/5 PASS**；原件与重建两配均 `capture=0, verify=0, require_all=3`：**37 match、8 exception、5 missing、7/7 warm**；`Dict` 清除 `110001e8` 并前移至 **`11000eb9`**（`RandomizedStringEqualityComparer::.ctor` `PINNED(BYREF(MarvinSeed))`，已在 [run.py](../../tests/kernel/bcl/refcheck/run.py) 同步并仍判 `missing`） |
+| 双配置核心与借用回归（9/9 × D+R = 18/18） | 两配置全部 **100% PASS**：`readonly_signatures` 跃升至 **45/45 C ABI 匹配（0 延迟拒绝，较 `final8` `+10`）**、`byref_errors`（600 C11 + 2,400 内部调用）、`NullableBorrows`（40/40 × 4）、`RefFields`（9/9 × 4）、`verify_r5`（11/11 驱动）、`verify_countdown`、`verify_closure`、`pinned_count`（`4/2/0` & `5/3/0`）、`verify_windows_locale`、`borrow_queries`、`eh_initialization`、`vm/verify_eh`（含 `cooperative_initializer_test`）与 `verify_clone` 全绿 |
+| TASK-080 内部生命周期与纯 C11 公开 ABI 负控（`@t80-weak-audit`） | `docs/adr/0032-finalization.md` 与 `docs/adr/README.md` 严格 `Proposed`；`src/host/*` 与 `include/novaclr/*` **0 终结/句柄泄漏**；两配置 10/10 关联 CTest（合计 **20/20 PASS**，含 5 项 TASK-080 专项 CTest）；`verify_cwt_lifetime.ps1` D+R **2/2 PASS**（11/11 `.NET 10.0.14` 参照一致）；外部纯 C11 公开 ABI 负控 D+R **2/2 PASS**（12/12 终结/弱引用/依赖句柄/CWT 入口在 R1 `invoke_i32` 与 R8 `invoke_values` 均于 `NCR_STAGE_PREPARE` 返回 `NCR_UNSUPPORTED`、`steps=0`、`effects=0`，普通控制组持续成功） |
+| 独立健全性审计与 4 配置对抗/篡改套（`@borrow-audit`） | 独立全量双配重建（`327/327` 目标、**216/216 CTest**、107 单元、105 对象仅 `ncr_query`）+ 4 配置（Rel/Dbg × opt/noopt × Normal/Stress GC）Wave 6 对抗与篡改套 **100% PASS**：**816/816** 正例位级一致（34 项 C# 14 入口 × 3 输入 × 2 GC × 4 配置）、**24/24** 准备负控拒绝、**48/48** 计划篡改组（52/52 断言）拒绝，0 健全性缺陷 |
+| TEST-050 真实 C# 矩阵（同 `final9` SDK，对比 `final8`/`final5`/`final2`/A16） | `trio` 与 `five` 两配一致（`parity=true`，零回退，与 `final8` 逐字节一致）：**1,042/1,436 match**、**394 拒绝**、**84/84 controls**。`five` 余下 394 条中 **344 条（87.3%）为 ADR-0032**（`334` `060039e8` + `10` `WeakReference::.ctor`），常规 CLI/IL/BCL 阻塞为 0，仅余 2 处真实 OS/平台边界共 50 条（`30` `0600402e` `Lock::TryEnterSlow` + `20` `0600058a IL_0049` `Environment::GetEnvironmentVariableCore` -> `Marshal::GetLastPInvokeError`） |
+| R8 `surface` 实测（同 `final9` SDK，Release == Debug 零差异，0 `DIFFER`） | **`--extra`：`1,594/2,142 MATCH`（较 `final8` `+68`，较 `final5` `+146`，较 `final2` `+290`，较历史 R8 `+710`），`631` `direct_all_match`（`+30`）**，548 拒绝中 **502 条（91.6%）为 ADR-0032**，仅余 `46` 条非 ADR-0032（`-56`，7 个诊断桶归零）；**`--numeric`：`1,844/3,180 MATCH`（较 `final8` `+47`，较 `final5` `+95`，较 `final2` `+619`），`491` `direct_all_match`（`+20`）**，1,336 拒绝中 `882` 条（66.0%）为 ADR-0032、`454` 条非 ADR-0032（3 个诊断桶归零，`Service use is not authorized` `118 -> 12`）；**合并 `combine.py`：`3,438/5,322 MATCH`（较 `final8` `+115`，较 `final5` `+241`，较 `final2` `+909`），`1,122` `direct_all_match`（`+50` vs `final8`，`+89` vs `final5`，`+269` vs `final2`）**，余下 1,884 条拒绝中 **1,384 条（73.5%）为 ADR-0032**，非 ADR-0032 降至 `500` 条（`-81` vs `final8`） |
+| R6 / R7 / R8 / Wasm32 / `release_sdk` 全量 `final9` 复验 | **x64 R6 100% 通过（`@aot-interp`）：** `verify_segments`、`aot/verify`（162 向量 / 22,594 预算截点）、`aot/verify_package`（包 4501，6 方法 / 1,644 证明字）、`static/verify`（76 变异 + `TEST_ACTIVATIONS` 22 方法 / 12,329 字）、`mixed/verify`、`static/verify_borrows`（含 `NCB1` `0u` 终结见证与 `owner`/`readonly_receiver` 篡改）、`static/shapes`（36/36）、`compat/{verify,relink}`（20/20 + Wasm32 布局）、`cost`（`BM-101 101.199 ns/op`，`BM-102 110.200 us`，`BM-103 5.072/9.511 us`，14 项拒检 OK）、`coverage/il`（218/219 执行，0 晚拒，11/40 变异拒绝）及 8 项独立 BCL/委托/VM/运行时脚本全绿。**Wasm32 7/7 100% 通过（`@wasm-verify`）：** Emscripten 3.1.56 `-Wall -Wextra -Werror` 零告警，`verify_wasm_objects`、`verify_wasm`（基础与 `--aot-tool` + `--negative-fx`，Node + Chrome）、`verify_wasm_graph`（**103 单元 / 103 对象 / 5 包文件 / 仅 `ncr_query`**）、`verify_timer_wasm`（Node + Chrome）、`verify_target_layout`（Release + Debug 双通过，win-x64 `105` / wasm32 `108` 证明字）。**x64 R7 100% 通过（`@gc-finalizer`）：** 14/14 套件（`verify_cooperative_aot` 包 7011 / 1,644 字、`verify_thread_static` 17/17、`drain/verify.ps1 -LegacyPrefix` 含 R6 重链 8/8 + `seal_static(7011)` 6/6、`termination`、`vm/lifetime`、`verify_deferred -Repeats 3` 16×3）+ **72/72**（36 D + 36 R）GC/线程/终结 CTest 全通过。**R8 与发行包 100% 通过（`@eh-flow`）：** `test_contract_docs`、`manifest`（172 文件）、`tail`（40/40）、`host_values`（14/14）、`boxing`（210/210 + 310/310）、`integers`（14,352 + `narrow` 696）、`numeric`（4,292 + `tanh` 36）、`value_binding`、`variance -AllowFinalizerGap`（20/20 + 2 预期 ADR-0032）、`pack --stage R8 --aot-tool`（922 文件，17/17 `test_pack`）、`product`（exit 3 / 11 项未闭合，`test_product` 6/6）与 `release_sdk`（`build --aot-tool` + `verify` + 私有符号化 + `test_release_sdk` 9/9）全部零回退通过 |
+
+*附注：* 保留工作区既有的未跟踪文件 `src/interp/内部 header.h`（14 B，SHA-256 `aecb9819eb04bf5ad6cd2535cfac9b1bed5ef7946e551eff2224759862e16294`）未作删除；`git diff --check` 退出 0，0 新增 CRLF。
+
+## 2026-12-31 Wave 5 通用能力深化与全阶段（R5–R8 / Wasm32 / `release_sdk`）同源复验（final8）
+
+Windows x64 工作树作者自检与隔离复跑，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，Wasm32 侧采用 Emscripten 3.1.56 / 10.0.16（`-Wall -Wextra -Werror`）、Node v26.15.1 与 HeadlessChrome/159，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final8` 构建、安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，并独立执行 `verify_install.py --toolchain msvc --aot-tool`。全部 8 项 Wave 5 通用能力（外加 Wasm32 初始化告警修复、UCRT 内联符号清理及独立全量扫回归捕获的 `NormalFields::spec_table` 推测实例化保护）均经独立只读声音审计确认 SOUND 并通过 520/520 对抗与篡改用例。TASK-071、TASK-077 至 TASK-080 保持 ACTIVE（未获独立接手，ADR-0032 仍为提案，默认 R5 保留 44/232 条 `060039e8` 终结/ETW 拒绝）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json` | `cde589d293aa7c7376baaaa9dcb8999a79097c8d27648ea633554611d2fc2f22` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `bc4eef8523ef28977685886b583e65330652eebfaf61cee31c9411c071037e40` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `63234171e113440ce020a81d6ff023e6a243e05b55cc60cace701fda5ec2358e` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `f7a3035acb1c316dfe92a9716d119f7f357453261bfb264c328f4a3d65a860cb` / `fd70ab16be0abd4667f6b5b556990acdd1b8d05ab025951b8013d6e677155486` |
+| 默认联验 `installed-joint/installed.json` | `4df30ad98f60f074de8e8077b232f185becdc5319639e27dee24ce90993cc1c3` |
+| 默认联验 `installed-joint/obs/rows.csv` | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json` | `95435b77a6bc3f41dc8d58a883606045c8be2478a4b1c5e6ec243d4fa16e6a29` |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff-final5` / `trio-diff-a16` | `aad6a2f60a8b36ab78f6440cc507529ba5280591d18ebf553e3901af98ffe8a9` / `35a196a5ded7339655e6713f7b168954632ed8cc6c21a23e339d7f3316a7253b` / `e58c1885f2c0b9c10b20daf9b009e2f65253476b4059195d2e0fe5dd75b90338` |
+| TEST-050 `five/summary.json` / `five-diff-final5` / `five-diff-a16` | `ad9d4215a36c60db367376c71ffab6b92008423a2efa776388a19967820e29ef` / `98ed3c790c0755ef5e3f08482fef9d8f4a5c8f3f6257d7a80cd888dd456144ff` / `fff1fc16b1a4d3fa8feced4d4535289997cbe6d7d091bba8e1f762a714ef5f8e` |
+| `surface` `--extra` Release / Debug `summary.json` | `23b24a0b4aa8133223d56dfb9374effde471e6c21fe8ec5bf86a38685778f479` / `a05fbc8ecfbcdf70b18e6fb5cd540c0822c1a0d6d387470779a9234bb7360a9b` |
+| `surface` `--numeric` Release / Debug `summary.json` | `17633d6794306222d2686b25bd3b46d40f4cd529785fe8982ef1c9e46b709fec` / `f9c12395e23346d9518bda767639e1ca547e7f1cb533d4ee726831e5922c586b` |
+| `surface` `combine-{Release,Debug}.json` | `a00626825612526dd1caabdd750243c4f0f48ce980b9c967257e79bf5bd9ce88` / `f097be557227222eb79ac50c399dc0487482525a3e6e58292cc1339b2da8455c` |
+| R8 发行包 `NovaCLR-win-x64-Release.zip` / `PrivateSymbols.zip` / `verified.json` | `acbb5645debb147341574b9423c247d52f61460c9608cc3645ea095109e792c2` / `722cbd4abff4927be6cfbe795e02924cfe10eae4316fe2afc17816e34900ffc3` / `0224c0b0ddc1d6a47e8202eb8ba3faffd9468cd9c03721eb3ecf77f277ddcea1` |
+| Wasm32 `verify_wasm` `libnovaclr.a` / `verify_timer_wasm` `timer.wasm` | `0c8e83909fb61347aa6d2e58b15d64a3b6b66f60a52e6b58c0b46303294a03aa` / `379332060349c9c19527986fd0da3af8067af153dd4df4e34d8f498b6d67cffe` |
+| 成本与 IL 覆盖 `cost/report.json` / `il-managed-{Release,Debug}/summary.json` | `60142c269b55c64f4ebea14ed3c9872cd20f86ab33612793d116d9f3a1b7c0ee` / `4709d4ec22da963a14b5c6497a952badffbebcab7727cba9b30cad9a46e7a8c7` / `d659bf616275a4297300ac6a39f2192fb4df0a5cf1ada6b2399338b77b9ff3a6` |
+
+### Wave 5 通用能力增量（8 项全数通过独立声音审计与 520/520 对抗测试）
+
+- **Wasm32 初始化修复与通用多点 `LocalAllocPlan` + `Numeric::MulOvfUnNativeI32`（`kernel.local_alloc_plan`）：** 在[固定字符串视图](../../src/prepare/pinned_string.cpp)补全 `AbsVal` 显式默认构造消除 Emscripten `-Werror,-Wmissing-field-initializers`；新增[栈分配计划](../../src/prepare/local_alloc.cpp)与[受检数值](../../src/interp/numeric.cpp)中的 `MulOvfUnNativeI32`，在[验证器](../../src/il/verify.cpp)、[借用校验](../../src/il/borrow.cpp)（`Code::Localloc` 标 `frame=true`）、[受检 IR](../../src/ir/checked.h)（有限高度 `meet_fact` 合并 `BelowUnsigned` 与有符号下界）及[调用驱动](../../src/runtime/call_driver.cpp)中统一支持用户 DLL 与 CoreLib 内的多点、含 `.try`（仍拒 handler/filter）的 4 种 Roslyn `stackalloc` 形状与全部 14 种原语/无引用无填充非托管值类型，运行时对 `Span`/`ReadOnlySpan` 强制长度窄化与可写权限检查，全数清零 `Unverified stack allocation element`（194 -> 0）并推进 TEST-050 `G3`/`G4` 越过 `0600058a IL_0006`；同步在[IL 覆盖校验](../../tests/kernel/coverage/il/managed.py)中将已由帧逃逸证明放行的非逃逸 `CopiedBuffer` 改为校验 `encoded`（`DiscardBuffer` 与 `ShortBuffer` 维持 `prepare Unsupported` 拒绝）。
+- **通用值类型实例 `out` 局部写摘要：** 在[验证器](../../src/il/verify.cpp)（`apply_output_summary`）与[计划图](../../src/prepare/plan_graph.h)中放行带闭合写入摘要的非构造函数值类型实例方法写入调用者 `out` 局部（校验 `effect.referent == formal.type && effect.consistent()` 及只读/可变接收者守卫），消除 `TryGet*`/`TryFormat`/`TryParse` 值类型助手的保守拒绝。
+- **`Unsafe::BitCast<TFrom, TTo>` 同类型恒等与跨类型 `fully_covered()`（`kernel.bit_cast_identity`）：** 在[位转换服务](../../src/bcl/net10/bit_cast.h)、[受限位点](../../src/bcl/net10/restricted_site.cpp)与[受管计划器](../../src/prepare/managed_plan.cpp)中落地认证 4 指令单基本块 `BitCastIdentity` / `BitCastIdentityView`（支持含借用/引用/填充的同类型恒等传递，同时保持逃逸与 `ReadOnlySpan` 只读所有权拒绝）及基于 `ManagedLayout::fully_covered()` 的跨类型无填充位重解释与 `call_driver.cpp` 篡改守卫，全数清零 `BitCast requires ordinary value storage`（144 -> 0）。
+- **RuntimeType / Exception / Array 认证投影：** 在[运行时类型视图](../../src/prepare/runtime_type.cpp)与[服务目录](../../src/bcl/net10/service_catalog.cpp)中按 DESIGN-035 补齐 `060005a4`（`Exception::GetMessageFromNativeResources`）、`06000883`（`get_IsActualEnum`）、`06000884`（`get_IsActualInterface`）、`0600026c`（`Array::GetCorElementTypeOfElementType`，含 `callvirt` 精确操作数复核）、`0600026e`（`Array::IsValueOfElementType`）及 `GC::Allocate*` 的 `is_byref_like` 纵深防御；TEST-050 `MixedCases::ScalarProperty` 清除 `060005a4` 进至 `060039e8`（ADR-0032），`surface` 上 4 处目标位点全部归零。
+- **Win32 区域整数查询 PAL（`060034b5`）与 UCRT 符号清理：** 在[Windows 区域 PAL](../../src/pal/windows_locale.cpp)与[Windows 区域服务](../../src/bcl/net10/windows_locale_service.cpp)中通过只读托管前缀复制、白名单 `LCTYPE`（强制 `LOCALE_RETURN_NUMBER`）与显式循环/`reserve`+`push_back`（避免引入 UCRT `wmemchr`/`wmemset` 公开 C 符号）落地 `CultureData::GetLocaleInfoExInt`，320/320 实测匹配 Win32 `GetLocaleInfoEx`，TEST-050 `G3`/`G4` 清除 `060034b5`。
+- **无符号位运算/取余范围事实、RVA 字节表上界、`SpanLength`、`FactKind::Type` 与推测实例化保护：** 在[流事实](../../src/il/facts.cpp)与[字段事实](../../src/prepare/field_facts.cpp)中新增 `ShrUn`/`And`/`Xor`/`Or`/`RemUn`/`DivUn` `BelowUnsigned` 折叠、不可变 RVA `ReadOnlySpan<byte>` 字节表上界、`SpanLength` 从 RVA 跨度与 `LocalAlloc` 传播、`FactKind::Type` `IsInstance` 折叠、安全的 `String::get_Chars` 正/反向边界循环推理，并以 `NormalFields::spec_table` 封装推测性 `table_.bind_*` 使深度上限回落为 `Unproven{}`（避免 `fold_call` 逃逸 `il_offset == UINT32_MAX`，`verify_countdown.ps1` 双配通过并补入 `framework_facts_test.cpp` 回归用例）。
+- **CoreLib 缓冲、枚举装箱与概率字符搜索服务：** 在[数组视图](../../src/bcl/net10/array_view.cpp)、[只读字节](../../src/bcl/net10/readonly_bytes.h)与[受管服务](../../src/bcl/net10/managed_services.cpp)中新增 `RuntimeHelpers::GetElementSize`（`06008116`）、`Buffer::{BlockCopy,GetByte,SetByte}`、`Service::BoxValue`（认证 `06008124` 支撑 `06000535` `Enum::ToObject`）与非分配有界 `Service::ProbabilisticCharSearch`（256 位栈 Bloom 过滤 + 精确 UTF-16 确认，清零 `060019b7`/`060019c3` `String::{IndexOfAny,LastIndexOfAny}`）。
+- **Pass-1 签名检查期 ECMA-335 非托管指针修正与测试夹具同步：** 在[转移规则](../../src/il/transfer.cpp)与[验证器](../../src/il/verify.cpp)中修正 `checking_signatures == true` 阶段对死分支未托管指针的误报 `BadImage`，清零 `Incompatible evaluation stack kinds`（26 -> 0）；同步将 [ProofCases.cs](../../tests/kernel/ir/ProofCases.cs) 的不可用哨兵由现已实现的 `Math.Cos` 改为调用用户 `InternalCall` 助手的 `Floating`（`verify_closure.ps1` 双配通过），并在 [trace.cpp](../../tests/kernel/surface/trace.cpp) 中修正 `FieldSpanData`/`InitializeArrayData` 的字段属主核验。
+
+### 同源 `final8` 全阶段验证实测结果（Debug 与 Release 一致，零回退）
+
+| 校验项 | 结果（同源 `final8` SDK，Debug == Release） |
+| --- | --- |
+| 主构建 CTest、头依赖与归档符号 | 两配置各 **97/97 PASS**（Release `6.41s`，新增 `#92 kernel.local_alloc_plan`、`#96 kernel.bit_cast_identity`），`audit_headers(..., aot_tool=True)` 各 **106 个生产单元**精确传递依赖通过，`audit_archive` 各 **104 个 x64 生产对象、公开 C ABI 仅 `ncr_query`** |
+| 隔离安装 `verify_install.py --toolchain msvc --aot-tool` | **退出 0**：隔离两配置各 **97/97 PASS**，归档 **104 个 x64 生产对象**，公开 C ABI 仅 `ncr_query`，R5（11 项夹具驱动）/Windows 区域 PAL/集合/填充/AOT 生成与 **76 项**静态证明篡改及 8 项依赖负控全部通过 |
+| 默认 R5 联验 `installed.py` + `--verify` + `test_installed.py` | 采集退出 `3`、只读复算退出 `3`、6 项负控退出 `0`；每配 Fill `72/90`、All `6/6`、Assignment `16/20`，合计 **188/232**，44 条首拒全部指向 `060039e8 IL_0000`（ADR-0032） |
+| 附加联验 `extensions.py` | 退出 `1`；参数两配各 **320/320**；`index` 与 `snapshot` 两配各 **4 match**、`26 prepare_rejected`、`4 observation_failed`；`index` 两配全部 60 条非匹配失败令牌 **100% 指向 `060039e8`** |
+| `refcheck`（`--rebuild` 与 `--original`） | `test_run.py` **5/5 PASS**；原件与重建两配均 `capture=0, verify=0, require_all=3`：**37 match、8 exception、5 missing、7/7 warm**（`Dict` 保持 `110001e8`） |
+| `verify_countdown` / `verify_closure` / `NullableBorrows` / `RefFields` / `byref_errors` / `borrow_queries` / EH / 克隆 / AOT 借用 / 只读签名 / 固定计数 | 两配置全部 **100% PASS**（含 `verify_countdown.ps1` 原子深度拒检、`verify_closure.ps1` 全部 7 项私有驱动与新 `ProofCases.cs`、`byref_errors` 各 600 C11 + 2,400 内部调用、`NullableBorrows` 四组合各 40/40、`RefFields` 各 9/9、`borrow_queries` 各 8/8） |
+| 独立只读声音审计与对抗套（`@borrow-audit`） | 8/8 Wave 5 项 + `#313` 清理 + `#331` `spec_table` 修复 **100% SOUND**；4 配置 Wave 5 对抗/篡改/PAL 套 **520/520 PASS（0 失败）** |
+| TEST-050 真实 C# 矩阵（同 `final8` SDK，对比 `final5`/`final2`/A16） | `trio` 与 `five` 两配一致（`parity=true`，零回退）：**1,042/1,436 match**、**394 拒绝**、**84/84 controls**。较 `final5`：`trio` 再前移 **20 条**，`five` 再前移 **30 条**（`MixedCases::ScalarProperty` 10 条清除 `060005a4` -> `060039e8`；`G3`/`G4` 20 条连过 `060034b5` 与 `0600058a IL_0006 localloc` -> `0600058a IL_0049` `Environment::GetEnvironmentVariableCore` -> `Marshal::GetLastPInvokeError`）。`five` 余下 394 条中 **344 条（87.3%）为 ADR-0032**，常规 CLI/IL/BCL 阻塞清零，仅余 2 处真实 OS/平台边界共 50 条（`30` `0600402e` `Lock::TryEnterSlow` + `20` `0600058a IL_0049`） |
+| R8 `surface` 实测（同 `final8` SDK，Release == Debug 零差异） | **`--extra`：`1,526/2,142 MATCH`（较 `final5` `+78`，较 `final2` `+222`，较历史 R8 `+642`），`601` `direct_all_match`（`+31`）**，仅余 `102` 条非 ADR-0032；**`--numeric`：`1,797/3,180 MATCH`（较 `final5` `+48`，较 `final2` `+572`），`471` `direct_all_match`（`+8`）**；**合并 `combine.py`：`3,323/5,322 MATCH`（较 `final5` `+126`，较 `final2` `+794`），`1,072` `direct_all_match`（`+39` vs `final5`，`+219` vs `final2`）**，余下 1,999 条拒绝中 **1,418 条（70.9%）为 ADR-0032**，非 ADR-0032 降至 `581` 条；Wave 5 全部目标阻塞位点归零 |
+| R6 / R7 / R8 / Wasm32 / `release_sdk` 全量 `final8` 复验 | **x64 R6 100% 通过：** `verify_segments`、`verify`、`verify_package`、`static/verify`（76 变异）、`mixed/verify`、`static/verify_borrows`、`static/shapes`（36/36）、`compat/{verify,relink}`（20/20 + Wasm32 布局）、`cost`（`BM-101 137.476 ns/op`，`BM-102 157.950 us`，`BM-103 4.848/10.577 us`，14 项拒检 OK）、`coverage/il`（218/219 执行，0 晚拒，11/40 变异拒绝）。**Wasm32 100% 通过：** Emscripten 3.1.56 `-Wall -Wextra -Werror` 零告警，`verify_wasm_objects`、`verify_wasm`（基础 + `--aot-tool` + `--negative-fx`）、`verify_wasm_graph`（102 单元 / 102 对象 / 仅 `ncr_query`）、`verify_target_layout`（D+R）、`verify_timer_wasm`（Node + Chrome）全通过。**x64 R7 100% 通过：** 14/14 套件（`verify_cooperative_aot`、`verify_thread_static` 17/17、`drain`、`termination`、`vm/lifetime`、`verify_deferred`）+ 19/19 GC/线程/终结 CTest 双配通过。**R8 与发行包 100% 通过：** `release_sdk`（`build --aot-tool` + `verify` + `test_release_sdk.py` 9/9 + 私有符号化）及在同基线 `final7` 扫过的全套独立 R8/BCL/类型/VM/打包回归（`integers` 14,352、`numeric` 4,292、`tanh` 36、`value_binding`、`pack --stage R8 --aot-tool` 17/17、`product` 6/6、`tail` 40/40、`host_values` 14/14、`boxing` 210/210 + 310/310、`narrow` 696、`variance` 20/20、18 项 BCL/委托/VM 与 12 项类型脚本 + 5 项离线验证器）全部零回退通过 |
+
+*附注：* 保留工作区既有的未跟踪文件 `src/interp/内部 header.h` 未作删除。
+
+## 2026-12-30 Wave 4 / 4B 通用能力扩面与 `surface` / TEST-050 复验（final5）
+
+Windows x64 工作树作者自检与隔离复跑，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final5` 构建、安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，并独立执行 `verify_install.py --toolchain msvc --aot-tool`。TASK-071、TASK-077 至 TASK-080 保持 ACTIVE（未获独立接手，ADR-0032 仍为提案，默认 R5 保留 44/232 条 `060039e8` 终结/ETW 拒绝；另记录一处 Wasm32 Emscripten 单文件告警待下一波修复）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json` | `255a14aeb86235d443519dd537075c2729b40e7c50cb0c46879b7fdf8c97c287` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `7ce380fd876f11d595dc4f3c949915f25bbd1f786fb62704300d3fc38e8e018e` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `caea4acb6729657267de0efe212233a5054c1caae8521f65abec0dee74e69618` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `c1cd8ae4562093672c7da7b4d51b980c4d92f17302ec343698e772e1d54d8840` / `c117e525fc7b59155c4173c8a4b298ae7749f6958379b0e872554c427a918108` |
+| 默认联验 `installed-joint/installed.json` | `71ce0a1875a1f85a5e3f46652af23f1a13aab877108e9b7b7216638c8df4f6c2` |
+| 默认联验 `installed-joint/obs/rows.csv` | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json` | `55505672fb12a408f5f20e7f60c9f86a78ac053033bb2ccd7f9588374fe6cbf6` |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff-final4` / `trio-diff-a16` | `dbc9576c4d5916ec6a6d41d82f519608f257afa9dd44609b659b0e3843039495` / `7845d06a8fdf7750aefb2aaa0d8ad669bc2d675181f64a4af2c2e9921e954d50` / `31cc308442ae3bd0bdd3262bba60aaa70d6ec42ce0507e6257832c3fc27d0e41` |
+| TEST-050 `five/summary.json` / `five-diff-final4` / `five-diff-a16` | `73392c26484abbdce02500d0bfd1d42887ef439c40253893027edfa4c5d613bb` / `1addbb483c95267fcde71bee2256561847def3ea2fa67bc90f2ec8b24941cf93` / `62d6a8e66c78e0ef722990aba961c4ff4d908d9ae3309f16c74f1726c121750a` |
+| `surface` `--extra` Release / Debug `summary.json` | `8b90c5275b3c33c519e06fea5e33b8a2f35064034d04d74dc8f7af9b6b34cf44` / `86af1d21238af5670ae53b05495c20736b3d071ad701f9282913c513d86865dc` |
+| `surface` `--numeric` Release / Debug `summary.json` | `f22ec211d39b622586dc7035f0e5be7905566d30f615b550c9cdbfc4156968db` / `c759e8e9901bf74dd976231a378c7f8771d6a52402347fde233bc2d2ab3162c8` |
+| `surface` `combine-{Release,Debug}.json` | `3dd0b038447b36158079fc0e4cc9077fa1c110c6248c2aa623d63aa6d9adba70` / `c504f97b66331353f2e65daadb91806e9c4c9279ff8714e973fc6046a2b6bfa2` |
+
+### Wave 4 / 4B 通用能力增量（8 项全数通过独立声音审计与 440/440 对抗测试）
+
+- **跨调用 `ReadOnlySpan<T>` 借用返回传播与只读 `MemoryMarshal::GetReference<T>` 消费证明：** 在[受管借用校验](../../src/il/borrow.cpp)、[跨度返回](../../src/bcl/net10/span_return.cpp)、[只读字节](../../src/bcl/net10/readonly_bytes.h)、[混调清单](../../src/aot/mixed_manifest.cpp)及[空地址复核](../../src/prepare/null_borrows.cpp)中支持跨调用 `ReadOnlySpan<T>`/`MemoryMarshal::AsBytes<T>` 值返回借用传播、CoreLib 私有只读引用获取器（128 槽有界前向 CFG 污点证明拒绝一切写/逃逸/间接调用/链式传播）与有符号 `Service::AddBytesNativeInt`；TEST-050 `G3`/`G4` 清除 `06001ae7`（前移至 `060034b5` `CultureData::GetLocaleInfoExInt`），同步解锁 `BitOperations::TrailingZeroCount`、`Char::Is*`、`CharUnicodeInfo` 等。
+- **认证 CoreLib `GC::AllocateUninitializedArray` / `GC::AllocateArray`（`06000615`/`06000607`）：** [运行时类型视图](../../src/prepare/runtime_type.cpp)与[调用驱动](../../src/runtime/call_driver.cpp)按 DESIGN-035 §6.5 在不暴露 `RuntimeTypeHandle::ToIntPtr` 或原生指针的前提下投影非固定 1D 向量分配（`pinned: true` 与直接 `ToIntPtr` 保持拒绝）；TEST-050 `MixedCases::ScalarProperty` 清除 `06000615`（前移至 `060005a4` `Exception::GetMessageFromNativeResources`）。
+- **固定字符串 `finally`-only EH 支持：** [固定字符串视图](../../src/prepare/pinned_string.cpp)支持 `String::GetNonRandomizedHashCodeOrdinalIgnoreCase` 等仅含 `finally` 块且仅清零固定槽的受保护区间，配合下文只读 `initonly` `ldflda` 使 `refcheck` `Dict` 连过 `110001e6` 与 `0600a4bd` 进至 `110001e8`。
+- **ECMA-335 接口与泛型 `Family` 访问、死块 `conv.u`/`0x0f` 与通用只读 `initonly` `ldflda`：** 在[受管计划器](../../src/prepare/managed_plan.cpp)与[验证器](../../src/il/verify.cpp)中补齐接口/泛型/嵌套 `Family` 可见性（清除 `INumberBase::TryConvertTo*` 196 条 `surface` 调用）、仅在折叠死块接受 `ByRef` `conv.u`/`conv.i` 与 `0x0f` 签名描述（清除 `Math::BigMul` 136 条调用），并在[写入摘要](../../src/il/write_summary.h)、[受检 IR](../../src/ir/checked.h)与[槽编码](../../src/interp/slot_code.cpp)中支持 `initonly` 实例字段只读 `ldflda` 与基于闭合 IL 的 `WriteSummary::is_readonly(0)` 非变更值接收者（清除 `DateTimeOffset`/`DateOnly`/`TimeOnly`/`TimeSpan` 与 `OrdinalComparer::GetHashCode` `0600a4bd`；AOT 静态证明变异扩至 76 项）。
+- **CoreLib `System.Math`/`MathF` 叶子内建与有界 `BitConverter::To*`（`kernel.math_bitconverter`）：** 新增[数学内建分类](../../src/bcl/net10/math_services.h)与[确定性 IEEE-754 求值](../../src/bcl/net10/math_eval.h)（覆盖 52 个 `Math`/`MathF` 叶子内建，2,912 向量双配位级一致，拒绝裸指针 `ModF`/私有 `SinCos`），并在[只读视图](../../src/bcl/net10/read_view.h)与[调用驱动](../../src/runtime/call_driver.cpp)中为 CoreLib 均匀无填充结构（`Half`/`Int128`/`UInt128`）与紧邻 `ReadUnaligned` 的 `ldelema byte` 接入有界 `Service::ArrayByteSlice`；同步将测试夹具 [ConfigurationCases.cs](../../tests/kernel/bcl/ConfigurationCases.cs) 的不可用哨兵由现已实现的 `Math.Cos` 替换为永久受拒的用户 `[MethodImpl(MethodImplOptions.InternalCall)]`。
+- **通用无填充包结构 `Unsafe::As<From, To>` 与安全清零 `Unsafe::SkipInit<T>`：** [托管布局](../../src/types/managed_layout.cpp)新增纯递归区间并集 `fully_covered()`，[类型可赋值性](../../src/types/assignability.cpp)将 `is_byref_like` 与 `core_*_attributes` 改为 `const`-正确，[内联元素投影](../../src/bcl/net10/inline_element.h)与[受管服务](../../src/bcl/net10/managed_services.cpp)落地默认受拒的 `Service::ReinterpretValue`（等宽等对齐、无 GC 引用/借用、完全覆盖，运行时截窗复核）与安全清零的 `Service::SkipInit`，清零 `Decimal::AsMutable`、`DecCalc::VarDecMod` 与 `Unsafe::SkipInit` 阻塞。
+
+### 双配置构建、安装、联验与 R6/R7/R8 实测结果（final5）
+
+| 校验项 | 结果（Debug 与 Release 一致） |
+| --- | --- |
+| 主构建 CTest 与头依赖 | 两配置各 **95/95 PASS**（Release `5.98s`，新增 `#94 kernel.math_bitconverter`），`audit_headers(..., aot_tool=True)` 各 **105 个生产单元**精确传递依赖通过 |
+| 隔离安装 `verify_install.py --toolchain msvc --aot-tool` | **退出 0**：隔离两配置各 **95/95 PASS**，归档 **103 个 x64 生产对象**，公开 C ABI 仅 `ncr_query`，R5（11 项夹具驱动含 `configuration_facts` 与 `static_borrow`）/Windows 区域 PAL/集合/填充/AOT 生成与 **76 项**静态证明篡改及 8 项依赖负控全部通过 |
+| 默认 R5 联验 `installed.py` + `--verify` + `test_installed.py` | 采集退出 `3`、只读复算退出 `3`、6 项负控退出 `0`；每配 Fill `72/90`、All `6/6`、Assignment `16/20`，合计 **188/232**，44 条首拒全部指向 `060039e8 IL_0000`（ADR-0032） |
+| 附加联验 `extensions.py` | 退出 `1`；参数两配各 **320/320**；`index` 与 `snapshot` 两配各 **4 match**、`26 prepare_rejected`、`4 observation_failed`；`index` 两配全部 60 条非匹配失败令牌 **100% 指向 `060039e8`** |
+| `refcheck`（`--rebuild` 与 `--original`） | `test_run.py` **5/5 PASS**；原件与重建两配均 `capture=0, verify=0, require_all=3`：**37 match、8 exception、5 missing、7/7 warm**。`Dict` 连过 `110001e6` 与 `0600a4bd`，首拒前移至 `110001e8`，已在 [run.py](../../tests/kernel/bcl/refcheck/run.py) 同步并仍判 `missing` |
+| `NullableBorrows` / `RefFields` / `byref_errors` / `borrow_queries` / EH / 克隆 / AOT 借用 / 只读签名 / 固定计数 | 两配置全部 **100% PASS**（`byref_errors` 各 600 C11 + 2,400 内部调用 OK、`NullableBorrows` 四组合各 40/40、`RefFields` 各 9/9、`borrow_queries` 各 8/8、`readonly_signatures` 35/45 + 10 虚接口拒绝、`pinned_count` `4/2/0` & `5/3/0`） |
+| TEST-050 真实 C# 矩阵（同 `final5` SDK，对比 `final4`/`final2`/A16） | `trio` 与 `five` 两配一致（`parity=true`，零回退）：**1,042/1,436 match**、**394 拒绝**、**84/84 controls**。较 `final4`：`trio` 前移 **20 条**，`five` 前移 **30 条**（`G3`/`G4` 20 条清除 `06001ae7` -> `060034b5`；`MixedCases::ScalarProperty` 10 条清除 `06000615` -> `060005a4`）。余下 394 条中 **334 条（84.8%）为 ADR-0032**，仅余 3 处非 ADR-0032 位点共 60 条（`30` `0600402e`、`20` `060034b5`、`10` `060005a4`） |
+| R8 `surface` 实测（同 `final5` SDK，Release == Debug 零差异） | **`--extra`：`1,448/2,142 MATCH`（较 `final2` `+144`，较历史 R8 `+564`），`570` `direct_all_match`（`+44`）**；**`--numeric`：`1,749/3,180 MATCH`（较 `final2` `+524`），`463` `direct_all_match`（`+136`）**；**合并 `combine.py`：`3,197/5,322 MATCH`（较 `final2` `+668`），`1,033` `direct_all_match`（`+180`）**，余下 2,125 条拒绝中 **1,476 条（69.5%）为 ADR-0032**，非 ADR-0032 仅余 649 条（较 `final2` 2,103 条压降 69%） |
+| R6 与 R7 `final5` 回归复验 | **x64 R6 全部通过：** `aot/verify_package`、`static/verify`（76 变异）、`mixed/verify`、`static/verify_borrows`、`static/shapes`（36/36）、`compat/{verify,relink}`（20/20）、`cost`（`BM-101 138.678 ns/op`，`BM-102 162.150 us`）、`coverage/il`（218/219 执行，0 晚拒）。**x64 R7 全部通过：** 14/14 套件（含 `verify_cooperative_aot`、`verify_thread_static`、`drain`、`termination`、`vm/lifetime`、`verify_deferred`）与 16/16 GC/线程 CTest 零回退。**Wasm32 已知单文件阻塞：** Emscripten 3.1.56 `-Werror,-Wmissing-field-initializers` 在 `src/prepare/pinned_string.cpp` 的 `AbsVal::scale_origins` 处报错（其余 102/103 单元及 `verify_wasm_objects` 编译通过），将在下一波首项修复并重跑 `verify_wasm` / `verify_timer_wasm` / `verify_target_layout` |
+
+*附注：* 保留工作区既有的未跟踪文件 `src/interp/内部 header.h` 未作删除。
+
+## 2026-12-30 R5 非 ADR-0032 缺口收口与 R6/R7/R8 回归复验（final4）
+
+Windows x64 工作树作者自检与隔离复跑，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final4` 构建、安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，并独立执行 `verify_install.py --toolchain msvc --aot-tool`。TASK-071、TASK-077 至 TASK-080 保持 ACTIVE（未获独立接手，ADR-0032 仍为提案，默认 R5 保留 44/232 条 `060039e8` 终结/ETW 拒绝）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json` | `e2423351bef45e1c45b858edb478b1322a8fbc05ea4ac0ccb438557b5c493ed9` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `0cb54719cb7a08b7fe64622b4d44f781d3503b728cc77dd8bdad551f350cf08e` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `9d3eeb98bcb25a52be3b0c13afa78448ceb1503cfcf75c854d8efae4952646aa` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `bda4743a2c9722cb50c6267bf7ffd17fbd197194177ca1384d12f9b93d3468a5` / `d363840a2908ad36bb9bcd0ca36357cf9b5987875efc857057e793704eabc40c` |
+| 默认联验 `installed-joint/installed.json` | `6e390275064d71bb5364d0e60c48532a73d5e011599ce81c3e079abc8b2021b1` |
+| 默认联验 `installed-joint/obs/rows.csv` | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json` | `5158b2815794eb6c88ab752f819c1c18c2005b9d45e50137bd6272cd2f52ca03` |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff-final2` / `trio-diff-a16` | `79c08dc2134e0638c0afd29bf345cf8e3427f80927c2ea64ebd13a203fa37322` / `b5f1b81c35f44554fa217f5f9c26889c1e96116b05c9767631861c7835f1df5f` / `ea5e2a815d2d4921989f89ae50b82b8dcc9b3e69d052770f82db65ea0897da78` |
+| TEST-050 `five/summary.json` / `five-diff-final2` / `five-diff-a16` | `f73d81f8df54ef8974710a9f3e014959dc439dbd3cb26a9e9fd8d12fc29be7e2` / `940b88c810681b0cf0257ced98ce496149c864ad172ede011c4b54f152f7f9e9` / `9c1b116fa723b446e704ebd3701ffd967a5f07b081aebaaf77efeab3bae50c88` |
+
+### 非 ADR-0032 通用能力增量
+
+- **原版数组初始化、C# 14 RVA 只读跨度与单字符构串：** 在[跨度字段投影](../../src/bcl/net10/field_span.cpp)、[字符串构造证明](../../src/bcl/net10/string_constructor.cpp)与[受管借用校验](../../src/il/borrow.cpp)中接入 `RuntimeHelpers::InitializeArray`（`060080f9`，保留真实帧、`BitConverter::IsLittleEndian` 初始化触发及原版 `SpanHelpers::Memmove` 执行）、C# 14 `params ReadOnlySpan<T>` `ldsflda <HasFieldRVA>; ldc.i4; newobj ReadOnlySpan<T>(void*, int)`（严格认证 `TypeSpec` 元素类型、`ReadOnlySpan<T>` 只读视图、`root.slot < site.source` 及独立 `readonly_static_field` 字段借用回调，避免 `FieldId` 落入 `MethodId` 分类）以及 `String::CreateFromChar` `StoreField` 受控写入；TEST-050 `CSharp14Matrix::NullCondArraysAndExceptions` 实际全量匹配（+10）。
+- **C# 14 `allows ref struct` 空检查：** 按 ECMA-335 增补规范在[验证器](../../src/il/verify.cpp)与[转移规则](../../src/il/transfer.cpp)中通过 `il::ManagedInput::is_byref_like` 仅放行同基本块紧邻 `brfalse`/`brtrue` 的 `box <byref-like>`（降为 `Op::Nop` + 已证常量分支，不产生任何装箱对象或 `ManagedOp::Box` 位点，保持 `unbox`/`unbox.any`/`TypedReference` 等拒绝不变），清除 `G3_AllowsRefStructUsingAndNested` 的 `06000040 IL_0025` 阻塞。
+- **`SpanHelpers::IndexOf`、`Span<T>::ToString` 与 `Op::AddNativeI32`：** 在[只读视图](../../src/bcl/net10/read_view.h)、[只读字节](../../src/bcl/net10/readonly_bytes.h)、[类型查询](../../src/bcl/net10/type_queries.cpp)与[字段事实](../../src/prepare/field_facts.cpp)中支持 CoreLib 非扩宽只读原语 `Unsafe.As`（运行时强制 `.read_only()`）、`MemoryExtensions` 搜索、`table_backed` `Type::op_Equality` 折叠、无条件目标精确 `sizeof !!T`、`X86IsSupported`/`VectorAcceleration` 零参静态折叠以及跨解释/AOT 后端的 `Op::AddNativeI32`（`kernel.span_search` CTest 覆盖）；`error_behavior` 全部 `COPY_*` 清除 `06001e8a`/`060019b3`，TEST-050 `G5_LockExceptionParity` 清除 `06001eae`。
+- **`RuntimeAssembly::get_FullName` 与类字段 `ldflda` 非空传播：** [运行时类型视图](../../src/prepare/runtime_type.cpp)认证 `060085d8`（纯 C++17 `.NET 10.0.14` 逐字一致格式器含 `EscapeString` 与 SHA-1 `PublicKeyToken`，保留 `m_fullname` 托管缓存与 `Interlocked::CompareExchange<string>`），配合 `verify.cpp:845` 类字段 `ldflda` `FactKind::NonNull` 与 `AtomicReferenceView` 非空传播；`error_behavior` 中 `06000850`、`060085d8`、`06001e8a`、`060019b3` 全部归零，余下 60 条非匹配观测全部止于 `060039e8`。
+- **有界 `PINNED(BYREF(char))` 字符串固定视图：** 新增[固定字符串视图](../../src/prepare/pinned_string.cpp)（`kernel.pinned_string` CTest），在不改变 `table.locals()`（`pinned_count/verify.ps1` 保持全过）且不暴露原始指针的前提下，以按 IL 偏移限定的 `AddressNull`/`AddressCast`/`AddressScale`/`AddressAdd`/`AddressSub`、`StringTerminatedView`（含末尾 UTF-16 NUL 的只读视图，返回校验仍限 `count * 2`）、`Call StringFill` 与 `CopyBlockUnaligned` 覆盖只读用户/CoreLib `fixed (char* p = s)`、新串写入及 CoreLib 静态原语指针辅助方法。`refcheck` 的 `Dict` 越过 `110001e4`（`String::GetNonRandomizedHashCode`）进至 `110001e6`（`String::GetNonRandomizedHashCodeOrdinalIgnoreCase`，`eh=1`），TEST-050 `G3`/`G4` 越过 `1100034a` 进至 `06001ae7`。全部 5 项增量经独立只读审计通过 376/376 对抗、篡改与 IL 修补用例。
+
+### 双配置构建、安装与联验结果（final4）
+
+| 校验项 | 结果（Debug 与 Release 一致） |
+| --- | --- |
+| 主构建 CTest 与头依赖 | 两配置各 **94/94 PASS**（Release `4.85s`，新增 `kernel.pinned_string` 与 `kernel.span_search`），`audit_headers(..., aot_tool=True)` 各 **105 个生产单元**精确传递依赖通过 |
+| 隔离安装 `verify_install.py --toolchain msvc --aot-tool` | **退出 0**：隔离两配置各 **94/94 PASS**，归档 **103 个 x64 生产对象**，公开 C ABI 仅 `ncr_query`，R5（含 `static_borrow`）/区域/集合/填充/AOT 生成与 74 项静态证明篡改及 8 项依赖负控全部通过 |
+| 默认 R5 联验 `installed.py` + `--verify` + `test_installed.py` | 采集退出 `3`、只读复算退出 `3`、6 项负控退出 `0`；每配 Fill `72/90`、All `6/6`、Assignment `16/20`，合计 **188/232**，44 条首拒全部指向 `060039e8 IL_0000`（ADR-0032） |
+| 附加联验 `extensions.py` | 退出 `1`；参数两配各 **320/320**；`index` 与 `snapshot` 两配各 **4 match**、`26 prepare_rejected`、`4 observation_failed`；`index` 两配全部 60 条非匹配失败令牌 **100% 指向 `060039e8`**（`06000850`/`060085d8`/`06001e8a`/`060019b3` 均为 `0`） |
+| `refcheck`（`--rebuild` 与 `--original`） | `test_run.py` **5/5 PASS**；原件与重建两配均 `capture=0, verify=0, require_all=3`：**37 match、8 exception、5 missing、7/7 warm**。`Dict` 清除 `110001e4`，当前首拒前移至 `110001e6`（`String::GetNonRandomizedHashCodeOrdinalIgnoreCase`），已在 [run.py](../../tests/kernel/bcl/refcheck/run.py) 同步并仍判 `missing` |
+| `NullableBorrows` / `RefFields` / `byref_errors` / `borrow_queries` | 四组合 `NullableBorrows` 各 **40/40 PASS**；`RefFields` 各 **9/9 PASS**；`byref_errors` 两配各 **600 C11 + 2,400 内部调用 OK**；`borrow_queries` 两配各 **8/8 PASS** |
+| `readonly_signatures` / `pinned_count` / EH / 克隆 / AOT 借用 | 两配置 [readonly_signatures/run.ps1](../../tests/kernel/types/readonly_signatures/run.ps1)（**35/45 C ABI 匹配** + 10 虚接口阶段 8 保守拒绝）、[pinned_count/verify.ps1](../../tests/kernel/types/pinned_count/verify.ps1)（`Scalar 4/2/0`、`Aggregate 5/3/0`）、`verify_required`、`eh_initialization`、`verify_eh`、`verify_clone` 及 [verify_borrows.ps1](../../tests/kernel/static/verify_borrows.ps1) 均 **100% PASS** |
+| TEST-050 真实 C# 矩阵（同 `final4` SDK，与 `final2` 及 A16 对比） | `trio` 与 `five` 两配一致（`parity=true`，零回退）：均提升至 **1,042/1,436 match（+10 新增全匹配）**、**394 拒绝**、**84/84 controls**。较 `final2`：`trio` 变化 50 条（`+10 new_match`、`40 moved`），`five` 变化 **80 条**（`+10 new_match`、`70 moved`）；较 A16：`five` 累计变化 **128 条**（`+10 new_match`、`118 moved`）。`five` 余下 394 条中 **334 条（84.8%）为 ADR-0032**（`324` `060039e8` + `10` `WeakReference::.ctor`），仅余 3 处非 ADR-0032 位点共 60 条（`30` `0600402e` `Lock::TryEnterSlow`、`20` `06001ae7` `Number::GetTwoDigitsBytesRef`、`10` `06000615` `GC::AllocateUninitializedArray` QCall） |
+
+### R6 / R7 / R8 回归专项复验
+
+下列跨阶段回归在同一工作树 `final2` 基线上双配置复跑完成（`tail/run.py` 与 `surface/clients.py` 已对齐 `call_driver_test.cpp` 与 Debug STL 宏，并在双配置验证通过；后续结案仍需在最终发布候选上整套重采）：
+
+- **R6 静态包、Wasm32、兼容性、成本与 IL 覆盖：** `compat/{verify,relink}`、`cost`、`coverage/il/{measure,managed}`（**218/219** IL 编码实际执行）及 `targets/verify_{wasm_objects,wasm,wasm_graph,target_layout}` 共 **10/10 套件全部通过，零回退**；另在 `final4` 中通过 `verify_segments.ps1`（`/Od` 与 `/O2`，含 `Op::AddNativeI32` `ncr_mixed_19`）与 `slot_code` 地址编码校验。
+- **R7 协作暂停、异步定时器与 Wasm32：** `verify_cooperative_aot`、`verify_timer_wasm`（Node + Chrome）、`verify_thread_static`、`drain`、`termination`、`vm/lifetime`、`verify_deferred`、`cooperative_initializer` 与 16 项 GC/线程 CTest **100% 通过，零回退**。
+- **R8 宿主值、表面、装箱、尾调用、数值、方差与发布打包：** 全部 **11/11 套件组 Debug 与 Release 双通过**——`host_values`（14/14）、`surface` `--extra`（**1,304/2,142 MATCH**，较历史 R8 884 净增 +420，`recheck.py` 两配等价）与 `--numeric`（1,225/3,180，`combine.py` 2,529/5,322 MATCH、1,779 selected）、`boxing`（210/210）、`boxing/nullable`（310/310）、`tail`（**40/40**，18 参照，12 变异拒绝）、`integers`（14,352/14,352）与 `narrow`（696）、`numeric` + `tanh`（4,292 + 36）、`variance -AllowFinalizerGap`（20/20 非终结匹配）、`value_binding` 及 `release/test_{check,review,pack,product,release_sdk}.py`（含 `pack.py --stage R8 --aot-tool` 17/17 与 `release_sdk.py` 9/9）。
+
+*附注：* 保留工作区既有的未跟踪文件 `src/interp/内部 header.h` 未作删除。
+
+## 2026-12-30 R5 通用能力深化与安全加固（final2）
+
+Windows x64 工作树作者自检与隔离复跑，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，默认配置，未改变 EventSource、资源键或系统文化。按[双配构建与联验实施单](../tasks/077-r5-closure.md)在 `E:/nova-sw-integrator/final2` 构建、安装带 Calls、AOT 工具与 MSVC 依赖记录的双配置 SDK，并独立执行 `verify_install.py --toolchain msvc --aot-tool`。TASK-071、TASK-077 至 TASK-080 保持 ACTIVE（未获独立接手，默认 R5 仍保留 44/232 条 `060039e8` 终结/ETW 拒绝）。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| 安装联验两份源码清单 `source-{Debug,Release}.json` | `7e1b333df91b759a1f962c5b7da2c31b0982e90b6cd1545d1108febbdf6e9efc` |
+| Debug 安装库 `sdk-Debug/lib/novaclr.lib` | `dd6b59e44aea75100cc3fb460aa875017d82042480b0cc029652d64e0d15ceeb` |
+| Release 安装库 `sdk-Release/lib/novaclr.lib` | `dc270937bee948bd8c12b12df5da88cd3e68e663856b35ee5b089a3f2b3eb304` |
+| 安装公开头 `include/novaclr/api.h` | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| Debug / Release 离线工具 `ncr_aot.exe` | `34881a7b3e05a6bb3b07ed2acffb5aa1e199eba0ff52d0795b9be4d15f7b46bd` / `ca8239d990eb78ffb58a4c71774a71f72aab56dfc4af7155fc36cc4dc8ea3800` |
+| 默认联验 `installed-joint/installed.json` | `5b882f20ebf9a8712555fae00e8255b6c753cfdae22cffe48cea46ec4070e5b8` |
+| 默认联验 `installed-joint/obs/rows.csv` | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 附加联验 `extra/extensions.json` | `93484f0cbdf9d11a766261b54f3ca98533297bdd60d96eb57266b1b644964b2d` |
+| NullableBorrows 优化开 / 关 `Novel.dll` | `f705350e2d38e042d4af7c98107919697e388aef6b03c5c5e601e121cf3d893b` / `740d266c131ea3960273a7e0367e3038bf5aad64e6a890ea53a499355342257c` |
+| TwinUse 优化开 / 关 `TwinUse.dll` | `4f25459c0f5936daa8affbdde846c8ed9199c188d00fa97c592fd7997616a708` / `ce8fccae8b3c67ee9847b1def26e99f169fbcb40ee4d540da816aa41e6181822` |
+| TEST-050 `trio/summary.json` / `trio-diff/transition.json` | `f429d0b0e9628d78e8f0eec13bd6f24cb77b87d9dcc49b981bb1ef36e29ef315` / `6a3182d1c3c14d4cf5fafb5f341e5c245868df71c06944b2f1e2b4537587ef00` |
+| TEST-050 `five/summary.json` / `five-diff/transition.json` | `ad275894beb5d5843e6f3704c37e806c136d1eb0148a59416b80bb5c9c594113` / `82f13b547fb597087fac8be84ad38ab5188d9529274192a7e7b42713e446425b` |
+
+### 通用能力深化与旧特判退役
+
+- **移除两份旧特判头：** 退役并删除 `src/bcl/net10/array_bounds.h`（由[区间与关系界](../../src/il/facts.cpp)及[纯 IL 调用折叠](../../src/prepare/field_facts.cpp)通用替代）与 `src/bcl/net10/receiver_initialization.h`（由[闭合写入摘要](../../src/il/write_summary.cpp)与[双层逻辑赋值守卫](../../src/il/verify.cpp)通用覆盖，含 `ResourceLocator`、`ValueStringBuilder` 等带填充或按引用结构体构造器；两层守卫防止 `ldloc; stloc` 提权、嵌套填充读取及经由 `BitCast`/`CopyBlock`/`ReinterpretByRef`/`WriteUnaligned` 等原生字节操作泄漏未证明填充字节，超 64 层闭合检查保守拒绝）。
+- **跨调用虚接收者与受限类型边界：** [分派闭包](../../src/prepare/dispatch_plan.cpp)接入 `ManagedHeap::known_receivers()` 与 `DispatchPlan::supports_receivers()`，并泛化多目标泛型工厂激活（`EqualityComparer<string>`、`HashHelpers::get_Primes` RVA `CreateSpan<T>`、`Math.Sqrt`）。[运行时类型视图](../../src/prepare/runtime_type.cpp)认证 `RuntimeType::get_Cache`（`06000850`）与 `RuntimeTypeHandle::ConstructName`（`06000749`），在保留原始 IL 与受管根的同时隔离私有本地字段；`error_behavior` 全部 68 组中 `06000850` 首拒归零。
+- **元数据、布局与 BCL 服务边界：** 扩展 `Vector256<T>`/`Vector512<T>` 定宽向量、`Explicit` 含引用结构体步长对齐、嵌套 `ExportedType` 环校验、`modreq(IsExternalInit)` 与严格 `modopt` 过滤；补齐 B5 `MethodTable` 私有偏移与额外消费者负控；新增多播委托相等/移除、`MemoryMarshal.Read`/`Write`/`TryWrite`、`MemoryExtensions.AsSpan<T>(T[], int)`；新增纯元数据层[生命周期服务清单](../../src/bcl/net10/lifetime_services.cpp)（22 项原语均默认未授权）。
+- **TASK-078 `ldflda`、空地址与混调一致性：** 覆盖可空结构体 `ldflda` 投影、直接静态借用返回、`TwinUse` 跨映像同名字段与枚举字段一致复核；修复冷块借用依赖残留（`ColdBorrowCall`）、用户 `ref struct` 默认空字段以及非 CoreLib 直接或经委托调用单块无界 `MemoryMarshal.GetReference<T>(Span<T>)` 的阶段 8 拦截（`SpanGetRefDelegateAreSame` 两配均 `status=8 stage=8 effects=0 steps=0`）。[混调清单](../../src/aot/mixed_manifest.cpp)新增 `0x4e434231`（`NCB1`）证明段覆盖 `field_references` 与 `borrow_calls`。
+- **TASK-080 内部终结与弱引用（ADR-0032 仍为提案）：** 在 `PreciseHeap`、`LayoutTable`、`ManagedHeap`、`CallDriver`、`CooperativeDriver` 内部完成显式挂接的终结工作线程、代次排空、抑制/重登记、短/长/依赖弱句柄与异常封域测试（`kernel.managed_driver` 8 组端到端套件通过）；默认配置严格维持终结类与平台事件源拒绝。
+
+### 双配置构建、安装与联验结果
+
+| 校验项 | 结果（Debug 与 Release 一致） |
+| --- | --- |
+| 主构建 CTest 与头依赖 | 两配置各 **92/92 PASS**（Release `4.69s`），`audit_headers(..., aot_tool=True)` 各 **104 个生产单元**精确传递依赖通过 |
+| 隔离安装 `verify_install.py --toolchain msvc --aot-tool` | **退出 0**：隔离两配置各 **92/92 PASS**，归档 **102 个 x64 生产对象**，公开 C ABI 仅 `ncr_query`，R5/区域/集合/填充/AOT 生成与 74 项静态证明篡改及 8 项依赖负控全部通过 |
+| 默认 R5 联验 `installed.py` + `--verify` + `test_installed.py` | 采集退出 `3`、只读复算退出 `3`、6 项负控退出 `0`；每配 Fill `72/90`、All `6/6`、Assignment `16/20`，合计 **188/232**，44 条首拒全部指向 `060039e8 IL_0000`（`ArrayPoolEventSource::.cctor` 终结/ETW 依赖） |
+| 附加联验 `extensions.py` | 退出 `1`；参数两配各 **320/320**；`index` 与 `snapshot` 均由 `0`/`4` 提升至两配各 **4 match**（`CUSTOM`/`CUSTOM_CAST` 全匹配，+4）、`26 prepare_rejected`、`4 observation_failed`（`COVARIANT`/`PARTIAL` 越过虚分派与 `06000850` 进至 `060085d8`；`COPY_*` 越过 `06000850` 进至 `06001e8a`） |
+| `refcheck`（`--rebuild` 与 `--original`） | `test_run.py` **5/5 PASS**；原件与重建两配均 `capture=0, verify=0, require_all=3`：**37 match、8 exception、5 missing、7/7 warm**。`Dict` 越过 `0600a2c7`/`0600a0c6`/`0600a0c7`，当前首拒前移至 `110001e4`（`String::GetNonRandomizedHashCode` `PINNED` 局部，`Modified signature requires additional validation`），已在 [run.py](../../tests/kernel/bcl/refcheck/run.py) 同步新首拒且仍判 `missing` |
+| `NullableBorrows` / `RefFields` / `byref_errors` / `borrow_queries` | 四组合 `NullableBorrows` 各 **40/40 PASS**（111 执行含 57 NRE + 9 零步拒绝 + `TwinUse` 正反各 30）；`RefFields` 各 **9/9 PASS**；`byref_errors` 两配各 **600 C11 + 2,400 内部调用 OK**；`borrow_queries` 两配各 **8/8 PASS** |
+| EH / 克隆 / AOT 借用混调 | 两配置 `verify_required`、`eh_initialization`、`verify_eh`、`verify_clone` 及 [verify_borrows.ps1](../../tests/kernel/static/verify_borrows.ps1)（11 闭包 × 4 模式 + 压力 GC + 全预算前缀 + `NCB1` 篡改 + C11 `seal_static`）均 **100% PASS** |
+| TEST-050 真实 C# 矩阵（与 A16 对比，同 `final2` SDK） | `trio` 与 `five` 两配一致（`parity=true`，零回退）：均 **1,032/1,436 match**、**84/84 controls**；首拒前移 `trio` **28 条**（`060006ce` -> `060039e8`）、`five` **58 条**（`28` `060006ce` + `10` `06007bbf` + `10` `0600194a` -> `060039e8`，`10` `0200058b` -> `06001eae IL_0036`） |
+
+*附注：* `tests/kernel/types/readonly_signatures/run.ps1:57` 仍检查 TASK-078 前的诊断文案 `"Address return requires lifetime proof"`；当前直接与静态接口入口（`ReadDirect`/`ReadStatic`）已实际匹配（35/45），余下 10 条虚接口借用返回以阶段 8 `"Unverified borrowed view"` 保守拒绝。另保留工作区既有的未跟踪文件 `src/interp/内部 header.h` 未作删除。
+
+## 2026-12-30 TASK-078 跨程序集字段身份
+
+Windows x64 工作树作者自检，MSVC 19.52、C++17、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，默认配置。按[双配构建和空地址复验](../tasks/077-r5-closure.md)在 `E:/nova-local078-memberref` 生成带 Calls、AOT 工具与 MSVC 依赖记录的安装物。下表为 SHA-256。
+
+| 实物 | 摘要 |
+| --- | --- |
+| 安装联验两份 source 清单 | `6d010ca6af3dc053b778f65b604978ce71e6f16a150781d4ff0bc9b7097a6952` |
+| Debug 安装库 | `9755c12ddcb22c12821ec35ff636eeaabc71ea4703a84437088d48fb040498d0` |
+| Release 安装库 | `28bf9f50aad91d85564efe428cf47df123de69883170d53286bac249a466b4a6` |
+| NullableBorrows 优化开 | `b8137d4f8a8c4ccfad9fb4bbd4f1c03477daa1cab7d56215b4084a5572df709d` |
+| NullableBorrows 优化关 | `a852e1b11df758a6bb0cbc1dfe4dc6f80d63a1b4cbb16b9e03029df5920e091a` |
+| TwinUse 优化开 | `8a5fe0e9113b000e104048e5264356265ec46ab7bcf7f1313bd7a99cbd0f9090` |
+| TwinUse 优化关 | `018f4cba280ba2fa7438d7bb03e81a36618f1551a13e64c1be209cdb1dce06ea` |
+
+### 同一输入的前后差异
+
+用下节的 Release 宿主和本节两版 Novel.dll，分别调用 ExternalField、ExternalWrite，输入 13、-9、0。修改前 12 次均为阶段 8、零步零效果的 `Unproven null borrow consumer`，见 `prior+` 与 `prior-`。绑定器已取得闭合字段，原复核却把调用方 MemberRef 与声明方 FieldDef 直接比较，又排除了所有泛型所有者。
+
+本次由[计划](../../src/prepare/call_plan.h)保留原始绑定，[准备与发布](../../src/prepare/null_borrows.cpp)按方法和原始位置复核。Debug、Release 与两种 C# 优化组成四组，证据在 `NullableBorrows-{Release,Debug}{+,-}`。每组 66 次执行与微软参照一致，含 31 次未捕获异常。C11 与压力驱动对齐故障位置和步数，内部驱动确认异常类型。另有 Restricted 三次零步零效果拒绝。
+
+| 入口 | 输入 0 | 输入 13 和 -9 的空引用异常，优化开 / 关 |
+| --- | --- | --- |
+| ExternalField | 返回 0 | `ldfld`，IL_000c 第 12 步 / IL_000f 第 22 步 |
+| ExternalWrite | 写入对象，显式回收一次后读回，返回 53 | `stfld`，IL_0012 第 15 步 / IL_0016 第 26 步，未执行后续回收 |
+
+### 同名字段和不同泛型实例
+
+独立用户程序集 Left 与 Right 由同一源码编译。两者的 `Twins.Cell<T>.Second` 同名、同 FieldDef 行号、同为 Int32。[内部驱动](../../tests/kernel/bcl/null_borrows_test.cpp)核对声明映像随加载次序变化，并确认同一条 MemberRef 分别在 Int32、UInt32 方法环境下绑定到不同闭合所有者。每组正反加载各 12 次与微软参照一致。有效索引时 Left、Unsigned、Right、Plain 依次返回 41、41、59、71。其余输入前三个入口在调用方的字段读指令抛错，Plain 捕获字段写异常后返回 -1。
+
+删除绑定、将操作数与证据一起换成相邻字段、另一泛型实例、同名异映像字段或另一实例表的同号字段，准备复核与发布均拒绝，零步且静态存储不变。另核对只读接收者、对象右值根和预算边界。此组使用内部驱动，未并入 C11 或默认 R5 分母。未扩展字段取址、地址逃逸或受限服务授权。
+
+### 同源联验和隔离复跑
+
+- 主构建两配 CTest 各 90/90，精确头依赖各 103 个单元，归档 101 个内核对象，C 接口仅 `ncr_query`。另按实施单执行 `verify_install.py`，在 `isolated` 重建两配置，各 90/90，移动后外部 C11 调用与依赖负控通过。属于作者隔离复跑，未做独立接手、其他目标或静态混调验收。
+- 原件与重建 refcheck 的逐输入表均与上一轮相同。每配 37 个正常返回、8 个真实异常，5 个 Dict 仍缺泛型激活证明，采集和复算退出 0，要求全匹配时退出 3。byref_errors 每配 600 次 C11 和 2,400 次内部调用通过。另验 RefFields、借用查询与初始化异常。
+- `installed-joint/installed.json` 的 SHA-256 为 `23846c0cce276a6944778c5c1e37d2130399592a8acaa55cee72561d38a0c05c`。默认 R5 仍为 188/232，采集与复算各退出 3，负控退出 0。44 份拒绝记录均指向 `060039e8 IL_0000` 缺终结服务。附加联验退出 1，每配参数 320/320，index 和 snapshot 各 26 条准备拒绝，前者另有八条观察失败，后者四条观察失败、四条匹配。TASK-071、TASK-078 保持 ACTIVE。
+
+## 2026-12-30 TASK-078 可空结构体地址的字段读写
+
+本轮为工作树作者自检。以 A16 之后已经具备间接访问和异常分派的源码为起点。Windows x64、MSVC 19.52、Ninja、.NET SDK 10.0.403、Microsoft.NETCore.App 10.0.14，使用默认启动配置。按[实施单](../tasks/077-r5-closure.md)带 Calls、AOT 工具和 MSVC 依赖记录重建、安装，外部目录为 `E:/nova-local078-fields`。输入复用已核对的 KernelCases、Probe、Calls。Debug 和 Release 的 CTest 各 90/90。下表使用 SHA-256。
+
+| 实物 | 摘要 |
+| --- | --- |
+| 首轮安装联验的两份 source 清单 | `2ce06460a7159cf02d8b8d02d50f62fa38df604b99e8ef0ce2abcf57a6b72b59` |
+| 补齐依赖声明后两份 source 清单 | `c55c84fbb4db5b60cb83d94cafdcff0bc01312f16ed4e62c09aba58903aa8376` |
+| Debug 安装库 | `3069927548328f963aa3f025227955a344065ebe772f08168314d9be6d620a70` |
+| Release 安装库 | `f42792cc3aee8277502ff12991f3b29767b2f4e615e09a58acf74b920104e50e` |
+| NullableBorrows 优化开 | `135ba1fcadfdb3302cf40419ba121fff0378fafed2c239d73b4da734f3b643a8` |
+| NullableBorrows 优化关 | `8bd2410266e925ae40f8c49f18d4d21a5ce19e35a7956b509f18262abd67e696` |
+
+### 字段访问的前后对照
+
+用修改前工作树的 Release 库（`ca81966cf5c64c3ab4a0d375d57c4a1711c1b13e750609d6dc5f49add2c50973`）重链 C11 宿主。用上表两份用户 DLL 分别调用 FieldRead、FieldWrite、FieldObject、FieldCatch，各传 13、-9、0。原始记录在 `prior+` 和 `prior-`，连有效索引 0 都在阶段 8 以 `Unproven null borrow consumer` 拒绝，零步零效果。优化版 FieldRead 的首拒位于 `06000017 IL_0027`。
+
+安装后以[同一脚本](../../tests/kernel/bcl/ref_fields.ps1)运行两种原生配置与两种 C# 优化组合，目录为 `nullable-{Release,Debug}{+,-}`。每组 60 次实际执行与微软参照相符。27 次未捕获空引用异常逐项比对 C11 和压力回收下的位置与步数，异常对象类型由内部驱动确认。另六次准备拒绝分别为 Restricted 和 ExternalField 各三次，后者仍缺跨映像字段复核。更换同类型字段、改用只读接收者、删去对象右值根，均在准备复核和发布时拒绝。正反方法顺序均复核预算边界。
+
+| 入口 | 索引 0 | 索引 13 和 -9 |
+| --- | --- | --- |
+| FieldRead | 29 | `ldfld` 抛空引用异常，保留先前字段写入 |
+| FieldWrite | 43 | `stfld` 抛空引用异常，无目标写入 |
+| FieldObject | 47，回收后仍能读回对象 | `stfld` 抛空引用异常，未执行后续显式回收 |
+| FieldCatch | 11 | 捕获后返回 100，右侧自增一次，目标字段仍为零 |
+
+### 其他同源回归
+
+原件与重建的 refcheck 采集和复算各退出 0。每份每配分别为 37 次标量匹配、8 次真实空引用异常和 5 次 Dict 准备拒绝。`--require-all` 仍退出 3，首拒为 `0600a2c7 IL_000a`，泛型激活参数未获证明。byref_errors 每配通过 600 次 C11 和 2,400 次内部调用，含默认字段及显式空地址返回、两种优化与回收对照。此处的进展包含本轮开始前工作树已有的修正。
+
+默认安装联验 `installed-joint/installed.json` 的 SHA-256 为 `7931422d75e72219c2f188544a77a468cbd969b33356b90021a67516592da983`。采集和复算各退出 3，六项结果负控通过。两配置各为 Fill 72/90、All 6/6、Assignment 16/20。合计 188/232，逐输入表与 A16 的摘要相同。复查全部 44 份 stderr，首拒仍是 `060039e8 IL_0000` 缺终结服务。公开的 20 条均零步零效果，另外 24 条只有内部诊断。
+
+附加联验 `extra/extensions.json` 退出 1。每配参数 320/320。index 的 34 条中 26 条准备拒绝、8 条观察失败。snapshot 的 34 条中 4 条匹配、26 条准备拒绝、4 条观察失败。两种观察不合并。另验 RefFields 两种优化各九个入口、八个借用查询、初始化异常正反加载和压力回收。未重跑全量 C# 矩阵、静态混调和其他平台，未由独立接手者复跑。TASK-071 与 TASK-078 保持 ACTIVE。
+
+### 安装与依赖审计
+
+首轮隔离安装的 Debug 检查发现 `null_borrows.cpp` 复用了 `managed_plan.h` 中声明的元素类型映射，依赖清单未同步。仅向[该编译单元的清单](../../tests/kernel/dependencies/rules.py)加入这一项。两份联验源码快照逐文件比较，差异只有该测试文件。原安装物的两配置分别通过 103 个编译单元的精确头依赖检查，101 个内核归档对象和两个工具单元分列。C 接口仅有 `ncr_query`。
+
+在 `installed-recheck` 复跑安装联验，`installed.json` 的 SHA-256 为 `ad1e63915b8ac5c234d2d5cdfdb3dd4a9933d91f5f5a45fe60feff7c92edd262`。采集、复算、负控退出码仍为 3、3、0，逐输入表未变。另用实施单的 `verify_install.py` 在 `isolated-recheck` 隔离重建，未启用可选 AOT 工具。两配置各 90/90，移动后由外部 C11 消费，交叉配置被拒绝。
+
+`isolated-recheck.log` 记录隔离安装与依赖负控全部通过，脚本退出 0。另在原工作树执行 `python -B scripts/check_docs.py --all --toolchain msvc`，退出 0。文档与声明检查单列，不抵销安装联验的 44 条拒绝。
+
+## 2026-12-30 同一默认候选 A16
+
+**TASK-071 未通过。** A16 是本节唯一集成来源。Windows x64，MSVC 19.52、C++17、Ninja、SDK 10.0.403，原版 Microsoft.NETCore.App 10.0.14。三件为 System.Private.CoreLib、System.Runtime 和 System.Collections。未更改 EventSource、资源键或系统文化。命令和分工见[实施单](../tasks/077-r5-closure.md)。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| A16 的 909 行源码清单 | `cf268208af0ac3ff7ad677d684af3979fcd9b896f6caf563fa69753c162bc5fc` |
+| Debug 安装库 | `a9ae1128f75a8973df18ee16d4ece91906c72e08a948b054b8769715a42ddbfb` |
+| Release 安装库 | `c58c8ed07f6287f05c208d0a0024042f08a0697b0005e30a9525e8c788416c85` |
+| 安装头 | `d04a45020b2b841c002b7f6bb17248535984af023d3b354a830e2b129de74a81` |
+| 安装联验 installed.json | `54e292367a257df81c22a15b7c2f0fc07703277a9fbc078167900738cf6bba73` |
+| 联验 obs/rows.csv | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 联合身份表 cross.json | `bcddc3f674c90e9115d5799055ec36bef141928dee117ec397d931b6ac51ddfc` |
+
+### P0 的原始用户程序集
+
+`out/r5g/bcl/flow/refcheck/Novel.dll` 的 SHA-256 为 `bd98388113faaca273b5b9cf10cb4c901d1274508f8e4057ab8fcb751a9c5f2a`。同目录的原宿主摘要为 `692ec69e283bedf30c1cbd76322cf2df6b8e61381545a6cf63428d7b573761c7`。在独立副本执行 `./test.exe DefaultCase 13`，准确重现状态 8、阶段 9、效果 3、10 步、`06000008 IL_0009`、`null managed address has no storage`。未使用同名源码的 refok 产物。
+
+新旧使用相同 [C11 源码](../../tests/kernel/novel/novel.c)，SHA-256 为 `b1504678ee70b6d1e55410ba330ecc405ab1a2b450e5db07c6be9ff01713ee78`。按 /MDd 和 /MD 分别重链。在 `out/r5g/review/p0` 两目录记录的 Debug 宿主为 `1d8cb510e1147b6e45b2923b0445bd8ab4300befaad02a39f74dd92f3f97c2d6`，Release 宿主为 `b166dd38fb3082bd66b165dee8e2a6bfe343bed519f63719f10efa3f1facf47f`。主控复验结果与独立重链结果一致。以下按每种配置分别记录。
+
+- DefaultCase、Default、Direct、Branch 的 13、-9、0 及 i32 两端共 20/20。另核对每入口顺序 13、-9、13，共 12/12。`DefaultCase` 前两值为 14、-8。两种 C# 优化各九个[扩展入口](../../tests/kernel/bcl/RefFields.cs)与八个借用查询的指定断言均通过。
+- 独立静态消费、根方法、被调方法、全选与解释核验了原件 `DefaultCase` 的两条 13 步轨迹，压力模式各 7 次回收。两配置与四种执行合计 192 个严格非空预算前缀、16 个恰好完成的截止点一致。这是 P0 交叉核验，R6 仍需在结案候选重验。
+- 每配另 30 个输入仍未通过。Read、Objects、Forward、Dict 各五个以及 BadResult(0)、WrongBranch(0) 在微软进程均有正常值，A16 共 22 次提前拒绝。其余八个输入的微软结果为 NullReferenceException，A16 在返回来源未经证明时拒绝，没有进入解引用。全行为检查退出 3。
+- 新的 `Cells.dll` 在普通默认字段上实际读取或写入空地址，A16 有五个输入错误地报告宿主错误，首例 IntRead(0) 为状态 8、阶段 9、57 步。必须由执行端保留已写入的状态并交给原托管异常搜索。提前拒绝与托管异常必须分开验证。
+
+### 默认 R5 的其他观察
+
+| 每种配置 | 结果 |
+| --- | --- |
+| 构建、安装与归档 | 90/90 项 CTest。100 个生产编译单元及 2 个工具单元依赖已核对，库成员与构建对象逐字一致，C ABI 只有 ncr_query |
+| K09、K10 | 原件两顺序各 11/11，Fill(41)=42。扩展 24/30 个完整进程，独立输入 72/90。集合 24/24，另验 Range、Walk 4/4 |
+| 传送 | All 6/6，Assignment 16/20。Resize 是其中四条。累计 94/116，两配置 188/232，逐输入表与 A10a 相同 |
+| O5、B5 与 P04 | 两批次夹具各 10/10，均有两次轮询。移动、屏障、轮询撤除 6/6，原子服务 8/8，P04 4/4。密集版本额外检查 2,048 个不同引用，首批 2,047 个逐槽正确，末槽仍为 null。两次托管锁操作和四次 VM 锁检查分别归档。尚须补齐私有布局偏移和额外消费者验证 |
+| 真实 C# 输入 | 参数 320/320。三件和五件各 1,032/1,436，404 个准备拒绝，84 个控制分别通过。对 A10a 分别有 53 和 63 行换了首拒，新增匹配和回退均为零 |
+
+两配 BadStart、BadCount 各拒 18 行，Mismatch、Reliable 各拒 4 行。44 行均为 `060039e8 IL_0000` 缺终结服务。20 条公开调用观察为阶段 8、零步零效果，另 24 条为内部诊断。此处是准备依赖，不说明默认路径已经运行到构造器。原默认图仍需覆盖资源查询中的同键重入、插值、数组池与事件源。采集及复算各退出 3。三项基础和六项结果负控通过，互换库摘要分别退出 2。
+
+原件目录按仓库根定位。源码为 `out/r5g/budget/A16/tree`，安装为 `out/r5g/review/a16checked/install-{Debug,Release}`。联合记录在 `out/r5g/team/r5_joint`，另查同级的 `csharp_obs`、`static_ref`、`ref_evidence/locked-archival`、`ref_eh/initial`。作者以外的复算使用现有制品，不能替代外部独立接手。
+
+## 2026-12-30 默认配置复核 A10a
+
+A10a 是 [R5 通用能力实施单](../tasks/077-r5-closure.md) 的阶段性集成样本。结论为 **未通过**。代码快照与历史 s16c 不同。下列证据来自同一份源码的两个安装前缀。旧版脚本遇错会提前退出，故同时保存原脚本结果和单输入重放。两者有重叠，不相加。
+
+| 每种配置各自的观测 | 实际结果 |
+| --- | --- |
+| CTest，含真实跨程序集输入和方法表受限视图 | Debug 和 Release 各 90/90 |
+| 原版 11 行，正反装载 | 两顺序各 11/11。Fill(41) 为 42，Dispatch(7) 为 8 |
+| K09 扩展 | 24/30 个进程全部匹配。原进程 72 行成功、6 行首拒、12 行未调。逐条独立重放 72/90 |
+| K10 集合与补充变体 | 8 个请求各三种模式共 24/24。Range、Walk 共 4/4 |
+| 数组传送 | All 6/6，Grow(37) 为 83，Grow(-5) 为 -1。Assignment 原 14 行成功、1 行首拒、5 行未调。独立重放 16/20，含 GrowNested |
+| O5、B5 部分样本及 P04 | 1,025 对与 1,024 对两个批量复制各 10/10，均记录两次轮询。三类服务启用与撤除 6/6，四种原子服务另计 8/8，P04 为 4/4 |
+| 跨程序集参数 | 320/320。另有字段覆盖和转交拒绝样本，不增加这组分母 |
+| TEST-050 三件与五件 | 分别 1,032/1,436 正例匹配，404 准备拒绝，84 个负控单列。较 A9 有 48 条更换首拒，新增成功 0 条 |
+
+两配置单输入表只纳入每配 Fill 90 行、All 6 行、Assignment 20 行。188/232 匹配。每配 BadStart、BadCount 各拒 9 行，Mismatch、Reliable 各拒 2 行。首拒均为 `ArrayPoolEventSource::.cctor` 的 `060039e8 IL_0000`，缺终结器生命周期服务。20 行公开 ABI 均准备零步零效果，另 24 行只保留内部原因和位置。不能推断实际进入构造器。
+
+Windows x64，MSVC 19.52，C++17，SDK 10.0.403，Microsoft.NETCore.App 10.0.14。两个配置均开启静态生成工具和 MSVC 依赖记录。独立 Release 基础库审计 99 个生产单元的头依赖，C API 仅有 `ncr_query`。
+
+| 实物 | SHA-256 |
+| --- | --- |
+| A10a 源码清单 manifest.csv | `734898cc44437557e3a73b5338259d6fcff4b1686de18aaa66837fa4c085ffa9` |
+| Debug 安装库 | `b69c6c98dff3ff8e33488b106ece19e6bbc53ff83b622b3f1f3ab40a9e505c35` |
+| Release 安装库 | `5ae01811aa00fc3f3b0e4466a03a2eab1d168d34ec85c4abd82678c82d61a1e9` |
+| installed.json | `3cd466016f94f033ba5a76525448eb01197e383d68662e2b82834dc563dc4a74` |
+| obs/rows.csv | `646a97c9553fee0a83232d6cc264aafc6ba6d32faaf632fbc7b147978b3e93de` |
+| 跨组身份核对 artifact-identity.json | `2de03139a54a9a7f23de5c44c612685f819c754cf4d1c6aaeb845440cd573908` |
+
+快照原件在本地 `out/r5g/budget/A10a`，构建在 `out/r5g/review/a10achecked`，结果在 `out/r5g/product/A10a-bound` 和 `A10a-inspection`。当时以外置目录叠加 [installed.py](../../tests/kernel/r5/installed.py) 等测试脚本，不替换内核。采集与只读复算均退出 3，六个记录反例均被拒绝。换机器时按[实施单](../tasks/077-r5-closure.md)从源重建，单独记录新摘要。构建与脚本作者的复核不能代替独立接手。
+
+这些 O5 输出与轮询计数没有单独证明首批 2,047 个已写引用与末槽空值的中间状态、哈希和锁头的独立性。B5 的已撤服务样本也不覆盖方法表额外消费者和偏移变化的所有组合。两者均保留完整验收要求。
+
+### TEST-080 分层复验
+
+按[弱目标与终结器设计](../design/036-weak-lifetime.md)分别记录。A10a 的默认配置未闭合终结器与平台资源。
+
+| 层次 | 证据与缺口 |
+| --- | --- |
+| 内部堆与登记 | 用 A10a 两个配置的 `kernel_deferred` 独立重放，每配三个进程，每个进程的 16 项内部观测均与微软参照相符。检查强弱关系、队列保活、复活和登记。由测试直接移交及回执，并未执行托管终结器。 |
+| 独立执行 | [等待参照](../../tests/kernel/gc/reference/README.md)在微软 10.0.14 上每组三十个进程，另行复跑每组三个进程，覆盖自等待、子与孙。独立的 A8 内部域实验另有实际托管重登记、抑制和复活的七组输入。A10a 安装物不含该实验，公开调用未通过。 |
+| 平台资源 | A10a 在终结对象构造前拒绝。没有提供方登记、回调与关闭的 NovaCLR 成功证据。默认值、冷分支和空事件会话均不解除义务。 |
+
+按[集成实施单](../tasks/077-r5-closure.md)建立构建与变量后执行。第二条命令只观察微软进程，不计作内核的执行结果。
+
+```powershell
+foreach ($c in 'Release','Debug') {
+    ./tests/kernel/gc/verify_deferred.ps1 -Kernel "$work/build-$c/kernel_deferred.exe" -Dotnet $dn -OutDir "$work/heap-$c" -Repeats 3
+}
+./tests/kernel/gc/reference/WaitCases.ps1 -Dotnet $dn -OutDir "$work/wait-reference" -Repeats 30
+```
+
+## 早期快照 s16c
+
+**结论。** Windows x64 快照 s16c 的 Debug、Release 两套 C11 客户端按正反两种顺序装载程序集，原版 11 行均与独立 .NET 10.0.14 进程一致。`Fill(41)` 得 42，`Dispatch(7)` 得 8。八个集合输入均通过，缺少必需原语时能在执行前拒绝。额外的错范围、扩容和浅复制仍有缺口。**本批不能关闭 TEST-071 全项**，也没有验证 K11 的混合后端。
+
+## 1. 固定修订与实测产物
+
+s16c 是在 [R4 工作树](kernel-r4.md)（基础提交 `0368fc229ddc65b356ed3cb96ae0cfa1dd1f6567`）的来源清单上叠加 R5 改动形成的未提交快照。相对 s16b，唯一生产改动在 `src/bcl/net10/service_catalog.cpp`，另加缺登记回归、验收入口及打包清单。s16c 没有 R6 离线工具和 R7 线程组件。**当前仓库已继续演进**，直接在现有目录复跑得到的是新修订结果。以下源码相对路径、命令和计数均以 s16c 为准，第 7 节另列 s16d 的唯一差异。
+
+按 [R1 的生产输入摘要算法](kernel-r1.md)，`tests/kernel/dependencies/rules.py` 所列 73 个生产单元、84 个头共 157 项。冻结副本、隔离构建和注入负例后恢复的生产文件逐字节一致。
+
+| 本批文件或清单 | SHA-256 |
+| --- | --- |
+| s16c 生产输入 | `1e5a8bda172c31c381e734b90d84e341eb6eb468646ec994299733e999cfe030` |
+| 安装版 api.h | `50a498318439b4d8ebdbd52326f7b7a8ceb3f90478306a1d3a440b628ef0e2e6` |
+| Debug novaclr.lib | `5cb7a775b2a8c5f5cfcbb53013cc5f23e631bbb2aa6c69469f416b929508b9e7` |
+| Release novaclr.lib | `223a2218d0de33666b0f7f17c8c9a210b53c76455be64166576ee8fcf8e253ac` |
+| KernelCases.dll | `8d3b4d87a0b0453bf96a4be896d2e06485eb28954aee5f1538c9aaebd1c148d3` |
+| Probe.dll | `414730b3f91719f40df318ca80e2d18c9abe6a8e97d475e565a2ed1c68581c95` |
+| CollectionCases.dll | `54ba430654d923059f392100c47818ccc0827ac06f3df0462a394c9e88b0c465` |
+| 缺登记专项 Novel.dll | `affcc0e39b5207cd2884f6b1a580d64d1c3e1e022c02833a783eb5cd4069df79` |
+
+复验由集成者在同机新目录完成，包含已安装库、重定位和解包后客户端。尚未由未参与本轮工作的人独立接手。库中的调试路径与归档信息可影响重编摘要，区分新构建与原包核对。手头没有第 6 节所列快照时，不能仅凭 R4 基础提交重建它。
+
+## 2. Windows 复跑与证据分层
+
+沿用 [R3 开发环境](kernel-r3.md)的 Windows x64 MSVC 14.52.37025、PowerShell 7、CMake、Ninja、Python 3.11、.NET SDK 10.0.403 和 win-x64 10.0.14。进入 s16c 源码根或同版包的 `sources` 目录。每轮新建仓外工作目录。命令以同一组变量串起分开执行的步骤。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$source = (Get-Location).Path
+$work = Join-Path $env:TEMP ('nova-r5-' + [guid]::NewGuid())
+$dn = (Get-Command dotnet.exe -CommandType Application).Source
+$fx = Join-Path (Split-Path $dn -Parent) 'shared/Microsoft.NETCore.App/10.0.14'
+./tests/kernel/reference/verify.ps1 -Dotnet $dn -OutDir "$work/fixtures"
+$cases = "$work/fixtures/original/KernelCases.dll"
+$probe = "$work/fixtures/Probe.dll"
+$env:CMAKE_BUILD_PARALLEL_LEVEL = '4'
+$verify = "$work/isolated"
+python -B -X utf8 -u tests/kernel/verify_install.py --toolchain msvc --out $verify --cases $cases --probe $probe --framework-dir $fx --r5-dotnet $dn
+if ($LASTEXITCODE) { throw '安装或隔离验证失败' }
+foreach ($c in 'Debug','Release') {
+    $p = "$verify/迁移 SDK $c"
+    $public = @{ Prefix = $p; Configuration = $c; Dotnet = $dn }
+    foreach ($stage in 'R5','R4') {
+        ./tests/kernel/framework/run.ps1 @public -Cases $cases -Stage $stage -OutDir "$work/framework-$stage-$c"
+    }
+    foreach ($stage in 'R3','R4','R5') {
+        ./tests/kernel/novel/run.ps1 @public -Case $stage -OutDir "$work/novel-$stage-$c"
+    }
+    ./tests/kernel/vm/transfer/run.ps1 @public -Case ArrayCopy -OutDir "$work/array-$c"
+    ./tests/kernel/vm/verify_eh.ps1 @public -SourceRoot $source -Cases $cases -OutDir "$work/eh-$c"
+    ./tests/kernel/termination/verify_termination.ps1 @public -SourceRoot $source -OutDir "$work/termination-$c"
+}
+```
+
+- **构建与安装。** 无外部 DLL 时 25 项 CTest 通过。加入两份用户输入和四份框架输入后每配置 55 项通过。各库 73 个 x64 对象，C 入口仅 `ncr_query`。11 条拒绝包含不可用扩展、双向运行库错配、两条越层头依赖、私有头与搜索路径、额外 C 符号、离线对象、导出目标及传递链接。恢复后重新核验依赖和外部客户端，验证器退出 0。
+- **公开 C11。** `framework-R5-*/forward.stdout` 和 `reverse.stdout` 与同目录 `expected.csv` 一致。顺序为 Clamp 的 0、4、10，Wrap 的 −2147483648，Statics 的 112、324，Interior 的 37，Fill 的 42，Dispatch 的 8，Unwind 的 13、51。另一程序集 Range 输入 8、−3 得 30、19，Walk 输入 4、−3 得 272、202。两配置合计 12 次 framework、novel 和 ArrayCopy 脚本均退出 0。
+- **内部观测。** `--r5-dotnet` 在每个配置运行 11 个私有驱动、Windows 区域设置对照、集合轨迹和缺登记验证。私有驱动必须使用与安装库同一修订和运行库配置。微软进程只产生参照，方法进入、装箱、回收和清理次数来自 NovaCLR。以下路径均相对 `$verify`，`<配置>` 取 Debug 或 Release。
+
+## 3. Fill 的执行路径与缺登记反例
+
+`kernel.fill_path` 核对核心库中的 `060002bf` 在 IL_0061 使用 ArrayData、IL_0068 使用 AddNativeInt，`06001e85` 在 IL_000e 继续调用托管体，`06001ebc` 在 IL_0330、IL_0340 各写一次。两配置 `Testing/Temporary/LastTest.log` 中，41、−9、2147483647 分别得到 42、−8、−2147483648，均记录 147 条指令，压力回收分别 0、80、80 次。这组数字仅对应原版长度为二的路径。
+
+**P04 首个反例。** 对修正前的 s16，跳过 `ContainsReferences` 登记，数值与嵌套引用两个入口都实际执行了 `06008134` 的自调用占位体，分别到 1072、1089 步才触发 `frame depth limit`，`status=7 stage=9 effects=3`。s16c 将受信构建中必须有原语的声明与活动登记分开核验。`tests/kernel/fill/verify_capabilities.ps1` 从同版源码编译单独的缺登记对象，核对链接映射和原库摘要。安装版两个入口在输入 7、−3 时均得 14、−6。缺登记版两者均在调用者 `06001ebc IL_0000` 报 `Required CoreLib intrinsic is not bound`，`status=8 stage=8 effects=0 steps=0`。每配置四条断言见 `capabilities-<配置>/results.csv` 与 `omitted-*.stderr`。
+
+额外的 Release 单变量试验沿用同形填充，逐个跳过匹配循环的规则，或在单独副本中把 `vector_accelerated` 设为真并重编全部单元。下表只记录这次诊断，常态回归自动注入的是上文的 `ContainsReferences`。所有拒绝均发生在准备期，副作用和执行步数为零。
+
+| 单独变化 | 纯数值 | 嵌套引用 |
+| --- | --- | --- |
+| 缺 VectorAcceleration | `06001ebc IL_000a` 拒绝 | 匹配 |
+| 缺 ArrayData | `060002bf IL_0061` 拒绝 | 同左 |
+| 缺 AddNativeInt | `060002bf IL_0068` 拒绝 | 同左 |
+| 启用向量能力 | `06001ebc IL_0040` 拒绝，整数除法需要异常支持 | 匹配 |
+
+向量分支仍缺执行能力。上述试验说明闭合类型会改变所需的原语，不能据此声明支持向量化填充。
+
+## 4. List、接口调用和清理
+
+`collections-<配置>/results.csv` 含 8 个对照。`*.stderr` 记录调用点、接口槽与实际目标，`*.stdout` 分列首次、复用和重新构建。表内为首次执行。三种方式的返回值、MoveNext、Dispose 和装箱计数相同，压力回收次数可以不同。
+
+| 输入 | 结果 | GetEnumerator / Current / MoveNext / Dispose | 枚举器装箱 | 清理 / 处理器 |
+| --- | --- | --- | ---: | --- |
+| Dispatch(7)、Dispatch(−3) | 8、−2 | 1 / 1 / 2 / 1 | 1 | 1 / 0 |
+| Empty(7) | 7 | 1 / 0 / 1 / 1 | 0 | 1 / 0 |
+| One(7)、One(−3) | 8、−2 | 1 / 1 / 2 / 1 | 1 | 1 / 0 |
+| ListFault(2147483647) | 41 | 1 / 1 / 1 / 1 | 1 | 1 / 1 |
+| Alternate(7) | 20809 | 2 / 2 / 4 / 2 | 2 | 2 / 0 |
+| CursorFault(2147483647) | 41 | 1 / 1 / 1 / 1 | 0 | 1 / 1 |
+
+Dispatch(7) 中 List.Add 和 Count 各进入一次。IL_003c 的接口槽 `0600a147` 指向 `0600a48f`，实际进入两次。IL_0049 的 `060015a4` 指向 `0600a48e`，进入一次。`kernel.managed_plan` 还要求 MoveNext 在 IL_0008、IL_0013 保留两次字段读取，并在 IL_0018 记录两个版本值都为 1 的相等证明。
+
+独立程序集把元素改成带 `Payload.Link` 引用的 `Packet`。s15 的 Empty、One 两输入及 ListFault 首先在 `060039e8 IL_0000` 遇到终结器生命周期服务缺口。s16c 对已证明稳定的版本保留原枚举路径。`One-7.stderr` 中混合写入 MixedWrite 和二次枚举 Repeated 均在执行前拒绝，首错仍为 `060039e8 IL_0000`。这两项验证旧事实没有被误用，不能算作正确执行变更中的枚举。
+
+## 5. 拒绝时机与尚未闭合的输入
+
+**旧异常路径。** 每配置 `eh-<配置>/comparison.csv` 中 22 行匹配，另验 13 条边界。ResourceFallback 两行和 FillRange 三行仍只有微软结果。首错从 [R4 的记录](kernel-r4.md)中映像 2 的 `06003e36 IL_0001` 间接整数存储不兼容，变为同一映像的 `060039e8 IL_0000`，诊断 `Finalizable object requires lifetime services`。拒绝仍在准备期，未得到应有的托管异常。
+
+**终止请求。** `termination-<配置>/test.log` 中，正常分支得 17，同名用户方法得 7。真正的终止请求到达 `06000551 IL_0018`（日志偏移十进制 24）后拒绝。两配置均为 41 步、0 次处理器、0 次清理，宿主观察到 `status=8 effects=3`，结果哨兵仍为 `0x61626364`。再次调用得到状态 4，关闭与重建均成功。此拒绝发生在执行期，已有副作用。微软工具仅把该夹具编译成库，不运行终止分支。
+
+**范围与复制。** 在上述会话中逐项单独运行，以子进程保留各组失败。两种配置的下列三组均返回非零。分别查 `results.csv`、`Grow.stderr` 和 `Mismatch.stderr`，不能把完成了安装验证等同于通过这些组。
+
+```powershell
+foreach ($c in 'Debug','Release') {
+    $p = "$verify/迁移 SDK $c"
+    pwsh -NoProfile -File ./tests/kernel/fill/run.ps1 -Prefix $p -SourceRoot $source -Configuration $c -Dotnet $dn -OutDir "$work/fill-$c"
+    foreach ($group in 'All','Assignment') {
+        pwsh -NoProfile -File ./tests/kernel/vm/transfer/run.ps1 -Prefix $p -Configuration $c -Dotnet $dn -Case $group -OutDir "$work/$group-$c"
+    }
+}
+```
+
+- 范围版 Fill 按 ABI、普通内部调用、压力回收三种模式分别观察，30 个方法与模式组合中 21 个匹配。Nested、AtEnd、Empty、Covariant、Exact、Mismatch、Shadow 均通过。Zero 在同一入口连续处理尾后零长度和空数组，BadStart、BadCount 要求验证错范围。三者在三种模式均失败，首错为 `060039e8 IL_0000`。单项 Empty 成功不能推出组合调用成功。
+- 数组传送中，CopyReference、CopyData、Up、Down、DownAligned、Partial、InterfaceCast、ResizeReference、ResizeNested 分别以 37 和 −5 匹配。All 首次失败为 Grow，Assignment 首次失败为 Mismatch，均在 `060039e8 IL_0000` 拒绝，零步、零副作用。此处 Mismatch 属于数组传送，与前一组同名输入不同。Assignment 在首错即停，另在其输出目录对同一 `consumer.exe` 分别传 `Reliable 37 -5`、`GrowNested 37 -5`，均在第一个输入遇到相同拒绝。
+- 另以独立 C# 14 诊断程序集和 `tests/kernel/novel/novel.c` 检查 O5、B5。普通类调用 MemberwiseClone、整数数组与引用数组调用 Clone、1024 个双引用元素的数组调用 Clone，均在 `060006ec IL_0024` 报 `Unrepresented managed value type`。先取源身份哈希的变体先在 `06008108 IL_0001` 报 `No verified service or managed body`。GetType 比较在 `060006eb IL_0001` 拒绝。最后一次读取与 KeepAlive 之间显式回收的返回值匹配，尚未证明唯一根的寿命。该额外程序集未收入 SDK，以上为当时诊断记录。对象身份、锁状态、分批复制、屏障与轮询撤销反例均不据此放行。
+
+## 6. 安装包与复核
+
+本地未签发的 `r5-9.zip` 共 378 项，包含 361 份来源文件。两套库摘要见第 1 节。包格式和来源摘要可检查内容是否一致，不能证明来源可信。下表的固定值仅适用于本次实物。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| r5-9.zip | `15fffb0fdf8ac42d551c2337c8af74c9ddb8a41b9924527ba998bed27bb99be5` |
+| R5-SHA256SUMS.txt | `527c0248197b6dfe40ba9bb8399ff7fa4b5c418ee3c5a591aaa49a20d7201dee` |
+| SHA256SUMS.txt | `159b8f3976a87728cb1fd7e1a9604144a036eb6499c2038534c58c3c690f26c2` |
+
+复验原包时跳过新打包步骤，把 `$zip` 指向已有实物，`$pin` 取上表第一行。下列命令为本地新构建做回读和反例验证，使用从同一快照取得的打包脚本。原包校验、解包、10 项包测试均通过。从解包目录编译的两个 C11 消费者各 1 项通过，包内缺登记专项两配置各 4 项通过。
+
+```powershell
+$zip = "$work/r5-9.zip"
+python -B tests/kernel/release/pack.py --stage R5 --debug "$verify/迁移 SDK Debug" --release "$verify/迁移 SDK Release" --out $zip
+if ($LASTEXITCODE) { throw '打包失败' }
+$pin = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$sdk = "$work/archive"
+python -B tests/kernel/release/pack.py --stage R5 --verify $zip --sha256 $pin --extract $sdk
+if ($LASTEXITCODE) { throw '验包失败' }
+python -B tests/kernel/release/test_pack.py --stage R5 --zip $zip --sha256 $pin
+if ($LASTEXITCODE) { throw '包反例失败' }
+foreach ($c in 'Debug','Release') {
+    $build = "$work/consumer-$c"
+    cmake -S "$sdk/consumer" -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$c" -DCMAKE_C_COMPILER=cl "-DCMAKE_PREFIX_PATH=$sdk/$c"
+    cmake --build $build
+    ctest --test-dir $build --no-tests=error --output-on-failure
+    & "$sdk/sources/tests/kernel/fill/verify_capabilities.ps1" -SourceRoot "$sdk/sources" -Prefix "$sdk/$c" -Dotnet $dn -Configuration $c -OutDir "$work/p04-$c"
+}
+```
+
+## 7. Wasm32 单独判定
+
+使用 Emscripten 3.1.56、Node 26.15.1。`$packs` 为 [R3 第 5 节](kernel-r3.md)所列 Sdk、Python、Cache 三件 10.0.16 工具包的父目录。保留第 2 节的 `$work` 和输入路径。在 s16c 根执行两条命令，第一条预期失败，第二条独立运行。
+
+```powershell
+python -B tests/kernel/targets/verify_wasm.py --dotnet $dn --packs $packs --cases $cases --probe $probe --negative-fx $fx --out "$work/wasm-s16c"
+python -B tests/kernel/targets/verify_wasm_objects.py --packs $packs --fx $fx --cases $cases --out "$work/objects-s16c"
+```
+
+s16c 的完整构建在 `src/runtime/call_driver.cpp:130` 失败。`validate_site` 中的 switch 漏列 ResourceScale、ResourceAdd，触发 `-Werror,-Wswitch`。单独的对象组件试验通过，覆盖内部地址所有者和拒绝 win-x64 输入，未生成可用于本批全库声明的通过结果。
+
+**s16d 差异。** 在 s16c 的独立副本中，仅在同一 switch 的 `case ManagedOp::StaticAddress:` 前插入下列三行，沿用 switch 后原有的 Unsupported 拒绝。生产输入摘要为 `1bac9ae728ee5d325e8b292de07220bff2f161b8671dcae6568d8a0a8b92de92`。
+
+```cpp
+    case ManagedOp::ResourceScale:
+    case ManagedOp::ResourceAdd:
+        break; // No resource execution contract in this profile.
+```
+
+在 s16d 根重跑第一条命令，仅将输出改成 `"$work/wasm-s16d"`。Node 通过，Statics 依次为 112、324、112，内存从 16908288 增至 20316160 字节，三次外来框架输入均拒绝。`runtime.wasm` 的 SHA-256 为 `035bfa2c1d65e76a1865f312c013bb2910081c5e47cc70055f223c69c17ce104`。此项只证明 s16d 的受测路径，未实现两个资源操作，未在浏览器运行，也未在 Wasm 上复现 Windows 原版 11 行。

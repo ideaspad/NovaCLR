@@ -26,7 +26,7 @@ Accepted
 
 运行时采用 C++17 和 CMake，宿主边界使用版本化 C ABI。首个可验收子集限于受检句柄和 i32 调用，公共声明以 [novaclr.h](../contracts/novaclr.h) 为准。内核不引用 NovaEngine 或对照 CLR 的私有头文件。构建和消费测试分离，在干净目录由纯 C 程序链接。
 
-本决策确定语言基线和接口边界。具体导出方式、调用约定及二进制兼容承诺依据 [TEST-002](../development/acceptance.md) 的链接证据确定。C++20 留待出现必须依赖的特性和目标平台验证后再评审。
+本决策确定语言基线和接口边界。历史协议依据 [TEST-002](../development/acceptance.md) 验证。重构后的表前缀与安装边界由 [ADR-0020](0020-kernel-baseline.md) 和 TEST-066 确定。C++20 留待出现必须依赖的特性和目标平台验证后再评审。
 
 ## 决策理由
 
@@ -49,5 +49,7 @@ Accepted
 主机 ABI、公开头和 SDK 消费方。
 
 ## 关联文档
+
+[ADR-0009 单内核重构的适用范围](0009-single-kernel.md)
 
 [相关规范](../contracts/ABI.md) · [决策索引](README.md) · [追踪矩阵](../tasks/TRACEABILITY.md)

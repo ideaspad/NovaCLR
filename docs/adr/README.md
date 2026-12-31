@@ -12,8 +12,48 @@ Accepted 为项目确定方向，Proposed 是等待实验证据的方案。Rejec
 | [ADR-0006 精确根与回收扩展顺序](0006-gc.md) | Accepted |
 | [ADR-0007 方法版本与启动时差分选路](0007-method-versions.md) | Accepted |
 | [ADR-0008 优先执行微软 .NET 10 BCL 原版托管 IL](0008-bcl-il.md) | Accepted |
+| [ADR-0009 从零构建单一运行时内核](0009-single-kernel.md) | Accepted |
+| [ADR-0010 按入口准备方法，分开语义、执行表示与运行状态](0010-method-preparation.md) | Proposed |
+| [ADR-0011 类型化槽位指令与位置映射](0011-slot-interpreter.md) | Proposed |
+| [ADR-0012 按作用域驻留精确类型与分阶段布局](0012-type-system.md) | Proposed |
+| [ADR-0013 在可停顿位置发布精确根，保留跨帧异常现场](0013-frame-roots.md) | Proposed |
+| [ADR-0014 对象引用基点、载荷和身份状态](0014-object-model.md) | Proposed |
+| [ADR-0015 受管调用形状与跨后端交接](0015-managed-abi.md) | Proposed |
+| [ADR-0016 分阶段引导 CoreLib 与按契约绑定服务](0016-corelib-bootstrap.md) | Proposed |
+| [ADR-0017 在封闭输入时固定运行时能力与探针依据](0017-runtime-capabilities.md) | Proposed |
+| [ADR-0018 托管内存访问、引用写入与并发顺序](0018-managed-memory.md) | Proposed |
+| [ADR-0019 宿主失败快照、准入与分阶段关闭](0019-host-lifecycle.md) | Proposed |
+| [ADR-0020 单内核的实施基线和首个宿主交付](0020-kernel-baseline.md) | Accepted |
+| [ADR-0021 首批受检标量入口和前缀兼容](0021-scalar-entry.md) | Accepted |
+| [ADR-0022 有限调用区、闭合实例与静态状态的寿命](0022-closed-calls.md) | Accepted |
+| [ADR-0023 封闭目录内的托管对象、异常与框架调用](0023-managed-execution.md) | Accepted |
+| [ADR-0024 受信静态链接的选择性 AOT 与可恢复混调](0024-static-aot.md) | Accepted |
+| [ADR-0025 协作暂停、外部生产者与独占增量标记](0025-cooperative-gc.md) | Accepted |
+| [ADR-0026 按制品核验 R8 证据和发布资格](0026-release-evidence.md) | Accepted |
+| [ADR-0027 开放定宽值、强引用与一次调用内的宿主回调](0027-host-values.md) | Accepted |
+| [ADR-0028 按目标认证框架实现包与执行语义](0028-target-execution.md) | Accepted |
+| [ADR-0029 区分静态依赖、运行时分派与代码生成](0029-call-obligations.md) | Accepted |
+| [ADR-0030 从闭合 IL 证明写入、借用与逃逸](0030-cli-summaries.md) | Accepted |
+| [ADR-0031 分离通用 CLI 语义与框架服务授权](0031-runtime-boundaries.md) | Accepted |
+| [ADR-0032 终结、依赖句柄与延迟执行](0032-finalization.md) | Accepted |
 
 ## 采纳范围
+
+[ADR-0032](0032-finalization.md) 已于 2026-12-31 采纳 **Option C（分阶段 Phase C1 + Phase C2）**：仅通过版本化 `NCR_ApiR9::seal_profile` 在 Windows x64 显式启用 `RuntimeLifetime` 与宿主注入的受控 `PlatformEventTracing`（以 100% 原版 `.NET 10.0.14` IL 闭合 `TEST-080.4`），严格保持 R0 至 R8 前缀与默认宿主封闭、R6 静态包非终结（子方案 B-1）、Wasm32 返回 `NCR_UNSUPPORTED`，并保持 `PinningRequired`、`ComInteropRequired`、实验开关与 `0x0600058a` 环境变量封闭。详见 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md) 与 [DESIGN-036](../design/036-weak-lifetime.md)。
+
+[ADR-0029](0029-call-obligations.md)、[ADR-0030](0030-cli-summaries.md) 与 [ADR-0031](0031-runtime-boundaries.md) 约束默认 R5 的验证时机、通用摘要和真实服务边界。不得由这三项推断已实施开放分派、严格凭证或任意启动配置。具体实施见 [TASK-077 至 079](../tasks/077-r5-closure.md)。
+
+[ADR-0020](0020-kernel-baseline.md) 确定六项工程约束及 R0 实现，逐项列出留待实验证明的选择。对专项 ADR 的采用仅限该页明列的范围。R0 的精确接口与验收见[独立安装包](../design/025-kernel-host.md)。
+
+[ADR-0021](0021-scalar-entry.md) 只采纳 [R1 标量路径](../design/026-scalar-entry.md)所需的表尾扩展、独立映像身份、受检槽指令和单帧预算。跨方法调用、公开准备凭证和后续后端仍按专项决策评审。
+
+[六项架构取舍](../architecture/ARCHITECTURE.md)按可观察的失败分别评审。0010 重新划定普通直调验证、预热与严格持有的范围。0012、0016 约定原语、约束环与引导。0013、0015 约定异常和后端如何交还现场。新增的 0017、0018、0019 各自约束可用能力、实际存储和宿主寿命，与 0011 的指令效果、0014 的布局共同验证。三者都不能从已有架构决策直接推定为已批准。参见[锁定实现包的复核](../evidence/kernel-contracts.md)和[验收矩阵](../development/kernel-validation.md)。
+
+[对象、调用和引导](../research/runtime-boundaries.md)对应 ADR-0014 至 ADR-0016。三项均为评审提案。用[实际 DLL 的私有约束](../evidence/corelib-boundaries.md)复核设计，分别以对象账本、跨后端轨迹与引导故障证据决定是否采纳。
+
+[三项机制调研](../research/runtime-core.md)分别对应 ADR-0011 至 ADR-0013。按独立的证据和代价评审。即使不公开严格准备凭证，普通调用仍需正确的类型、控制流与根。
+
+从零构建单内核的范围由 ADR-0009 确定。ADR-0010 的普通调用边界按实施基线处理，具体算法和可选宿主能力仍待实测。下列旧修订的结果不计入新内核。
 
 2026-12-17 将 ADR-0004 至 ADR-0007 从 Proposed 转为 Accepted。研发采用 C++17、版本化 C 接口、共享寄存器 IR、选择性 AOT、精确根及分阶段方法版本设计。详见[阶段交付表](../product/ROADMAP.md)。
 

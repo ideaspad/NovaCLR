@@ -1,0 +1,52 @@
+TEST-054 真实方法、服务与投影观察
+
+仅供本机可信样本。用 x64 MSVC PowerShell 7，.NET 10.0.403、win-x64 10.0.14、Python 3.11+。
+从仓库根运行。$source 为与安装库同一次构建的源树，含私有 src 及 include，不向宿主导出。
+$install 为独立安装的 Release 根目录。不得混用不同版本的私有 C++ 头和静态库。
+离线扫描复用 tools/compat/bcl_audit/Scan.cs、paths.Graph 及同补丁五元键。需完整仓库。
+
+    $dn = (Get-Command dotnet.exe).Source
+    $fx = Join-Path (Split-Path $dn) 'shared/Microsoft.NETCore.App/10.0.14'
+    $work = (New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+    $obs = './tests/kernel/inventory'
+    python -B "$obs/collect.py" --runtime $fx --out "$work/static"
+    & ./tests/kernel/reference/verify.ps1 -Dotnet $dn -OutDir "$work/inputs"
+    & ./tests/kernel/vm/transfer/run.ps1 -ReferenceOnly -Dotnet $dn -OutDir "$work/transfer"
+    $common = @('--root',$PWD.Path,'--source-root',$source,'--runtime',$fx,'--install',$install,
+        '--inventory',"$work/static",'--kernel',"$work/inputs/original",'--transfer',"$work/transfer")
+    python -B "$obs/observe.py" @common --out "$work/capture"
+    if ($LASTEXITCODE -ne 3) { throw '需要打开的覆盖门禁与完整产物' }
+    python -B "$obs/test_observe.py" --capture "$work/capture"
+
+同一命令另传 --config Debug，必须配对应的 Debug 安装库和新目录。扩展 SDK 以单独目录复跑，
+在 observe.py 命令尾增加 --mixed callees --method Interior 或 --mixed root --method Fill。
+混调只跑所选 KernelCases 入口。ncr_aot 生成的同一 linked.obj 分别链接两台宿主，
+暂存的普通客户端只更改版本协商和 seal_static。私有观察器使用 bind_static 检查同一包的
+ID、载入顺序及入口。每条命中依据当前 CallProgram.Method.compiled 分类，并和实时
+interpreted_entries、compiled_entries 计数器以及指定 root、callees 或 all 对照，不接受回退。
+
+每次调用独立进程。普通客户端通过已安装 C 接口执行。测试版 C++ 驱动从相同静态库调用
+plan_managed、compile_calls、invoke_calls，加载真实业务 DLL 和三份获准框架。微软进程
+执行固定摘要的独立参照。只对三者返回值一致、完整结束的调用入账。拒绝须匹配令牌、
+IL 偏移、步数和诊断，保留在 runs.json。其他差异、缺失、截断或未知服务编号使工具失败。
+本组没有跨调用持久化副作用、任意虚分派归属或未处理异常的完整证明。
+
+工作目录按应用保留命令、标准输出、错误和 blobs/<SHA256>。观察器的 method_trace 只记录
+已扣费位置及计数，返回后反解原始 CIL、反查 PC 与闭合方法、字段和服务符号。只在计数器
+增加、前一事件的调用目标和闭合实例一致且从入口开始时认领 original_il。不会把 PC 回跳
+误记成新调用。服务还须看见同一方法的下一个 PC，Collect 和 PollGc 另查计数增量。
+字段投影视为字段，不能用 FieldId 查方法。由 ldtoken、工厂调用和属性调用共同改写出的
+nop、nop、const 只记投影，两个声明均不记为方法进入。已准备但未执行的边没有事件。
+
+hits.json 按事件记录原调用点、执行后端、物理实现与闭合参数。event_id 取库摘要、顺序映像
+摘要、入口与参数、后端、调用者摘要与令牌、IL 位置、动态步号、类别和目标物理键的 JSON
+摘要。重编观察器导致 raw 变化时该键仍可按相同路线去重。每个已命中的物理定义再用
+Graph.find 按转发后的完整签名反查候选声明，属性和事件使用定义表的访问器。无法唯一
+关联者保留为 outside_declarations 或 ambiguous，来源不充分为 unclassified，均不占分母。
+服务表中的内部调用与 P/Invoke 即使实际执行也不变成额外公开声明。
+
+events.csv 仅含可唯一关联的候选证据。每应用独立复用 gaps.py 绑定库、头、DLL、语料摘要，
+在各自 gaps/ 中输出逐项结果。合并 declarations.csv 只按同补丁 case_id 去重，保留观察到的
+来源集合。重复输入、多次调用、不同后端、多个应用或两个配置均不重复增加 54,602 个声明。
+summary.json 中 mapped 是事件数，review 才是有待审证据的声明数。观察器固定退出 3，
+任何实际观察均不签发兼容、发布或完整 TEST-054 通过。未跑到的分支仍是未知。

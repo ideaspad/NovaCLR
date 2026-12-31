@@ -1,0 +1,43 @@
+Windows x64 框架身份清单和显式授权
+
+输入为微软 SDK 10.0.403 win-x64 的 shared/Microsoft.NETCore.App/10.0.14。
+可按微软 releases.json 给出的归档与 SHA512 独立核对来源。
+https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.403/dotnet-sdk-10.0.403-win-x64.zip
+7a114c318fa7f1d9822991b534b2814d0e78386ceda816b371f5141acefe741d87ccb606ede06cadac8f9ac5070e32b708a67bbd1619ff5e5a7858a27874ef48
+
+仅纳入指定 Microsoft.NETCore.App.deps.json 的 runtime 项。172 个程序集包含转发门面，合计
+63,196,496 字节，最大 16,033,616。native 项和引用包不在清单内。manifest.ps1 先核验
+deps 文件，对文件名按 Ordinal 排序，将各文件 SHA256 小写十六进制无分隔拼接再求 SHA256。
+包摘要为 4846b51ce16a091a137776d943b42914d3a68c85af1ad225614559ca016ac6a9。
+再从同一份已核验快照读取真实 Assembly 名称、四段版本、空文化、PublicKey 标志、公钥
+长度与令牌。完整 PE 摘要同时约束完整公钥、MVID 和正文。变更包、目标或重定向须重新审查。
+
+在 x64 MSVC Developer PowerShell 7.2 以上，从已合入清单的源码根开始。
+$p = 'tests/kernel/framework'
+$dn = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+$fx = Join-Path (Split-Path $dn) 'shared/Microsoft.NETCore.App/10.0.14'
+& "$p/manifest.ps1" -Framework $fx
+
+上面只做离线比对。重建两个生成段时增加 -Regenerate -Dotnet $dn -ReferenceOut $fresh，
+其中 $fresh 必须不存在。脚本启动单独的微软参照进程，从来源程序集所在默认加载上下文，
+按每一行 AssemblyRef 记载的身份向同包解析，核对文件位置、名称、文化、公钥令牌。
+结果保存在 observed.tsv 中，含来源、完整 token、申请与实际身份、目标 MVID 和摘要。
+仅 126 行核实的版本差异准予重定向，其中 121 行请求 0.0.0.0，5 行请求 9.0.0.0。
+这项对照只验证按引用身份请求时的默认加载上下文结果，不声称触发了每条 IL 的绑定。
+包外 33 行涉及 19 个名称，参照进程主动跳过，NovaCLR 应拒绝这些缺件请求。
+
+NovaCLR 运行时只比对编入 loader 的清单，不访问 SDK、文件目录或微软 VM。宿主必须逐件
+显式 load_framework，原有普通 load 不会形成授权。仅在双方均已授权、来源与 token
+及目标逐行命中、名称文化密钥相符时允许表中的版本变化。业务引用仍要求严格版本。
+普通件上限 64，授权件独立上限 172，单件 64 MiB 与两类合计 256 MiB 保持不变。
+授权不代替布局、验证、方法准备或调用许可。未查到依赖不会触发隐式加载。
+
+对照与运行时联合自测先按 tests/kernel/reference/verify.ps1 生成原始 KernelCases.dll。
+$cases 指向 original/KernelCases.dll，$prefix 指向与本源码对应的安装树。
+$fresh = Join-Path $env:TEMP ([guid]::NewGuid())
+& "$p/run-manifest.ps1" -Prefix $prefix -Cases $cases -Configuration Release -OutDir $fresh -Dotnet $dn
+Debug 换同一份源码的 Debug 安装和新输出目录。源树另存时显式加 -SourceTree $snapshot。
+成功应有 172 件、932 次 AssemblyRef 成功、126 条重定向、33 次包外拒绝、14,449 个
+TypeRef，172 个末字节变异均拒绝。随后确认普通 64 件与授权 172 件同域封口，
+两类各自溢出不发布句柄，关域后可再加载。普通 64 件由未签名原始 DLL 等宽改名派生，
+仅测容量，不用作业务执行。失败查 compile.log、manifest.log 和 reference/observed.tsv。

@@ -1,0 +1,47 @@
+R8 Windows x64 框架送件和 Vector64/128 值布局对照
+
+在 Release 安装头和静态库已就绪的 x64 MSVC Developer PowerShell 7.2+ 中，从仓库根运行。
+$install 是安装根。$cache 是 expanded.txt 所述的已校验输入缓存。$out 必须尚不存在。
+$src 指向生成同一静态库的源码根，内部布局单测要使用同一份 C++ 头。
+需要 SDK 10.0.403、Microsoft.NETCore.App win-x64 10.0.14 及其引用包。
+
+    python -B tests/kernel/inventory/upstream.py --cache $cache --install $install --framework-package --expanded --out $out
+
+--framework-package 与 --framework 互斥。前者核验 Microsoft.NETCore.App.deps.json 和
+tests/kernel/framework/manifest.ps1 中锁定的 172 份托管 runtime 文件集合摘要，
+每个进程显式通过 load_framework 提交这些文件。文件保存在独立 framework 子目录。
+后者保留原三份输入，便于区分调用方漏送与绑定实现问题。无运行时磁盘探测和程序集名称豁免。
+每个包的实际字节仍由加载器授权。--expanded 同时启用时，先以未修改的 b00719.dll 验证
+三项反例。省略 System.Console 须在 Prepare 解析失败，同一位置重复另一有效 DLL 须在
+Load 解析失败，只改 Console 末字节须在 Load 拒绝，三者都要求输出槽保持原值且无效果或步数。
+comparison.json 中的 package_controls 是独立证据，不计入 24 项，也不应计为应用成功。
+出错退出 1。已完成比较但仍有拒绝或差异时退出 3。完整通过退出 0。
+
+运行下面的独立布局检查。源码中的 CoreCLR 见证程序只读取值类型大小和字段偏移。
+C++ 组件通过确认过的 System.Runtime.Intrinsics 转发门面绑定真实 CoreLib 类型，
+单独比较相同布局，并覆盖普通用户类型、未支持的元素或宽度、显式和自动布局、引用拒绝。
+此例不验证向量算法、JIT 硬件加速、任意托管数组对齐、装箱、其它 ABI 或 Wasm32。
+
+    $dn = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+    $sdk = Split-Path $dn -Parent
+    $fx = "$sdk/shared/Microsoft.NETCore.App/10.0.14"
+    $refs = "$sdk/packs/Microsoft.NETCore.App.Ref/10.0.14/ref/net10.0"
+    $t = "$src/tests/kernel/types"
+    Push-Location $out
+    & $dn "$sdk/sdk/10.0.403/Roslyn/bincore/csc.dll" -nologo -noconfig -nostdlib+ -optimize+ -deterministic+ -langversion:14 "-r:$refs/System.Runtime.dll" "-r:$refs/System.Runtime.Intrinsics.dll" "-r:$refs/System.Runtime.CompilerServices.Unsafe.dll" -target:exe -out:VectorLayout.dll "$t/VectorLayout.cs"
+    if ($LASTEXITCODE) { throw 'C# fixture compile' }
+    Copy-Item Reference.runtimeconfig.json VectorLayout.runtimeconfig.json
+    & $dn VectorLayout.dll
+    if ($LASTEXITCODE) { throw 'CoreCLR layout disagreement' }
+    cl.exe /nologo /std:c++17 /W4 /WX /utf-8 /I"$src/src" /I"$install/include" /MD /O2 /DNDEBUG /EHsc "$t/vector_layout_test.cpp" "$install/lib/novaclr.lib" bcrypt.lib /Fe:vector.exe
+    if ($LASTEXITCODE) { throw 'native test compile' }
+    ./vector.exe "$out/VectorLayout.dll" "$fx"
+    if ($LASTEXITCODE) { throw 'NovaCLR layout disagreement' }
+    Pop-Location
+
+判据为 .NET 10.0.14 win-x64 的实际托管字段偏移。顺序结构中 byte、Vector128<int>、byte
+在未指定 Pack 时分别为 0、16、32，整体 48 字节。Pack=8 时为 0、8、24，整体 32 字节。
+普通 16 字节双字段值类型本身不会因此具有 16 字节对齐。CoreCLR 依据已知 intrinsic
+设置向量对齐规则。该规则不能从 ClassLayout.Size 单独推导。源码参照
+https://github.com/dotnet/runtime/blob/v10.0.14/src/coreclr/vm/methodtablebuilder.cpp#L9535-L9575
+https://github.com/dotnet/runtime/blob/v10.0.14/src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector128_1.cs#L28-L37

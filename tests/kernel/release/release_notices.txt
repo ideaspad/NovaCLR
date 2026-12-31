@@ -1,0 +1,27 @@
+NovaCLR local Windows x64 Release candidate supplement
+
+This supplement applies only to the Release-only candidate assembled by
+release_sdk.py. Distribution has not been approved. The original NovaCLR
+sources, public header and consumer example are covered by the accompanying
+MIT license. Preserve copyright and permission notices. Review generated
+CMake import fragments and all compiler and host runtime obligations before
+any redistribution.
+
+The candidate contains a Release static library with embedded MSVC /Z7
+object debug records. The optional offline ncr_aot.exe and its two code
+generation headers are listed in the manifest only when selected. These
+private C++ contracts are specific to a single build and are not part of
+the public C ABI. The SDK does not include a Debug library, compiler,
+debug CRT, PDB, Probe.dll, .NET runtime, framework or reference DLLs,
+external test libraries, Unicode data tables from the historical typed VM,
+or sources of any previous runtime. No Visual C++ runtime installer or DLL
+is bundled. Consumers must arrange authorized matching system dependencies.
+
+The separate internal symbol archive holds same-build diagnostic materials.
+It may expose local paths and source details. It must not accompany an
+external SDK. A final host needs its own full PDB from its own link.
+
+Previous project notices follow unmodified for provenance. Descriptions of
+the scalar package and historical Unicode tables refer to older packages,
+not the contents of this candidate. See release.json and SHA256SUMS.txt for
+the selected components and their digests.

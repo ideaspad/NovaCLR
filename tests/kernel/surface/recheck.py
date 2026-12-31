@@ -1,0 +1,101 @@
+"""Check raw C11 and replay logs, including rejected calls. Optional cross-configuration comparison."""
+import argparse
+import copy
+import csv
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clients import digest, host_rows, require, traces
+from compare import classification, compare, entry
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def controls(group, row, reference):
+    trace = row["trace"]
+    call = entry(group, trace)
+    for offset, field in ((0, "operand"), (0, "target_token"), (0, "target_image"),
+                          (1, "icount"), (1, "id"), (1, "entry"), (1, "il"), (1, "token")):
+        changed = copy.deepcopy(trace)
+        changed[call["step"] - 1 + offset][field] += 1
+        require(entry(group, changed) is None, "spurious entry after mutating " + field)
+    require(entry(group, trace[:call["step"]]) is None, "missing callee credited")
+    x = row["argument"]
+    changed = {**row, "result": row["result"] ^ 1}
+    require(compare(group, x, reference, changed)[0]["status"] == "DIFFER", "wrong result credited")
+    try:
+        compare(group, x, reference, {**row, "parity": False})
+    except ValueError:
+        pass
+    else:
+        raise ValueError("wrong replay accepted")
+    require(classification([{"status": "MATCH"}, {"status": "REJECTED"}]) == "PARTIAL",
+            "partial 64-bit observation credited")
+
+
+def replay(folder):
+    work, clients = folder / "oracle", folder / "clients"
+    config = read(clients / "inputs.json")
+    pins = read(work / "pins.json")
+    for name in ("Surface.dll", "requests.tsv", "calls.jsonl", "expected.tsv"):
+        require(pins[name] == digest(work / name), "oracle drift")
+    for name in ("Surface.dll", "requests.tsv"):
+        require(pins[name] == digest(clients / name) == config["sha256"][name], "client input drift")
+    groups = read(work / "signatures.json")
+    references = (work / "expected.tsv").read_text(encoding="utf-8").splitlines()
+    planned = [(g, x) for g in groups for x in g["values"]]
+    recorded = read(folder / "Surface/runs.json")
+    require(len(planned) == len(references) == len(recorded) == config["count"], "denominator drift")
+    with (folder / "Surface/events.csv").open(encoding="utf-8", newline="") as stream:
+        events = list(csv.DictReader(stream))
+    checked = bodies = probes = 0
+    for offset in range(0, len(planned), config["batch_size"]):
+        stem = f"{offset:06d}"
+        host, _ = host_rows(clients / (stem + "-host.log"), offset)
+        trace_rows = traces(clients / (stem + "-trace.log"))
+        require(len(host) == min(config["batch_size"], len(planned) - offset), "incomplete shard")
+        for row, observed in zip(host, trace_rows, strict=True):
+            name, x, status, result, session, trace = observed
+            group, argument = planned[checked]
+            require((row["method"], row["argument"], row["status"], row["session"]) ==
+                    (name, x, status, session) and (status or row["result"] == result), "observer drift")
+            row.update(trace=trace, parity=True)
+            actual, call = compare(group, argument, references[checked], row)
+            actual["row"] = checked
+            require(actual == recorded[checked], "changed run")
+            if call:
+                event = events[bodies]
+                raw = folder / "Surface/blobs" / event["raw"]
+                require(digest(raw) == event["raw"] and event["case_id"] == actual["case_id"],
+                        "changed event")
+                receipt = read(raw)
+                require(receipt["trace"] == trace and receipt["run"] == actual, "changed trace")
+                bodies += 1
+                if probes == 0:
+                    controls(group, row, references[checked])
+                    probes = 12
+            checked += 1
+    require(probes and bodies == len(events), "missing or extra body rows")
+    print(config["config"], "calls", checked, "entries", bodies, "negative controls", probes)
+    return recorded
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("other", type=Path, nargs="?")
+    args = parser.parse_args()
+    result = replay(args.run)
+    if args.other:
+        for name in ("oracle/Surface.dll", "oracle/signatures.json", "oracle/expected.tsv"):
+            require(digest(args.run / name) == digest(args.other / name), "different corpus")
+        require(result == replay(args.other), "per-request result, provenance or failure mismatch")
+        print("Equal observations including failure snapshots")
+
+
+if __name__ == "__main__":
+    main()

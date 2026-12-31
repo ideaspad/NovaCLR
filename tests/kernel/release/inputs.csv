@@ -1,0 +1,38 @@
+group,scope,backend,required_review
+K01,all,host,Independent C11 lifecycle and dependency tests
+K02,all,interp,Scalar outcomes and signature identity
+K03,all,interp,Control flow rejection and execution budget
+K04,all,interp,Binding and repeated statics
+K05,all,interp,Recursive and failed type initialization
+K06,all,interp,Interior roots and address lifetime
+K07,all,interp,Layout and barriers
+K08,all,interp,Search unwind and recovery
+K09,all,interp,Fill original IL and boundary cases
+K10,all,interp,Dispatch and cleanup with unseen types
+K11,all,interp|aot|interp-aot|aot-interp,Actual execution and refusal of corrupt artifacts
+K12,all,host,Thread roots suspension timeout and close
+K12.aot,all,aot,Combined thread and AOT evidence after both stages
+K13.install,all,host,Clean public SDK C01 and claimed extensions
+K13.target,all,host,Layout behavior and same-name cross-target refusal
+K13.growth,wasm32,host,Browser JS view renewal after memory growth
+K13.bridge,wasm32,host,Signature-specific callbacks and wrong signatures
+049.members,all,interp,Complete member keys including protected inherited and forwarded surfaces
+050.debug,all,interp,Strict language and historical matrix with generated forms
+050.optimized,all,interp,Strict optimized matrix including exceptions and effects
+051.il,all,interp,All legal instructions prefixes tail calls and block operations
+051.services,all,interp,Internal calls dynamic dependencies and support functions
+051.optimizations,all,review,Inventory of managed replacements with original results exceptions write order and cost
+052.host,all,interp|aot,Installed versioned ABI values objects exceptions callbacks and limits
+053.inputs,all,review,Patch SDK revision toolchain ABI options and complete inventories
+053.upstream,all,interp,Upstream tests including reviewed differences
+053.application,all,interp|aot,Same approved real application and trace of actual calls
+053.deployment,all,host,Clean deployment package contents and runtime dependencies
+053.symbols,all,review,Matching archived symbols and package reference
+053.safety,all,review,Trust boundaries access review and diagnostics
+053.licenses,all,review,Redistribution scope licenses and notices
+053.performance,all,review,Matching workloads raw samples timings footprint and budget
+053.rollback,all,host,Verified previous package drain restore fresh handles and fault replay
+053.approval,all,review,Recorded approval scope differences risks and upgrade instructions
+054.sources,all,interp|aot,Per-call original IL execution and separation from native routes
+054.bindings,all,review,Shared dependencies dynamic targets and justified native boundaries
+054.audit,all,review,TEST-054 cases mapped to current ABI including negatives and recovery

@@ -55,4 +55,6 @@ Accepted
 
 ## 关联文档
 
+[ADR-0009 单内核重构的适用范围](0009-single-kernel.md)
+
 [项目对照](../research/dhe-review.md) · [DESIGN-012](../design/012-dhe.md) · [TASK-012](../tasks/TASKS.md) · [TEST-012](../development/acceptance.md) · [索引](README.md)

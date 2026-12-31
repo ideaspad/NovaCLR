@@ -1,6 +1,6 @@
 # NovaCLR 工作指南
 
-NovaCLR 是独立的可嵌入运行时，唯一兼容目标为 .NET 10 BCL 与 C# 14。当前静态库可独立执行标准 DLL 的部分标量方法。采用 C++17、CMake 和版本化 C ABI，Windows x64 的基础静态库提供八个 ABI 入口，实施状态查[任务](docs/tasks/TASKS.md)。不要将参考环境的结果写成 NovaCLR 的能力。
+NovaCLR 是独立的可嵌入运行时，唯一兼容目标为 .NET 10 BCL 与 C# 14。采用 C++17、CMake 和版本化 C ABI。单内核静态库只公开 ncr_query。按 [C ABI](docs/contracts/ABI.md) 协商表前缀。R6 静态包、R7 定时器、R8 定宽值与强根各有条件，不能假设可任意组合。历史八符号及标量结果仅适用于原修订。实施状态查[任务](docs/tasks/TASKS.md)。不要将参考环境的结果写成 NovaCLR 的能力。
 
 ## 按任务取上下文
 
@@ -36,7 +36,7 @@ python scripts/check_docs.py --probe --vectors
 python scripts/check_docs.py --all
 ```
 
-MSVC 在 x64 开发环境下给 `--native` 或 `--all` 加 `--toolchain msvc`。独立复验用 `python tests/host/verify_install.py --toolchain msvc`，MinGW-w64 改用 `--toolchain gcc`。安装和各命令覆盖范围见[开发指南](docs/development/DEVELOPMENT.md)。没有运行时构建入口时不得编造构建结果。验收逐项有证据、相关检查通过、无新增规范问题、变更经过自审才能标记完成。未运行项写明理由和风险。
+MSVC 在 x64 开发环境下给 `--native` 或 `--all` 加 `--toolchain msvc`。单内核独立复验用 `python -B tests/kernel/verify_install.py --toolchain msvc`。MinGW-w64 可给文档声明检查用 `--toolchain gcc`，不替代 MSVC 制品审计。安装和各命令覆盖范围见[开发指南](docs/development/DEVELOPMENT.md)。没有运行时构建入口时不得编造构建结果。验收逐项有证据、相关检查通过、无新增规范问题、变更经过自审才能标记完成。未运行项写明理由和风险。
 
 准备 READY 或 ACTIVE 任务时参考[实施单模板](docs/templates/task-template.md)，写出第一条可执行命令、边界、失败断言和下一次交接。已指定任务缺少说明时，先从代码、已采纳决策和测试补齐，再继续实施。示例见 [TASK-002](docs/tasks/002-context.md)。不要把计划中的构建命令当作已验证的入口。
 

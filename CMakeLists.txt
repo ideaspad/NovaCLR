@@ -1,6 +1,21 @@
 cmake_minimum_required(VERSION 3.20)
 project(NovaCLR LANGUAGES C CXX)
 
+# A stale build directory can otherwise report a successful R7 build for a
+# requested extension which is no longer part of the graph.
+foreach(feature IN ITEMS NOVACLR_CORELIB_TESTS NOVACLR_WASM_CORELIB NOVACLR_COMPAT_TESTS
+        NOVACLR_NUMERICS_AVX2 NOVACLR_AOT_TESTS NOVACLR_SDK_EXTENSIONS NOVACLR_AOT_REFS
+        NOVACLR_AOT_ROOTS NOVACLR_AOT_METRICS NOVACLR_DHE_TESTS)
+    if(${feature})
+        message(FATAL_ERROR "${feature} is not available in the single-kernel R7 build")
+    endif()
+endforeach()
+
+option(NOVACLR_BUILD_AOT_TOOL "Build and install the host-side static package generator" OFF)
+if(NOVACLR_BUILD_AOT_TOOL AND CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "Build ncr_aot separately with a native host toolchain")
+endif()
+
 option(NOVACLR_MSVC_SOURCE_DEPENDENCIES
     "Track MSVC/Ninja C and C++ includes with /sourceDependencies and Python 3.11+" OFF)
 if(NOVACLR_MSVC_SOURCE_DEPENDENCIES)
@@ -62,14 +77,158 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
     # project headers as explicit inputs even if an individual cl invocation
     # prints a different prefix. This trades some incremental build speed for
     # correct inter-module layouts. No source files are discovered by glob.
-    file(GLOB_RECURSE novaclr_headers CONFIGURE_DEPENDS
-        "${PROJECT_SOURCE_DIR}/src/*.h" "${PROJECT_SOURCE_DIR}/src/*.inc"
-        "${PROJECT_SOURCE_DIR}/tools/*.h" "${PROJECT_SOURCE_DIR}/tests/*.h"
-        "${PROJECT_SOURCE_DIR}/tests/*.inc")
-    list(APPEND novaclr_headers "${PROJECT_SOURCE_DIR}/docs/contracts/novaclr.h")
+    set(novaclr_headers
+        "${PROJECT_SOURCE_DIR}/include/novaclr/api.h"
+        "${PROJECT_SOURCE_DIR}/src/aot/managed_ir.h"
+        "${PROJECT_SOURCE_DIR}/src/aot/mixed.h"
+        "${PROJECT_SOURCE_DIR}/src/aot/mixed_manifest.h"
+        "${PROJECT_SOURCE_DIR}/src/aot/static_package.h"
+        "${PROJECT_SOURCE_DIR}/src/base/floating.h"
+        "${PROJECT_SOURCE_DIR}/src/base/kernel.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/alignment_projection.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/array_assignment.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/array_type_query.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/zero_consumer.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/byte_clear.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/readonly_bytes.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/enum_service.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/raw_data.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/zero_window.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/zero_window_service.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/pinned_arguments.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/atomic_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/array_identity.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/array_identity_service.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/intrinsic_call.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/array_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/metadata_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/delegate_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/delegate_service.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/storage_views.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/bit_cast.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/arg_iterator.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/argument_frames.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/assembly_query.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/class_constructor.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/generic_factory.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/object_hash.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/clone_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/configuration_facts.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/core_bootstrap.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/fail_fast.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/inline_element.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/field_span.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/lifetime_services.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/tracing_services.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/managed_services.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/math_eval.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/math_services.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/pinned_move.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_access.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_reader.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/service_catalog.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/span_return.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/read_view.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/stack_span.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/string_borrow.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/string_constructor.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/type_queries.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/type_query_internal.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/windows_locale_service.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/windows_locale_site.h"
+        "${PROJECT_SOURCE_DIR}/src/gc/precise_heap.h"
+        "${PROJECT_SOURCE_DIR}/src/il/borrow.h"
+        "${PROJECT_SOURCE_DIR}/src/il/write_summary.h"
+        "${PROJECT_SOURCE_DIR}/src/il/element_coverage.h"
+        "${PROJECT_SOURCE_DIR}/src/il/decode.h"
+        "${PROJECT_SOURCE_DIR}/src/il/eh_verify.h"
+        "${PROJECT_SOURCE_DIR}/src/il/facts.h"
+        "${PROJECT_SOURCE_DIR}/src/il/transfer.h"
+        "${PROJECT_SOURCE_DIR}/src/il/verify.h"
+        "${PROJECT_SOURCE_DIR}/src/interp/float_ops.h"
+        "${PROJECT_SOURCE_DIR}/src/interp/slot_code.h"
+        "${PROJECT_SOURCE_DIR}/src/interp/slot_machine.h"
+        "${PROJECT_SOURCE_DIR}/src/ir/checked.h"
+        "${PROJECT_SOURCE_DIR}/src/loader/catalog_image.h"
+        "${PROJECT_SOURCE_DIR}/src/loader/framework_input.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/cli_image.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/cli_pe.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/cli_signature.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/cli_tables.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/manifest_resource.h"
+        "${PROJECT_SOURCE_DIR}/src/metadata/string_literal.h"
+        "${PROJECT_SOURCE_DIR}/src/pal/windows_thread_id.h"
+        "${PROJECT_SOURCE_DIR}/src/pal/windows_locale.h"
+        "${PROJECT_SOURCE_DIR}/src/pal/windows_timer.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/call_plan.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/cursor_proof.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/dispatch_plan.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/enumeration_proof.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/field_facts.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/vector_returns.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/managed_calli.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/managed_plan.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/obligations.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/write_fields.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/write_analysis.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/virtual_writer.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/borrow_constructor.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/local_alloc.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/pinned_string.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/plan_graph.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/runtime_type.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/scalar.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/call_driver.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/catalog.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/context_slot.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/cooperative_driver.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/core_activation.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/host_values.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/lifecycle.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/mixed_calls.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/scalar_backend.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/static_binding.h"
+        "${PROJECT_SOURCE_DIR}/src/runtime/tracing_session.h"
+        "${PROJECT_SOURCE_DIR}/src/threading/callback_registry.h"
+        "${PROJECT_SOURCE_DIR}/src/threading/completion_queue.h"
+        "${PROJECT_SOURCE_DIR}/src/threading/execution_gate.h"
+        "${PROJECT_SOURCE_DIR}/src/threading/timer_producer.h"
+        "${PROJECT_SOURCE_DIR}/src/types/stack_reference.h"
+        "${PROJECT_SOURCE_DIR}/src/types/assignability.h"
+        "${PROJECT_SOURCE_DIR}/src/types/binding.h"
+        "${PROJECT_SOURCE_DIR}/src/types/delegate_target.h"
+        "${PROJECT_SOURCE_DIR}/src/types/delegate_targets.h"
+        "${PROJECT_SOURCE_DIR}/src/types/dispatch_map.h"
+        "${PROJECT_SOURCE_DIR}/src/types/interface_write_target.h"
+        "${PROJECT_SOURCE_DIR}/src/types/signature_modifiers.h"
+        "${PROJECT_SOURCE_DIR}/src/types/readonly_field.h"
+        "${PROJECT_SOURCE_DIR}/src/types/type_identity.h"
+        "${PROJECT_SOURCE_DIR}/src/types/pinned_local.h"
+        "${PROJECT_SOURCE_DIR}/src/types/instantiation.h"
+        "${PROJECT_SOURCE_DIR}/src/types/layout_table.h"
+        "${PROJECT_SOURCE_DIR}/src/types/managed_layout.h"
+        "${PROJECT_SOURCE_DIR}/src/types/relation_index.h"
+        "${PROJECT_SOURCE_DIR}/src/types/static_dispatch.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/assembly_borrow.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/atomic_access.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/block_ops.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/call_stack.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/delegate_object.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/exception_driver.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/exception_flow.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/literal_pool.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/managed_access.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/managed_heap.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/managed_move.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/managed_values.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/monitor_state.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/object_ops.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/resource_ownership.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/resource_windows.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/static_state.h"
+        "${PROJECT_SOURCE_DIR}/src/vm/thread_identity.h")
     if(NOVACLR_MSVC_SOURCE_DEPENDENCIES)
-        # A newly added header can shadow an older include or change
-        # __has_include. Only a change to the inventory invalidates all objects.
+        # Update the explicit inventory when introducing a new project header.
         set(inventory "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/novaclr-headers.txt")
         file(CONFIGURE OUTPUT "${inventory}" CONTENT "${novaclr_headers}\n" @ONLY)
         set(novaclr_headers "${inventory}" "${novaclr_dep_writer}")
@@ -77,32 +236,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
 endif()
 
 include(CTest)
-option(NOVACLR_CORELIB_TESTS "Verify .NET 10.0.10 win-x64 layouts and managed test inputs" OFF)
-set(NOVACLR_WASM_CORELIB "" CACHE FILEPATH "Optional pinned browser-wasm NativeAOT CoreLib for cross-target tests")
-if(NOVACLR_WASM_CORELIB AND NOT (BUILD_TESTING AND NOVACLR_CORELIB_TESTS AND EXISTS "${NOVACLR_WASM_CORELIB}"))
-    message(FATAL_ERROR "NOVACLR_WASM_CORELIB needs an existing DLL, BUILD_TESTING and NOVACLR_CORELIB_TESTS")
-endif()
-option(NOVACLR_COMPAT_TESTS "Build .NET 10 compatibility and C# 14 differential tests" OFF)
-option(NOVACLR_NUMERICS_AVX2 "Build for x64 AVX2 with 256-bit System.Numerics.Vector<T>" OFF)
-if(NOVACLR_NUMERICS_AVX2)
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
-        message(FATAL_ERROR "NOVACLR_NUMERICS_AVX2 requires the x64 MSVC toolchain")
-    endif()
-    # Width is a layout decision. The library and the private audit hosts
-    # compiling the same VM sources must agree, even for a scalar caller.
-    add_compile_definitions(NOVACLR_NUMERICS_AVX2)
-    set_source_files_properties(src/vm/typed/linked_sequence.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
-endif()
-option(NOVACLR_AOT_TESTS "Build the scalar AOT bridge experiments" OFF)
-option(NOVACLR_SDK_EXTENSIONS "Build the local CoreLib and AOT SDK extensions" OFF)
-if(NOVACLR_SDK_EXTENSIONS AND NOT (BUILD_TESTING AND NOVACLR_CORELIB_TESTS AND NOVACLR_AOT_TESTS))
-    message(FATAL_ERROR "SDK extensions require BUILD_TESTING, NOVACLR_CORELIB_TESTS and NOVACLR_AOT_TESTS")
-endif()
-option(NOVACLR_AOT_REFS "Generate managed reference methods for the CoreLib tests" OFF)
-if(NOVACLR_AOT_REFS AND NOT NOVACLR_CORELIB_TESTS)
-    message(FATAL_ERROR "NOVACLR_AOT_REFS requires NOVACLR_CORELIB_TESTS")
-endif()
-option(NOVACLR_DHE_TESTS "Build the native startup routing experiments" OFF)
+find_package(Threads REQUIRED)
 
 function(novaclr_configure_target target)
     set_target_properties(${target} PROPERTIES
@@ -110,438 +244,355 @@ function(novaclr_configure_target target)
         CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /utf-8)
-        get_target_property(sources ${target} SOURCES)
-        # Both the typed executor and managed call binder can exceed
-        # the COFF section limit in optimized MSVC builds (C1128).
-        foreach(source IN LISTS sources)
-            if(source MATCHES "(^|/)src/vm/(typed/execute|managed_calls)[.]cpp$")
-                set_source_files_properties("${source}" PROPERTIES COMPILE_OPTIONS "/bigobj")
-            endif()
-        endforeach()
         if(novaclr_headers)
+            get_target_property(sources ${target} SOURCES)
             set_property(SOURCE ${sources} APPEND PROPERTY OBJECT_DEPENDS "${novaclr_headers}")
         endif()
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
     endif()
 endfunction()
 
+# Single R7 build graph. Add a source only when its phase has a real consumer.
+# Generated packages replace only the default archive member. Never combine it
+# with a caller in a unity translation unit.
+set_source_files_properties(src/runtime/static_package.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 add_library(novaclr STATIC
-    src/base/sha256.cpp
-    src/host/context.cpp
-    src/host/diagnostic.cpp
-    src/host/loader.cpp
-    src/host/invoke.cpp
-    src/metadata/pe.cpp
-    src/metadata/tables.cpp
-    src/metadata/signature.cpp
-    src/metadata/image.cpp
-    src/metadata/assembly_refs.cpp
-    src/metadata/type_spec.cpp
-    src/vm/loading/load_context.cpp
-    src/metadata/field_data.cpp
-    src/vm/typed/bind.cpp
-    src/vm/typed/attribute_bind.cpp
-    src/vm/typed/appdomain.cpp
-    src/vm/typed/binary.cpp
-    src/vm/typed/bit_converter.cpp
-    src/vm/typed/composite.cpp
-    src/vm/typed/split_span.cpp
-    src/vm/typed/path_value.cpp
-    src/vm/typed/string_join.cpp
-    src/vm/typed/late_binding.cpp
-    src/vm/typed/varargs.cpp
-    src/vm/typed/strong_box.cpp
-    src/vm/typed/literal_catalog.cpp
-    src/vm/typed/dependency_resolver.cpp
-    src/vm/typed/value_base.cpp
-    src/vm/typed/color_value.cpp
-    src/vm/typed/geometry.cpp
-    src/vm/typed/date_value.cpp
-    src/vm/typed/time_value.cpp
-    src/vm/typed/guid_value.cpp
-    src/bcl/net10/encoding/utf8.cpp
-    src/bcl/net10/encoding/utf16.cpp
-    src/bcl/net10/json/reader.cpp
-    src/vm/typed/list_value.cpp
-    src/vm/typed/async_bind.cpp
-    src/vm/typed/async_machine.cpp
-    src/vm/typed/task_span.cpp
-    src/vm/typed/task_value.cpp
-    src/vm/typed/convert_value.cpp
-    src/vm/typed/xml_value.cpp
-    src/vm/typed/runtime_helper.cpp
-    src/vm/typed/uri_value.cpp
-    src/bcl/net10/uri/uri.cpp
-    src/vm/typed/memory_manager.cpp
-    src/vm/typed/observer.cpp
-    src/vm/typed/decimal_value.cpp
-    src/vm/typed/math_scalar.cpp
-    src/vm/typed/reference_span.cpp
-    src/vm/typed/builder.cpp
-    src/vm/typed/exception_extra.cpp
-    src/vm/typed/field_ref.cpp
-    src/vm/typed/finalization.cpp
-    src/vm/typed/rune.cpp
-    src/vm/typed/array_callback.cpp
-    src/vm/typed/assembly_context.cpp
-    src/vm/typed/char_span.cpp
-    src/vm/typed/dynamic_bind.cpp
-    src/vm/typed/enum_bind.cpp
-    src/vm/typed/interpolated.cpp
-    src/vm/typed/memory_view.cpp
-    src/vm/typed/nullable.cpp
-    src/vm/typed/segment.cpp
-    src/vm/typed/value_tuple.cpp
-    src/vm/typed/array_bind.cpp
-    src/vm/typed/char_bind.cpp
-    src/vm/typed/throw_bind.cpp
-    src/vm/typed/delegate_bind.cpp
-    src/vm/typed/native_integer.cpp
-    src/vm/typed/span_bind.cpp
-    src/vm/typed/string_bind.cpp
-    src/vm/typed/tuple_bind.cpp
-    src/vm/typed/decode.cpp
-    src/vm/typed/delegates.cpp
-    src/vm/typed/dispatch.cpp
-    src/vm/typed/execute.cpp
-    src/vm/typed/handlers.cpp
-    src/vm/typed/module.cpp
-    src/vm/typed/linked_format.cpp
-    src/vm/typed/linked_interpolation.cpp
-    src/vm/typed/linked_type_test.cpp
-    src/vm/typed/linked_resource.cpp
-    src/vm/typed/linked_signature.cpp
-    src/vm/typed/instance_imports.cpp
-    src/vm/typed/linked_scalar.cpp
-    src/vm/typed/linked_sequence.cpp
-    src/vm/typed/linked_method_spec.cpp
-    src/vm/typed/linked_conversion.cpp
-    src/vm/typed/linked_conversion_callsite.cpp
-    src/vm/typed/static_interface_target.cpp
-    src/vm/typed/linked_try_span.cpp
-    src/vm/typed/linked_span.cpp
-    src/vm/typed/linked_list_add.cpp
-    src/vm/typed/linked_list_item.cpp
-    src/vm/typed/linked_list_span.cpp
-    src/vm/typed/plan.cpp
-    src/vm/typed/generic_field.cpp
-    src/vm/typed/signatures.cpp
-    src/vm/typed/storage.cpp
-    src/vm/typed/verify.cpp
-    src/vm/reflection/attributes.cpp
-    src/vm/typed/blocks.cpp
-    src/vm/reflection/catalog.cpp
-    src/vm/reflection/generic.cpp
-    src/vm/reflection/invoke.cpp
-    src/vm/typed/values.cpp
-    src/vm/typed/numbers.cpp
-    src/vm/numerics/wide.cpp
-    src/vm/collections/runtime/containers.cpp
-    src/vm/linq/query.cpp
-    src/metadata/generic_constraints.cpp
-    src/metadata/linked_generic.cpp
-    src/metadata/method_identity.cpp
-    src/vm/typed/strings.cpp
-    src/vm/typed/value_layout.cpp
-    src/metadata/user_string.cpp
-    src/vm/text/string.cpp
-    src/vm/registry.cpp
-    src/vm/managed_calls.cpp
-    src/ir/program.cpp
-    src/interp/execute.cpp
-    src/gc/heap.cpp
-    src/threading/coordinator.cpp
-    src/bcl/net10/corelib.cpp
-    src/bcl/net10/class_layout.cpp
-    src/vm/dispatch/dispatch.cpp
-    src/vm/generics/execute.cpp
-    src/vm/objects/execute.cpp
-    src/vm/semantics/binding.cpp
-    src/vm/semantics/execute.cpp
-    src/vm/semantics/instances.cpp
-    src/vm/semantics/span.cpp
-    src/vm/semantics/exceptions.cpp)
+    src/aot/managed_ir.cpp
+    src/aot/mixed_manifest.cpp
+    src/bcl/net10/alignment_projection.cpp
+    src/bcl/net10/array_assignment.cpp
+    src/bcl/net10/array_type_query.cpp
+    src/bcl/net10/array_view.cpp
+    src/bcl/net10/metadata_view.cpp
+    src/bcl/net10/delegate_view.cpp
+    src/bcl/net10/arg_iterator.cpp
+    src/bcl/net10/argument_frames.cpp
+    src/bcl/net10/assembly_query.cpp
+    src/bcl/net10/class_constructor.cpp
+    src/bcl/net10/clone_view.cpp
+    src/bcl/net10/configuration_facts.cpp
+    src/bcl/net10/core_bootstrap.cpp
+    src/bcl/net10/fail_fast.cpp
+    src/bcl/net10/field_span.cpp
+    src/bcl/net10/lifetime_services.cpp
+    src/bcl/net10/tracing_services.cpp
+    src/bcl/net10/atomic_view.cpp
+    src/bcl/net10/managed_services.cpp
+    src/bcl/net10/pinned_move.cpp
+    src/bcl/net10/resource_access.cpp
+    src/bcl/net10/resource_reader.cpp
+    src/bcl/net10/restricted_site.cpp
+    src/bcl/net10/service_catalog.cpp
+    src/bcl/net10/span_return.cpp
+    src/bcl/net10/stack_span.cpp
+    src/bcl/net10/string_constructor.cpp
+    src/bcl/net10/type_queries.cpp
+    src/bcl/net10/windows_locale_service.cpp
+    src/bcl/net10/windows_locale_site.cpp
+    src/gc/precise_heap.cpp
+    src/host/api.cpp
+    src/il/borrow.cpp
+    src/il/write_summary.cpp
+    src/il/decode.cpp
+    src/il/eh_verify.cpp
+    src/il/facts.cpp
+    src/il/transfer.cpp
+    src/il/verify.cpp
+    src/interp/float_ops.cpp
+    src/interp/numeric.cpp
+    src/interp/slot_code.cpp
+    src/interp/slot_machine.cpp
+    src/loader/framework_input.cpp
+    src/metadata/cli_image.cpp
+    src/metadata/cli_pe.cpp
+    src/metadata/cli_signature.cpp
+    src/metadata/cli_tables.cpp
+    src/metadata/manifest_resource.cpp
+    src/pal/windows_thread_id.cpp
+    src/pal/windows_locale.cpp
+    src/prepare/call_plan.cpp
+    src/prepare/dispatch_plan.cpp
+    src/prepare/enumeration_proof.cpp
+    src/prepare/field_facts.cpp
+    src/prepare/managed_calli.cpp
+    src/prepare/write_analysis.cpp
+    src/prepare/managed_plan.cpp
+    src/prepare/null_borrows.cpp
+    src/prepare/local_alloc.cpp
+    src/prepare/pinned_string.cpp
+    src/prepare/runtime_type.cpp
+    src/prepare/scalar.cpp
+    src/runtime/call_driver.cpp
+    src/runtime/catalog.cpp
+    src/runtime/cooperative_driver.cpp
+    src/runtime/core_activation.cpp
+    src/runtime/exception_factory.cpp
+    src/runtime/lifecycle.cpp
+    src/runtime/mixed_calls.cpp
+    src/runtime/scalar_backend.cpp
+    src/runtime/static_binding.cpp
+    src/runtime/static_package.cpp
+    src/runtime/tracing_session.cpp
+    src/threading/callback_registry.cpp
+    src/threading/completion_queue.cpp
+    src/threading/execution_gate.cpp
+    src/types/assignability.cpp
+    src/types/binding.cpp
+    src/types/delegate_target.cpp
+    src/types/dispatch_map.cpp
+    src/types/instantiation.cpp
+    src/types/layout_table.cpp
+    src/types/managed_layout.cpp
+    src/types/static_dispatch.cpp
+    src/types/virtual_dispatch.cpp
+    src/vm/assembly_borrow.cpp
+    src/vm/atomic_access.cpp
+    src/vm/block_ops.cpp
+    src/vm/call_stack.cpp
+    src/vm/delegate_object.cpp
+    src/vm/exception_driver.cpp
+    src/vm/exception_flow.cpp
+    src/vm/literal_pool.cpp
+    src/vm/managed_access.cpp
+    src/vm/managed_heap.cpp
+    src/vm/managed_move.cpp
+    src/vm/managed_values.cpp
+    src/vm/monitor_state.cpp
+    src/vm/object_ops.cpp
+    src/vm/resource_ownership.cpp
+    src/vm/resource_windows.cpp
+    src/vm/static_state.cpp)
+if(WIN32)
+    target_sources(novaclr PRIVATE src/pal/windows_timer.cpp src/threading/timer_producer.cpp)
+endif()
+if(MSVC)
+    # Debug iterators allocate a proxy in noexcept container constructors.
+    # Propagate the matching STL ABI to C++ users of the static archive.
+    target_compile_definitions(novaclr PUBLIC
+        "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:_ITERATOR_DEBUG_LEVEL=0>")
+endif()
 novaclr_configure_target(novaclr)
-target_include_directories(novaclr PRIVATE src)
-find_package(Threads REQUIRED)
+target_include_directories(novaclr
+    PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:include>"
+    PRIVATE src)
 target_link_libraries(novaclr PRIVATE Threads::Threads)
-target_include_directories(novaclr PUBLIC
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/docs/contracts>"
-    "$<INSTALL_INTERFACE:include>")
+if(WIN32)
+    # System SHA-256 provider for explicit framework authentication.
+    target_link_libraries(novaclr PRIVATE bcrypt)
+endif()
+if(EMSCRIPTEN)
+    # Validation uses cold C++ throws. A disabled exception runtime would turn
+    # a rejected input into a process exit instead of returning a status.
+    target_compile_options(novaclr PRIVATE -fwasm-exceptions)
+    target_link_options(novaclr INTERFACE -fwasm-exceptions)
+endif()
 
-# Keep the fixed SDK inventory separate from the relocatable CMake metadata.
-install(TARGETS novaclr EXPORT NovaCLRTargets ARCHIVE DESTINATION lib COMPONENT NovaCLRBase)
-install(FILES docs/contracts/novaclr.h DESTINATION include COMPONENT NovaCLRBase)
+install(TARGETS novaclr EXPORT NovaCLRTargets ARCHIVE DESTINATION lib)
+install(FILES include/novaclr/api.h DESTINATION include/novaclr)
 install(EXPORT NovaCLRTargets NAMESPACE NovaCLR:: DESTINATION lib/cmake/NovaCLR)
 install(FILES cmake/NovaCLRConfig.cmake DESTINATION lib/cmake/NovaCLR)
 
+# The generator consumes the checked frontend. The runtime has no link,
+# include, install-interface or generated-source dependency on the tool.
+if(NOVACLR_BUILD_AOT_TOOL)
+    add_executable(ncr_aot tools/aot/kernel/emit.cpp tools/aot/kernel/package.cpp)
+    if(novaclr_headers AND NOT NOVACLR_MSVC_SOURCE_DEPENDENCIES)
+        set_property(SOURCE tools/aot/kernel/emit.cpp tools/aot/kernel/package.cpp
+            APPEND PROPERTY OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/tools/aot/kernel/emit.h")
+    endif()
+    novaclr_configure_target(ncr_aot)
+    target_include_directories(ncr_aot PRIVATE src)
+    target_link_libraries(ncr_aot PRIVATE novaclr)
+    install(TARGETS ncr_aot RUNTIME DESTINATION bin)
+    install(FILES src/aot/static_package.h src/aot/mixed.h DESTINATION share/novaclr/aot)
+endif()
+
 if(BUILD_TESTING)
-    find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
-
-    function(novaclr_add_test target source)
-        add_executable(${target} ${source})
+    function(kernel_test name source)
+        set(target kernel_${name})
+        add_executable(${target} "tests/kernel/${source}")
         novaclr_configure_target(${target})
-        target_link_libraries(${target} PRIVATE novaclr)
-        add_test(NAME ${target} COMMAND ${target} ${ARGN})
-        set_tests_properties(${target} PROPERTIES TIMEOUT 90)
-    endfunction()
-
-    novaclr_add_test(context_consumer docs/examples/context_consumer.c)
-    novaclr_add_test(diagnostic_test tests/host/diagnostic_test.c)
-    novaclr_add_test(context_test tests/host/context_test.cpp)
-    novaclr_add_test(concurrency_test tests/host/concurrency_test.cpp)
-    target_include_directories(context_test PRIVATE src/host)
-    target_include_directories(concurrency_test PRIVATE src/host)
-    target_link_libraries(concurrency_test PRIVATE Threads::Threads)
-
-    function(novaclr_internal_test target source)
-        novaclr_add_test(${target} ${source} ${ARGN})
         target_include_directories(${target} PRIVATE src)
+        target_link_libraries(${target} PRIVATE novaclr Threads::Threads)
+        add_test(NAME kernel.${name} COMMAND ${target} ${ARGN})
+        set_tests_properties(kernel.${name} PROPERTIES TIMEOUT 60)
     endfunction()
 
-    novaclr_internal_test(pe_test tests/metadata/pe_test.cpp)
-    novaclr_internal_test(tables_test tests/metadata/tables_test.cpp)
-    novaclr_internal_test(signature_test tests/metadata/signature_test.cpp)
-    novaclr_internal_test(program_test tests/ir/program_test.cpp)
-    novaclr_internal_test(execute_test tests/interp/execute_test.cpp)
-    novaclr_internal_test(coordinator_test tests/threading/coordinator_test.cpp)
-    novaclr_internal_test(heap_test tests/gc/heap_test.cpp)
-    novaclr_internal_test(slot_test tests/gc/slot_test.cpp)
-    novaclr_internal_test(thread_roots_test tests/gc/thread_roots_test.cpp)
-    novaclr_internal_test(semantics_tests tests/semantics/semantics_tests.cpp)
+    kernel_test(abi abi/contract.c)
+    kernel_test(ownership abi/ownership.cpp)
+    kernel_test(generation abi/generation.cpp)
+    kernel_test(signature metadata/signature_test.cpp)
+    kernel_test(tables metadata/tables_test.cpp)
+    kernel_test(decode ir/decode_test.cpp)
+    kernel_test(verify ir/verify_test.cpp)
+    kernel_test(block_decode il/block_decode_test.cpp)
+    kernel_test(tail_decode il/tail_decode_test.cpp)
+    kernel_test(tail_slot ir/tail_slot_test.cpp)
+    kernel_test(typed_verify ir/typed_verify_test.cpp)
+    kernel_test(tail_verify ir/tail_verify_test.cpp)
+    kernel_test(numeric_decode il/numeric_decode_test.cpp)
+    kernel_test(block_transfer ir/block_transfer_test.cpp)
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        kernel_test(atomic_bits vm/atomic_bits_test.cpp)
+        kernel_test(atomic_gc vm/atomic_gc_test.cpp)
+    endif()
+    kernel_test(block vm/block_test.cpp)
+    kernel_test(float_machine ir/float_machine_test.cpp)
+    kernel_test(float_transfer ir/float_transfer_test.cpp)
+    kernel_test(numeric_machine ir/numeric_machine_test.cpp)
+    kernel_test(numeric_transfer ir/numeric_transfer_test.cpp)
+    kernel_test(encoding ir/encoding_test.cpp)
+    kernel_test(execute ir/execute_test.cpp)
+    kernel_test(stack vm/stack_test.cpp)
+    kernel_test(static vm/static_test.cpp)
+    kernel_test(deferred gc/deferred_test.cpp)
+    kernel_test(heap gc/heap_test.cpp)
+    kernel_test(layout types/layout_test.cpp)
+    kernel_test(access vm/access_test.cpp)
+    kernel_test(exception vm/exception_test.cpp)
+    kernel_test(managed_values vm/managed_values_test.cpp)
+    kernel_test(monitor vm/monitor_test.cpp)
+    kernel_test(resource_ownership vm/resource_ownership_test.cpp)
+    kernel_test(local_alloc vm/local_alloc_test.cpp)
+    if(WIN32)
+        kernel_test(windows_locale pal/windows_locale_test.cpp)
+    endif()
+    kernel_test(managed_width vm/managed_width_test.cpp)
+    kernel_test(write_summary il/write_summary_test.cpp)
+    kernel_test(borrow ir/borrow_test.cpp)
+    kernel_test(managed_verify ir/managed_verify_test.cpp)
+    kernel_test(transfer ir/transfer_test.cpp)
+    kernel_test(facts il/facts_test.cpp)
+    kernel_test(pressure gc/pressure_test.cpp)
+    kernel_test(managed_move vm/managed_move_test.cpp)
 
-    # Build the test inputs only in the binary tree. The library itself
-    # neither starts dotnet nor reads files by path.
-    set(fixtures "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
-    set(probe "${fixtures}/original/Probe.dll")
-    add_test(NAME make_fixtures COMMAND Python3::Interpreter -B
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/metadata/fixtures.py" "${fixtures}")
-    set_tests_properties(make_fixtures PROPERTIES FIXTURES_SETUP probe TIMEOUT 360)
-    novaclr_add_test(loader_consumer tests/metadata/loader_consumer.c "${probe}")
-    novaclr_add_test(invalid_image_test tests/metadata/invalid_image_test.cpp "${probe}")
-    novaclr_internal_test(identity_test tests/metadata/identity_test.cpp "${fixtures}")
-    novaclr_internal_test(ownership_test tests/metadata/ownership_test.cpp "${probe}")
-    novaclr_internal_test(invoke_test tests/host/invoke_test.cpp "${probe}")
-    novaclr_internal_test(scalar_rejection_test tests/scalar/scalar_rejection_test.cpp "${probe}")
-    novaclr_add_test(scalar_consumer tests/scalar/scalar_consumer.c "${probe}")
-    novaclr_add_test(batch_consumer tests/scalar/batch_consumer.c "${probe}")
-    novaclr_internal_test(batch_test tests/scalar/batch_test.cpp "${probe}")
-    target_link_libraries(batch_test PRIVATE Threads::Threads)
-    foreach(variant before after)
-        add_test(NAME scalar_${variant} COMMAND scalar_consumer "${fixtures}/${variant}/Probe.dll")
-    endforeach()
-    add_test(NAME scalar_renamed COMMAND scalar_consumer "${fixtures}/renamed/Probe.dll" Rebound)
-    set_tests_properties(loader_consumer invalid_image_test identity_test ownership_test
-        invoke_test scalar_rejection_test scalar_consumer scalar_before scalar_after scalar_renamed
-        batch_consumer batch_test
-        PROPERTIES FIXTURES_REQUIRED probe TIMEOUT 90)
+    kernel_test(gate threading/gate_test.cpp)
+    kernel_test(gate_heap threading/gate_heap_test.cpp)
+    kernel_test(completion threading/completion_test.cpp)
+    kernel_test(callback threading/callback_test.cpp)
+    kernel_test(callback_gate threading/callback_gate_test.cpp)
+    kernel_test(incremental gc/incremental_test.cpp)
+    kernel_test(incremental_gate gc/incremental_gate_test.cpp)
+    kernel_test(incremental_access vm/incremental_access_test.cpp)
+    if(WIN32)
+        kernel_test(timer_producer threading/timer_producer_test.cpp)
+    endif()
 
-    set(bindings "${CMAKE_CURRENT_BINARY_DIR}/bindings")
-    add_test(NAME make_bindings COMMAND Python3::Interpreter -B
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/metadata/bindings.py" "${bindings}")
-    set_tests_properties(make_bindings PROPERTIES FIXTURES_SETUP bindings TIMEOUT 360)
-    novaclr_internal_test(binding_test tests/metadata/binding_test.cpp "${bindings}")
-    set_tests_properties(binding_test PROPERTIES FIXTURES_REQUIRED bindings)
-
-    if(NOVACLR_CORELIB_TESTS)
-        find_program(DOTNET_EXECUTABLE dotnet REQUIRED)
-        get_filename_component(dotnet_root "${DOTNET_EXECUTABLE}" DIRECTORY)
-        set(corelib "${dotnet_root}/shared/Microsoft.NETCore.App/10.0.10/System.Private.CoreLib.dll")
-        set(reference "${dotnet_root}/packs/Microsoft.NETCore.App.Ref/10.0.10/ref/net10.0/System.Runtime.dll")
-        if(NOT EXISTS "${corelib}" OR NOT EXISTS "${reference}")
-            message(FATAL_ERROR "Need the .NET 10.0.10 win-x64 runtime and reference pack")
+    set(NOVACLR_CASES "" CACHE FILEPATH "Path to the independently built KernelCases.dll")
+    set(NOVACLR_PROBE "" CACHE FILEPATH "Path to the independently built Probe.dll")
+    if(NOVACLR_CASES OR NOVACLR_PROBE)
+        if(NOT EXISTS "${NOVACLR_CASES}" OR NOT EXISTS "${NOVACLR_PROBE}"
+                OR NOVACLR_CASES STREQUAL NOVACLR_PROBE)
+            message(FATAL_ERROR "Supply both distinct KernelCases.dll and Probe.dll inputs")
         endif()
-        novaclr_internal_test(corelib_test tests/bcl/corelib_test.cpp "${corelib}" "${reference}" "${probe}")
-        novaclr_internal_test(object_test tests/objects/object_test.cpp "${probe}" "${corelib}")
-        set_tests_properties(corelib_test object_test PROPERTIES FIXTURES_REQUIRED probe TIMEOUT 180)
-        function(novaclr_managed_test suite target)
-            add_executable(${target} tests/${suite}/${target}.cpp)
-            novaclr_configure_target(${target})
-            target_include_directories(${target} PRIVATE src)
-            target_link_libraries(${target} PRIVATE novaclr)
-            add_test(NAME managed_${suite} COMMAND Python3::Interpreter -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/tests/${suite}/verify.py" ${ARGN})
-            set_tests_properties(managed_${suite} PROPERTIES TIMEOUT 360
-                ENVIRONMENT "Platform=AnyCPU;LIB=")
-        endfunction()
+        kernel_test(pe metadata/pe_test.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+        kernel_test(image metadata/image_test.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+        kernel_test(prepare ir/prepare_test.cpp "${NOVACLR_CASES}")
+        kernel_test(faults abi/faults.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+        kernel_test(instantiation types/instantiation_test.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+        kernel_test(obligations ir/obligations_test.cpp "${NOVACLR_CASES}")
+        kernel_test(plan ir/plan_test.cpp "${NOVACLR_CASES}")
+        kernel_test(driver vm/call_driver_test.cpp "${NOVACLR_CASES}")
+        if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+            kernel_test(timer_vm threading/timer_vm_test.cpp "${NOVACLR_CASES}")
+            kernel_test(timer_context threading/timer_context_test.cpp "${NOVACLR_CASES}")
+        endif()
+        kernel_test(cache abi/cache.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+        kernel_test(eh_verify il/eh_verify_test.cpp "${NOVACLR_CASES}")
+        kernel_test(seal_eviction_order static/seal_eviction_order_test.cpp "${NOVACLR_CASES}" "${NOVACLR_PROBE}")
+    endif()
 
-        set(cross_args "")
-        if(NOVACLR_WASM_CORELIB)
-            set(array_input "")
-            if(NOVACLR_AOT_REFS)
-                set(array_input "${CMAKE_CURRENT_BINARY_DIR}/tests/aot/refs/fixture/bin/Release/net10.0/Arrays.dll")
+    set(NOVACLR_CALLS "" CACHE FILEPATH "Path to the independently built Calls.dll")
+    if(NOVACLR_CALLS)
+        if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT NOVACLR_CASES OR NOT NOVACLR_PROBE
+                OR NOT EXISTS "${NOVACLR_CALLS}" OR IS_DIRECTORY "${NOVACLR_CALLS}"
+                OR NOVACLR_CALLS STREQUAL NOVACLR_CASES OR NOVACLR_CALLS STREQUAL NOVACLR_PROBE)
+            message(FATAL_ERROR "Supply distinct Calls.dll, KernelCases.dll and Probe.dll inputs on Windows x64")
+        endif()
+        kernel_test(cooperative_driver threading/cooperative_driver_test.cpp
+            "${NOVACLR_CASES}" "${NOVACLR_CALLS}")
+        if(NOVACLR_BUILD_AOT_TOOL)
+            set(provider "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/ncr_static_calls.cpp")
+            add_custom_command(OUTPUT "${provider}"
+                COMMAND "${CMAKE_COMMAND}" -E rm -f "${provider}"
+                COMMAND ncr_aot "${provider}" 77 scalar root Sample.Calls Twice "i32(i32)" "${NOVACLR_CALLS}"
+                DEPENDS ncr_aot "${NOVACLR_CALLS}"
+                VERBATIM)
+            kernel_test(static_calls static/host.c linked "${NOVACLR_CALLS}")
+            target_sources(kernel_static_calls PRIVATE "${provider}")
+        else()
+            kernel_test(static_calls static/host.c absent "${NOVACLR_CALLS}")
+        endif()
+    endif()
+
+    set(NOVACLR_FRAMEWORK_DIR "" CACHE PATH "Directory with win-x64 .NET 10.0.14 implementation DLLs")
+    if(NOVACLR_FRAMEWORK_DIR)
+        if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT NOVACLR_CASES OR NOT NOVACLR_PROBE)
+            message(FATAL_ERROR "Framework tests require Windows x64 and both application DLLs")
+        endif()
+        set(core "${NOVACLR_FRAMEWORK_DIR}/System.Private.CoreLib.dll")
+        set(runtime "${NOVACLR_FRAMEWORK_DIR}/System.Runtime.dll")
+        set(collections "${NOVACLR_FRAMEWORK_DIR}/System.Collections.dll")
+        set(console "${NOVACLR_FRAMEWORK_DIR}/System.Console.dll")
+        foreach(item IN ITEMS "${core}" "${runtime}" "${collections}" "${console}")
+            if(NOT EXISTS "${item}" OR IS_DIRECTORY "${item}")
+                message(FATAL_ERROR "Missing framework implementation: ${item}")
             endif()
-            novaclr_internal_test(corelib_negative tests/bcl/wasm_negative/corelib_negative.cpp
-                "${corelib}" "${NOVACLR_WASM_CORELIB}" ${array_input})
-            add_executable(cross_plan tests/semantics/cross_plan.cpp)
-            novaclr_configure_target(cross_plan)
-            target_include_directories(cross_plan PRIVATE src)
-            target_link_libraries(cross_plan PRIVATE novaclr)
-            set(cross_args --cross-plan $<TARGET_FILE:cross_plan> --wasm-corelib "${NOVACLR_WASM_CORELIB}")
+        endforeach()
+        set(framework "${core}" "${runtime}" "${collections}")
+        kernel_test(framework_input loader/framework_input_test.cpp ${framework} "${console}")
+        kernel_test(core_bootstrap bcl/core_bootstrap_test.cpp ${framework} "${NOVACLR_CASES}")
+        kernel_test(core_activation bcl/core_activation_test.cpp "${core}")
+        kernel_test(windows_locale_site bcl/windows_locale_site_test.cpp "${core}")
+        kernel_test(catalog bcl/catalog_test.cpp "${NOVACLR_CASES}" ${framework})
+        kernel_test(managed_services bcl/managed_services_test.cpp "${NOVACLR_CASES}" ${framework})
+        kernel_test(dispatch_framework types/dispatch_framework_test.cpp "${NOVACLR_CASES}" ${framework})
+        kernel_test(windows_thread_id bcl/windows_thread_id_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(framework_binding types/framework_binding_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(framework_instance types/framework_instance_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(layout_table types/layout_table_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(host_roots vm/host_roots_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(managed_heap vm/managed_heap_test.cpp "${NOVACLR_CASES}" ${framework})
+        kernel_test(resource_windows vm/resource_windows_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(managed_plan ir/managed_plan_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(cooperative_managed threading/cooperative_managed_test.cpp
+            "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(managed_driver vm/managed_driver_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(object_ops vm/object_ops_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(framework_facts il/framework_facts_test.cpp "${NOVACLR_CASES}" "${core}")
+        kernel_test(alignment_projection bcl/alignment_projection_test.cpp "${core}")
+        kernel_test(array_view bcl/array_view_test.cpp "${core}" "${runtime}")
+        kernel_test(metadata_view bcl/metadata_view_test.cpp "${core}" "${runtime}")
+        kernel_test(assignment bcl/assignment_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(fill_path bcl/fill_path_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(pinned_move bcl/pinned_move_test.cpp "${core}")
+        kernel_test(pinned_string ir/pinned_string_test.cpp "${core}")
+        kernel_test(local_alloc_plan ir/local_alloc_plan_test.cpp "${core}")
+        kernel_test(dict_comparer bcl/dict_comparer_test.cpp "${core}")
+        kernel_test(span_search bcl/span_search_test.cpp "${core}")
+        kernel_test(index_of_any_except bcl/index_of_any_except_test.cpp "${core}")
+        kernel_test(math_bitconverter bcl/math_bitconverter_test.cpp "${core}")
+        kernel_test(bit_cast_identity bcl/bit_cast_identity_test.cpp "${core}")
+        kernel_test(array_get_value bcl/array_get_value_test.cpp "${core}")
+        kernel_test(lifetime_services bcl/lifetime_services_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(tracing_services bcl/tracing_services_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(finalizer_oracle runtime/finalizer_oracle_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(finalizer_unified runtime/finalizer_unified_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(cwt_lifetime runtime/cwt_lifetime_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(finalizer_aot static/finalizer_aot_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(profile_abi profile/profile_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(tracing_e2e runtime/tracing_e2e_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        if(WIN32)
+            kernel_test(tracing_win32_etw runtime/tracing_win32_etw_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+            target_link_libraries(kernel_tracing_win32_etw PRIVATE advapi32)
         endif()
-        novaclr_managed_test(semantics c04_test --native $<TARGET_FILE:semantics_tests>
-            --c04 $<TARGET_FILE:c04_test> ${cross_args})
-        novaclr_managed_test(dispatch dispatch_test --native $<TARGET_FILE:dispatch_test>)
-        novaclr_managed_test(generics generics_test --native $<TARGET_FILE:generics_test>)
-        add_subdirectory(tests/collections)
-        if(NOVACLR_AOT_REFS)
-            add_subdirectory(tests/aot/refs)
-            if(TARGET corelib_negative)
-                add_dependencies(corelib_negative aot_refs_test)
-            endif()
-        endif()
-    endif()
-
-    if(NOVACLR_AOT_TESTS OR NOVACLR_DHE_TESTS)
-        add_subdirectory(tools/aot)
-    endif()
-    if(NOVACLR_COMPAT_TESTS)
-        novaclr_internal_test(member_ref_test tests/metadata/member_ref/member_ref_test.cpp "${probe}")
-        set_tests_properties(member_ref_test PROPERTIES FIXTURES_REQUIRED probe)
-        novaclr_internal_test(compat_ir_test tests/compat/ir/compat_ir_test.cpp)
-        novaclr_internal_test(stack_types_test tests/compat/stack_types/stack_types_test.cpp)
-        novaclr_internal_test(compat_numeric_test tests/compat/numeric/integer_test.cpp)
-        target_compile_definitions(compat_numeric_test PRIVATE NOVACLR_NUMERIC_CORELIB)
-        add_subdirectory(tests/compat/integer)
-        add_subdirectory(tests/compat/assemblies)
-        add_subdirectory(tests/compat/loading)
-        add_subdirectory(tests/compat/context_isolation)
-        add_subdirectory(tests/compat/exitcode_binding)
-        add_subdirectory(tests/compat/loading/methodspec)
-        add_subdirectory(tests/compat/member_scopes)
-        add_subdirectory(tests/compat/loaded_resources)
-        add_subdirectory(tests/compat/resource_sets)
-        add_subdirectory(tests/compat/context_retention)
-        add_subdirectory(tests/compat/registered_identity)
-        add_subdirectory(tests/compat/linked)
-        add_subdirectory(tests/compat/type_spec)
-        add_subdirectory(tests/compat/enum_slots)
-        novaclr_internal_test(method_signature_test tests/compat/type_spec/method_signature_test.cpp)
-        novaclr_internal_test(linked_signature_test tests/compat/type_spec/linked_signature_test.cpp)
-        add_subdirectory(tests/compat/type_spec/linked_locals)
-        add_subdirectory(tests/compat/method_identity)
-        add_subdirectory(tests/compat/method_signatures)
-        add_subdirectory(tests/compat/linked_constraints)
-        add_subdirectory(tests/compat/linked_frames)
-        add_subdirectory(tests/compat/linked_tuples)
-        add_subdirectory(tests/compat/tuple_frames)
-        add_subdirectory(tests/compat/linked_byref)
-        add_subdirectory(tests/compat/frame_layout)
-        add_subdirectory(tests/compat/typed_frames)
-        add_subdirectory(tests/compat/frame_roots)
-        add_subdirectory(tests/compat/intrinsics)
-        add_subdirectory(tests/compat/user_strings)
-        add_subdirectory(tests/compat/language_host)
-        add_subdirectory(tests/compat/field_data)
-        add_subdirectory(tests/compat/instances)
-        add_subdirectory(tests/compat/inherited_fields)
-        add_subdirectory(tests/compat/inherited_images)
-        add_subdirectory(tests/compat/virtual_images)
-        add_subdirectory(tests/compat/virtual_bindings)
-        add_subdirectory(tests/compat/boxing)
-        add_subdirectory(tests/compat/language_variants)
-        add_subdirectory(tests/compat/module_init)
-        add_subdirectory(tests/compat/generic_exec)
-        add_subdirectory(tests/compat/generic_storage)
-        add_subdirectory(tests/compat/generic_owner_exec)
-        add_subdirectory(tests/compat/priority)
-        add_subdirectory(tests/compat/frame_views)
-        add_subdirectory(tests/compat/native_indirect)
-        add_subdirectory(tests/compat/native_ref)
-        add_subdirectory(tests/compat/native_direction)
-        add_subdirectory(tests/compat/entry_identity)
-        add_subdirectory(tests/compat/stream_contexts)
-        add_subdirectory(tests/compat/generic_static_exec)
-        add_subdirectory(tests/compat/struct_array_exec)
-        add_subdirectory(tests/compat/fnptr_local)
-        add_subdirectory(tests/compat/tail_exec)
-        add_subdirectory(tests/compat/ref_struct_exec)
-        add_subdirectory(tests/compat/linq_exec)
-        add_subdirectory(tests/compat/wide_struct)
-        add_subdirectory(tests/compat/block_exec)
-        add_subdirectory(tests/compat/blocks)
-        add_subdirectory(tests/compat/calli_exec)
-        add_subdirectory(tests/compat/typedref_exec)
-        add_subdirectory(tests/compat/boxed_dispatch)
-        add_subdirectory(tests/compat/interop)
-        add_subdirectory(tests/compat/sizeof_exec)
-        add_subdirectory(tests/compat/volatile_exec)
-        add_subdirectory(tests/compat/json)
-        add_subdirectory(tests/compat/calendar_exec)
-        add_subdirectory(tests/compat/encoding)
-        add_subdirectory(tests/compat/hashing)
-        add_subdirectory(tests/compat/linq)
-        add_subdirectory(tests/compat/process)
-        add_subdirectory(tests/compat/streams)
-        add_subdirectory(tests/compat/uri)
-        add_subdirectory(tests/compat/reflection)
-        add_subdirectory(tests/compat/array_ops)
-        add_subdirectory(tests/compat/collections_runtime)
-        add_subdirectory(tests/compat/number_exec)
-        add_subdirectory(tests/compat/static_refs)
-        add_subdirectory(tests/compat/struct_exec)
-        add_subdirectory(tests/compat/tasks)
-        add_subdirectory(tests/compat/thread_identity)
-        add_subdirectory(tests/compat/thread_lifetime)
-        add_subdirectory(tests/compat/monitor_retention)
-        add_subdirectory(tests/compat/monitor_exit)
-        add_subdirectory(tests/compat/monitor_taken)
-        add_subdirectory(tests/compat/monitor_il)
-        add_subdirectory(tests/compat/task_context)
-        add_subdirectory(tests/compat/task_flow)
-        add_subdirectory(tests/compat/monitor)
-        add_subdirectory(tests/compat/value_layout)
-        add_subdirectory(tests/compat/packed_fields)
-        add_subdirectory(tests/compat/constraints)
-        add_subdirectory(tests/compat/dynamic_strings)
-        add_subdirectory(tests/compat/floating)
-        add_subdirectory(tests/compat/gc_lifetime)
-        add_subdirectory(tests/compat/interfaces)
-        add_subdirectory(tests/compat/variance_images)
-        add_subdirectory(tests/compat/variance_dynamic_check)
-        add_subdirectory(tests/compat/generic_virtual_images)
-        add_subdirectory(tests/compat/generic_virtual_dispatch)
-        add_subdirectory(tests/compat/closed_virtual_images)
-        add_subdirectory(tests/compat/closed_virtual_chains)
-        add_subdirectory(tests/compat/closed_generic_derived)
-        add_subdirectory(tests/compat/exception_roots)
-        add_subdirectory(tests/compat/language_history)
-        add_subdirectory(tests/compat/span_slice)
-        add_subdirectory(tests/compat/statics)
-        add_subdirectory(tests/compat/virtual_delegates)
-        add_subdirectory(tests/compat/typed_arithmetic)
-        add_subdirectory(tests/compat/typed_dispatch)
-        add_subdirectory(tests/compat/class_virtual)
-        add_subdirectory(tests/compat/class_gvm)
-        add_subdirectory(tests/compat/typed_handlers)
-        add_subdirectory(tests/compat/typed_module)
-        add_subdirectory(tests/compat/typed_negative)
-        add_subdirectory(tests/compat/typed_strings)
-        add_subdirectory(tests/compat/vectors)
-        add_subdirectory(tests/compat/wide)
-        function(novaclr_compat_differential suite source)
-            add_executable(compat_${suite} tests/compat/${suite}/${source}.cpp)
-            novaclr_configure_target(compat_${suite})
-            target_include_directories(compat_${suite} PRIVATE src)
-            target_link_libraries(compat_${suite} PRIVATE novaclr Threads::Threads)
-            add_test(NAME compat_${suite} COMMAND Python3::Interpreter -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/tests/compat/${suite}/verify.py"
-                --native $<TARGET_FILE:compat_${suite}>)
-            set_tests_properties(compat_${suite} PROPERTIES TIMEOUT 360)
-        endfunction()
-        novaclr_compat_differential(atomic atomic_test)
-        novaclr_compat_differential(text string_test)
-        novaclr_compat_differential(typed_delegates list_test)
-        novaclr_internal_test(typed_storage_test tests/compat/typed_storage/storage_test.cpp)
-    endif()
-    if(NOVACLR_COMPAT_TESTS AND NOVACLR_AOT_TESTS)
-        add_subdirectory(tests/compat/aot)
-    endif()
-    if(NOVACLR_DHE_TESTS)
-        add_subdirectory(tests/dhe)
-    endif()
-    if(NOVACLR_SDK_EXTENSIONS)
-        add_subdirectory(tools/sdk/extensions)
+        kernel_test(shadow_failfast termination/shadow_failfast_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(managed_poll_budget mixed/managed_poll_budget_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(callback_controls host_values/callback_controls_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(borrow_stack_growth ir/borrow_stack_growth_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(finalizer_override vm/finalizer_override_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
     endif()
 endif()

@@ -1,0 +1,54 @@
+R8.2 上游固定样本扩展
+
+依赖与基础输入见 README.txt。upstream.py 不带新选项仍运行原五个方法。--framework
+请求 R3 表，向 load_framework 分别提交已核实 Windows x64 10.0.14 的 System.Private.CoreLib、
+System.Runtime 和 System.Collections。无此表的旧包须省略该选项。--expanded 为各源码单独构建
+DLL，每次方法调用使用独立进程。宿主仅链接安装头库和 Windows bcrypt.lib。
+
+在仓库根的 x64 MSVC 开发环境中令 $install 指向要检查的 Release 安装根，$dir 为已有的
+独立工作目录。下列输出路径各自须未创建。在线命令使用 curl.exe，离线命令可复用首次输出。
+
+    python -B tests/kernel/inventory/upstream.py --fetch --install $install --framework --expanded --out "$dir/full"
+    python -B tests/kernel/inventory/upstream.py --cache "$dir/full" --install $install --framework --out "$dir/original"
+    python -B tests/kernel/inventory/upstream.py --cache "$dir/full" --install $install --framework --expanded --out "$dir/repeat"
+
+selection.csv 的来源为 https://github.com/dotnet/runtime/tree/v10.0.14/src/tests/JIT 。
+GitHub 的 Regression 树 https://api.github.com/repos/dotnet/runtime/git/trees/928f0fc2ea70863e1ddb172f4bf9970f9edc6d0c?recursive=1
+返回 truncated=false。按相对路径 ^JitBlue/Runtime_([0-9]+)/Runtime_\1\.cs$ 且文件不超过
+600 字节选出全部 39 份源码，校验 Git 对象和文件摘要后按现有 ABI 的公开静态 i32() 签名
+分组。20 个 void 测试保留 VOID 标识，不改写返回类型或塞入包装器。其余 19 项全部运行。
+另含原嵌套循环的两个入口及三个带异常区域的补充用例 b00719、gtnop、ovf。合计 23 份独立
+测试 DLL，24 个入口。包含与原五例重复的方法。按文件大小和签名选取的子集无代表性保证。
+
+比较时确认 comparison.json 的 candidate、framework、dll、inputs 和实际调用结果。所有上游
+测试编译后由独立微软进程运行。若微软参考最后一行不是 100 即终止。整段标准输出参与差分，
+包括 b00719 的输出。全部可调用项匹配退出 0，存在差异或拒绝退出 3，输入或工具出错退出 1。
+不统计未运行的 void 为成功。框架目录有限，未绑定的程序集按失败记录。不得据此宣称已经运行
+上游整套测试、JIT 代码生成断言、BCL 全量声明或获准业务应用。
+
+2026-12-30 Windows x64 作者自检
+
+R2 Release 库 b22a5dfe5a66cd1ab37458d92ab8c59e8ff5a3f92d45ca3bb0618f1c8b348758。
+R3 预装 Release-v2 库 beba6a6c692b03b0f0a9c3aa1e1194fa15b38a662cb8af500dc1ada596fd2437，
+头 50a498318439b4d8ebdbd52326f7b7a8ceb3f90478306a1d3a440b628ef0e2e6。
+两组 23 份测试 DLL 逐一同摘要。R2 匹配 2 项、拒绝 21 项、解析失败 1 项。R3 加三框架
+匹配 7 项、拒绝 13 项、解析失败 4 项。R3 另建目录复跑，摘要、结果和首错相同。
+当次两组所有未通过项均为 stage=8，effects=0、steps=0。未到运行阶段，不能推断执行中的
+异常搜索、过滤器或 finally 正确。R3 三个异常用例的最先阻断位置为
+
+    gtnop   06000001 IL_000F stelem.i1，仍缺窄元素存储与对应数组异常路径
+    ovf     06000001 IL_0006 mul.ovf.un，先补受检无符号乘法再验异常传播
+    b00719  06000001 IL_000F System.Console.WriteLine，三框架中缺 System.Console
+
+原合并 DLL 90eec1ba4f98461ed15611feef367444c91ccb67825d6c60208f458b551ad007 保持不变。
+R2 的 ExitFromNestedLoop 与 R3 一样返回 100。下列行按合并 DLL 的令牌和偏移定位。
+
+    06000002 IL_0012 call bool AlwaysFalse()，R2 拒绝被调方法返回类型
+    06000006 IL_0000 ldsfld bool s_3，R2 拒绝静态字段类型
+    06000009 IL_0001 call uint16 Problem(uint16)，R2 拒绝实参类型，内部另有 conv.u2
+    0600000C IL_0000 ldc.r8 负无穷，R2 与 R3 首条指令均不支持
+
+前三项由 R2 的 prepare/call_plan.cpp 中 require_word 限定 I4 和 U4。R3 的
+prepare/managed_plan.cpp 将相应求值类型表示为 I32 并携带原类型标识，三项实测均返回 100。
+最后一项仍在 il/transfer.cpp 拒绝，后续还需浮点常量、精确表示、方法签名、实参与返回、
+比较和真实框架调用。IL_0009 才是 Math.Tanh，本轮未执行，不能以常量结果补齐。

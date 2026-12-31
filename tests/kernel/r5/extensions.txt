@@ -1,0 +1,31 @@
+参数写入和异常观察的附加联验
+
+环境沿用 README.txt 和 TASK-077 的 Windows x64 双配置步骤。仅使用可信、冻结的候选
+和受信测试输入。不修改启动数据、文化、事件源和资源键。默认重放保持每配置 116 条，
+两配置 232 条。以下各组独立记录退出码和证据，不加入默认分母。
+
+    $k = "$source/tests/kernel"
+    foreach ($c in 'Release','Debug') {
+        pwsh -NoProfile -File "$k/bcl/verify_required.ps1" -Prefix "$work/sdk-$c" -SourceRoot $source -Configuration $c -Dotnet $dn -OutDir "$work/b5-$c"
+        "required $c exit=$LASTEXITCODE"
+    }
+    python -B "$k/r5/extensions.py" "$work/extra" --work $work
+    $extended = $LASTEXITCODE
+
+extensions.py 需要 arguments、error_behavior 和 coverage/csharp 三目录。若尚未集成，
+加 --fixtures 指向同时含三者的外部快照。使用 $work 下的 sdk-Debug 和 sdk-Release。
+默认独立生成微软参照，也可用 --arguments-reference <目录>、--index-reference <目录>、
+--snapshot-reference <目录> 指定已有参照，由原驱动重新验证。指定的原件复制到输出下的
+<组名>-reference。下一候选用相同测试快照和第一次完整参照，不能指向另一次复用目录。
+
+    python -B "$k/r5/extensions.py" "$next/extra" --work $next --reuse "$work/extra"
+    $extended = $LASTEXITCODE
+
+每配置 arguments 在三件框架上验证 320 条写入、别名和清理结果。index 用三件框架
+直接索引字符串，snapshot 另装载 System.Memory，两套异常观察器分别复验 34 个场景，
+不能相互替代。部分字段匹配 behavior_matched 不能当作完整结果。保留原始明细。
+
+extensions.json 记录各组命令、进程返回值、测试与参照摘要、安装头库摘要和分配置结果。
+原始目录另存 summary.json、输入、输出及逐行观察。退出 0 仅表示三个附加组各自全部
+匹配且配置一致。退出 1 表示不匹配或配置差异。退出 2 表示构建、执行、完整性或参数
+异常。中断后保留原件，换新输出目录复验。不能代替单项服务撤除、默认矩阵或 O5 尾批。

@@ -1,12 +1,18 @@
 # 第一次接手 NovaCLR
 
-适用于第一次打开仓库的开发者、AI Agent 和代码审查者。只需仓库和任务目标，无需聊天记录。当前静态库提供八个基础 ABI 入口，公开接口限标量，标准 DLL 的方法体可使用[受限类型执行计划](../design/013-compatibility.md)。[任务表](../tasks/TASKS.md)是判断实际进度的唯一入口。
+**当前实施重点**　先查[交接](../tasks/HANDOFF.md)、[实测首拒与设计取舍](../research/r5-cli.md)及[默认 R5 的实施单](../tasks/077-r5-closure.md)。TASK-077 至 079 补齐通用能力并共同支撑 TASK-071。按[任务表](../tasks/TASKS.md)核对全局状态。后续阶段已保留开发包和失败记录，依序重验 R6、R7 和 R8。
+
+评审单内核时，先看[指令、类型与帧的选择](../research/runtime-core.md)，再沿[浅复制的对象、调用与引导边界](../research/runtime-boundaries.md)核对[实物输入](../evidence/corelib-boundaries.md)和[联合验证](kernel-validation.md)。专项提案与实际运行时进度分开，状态见[任务表](../tasks/TASKS.md)。
+
+**开展单内核重构时**，先看[目标架构](../architecture/ARCHITECTURE.md)、[重构范围](../adr/0009-single-kernel.md)和[实施基线](../adr/0020-kernel-baseline.md)。按 [TASK-055](../tasks/055-single-kernel.md) 重建参照与设计判断，从 [TASK-066](../tasks/TASKS.md) 和 [R0 独立安装包](../design/025-kernel-host.md) 核对首个开发单元。
+
+适用于第一次打开仓库的开发者、AI Agent 和代码审查者。只需仓库和任务目标，无需聊天记录。Windows x64 单内核按[宿主 ABI](../contracts/ABI.md)协商表长。没有装载入口的 R0 仍可用于重链验证。历史标量结果见[重构前的设计](../design/013-compatibility.md)。[任务表](../tasks/TASKS.md)是判断实际进度的唯一入口。
 
 ## 1. 找到能独立交付的工作
 
 1. 先读[根指令](../../AGENTS.md)，再检查工作区和[交接](../tasks/HANDOFF.md)。确认已有修改与任务的关系，不覆盖别人留下的内容。
 2. 有指定任务就查对应编号。没有指定时从[任务表](../tasks/TASKS.md)选择依赖已满足的 READY 任务。没有 READY 时按[交接](../tasks/HANDOFF.md)核对 ACTIVE 的负责人和已完成步骤，选择前置满足且尚未完成的工作，避免重复改同一处。TODO 先补缺失的前置能力或规格，BLOCKED 查具体解除条件。
-3. 从任务正文进入实施单，写代码前核对[编码规范](coding-style.md)和所在目录指令，按需查对应设计、契约和测试。无需先通读全库。复验标量链路时阅读 [TASK-003](../tasks/003-loader.md) 和 [TASK-004](../tasks/004-interpreter.md)。
+3. 从任务正文进入实施单，写代码前核对[编码规范](coding-style.md)和所在目录指令，按需查对应设计、契约和测试。无需先通读全库。复验历史标量链路时使用相应修订并阅读 [TASK-003](../tasks/003-loader.md) 和 [TASK-004](../tasks/004-interpreter.md)。
 4. 先跑已有检查，记录起始结果。按实施单先建立最小可观察断言，再实现和扩展反例。区分准备期、实现后和发布期的命令。
 
 ## 2. 从仓库根复核现场
@@ -26,15 +32,15 @@ python scripts/check_docs.py
 
 - 基础检查应退出 0 并打印 `Docs OK`。若只拿到源码快照，先确认目录与文件清单，Git 状态无法复核时记录来源。
 - `python scripts/check_docs.py --native` 只检查公开声明和 C 样例能否编译。`--all` 还包括契约、Benchmark 回放、微软 .NET 与协议向量。两者均不提供自研库链接或运行证据。
-- 只缺后续工具时，先完成当前能验证的部分，记录缺项。在 x64 Developer PowerShell 运行 `python tests/host/verify_install.py --toolchain msvc` 可复验原生库。声明检查按[工具链说明](DEVELOPMENT.md)选择编译器。
+- 只缺后续工具时，先完成当前能验证的部分，记录缺项。在 x64 Developer PowerShell 运行 `python -B tests/kernel/verify_install.py --toolchain msvc` 可复验原生库。声明检查按[工具链说明](DEVELOPMENT.md)选择编译器。
 
 ## 3. 按工作类型进入
 
 | 目标 | 第一份材料 | 验收依据 |
 | --- | --- | --- |
 | 扩展或审计 .NET 10 BCL | [TASK-054 实施单](../tasks/054-bcl-audit.md) → [原版 IL 执行设计](../design/014-bcl-execution.md) | 同补丁实现包、实际调用路径、原生边界依据和[共享阻塞清单](../evidence/bcl-blockers.md) |
-| 复验上下文静态库 | [TASK-002 实施单](../tasks/002-context.md) | 纯 C 调用方独立链接、诊断、跨线程和旧句柄拒绝 |
-| 继续 M1 加载或解释执行 | [M1 路径](../product/features/m1.md) → [加载器](../design/003-loader.md) → [解释器](../design/004-interpreter.md) | 释放输入后按签名查找，C01 三个结果和变体，非法输入无副作用 |
+| 复验上下文静态库 | [TASK-066](../tasks/TASKS.md) 和 [R0 宿主](../design/025-kernel-host.md) | 纯 C 调用方独立链接、诊断、跨线程和旧句柄拒绝 |
+| 复核历史 M1 加载或解释执行 | [M1 路径](../product/features/m1.md) → [加载器](../design/003-loader.md) → [解释器](../design/004-interpreter.md) | 释放输入后按签名查找，C01 三个结果和变体，非法输入无副作用 |
 | 修改方法身份、IR、AOT 或 DHE | [方法契约](../contracts/method-routing.md) | [逐阶段验证](dhe-validation.md)，不能只看最终数值 |
 | 扩展 GC 或线程 | [精确根](../design/006-gc.md) → [执行权](../design/009-threads.md) | 唯一强根、回收、异常与关闭顺序 |
 | 排查跑分或复现旧结论 | [基准手册](benchmark-suite.md) | 先对齐执行主体和工作量，再复核样本 |

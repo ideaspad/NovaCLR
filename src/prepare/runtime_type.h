@@ -1,0 +1,110 @@
+#ifndef NOVACLR_PREPARE_RUNTIME_TYPE_H
+#define NOVACLR_PREPARE_RUNTIME_TYPE_H
+
+#include "call_plan.h"
+#include "bcl/net10/core_bootstrap.h"
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <vector>
+
+namespace novaclr::bcl::net10 {
+enum class Service : std::uint32_t;
+}
+
+namespace novaclr::types {
+class LayoutTable;
+}
+
+namespace novaclr::prepare {
+
+// Authenticated CoreLib projections for RuntimeType::get_Cache (0x06000850),
+// RuntimeTypeHandle::ConstructName (0x06000749), RuntimeAssembly::get_FullName
+// (0x060085d8), GC::<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0
+// (0x06000615), GC::AllocateArray (0x06000607),
+// Exception::GetMessageFromNativeResources (0x060005a4),
+// RuntimeType::get_IsActualEnum (0x06000883),
+// RuntimeType::get_IsActualInterface (0x06000884),
+// RuntimeType::get_IsEnum (0x06000882),
+// RuntimeType::GetCorElementType (0x06000895),
+// Enum::InternalGetCorElementType (0x060004cf),
+// Enum::InternalGetUnderlyingType (0x060004d1), and
+// Array::IsValueOfElementType (0x0600026e). Preserves original IL while keeping
+// native fields, MethodTable/TypeHandle pointers, and QCall handle pointers opaque.
+class RuntimeTypeView {
+public:
+    using Index = std::uint32_t;
+
+    static RuntimeTypeView prove(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                 types::MethodId caller);
+    std::optional<ir::ValueType> local(Index index) const;
+    std::optional<ir::ManagedBinding> binding(ir::ManagedOp op, Index token, Index offset) const;
+    void lower(ir::CheckedMethod& method) const;
+    static ir::Fact fold(const types::InstantiationTable& table, types::MethodId caller,
+                         const ir::ManagedBinding& binding, Index count,
+                         const ir::Fact* args = nullptr);
+
+private:
+    enum class Kind : std::uint8_t {
+        None, Cache, ConstructName, AssemblyFullName, AllocateNewArray,
+        ExceptionNativeMessage, IsActualEnum, IsActualInterface, ArrayValueOfElementType,
+        CorElementType, EnumCorElementType, EnumUnderlyingType, IsEnum
+    };
+    struct Use {
+        ir::ManagedOp op;
+        Index token;
+        ir::ManagedBinding binding;
+    };
+    Kind kind_ = Kind::None;
+    ir::ValueType runtime_type_{};
+    ir::ValueType handle_ref_{};
+    ir::ValueType string_ref_{};
+    ir::ValueType qcall_handle_{};
+    ir::ValueType string_handle_{};
+    std::map<Index, ir::ValueType> locals_;
+    std::map<Index, Use> uses_;
+};
+
+types::TypeId prepare_type_handle(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                  ir::ValueType result);
+void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method);
+bool is_runtime_type_service(bcl::net10::Service op) noexcept;
+bool valid_runtime_type_site(const types::InstantiationTable& table, types::MethodId caller,
+                             const ir::ManagedSite& site);
+bool valid_array_element_cor_type_site(const types::InstantiationTable& table, types::MethodId caller,
+                                       const ir::ManagedSite& site);
+void prepare_type_identity(types::InstantiationTable& table, types::LayoutTable& layouts);
+bcl::RuntimeTypeCacheIdentity prepare_type_cache_identity(types::InstantiationTable& table,
+                                                          types::LayoutTable& layouts);
+// Format represented type according to System.TypeNameFormatFlags (0 = FormatBasic,
+// 1 = FormatNamespace, 3 = FormatNamespace | FormatFullInst for non-generic / open types).
+std::vector<std::uint16_t> format_runtime_type_name(const types::InstantiationTable& table,
+                                                    types::TypeId represented,
+                                                    std::uint32_t format_flags);
+// Format resident assembly identity matching .NET 10.0.14 RuntimeAssembly.FullName.
+std::vector<std::uint16_t> format_runtime_assembly_full_name(const types::InstantiationTable& table,
+                                                             std::uint32_t image);
+// Format System.Exception.GetMessageFromNativeResources(ExceptionMessageKind) matching .NET 10.0.14.
+std::vector<std::uint16_t> format_exception_native_message(std::uint32_t kind);
+// RuntimeType TypeHandle / MethodTable read-only classification helpers (zero allocation).
+bool runtime_type_is_type_desc(const types::InstantiationTable& table, types::TypeId represented);
+bool runtime_type_parent_is_enum(const types::InstantiationTable& table, types::TypeId represented);
+bool runtime_type_is_interface(const types::InstantiationTable& table, types::TypeId represented);
+std::uint8_t runtime_type_cor_element_type(const types::InstantiationTable& table,
+                                           types::TypeId represented);
+std::uint8_t runtime_type_primitive_cor_element_type(const types::InstantiationTable& table,
+                                                     types::TypeId represented);
+bool runtime_type_is_subclass_of(types::InstantiationTable& table,
+                                 types::TypeId sub, types::TypeId base);
+// Map closed SZArray element TypeId to .NET 10.0.14 System.Reflection.CorElementType byte.
+std::uint8_t array_element_cor_type(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                    types::TypeId element);
+void prepare_type_token(types::InstantiationTable& table, types::LayoutTable& layouts,
+                        CallPlan& plan, types::MethodId caller, const ir::ManagedSite& site);
+void verify_runtime_field(types::InstantiationTable& table, types::FieldId field);
+void validate_type_token(const CallPlan& plan, types::MethodId caller, const ir::ManagedSite& site);
+
+}  // namespace novaclr::prepare
+
+#endif

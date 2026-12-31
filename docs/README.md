@@ -1,5 +1,43 @@
 # NovaCLR 文档中心
 
+**当前先闭合默认 R5**　[实测首拒与 LeanCLR、CoreCLR 对照](research/r5-cli.md) · [调用义务](design/033-call-obligations.md) · [跨方法写入与借用](design/034-cli-summaries.md) · [通用能力与运行时服务](design/035-runtime-boundaries.md) · [决策索引](adr/README.md) · [并行分工与复验](tasks/077-r5-closure.md) · [弱目标与终结工作](design/036-weak-lifetime.md)
+
+**R5 实施决策**　[ADR-0029 静态依赖和真实分派](adr/0029-call-obligations.md) · [ADR-0030 写入与返回来源](adr/0030-cli-summaries.md) · [ADR-0031 框架服务边界](adr/0031-runtime-boundaries.md) · [ADR-0032 终结与依赖句柄决策](adr/0032-finalization.md) · [ADR-0032 评审决策材料](evidence/adr-0032-decision.md)
+
+**R8 宿主和框架执行**　[多值决策](adr/0027-host-values.md) · [强根与同步回调](design/031-host-values.md) · [调用契约](contracts/host-values.md) · [目标决策](adr/0028-target-execution.md) · [框架清单与执行语义](design/032-target-execution.md) · [安装后运行的 C11 值示例](examples/kernel/values.md)
+
+**R7 协作暂停和 R8 产品验收**　[线程与回收决策](adr/0025-cooperative-gc.md) · [协作关闭与根图](design/029-cooperative-gc.md) · [证据和发布资格决策](adr/0026-release-evidence.md) · [产品复核](design/030-release-evidence.md) · [TASK-073 与 TASK-074](tasks/TASKS.md)
+
+**R6 静态混调**　[受信链接和发布](adr/0024-static-aot.md) · [离线生成与可恢复回交](design/028-static-aot.md) · [TASK-072](tasks/TASKS.md) · [测试判据](development/acceptance.md)
+
+**R3 至 R5 托管执行**　[托管边界决策](adr/0023-managed-execution.md) · [对象、展开和原版调用](design/027-managed-execution.md) · [复验与交接](tasks/HANDOFF.md) · [逐阶段状态](tasks/TASKS.md) · [R3 复跑](evidence/kernel-r3.md)
+
+**R4 分派与异常**　[源程序、调用轨迹、异常与失败恢复](evidence/kernel-r4.md) · [判据](development/acceptance.md) · [TASK-070](tasks/TASKS.md)
+
+**R5 至 R8 复验**　[集合与原版填充](evidence/kernel-r5.md) · [混调与静态链接](evidence/kernel-r6.md) · [暂停、排空与恢复](evidence/kernel-r7.md) · [R8 开发包与差分结果](evidence/kernel-r8.md) · [实施范围与状态](tasks/TASKS.md) · [TEST-074 至 076](development/acceptance.md)
+
+**R2 静态调用**　[有限调用区和状态寿命](adr/0022-closed-calls.md) · [准备与运行](design/026-scalar-entry.md) · [实物、归档与重建](evidence/kernel-r2.md) · [TASK-068](tasks/TASKS.md)
+
+**六项架构取舍**　从[目标架构的决策表](architecture/ARCHITECTURE.md)进入[方法准备](design/015-single-kernel.md)、[类型引导](design/017-type-system.md)和[可恢复执行](design/018-frame-roots.md)。三项跨模块提案见下表。按[实物取证](evidence/kernel-contracts.md)与[联合实验](development/kernel-validation.md)分别检查推导与实测。
+
+| 需要回答的问题 | 取舍与适用范围 | 实施设计 |
+| --- | --- | --- |
+| 宿主宣告的能力能否与原版框架的选择一致 | [ADR-0017](adr/0017-runtime-capabilities.md) | [目标能力和探针](design/022-runtime-capabilities.md) |
+| 改变访问类型后如何找回真实的存储和写入权限 | [ADR-0018](adr/0018-managed-memory.md) | [托管内存访问](design/023-managed-memory.md) |
+| 调用失败后能做什么，何时可以销毁上下文 | [ADR-0019](adr/0019-host-lifecycle.md) | [宿主失败与关闭](design/024-host-lifecycle.md) |
+
+**对象与服务边界评审**　[从一次浅复制看三项设计](research/runtime-boundaries.md) → [对象模型](design/019-object-model.md) · [方法调用 ABI](design/020-managed-abi.md) · [CoreLib 引导](design/021-corelib-bootstrap.md) → [两种构建的证据](evidence/corelib-boundaries.md)与[联合验收](development/kernel-validation.md)
+
+**三项核心机制评审**　[从真实 IL 到三项取舍](research/runtime-core.md) → [指令与位置](design/016-slot-interpreter.md) · [类型与布局](design/017-type-system.md) · [帧与根](design/018-frame-roots.md) → [联合验证](development/kernel-validation.md)
+
+**单内核重构**　[ADR-0009](adr/0009-single-kernel.md) → [目标架构](architecture/ARCHITECTURE.md) → [DESIGN-015 实现方案](design/015-single-kernel.md) → [内核协议](contracts/kernel.md) → [TASK-055 实施单](tasks/055-single-kernel.md)
+
+**架构评审**　[选型研究](research/kernel-options.md) · [实现包与 IL 实证](evidence/kernel-inputs.md) · [ADR-0010 方法准备提案](adr/0010-method-preparation.md) · [验收矩阵](development/kernel-validation.md) · [独立参照](examples/kernel/reference.ps1)
+
+[R0.0 评审结论与实施基线](adr/0020-kernel-baseline.md) → [首个安装包与宿主生命周期](design/025-kernel-host.md) → [R0 独立验证与拒绝证据](evidence/kernel-r0.md)。[NY23 历史架构](architecture/architecture-ny23.md)与各次联编记录仅供查阅，独立实现无需重建这些快照。
+
+**R1 首条标量调用**　[前缀兼容与受检执行决策](adr/0021-scalar-entry.md) → [目录、验证和解释路径](design/026-scalar-entry.md) → [同 Token 的两份输入](evidence/kernel-contracts.md) → [TASK-067](tasks/TASKS.md)与[TEST-067 判据](development/acceptance.md) → [R1 双配置复验与边界](evidence/kernel-r1.md)及[原始成本记录](evidence/kernel-r1-cost.json)。
+
 [项目入口](../README.md) · [AI 总指令](../AGENTS.md) · [变更记录](../CHANGELOG.md) · [Claude 入口](../CLAUDE.md) · [Cursor 入口](../.cursor/rules/novaclr.mdc)
 
 **首次进入**　从[开发者与 Agent 接手指南](development/START_HERE.md)查工作区和可执行命令。用[任务表](tasks/TASKS.md)定位状态，从 [TASK-002 实施单](tasks/002-context.md)查看第一份完整示例。
@@ -47,7 +85,8 @@
 | 任务 | 最短阅读路径 |
 | --- | --- |
 | 接上次开发 | [交接](tasks/HANDOFF.md) → [任务](tasks/TASKS.md) → [对应设计](tasks/TRACEABILITY.md) |
-| 做第一个可调用方法 | [M1](product/features/m1.md) → [ABI](contracts/ABI.md) → [加载](design/003-loader.md) → [解释](design/004-interpreter.md) |
+| 做新内核第一个可调用方法 | [R0 至 R1](tasks/055-single-kernel.md) → [接口和调用](contracts/kernel.md) → [设计](design/015-single-kernel.md) → [K01 至 K03](development/kernel-validation.md) |
+| 查已检入的标量路径 | [M1](product/features/m1.md) → [ABI](contracts/ABI.md) → [加载](design/003-loader.md) → [解释](design/004-interpreter.md) |
 | 编写与审查代码 | [编码规范](development/coding-style.md) → [依赖边界](architecture/dependencies.md) → [测试规范](development/TESTING.md) |
 | 判断兼容范围 | [PRD](product/PRD.md) → [类库决策](adr/0002-net10.md) → [兼容矩阵](product/compatibility.md) |
 | 新增或审计 BCL 调用 | [原版 IL 决策](adr/0008-bcl-il.md) → [路径判定](design/014-bcl-execution.md) → [审计实施单](tasks/054-bcl-audit.md) |
@@ -116,7 +155,7 @@
 
 ### 系统架构
 
-- [独立运行时设计](architecture/ARCHITECTURE.md)
+- [单内核目标架构](architecture/ARCHITECTURE.md) · [NY23 架构存档](architecture/architecture-ny23.md)
 - [依赖方向与评审规则](architecture/dependencies.md)
 - [加载与调用的交互](architecture/diagrams/execution.md)
 - [模块职责与变更影响面](architecture/modules.md)
@@ -131,6 +170,14 @@
 - [ADR-0006 精确根与回收扩展顺序](adr/0006-gc.md)
 - [ADR-0007 方法版本与启动时差分选路](adr/0007-method-versions.md)
 - [ADR-0008 优先执行微软 .NET 10 BCL 原版托管 IL](adr/0008-bcl-il.md)
+- [ADR-0009 从零构建单一运行时内核](adr/0009-single-kernel.md)
+- [ADR-0010 按入口准备方法的提案](adr/0010-method-preparation.md)
+- [ADR-0011 类型化槽位指令与位置映射（提案）](adr/0011-slot-interpreter.md)
+- [ADR-0012 按作用域驻留精确类型与分阶段布局（提案）](adr/0012-type-system.md)
+- [ADR-0013 在可停顿位置发布精确根，保留跨帧异常现场（提案）](adr/0013-frame-roots.md)
+- [ADR-0014 对象引用基点、载荷和身份状态（提案）](adr/0014-object-model.md)
+- [ADR-0015 受管调用形状与跨后端交接（提案）](adr/0015-managed-abi.md)
+- [ADR-0016 分阶段引导 CoreLib 与按契约绑定服务（提案）](adr/0016-corelib-bootstrap.md)
 - [架构决策索引](adr/README.md)
 
 ### 功能方案
@@ -149,6 +196,13 @@
 - [DESIGN-012 方法身份与差分混合执行实验](design/012-dhe.md)
 - [DESIGN-013 .NET 10 与 C# 14 兼容性](design/013-compatibility.md)
 - [DESIGN-014 BCL 原版 IL 执行与路径审计](design/014-bcl-execution.md)
+- [DESIGN-015 单内核技术架构与实现方案](design/015-single-kernel.md)
+- [DESIGN-016 指令表示与解释执行](design/016-slot-interpreter.md)
+- [DESIGN-017 元数据、类型系统与接口分派](design/017-type-system.md)
+- [DESIGN-018 执行帧、精确根与异常](design/018-frame-roots.md)
+- [DESIGN-019 运行时对象模型与存储布局](design/019-object-model.md)
+- [DESIGN-020 方法调用 ABI 与桥接](design/020-managed-abi.md)
+- [DESIGN-021 CoreLib 引导与内部服务边界](design/021-corelib-bootstrap.md)
 - [TASK-054 Windows x64 首批冻结审计、装载首错与隔离移除实验](evidence/bcl-054.md)
 - [原版 BCL 迁移第一阶段与跨程序集调用复验](evidence/bcl-phase1.md)
 - [第二阶段方法选择、跨程序集调用链与 CoreLib 标量迁移](evidence/bcl-phase2.md)
@@ -162,6 +216,8 @@
 - [TASK-024 至 TASK-026 的程序集装载、签名与调用帧复验](evidence/loading-frames.md)
 
 ### 接口与数据
+
+- [单内核接口与执行协议草案](contracts/kernel.md)
 
 - [宿主 C ABI v1 草案](contracts/ABI.md)
 - [性能证据契约](contracts/benchmark.md) · [Schema](contracts/benchmark.schema.json)
@@ -183,6 +239,7 @@
 - [Git 与审查](development/git-workflow.md)
 - [信任边界与安全开发](development/SECURITY.md)
 - [测试规范](development/TESTING.md)
+- [单内核验收矩阵与实验判定](development/kernel-validation.md)
 - [规格驱动开发流程](development/workflow.md)
 
 ### 部署与运行
@@ -206,7 +263,11 @@
 - [TASK-010 · 本地标量包与整包回退](tasks/010-sdk.md)
 - [TASK-012 · 单基线标量差分选路](tasks/012-dhe.md)
 - [TASK-054 · BCL 执行来源与共享依赖审计](tasks/054-bcl-audit.md)
+- [TASK-055 · 单内核实施单](tasks/055-single-kernel.md) · [TASK-056 · 入口准备提案](tasks/TASKS.md#task-056-入口准备范围与可选严格凭证提案)
+- [TASK-057 至 TASK-059 · 三项核心机制复核](tasks/TASKS.md) · [分阶段实施位置](tasks/055-single-kernel.md)
+- [TASK-060 至 TASK-062 · 对象、调用与引导](tasks/TASKS.md) · [联合验收](development/kernel-validation.md)
 - [任务状态与实施清单](tasks/TASKS.md)
+- [Wave 7 实施计划 · 默认 R5 决策与 R8 首拒复核](tasks/076-surface-plan.md)
 - [技术债务与验证缺口](tasks/TECH_DEBT.md)
 - [需求到验收追踪](tasks/TRACEABILITY.md)
 - [本轮验证记录](tasks/verification.md)
@@ -219,6 +280,10 @@
 - [TASK-NNN 行动和结果](templates/task-template.md)
 
 ### 研究和依据
+
+- [单内核选型比较](research/kernel-options.md) · [实现包、IL 与跨帧异常实验](evidence/kernel-inputs.md)
+- [解释器、类型与根的选型研究](research/runtime-core.md) · [联合验证](development/kernel-validation.md)
+- [对象模型、调用 ABI 与 CoreLib 引导研究](research/runtime-boundaries.md) · [两种 Windows 构建的元数据与 IL 核对](evidence/corelib-boundaries.md)
 
 - [CLR 基准方法与取舍](research/benchmark-methods.md)
 - [轻量 CLR 报告与八个项目复核](research/dhe-review.md) · [方法差分与 Wasm 入口实验](research/dhe-experiments.md)

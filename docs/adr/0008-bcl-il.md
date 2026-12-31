@@ -52,4 +52,14 @@ Accepted。项目负责人采纳原版托管实现优先、原生边界适配和
 
 ## 关联文档
 
+R5 的后续约束见 [ADR-0029 调用义务](0029-call-obligations.md)、[ADR-0030 跨方法摘要](0030-cli-summaries.md) 和 [ADR-0031 服务边界](0031-runtime-boundaries.md)。其[验证记录](../research/r5-cli.md)按修订独立保存。
+
+[ADR-0016 分阶段引导 CoreLib 与按契约绑定服务（提案）](0016-corelib-bootstrap.md)
+
+[ADR-0012 按作用域驻留精确类型与分阶段布局（提案）](0012-type-system.md)
+
+[ADR-0010 方法准备与产物发布提案](0010-method-preparation.md)
+
+[ADR-0009 单内核重构的适用范围](0009-single-kernel.md)
+
 [BR-054](../domain/business-rules.md) · [TASK-054](../tasks/054-bcl-audit.md) · [TEST-054](../development/acceptance.md) · [方法身份](../contracts/method-routing.md) · [历史验证](../tasks/verification.md)

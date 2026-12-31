@@ -1,5 +1,7 @@
 # NovaCLR 独立研发路线
 
+**单内核实施顺序**　从[目标架构](../architecture/ARCHITECTURE.md)和 [R0.0 设计评审](../tasks/055-single-kernel.md)开始。[实施基线](../adr/0020-kernel-baseline.md)将首个可消费包限定为 [R0 生命周期](../design/025-kernel-host.md)。先验证宿主、IL、类型、精确根和异常，再以原版框架 IL 验证通用性。R5 后分别推进 AOT 与线程，R8 收集产品证据。阶段出口见[验收矩阵](../development/kernel-validation.md)。[严格准备提案](../adr/0010-method-preparation.md)独立评估。下方 P0 至 P6 仅作技术领域与目标参考。
+
 [文档索引](../README.md) · 计划，实际进度见[任务表](../tasks/TASKS.md)
 
 ## 1. 首个里程碑 M1

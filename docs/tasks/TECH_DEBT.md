@@ -1,5 +1,15 @@
 # 技术债务与验证缺口
 
+## 单内核设计待验证项
+
+[实施基线](../adr/0020-kernel-baseline.md)已经限定首个包。后续缺口按[能力、内存与关闭](../development/kernel-validation.md)分阶段处理。TASK-063 需核对匹配 Wasm32 的 .NET 10 框架输入，Android 与 iOS 的 arm64 静态方法体仍须服务及真机复验。TASK-064 先在单线程核对所有者和批次，R7 再测统一访问锁下的竞争与暂停。TASK-065 在首个可写业务调用前落实处置快照，启用异步前分别证明取消、外部静默和最终释放。
+
+[三项机制](../research/runtime-core.md)的主要未测量分别是转换后的宽记录比例与总驻留、泛型实例的重复代码成本、跨帧暂停与精确根的完整性。按[联合反例](../development/kernel-validation.md)先核对正确性。对应 TASK-057 至 TASK-059，任何一项尚无新内核性能结论。
+
+[选型研究](../research/kernel-options.md)中的成本判断待实测。当前最早能推翻方案的三项证据分别是闭合类型能否正确裁剪依赖、跨帧搜索能否保留清理现场与根、未决分派能否禁止重放。按 [R0.0](055-single-kernel.md) 推演，随后按[验收矩阵](../development/kernel-validation.md)逐项验证。若严格准备无法证明闭合，收窄或撤回该提案。下列缺口仅描述相应历史修订。
+
+## 历史联编记录
+
 2026-12-28 · [NY20 联编](../evidence/runtime-joint.md)合入 35 项已完成增量（`stageNY20` / `relNY20` / `frozenNY20`），通过 28/28 定向 CTest、双宿主 46/230 冒烟、28/28 NY20 专项及 3/3 AOT x64/Wasm32 复验；已修复 NY19 `List<int>.get_Capacity` 回归（`z766`）并关闭实测的 `Type.GetType()`/`Object.GetType()` 与 `JitInfo`/`Marshal` InternalCall 阻塞（`z760`/`z764`）。后续已完工增量排队 NY21，全库 BCL 分类重算、SDK 安装及发布验收仍待统一执行。
 
 ## 早期联编快照
