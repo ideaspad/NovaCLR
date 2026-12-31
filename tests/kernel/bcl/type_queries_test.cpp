@@ -411,7 +411,14 @@ void runtime_type_boundaries(InstantiationTable& table, types::LayoutTable& layo
           fmt(open_list, 3) == "System.Collections.Generic.List`1", "open generic name");
     check(fmt(closed_list, 0) == "List`1" &&
           fmt(closed_list, 1) == "System.Collections.Generic.List`1[System.Int32]", "closed generic name");
-    rejects([&] { (void)prepare::format_runtime_type_name(table, closed_list, 3); }, Error::Unsupported);
+    {
+        const auto asm_u16 = prepare::format_runtime_assembly_full_name(table, core);
+        std::string asm_ascii(asm_u16.size(), '\0');
+        for (std::size_t i = 0; i < asm_u16.size(); ++i) asm_ascii[i] = static_cast<char>(asm_u16[i]);
+        check(fmt(closed_list, 3) ==
+              "System.Collections.Generic.List`1[[System.Int32, " + asm_ascii + "]]",
+              "closed generic FullName");
+    }
     for (const Id bad_flags : {2u, 4u, 7u, 64u, 256u}) {
         rejects([&] { (void)prepare::format_runtime_type_name(table, i32, bad_flags); }, Error::Unsupported);
     }

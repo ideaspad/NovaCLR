@@ -50,6 +50,10 @@ ir::Fact fold_call(types::InstantiationTable& table, const ir::ManagedBinding& b
 
 LayoutQuery query_layout(types::InstantiationTable& table, types::LayoutTable& layouts, types::TypeId type);
 
+// True only for CoreLib Buffer.Memmove<T> and Span<T>.Clear, which branch on
+// IsReferenceOrContainsReferences<T> to select barrier/zero-word vs raw-byte paths.
+bool contains_function_guarded_caller(const types::BindingScope& scope, types::Definition caller);
+
 // Closed, authorized RuntimeHelpers query only. Unreviewed value types
 // cannot inherit either result from layout size or absence of GC fields.
 bool bitwise_equatable(types::InstantiationTable& table, types::MethodId method);

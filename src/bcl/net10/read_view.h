@@ -4,6 +4,7 @@
 #include "bit_cast.h"
 #include "intrinsic_call.h"
 #include "service_catalog.h"
+#include "span_return.h"
 #include "string_constructor.h"
 #include "type_query_internal.h"
 
@@ -189,6 +190,111 @@ inline std::uint32_t uniform_primitive_struct_width(const types::InstantiationTa
     return instance_fields > 0 ? common_width : 0;
 }
 
+inline bool exact_single_root(const ir::ManagedSite& site, ir::ValueType expected) {
+    bool matched = false;
+    for (const auto& root : site.roots) {
+        if (root.slot != site.source) continue;
+        if (matched || !(root.value == expected)) return false;
+        matched = true;
+    }
+    return matched;
+}
+
+inline bool is_readonly_span_ref_call(const types::BindingScope& scope, std::uint32_t core,
+                                      const metadata::CliTables& tables, const il::Decoded& ins) {
+    if (ins.code != il::Code::Call || !ins.prefixes.empty() || (ins.operand >> 24) != 0x2bu) {
+        return false;
+    }
+    const auto rid = ins.operand & 0x00ffffffu;
+    if (!rid || rid > tables.rows(0x2bu)) return false;
+    const auto base = tables.column(ins.operand, 0);
+    const auto member = ((base & 1u) ? 0x0a000000u : 0x06000000u) | (base >> 1);
+    if ((base & 1u) && (tables.column(member, 0) & 7u) > 1u) return false;
+    return scope.method(core, member) == types::Definition{core, 0x06007bafu};
+}
+
+inline bool is_unsafe_add_call(const types::BindingScope& scope, std::uint32_t core,
+                               const metadata::CliTables& tables, const il::Decoded& ins) {
+    if (ins.code != il::Code::Call || !ins.prefixes.empty() || (ins.operand >> 24) != 0x2bu) {
+        return false;
+    }
+    const auto rid = ins.operand & 0x00ffffffu;
+    if (!rid || rid > tables.rows(0x2bu)) return false;
+    const auto base = tables.column(ins.operand, 0);
+    const auto member = ((base & 1u) ? 0x0a000000u : 0x06000000u) | (base >> 1);
+    if ((base & 1u) && (tables.column(member, 0) & 7u) > 1u) return false;
+    const auto target = scope.method(core, member);
+    const auto svc = classify_service(scope, target);
+    return svc == Service::AddInt32 || svc == Service::AddNativeInt ||
+           svc == Service::AddNativeUInt || svc == Service::AddBytesNativeInt ||
+           svc == Service::AddBytesNativeUInt;
+}
+
+// True when a CoreLib Unsafe.As site at `offset` consumes a ref directly produced
+// by MemoryMarshal.GetReference<T>(ReadOnlySpan<T>) (0x06007baf) or shifted by an
+// intervening Unsafe.Add* with a pure scalar offset expression in the same block.
+// Such sites must bind to Service::ReadonlyBytes (stripping write permission)
+// so readonly_bytes::verify_readonly_ref can prove read-only consumption.
+inline bool preceded_by_readonly_span_ref(const types::InstantiationTable& table,
+                                          types::MethodId caller, std::uint32_t offset,
+                                          std::uint32_t* remaining = nullptr) {
+    const auto source = table.method(caller).definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core)) return false;
+    const auto& image = scope.image(*core);
+    const auto& tables = image.tables();
+    const auto body = image.body(source.token);
+    if (remaining) {
+        intrinsic_call::reserve_scans(source, offset, body.il.size, *remaining);
+    }
+    const auto code = il::decode(body.il);
+    for (std::size_t i = 1; i < code.size(); ++i) {
+        if (code[i].il_offset != offset) continue;
+        if (is_readonly_span_ref_call(scope, *core, tables, code[i - 1])) {
+            return true;
+        }
+        if (!is_unsafe_add_call(scope, *core, tables, code[i - 1])) {
+            return false;
+        }
+        std::uint32_t needed = 1;
+        std::size_t steps = 0;
+        std::size_t j = i - 1;
+        while (j > 0 && needed > 0 && steps < 16u) {
+            --j;
+            ++steps;
+            const auto& ins = code[j];
+            if (!ins.prefixes.empty()) return false;
+            switch (ins.code) {
+            case il::Code::Ldarg:
+            case il::Code::Ldloc:
+            case il::Code::LdcI4:
+            case il::Code::LdcI8:
+            case il::Code::Sizeof:
+                --needed;
+                break;
+            case il::Code::ConvI:
+            case il::Code::ConvU:
+            case il::Code::ConvI4:
+            case il::Code::ConvI8:
+            case il::Code::ConvU4:
+            case il::Code::ConvU8:
+            case il::Code::Neg:
+                break;
+            case il::Code::Add:
+            case il::Code::Sub:
+            case il::Code::Mul:
+                ++needed;
+                break;
+            default:
+                return false;
+            }
+        }
+        return needed == 0 && j > 0 && is_readonly_span_ref_call(scope, *core, tables, code[j - 1]);
+    }
+    return false;
+}
+
 }  // namespace read_view_detail
 
 // Pure-const admissibility for bounded Unsafe::ReadUnaligned<T>(ref byte) inside
@@ -293,6 +399,148 @@ inline bool valid_read_view(const types::InstantiationTable& table, types::Metho
     }
     return target.arguments.size() == 1 && target.arguments[0] == binding.value.type &&
            table.type(input.type).element == 5 && target.result == binding.value.type;
+}
+
+// Identity Unsafe.As<T, T>(ref T) -> ref T: exact same closed TypeId on both
+// sides, zero reinterpretation, preserves the original address, owner, bounds,
+// GC/function slot map, and dynamic read-only/writable access rights.
+// Never applies inside BitCast, string factories, or callers with writable
+// reinterpret grants (which retain their own certified projections).
+inline bool identity_byref_view(const types::InstantiationTable& table, types::MethodId caller,
+                                const ir::ManagedBinding& binding, std::uint32_t offset,
+                                std::uint32_t* remaining = nullptr) {
+    if (!intrinsic_call::static_call(binding) || binding.parameters.size() != 1 ||
+        (binding.service && binding.service != static_cast<std::uint32_t>(Service::IdentityByRef))) {
+        return false;
+    }
+    const auto source = table.method(caller).definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    const auto input = binding.parameters[0];
+    if (!core || !scope.is_framework(*core) ||
+        has_writable_reinterpret_grant(scope, source) || bit_cast_body(table, caller) ||
+        matches_string_constructor(scope, source, true) ||
+        span_cast_caller(table, caller, false) || span_cast_caller(table, caller, true) ||
+        input.kind != ir::Kind::ByRef || !input.type || input.readonly_byref ||
+        !(binding.value == input)) {
+        return false;
+    }
+    const auto& elem = table.type(input.type);
+    if (elem.open_definition || elem.element == 0x01 || elem.element == 0x16) {
+        return false;
+    }
+    if (!elem.element && elem.definition.image == *core) {
+        if (elem.definition == scope.find_type(*core, "System", "RuntimeArgumentHandle") ||
+            elem.definition == scope.find_type(*core, "System", "ArgIterator")) {
+            return false;
+        }
+    }
+    const auto& target = table.method(binding.symbol);
+    if (target.definition.image != *core || !(target.flags & 0x10) ||
+        target.arguments.size() != 2 || target.parameters.size() != 1 ||
+        target.arguments[0] != input.type || target.arguments[1] != input.type) {
+        return false;
+    }
+    const auto& param = table.type(target.parameters.front());
+    const auto& result = table.type(target.result);
+    if (param.element != 0x10 || param.arguments.size() != 1 || param.arguments[0] != input.type ||
+        result.element != 0x10 || result.arguments.size() != 1 || result.arguments[0] != input.type) {
+        return false;
+    }
+    if (classify_service(scope, target.definition, {Service::ReinterpretByRef}) !=
+        Service::ReinterpretByRef) {
+        return false;
+    }
+    if (source.image == *core &&
+        intrinsic_call::readonly_primitive_width(table, input.type) != 0 &&
+        read_view_detail::preceded_by_readonly_span_ref(table, caller, offset, remaining)) {
+        return false;
+    }
+    if (remaining) {
+        intrinsic_call::reserve_scans(source, offset,
+                                      scope.image(source.image).body(source.token).il.size, *remaining);
+    }
+    return intrinsic_call::call_operand(table, caller, offset, binding.symbol) != 0;
+}
+
+inline bool valid_identity_byref_view(const types::InstantiationTable& table, types::MethodId caller,
+                                      const ir::ManagedSite& site) {
+    const auto& binding = site.binding;
+    return static_cast<Service>(binding.service) == Service::IdentityByRef &&
+           site.op == ir::ManagedOp::Call && intrinsic_call::static_call(binding) &&
+           site.count == 1 && site.source == site.destination && binding.parameters.size() == 1 &&
+           site.result == binding.value &&
+           read_view_detail::exact_single_root(site, binding.parameters[0]) &&
+           identity_byref_view(table, caller, binding, site.il_offset);
+}
+
+// Publication validator for Service::VolatileBorrow, Service::VolatileView,
+// and Service::VolatileResult across all authenticated System.Threading.Volatile
+// overloads (0x060042c1..0x060042dc). Enforces exact call shape, single root at
+// site.source, exact generic arguments/result match, and original IL MethodSpec.
+inline bool valid_volatile_site(const types::InstantiationTable& table, types::MethodId caller,
+                                const ir::ManagedSite& site) {
+    const auto& binding = site.binding;
+    const auto service = static_cast<Service>(binding.service);
+    if ((service != Service::VolatileBorrow && service != Service::VolatileView &&
+         service != Service::VolatileResult) ||
+        site.op != ir::ManagedOp::Call || !intrinsic_call::static_call(binding) ||
+        !binding.symbol || site.count != 1 || site.source != site.destination ||
+        binding.parameters.size() != 1 || !(site.result == binding.value) ||
+        !read_view_detail::exact_single_root(site, binding.parameters[0])) {
+        return false;
+    }
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    const auto caller_def = table.method(caller).definition;
+    const auto& target = table.method(binding.symbol);
+    if (!core || caller_def.image != *core || !scope.is_framework(*core) ||
+        target.definition.image != *core || !(target.flags & 0x10) || target.vararg ||
+        target.parameters.size() != 1 ||
+        classify_service_at(scope, caller_def, target.definition) != service) {
+        return false;
+    }
+    const auto input = binding.parameters[0];
+    if (service == Service::VolatileResult) {
+        if (target.arguments.size() != 1 || !target.result || target.result != target.arguments[0] ||
+            table.is_value_type(target.result) || table.type(target.result).open_definition ||
+            !target.parameters[0] || table.type(target.parameters[0]).element != 0x1cu ||
+            !(input == ir::ValueType{ir::Kind::Ref, target.parameters[0]}) ||
+            !(binding.value == ir::ValueType{ir::Kind::Ref, target.result})) {
+            return false;
+        }
+    } else if (service == Service::VolatileBorrow) {
+        if (target.arguments.size() != 1 || !target.arguments[0] ||
+            table.type(target.arguments[0]).open_definition) {
+            return false;
+        }
+        const auto elem = target.arguments[0];
+        const auto& param = table.type(target.parameters[0]);
+        const auto& result = table.type(target.result);
+        if (param.element != 0x10 || param.arguments.size() != 1 || param.arguments[0] != elem ||
+            result.element != 0x10 || result.arguments.size() != 1 || result.arguments[0] != elem ||
+            !(input == ir::ValueType{ir::Kind::ByRef, elem}) ||
+            !(binding.value == ir::ValueType{ir::Kind::ByRef, elem})) {
+            return false;
+        }
+    } else {
+        if (target.arguments.size() != 2 || !target.arguments[0] || !target.arguments[1] ||
+            table.type(target.arguments[0]).open_definition ||
+            table.type(target.arguments[1]).open_definition) {
+            return false;
+        }
+        const auto from = target.arguments[0];
+        const auto to = target.arguments[1];
+        const auto& param = table.type(target.parameters[0]);
+        const auto& result = table.type(target.result);
+        if (param.element != 0x10 || param.arguments.size() != 1 || param.arguments[0] != from ||
+            result.element != 0x10 || result.arguments.size() != 1 || result.arguments[0] != to ||
+            !(input == ir::ValueType{ir::Kind::ByRef, from}) ||
+            !(binding.value == ir::ValueType{ir::Kind::ByRef, to})) {
+            return false;
+        }
+    }
+    return intrinsic_call::call_operand(table, caller, site.il_offset, binding.symbol) != 0;
 }
 
 // Read-only primitive reinterpretation inside CoreLib framework bodies.

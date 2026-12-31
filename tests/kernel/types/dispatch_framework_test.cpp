@@ -207,12 +207,24 @@ void factory_binding(const BindingScope& scope) {
             int_first.retained_bytes() > before_cmp_bytes,
             "comparer slot collided with equality comparer slot or retained_bytes did not grow");
 
-    // Non-IEquatable<object> must remain rejected.
+    // Nullable<int> remains rejected while object uses the ObjectEqualityComparer<T> fallback.
+    const auto open_nullable = table.bind_type_token(
+        eq_factory, scope.find_type(core, "System", "Nullable`1").token);
+    const auto nullable_i32 = table.construct_unary(open_nullable, i32);
     try {
-        int_first.bind_factory(table, eq_factory, {ir::Fact{ir::FactKind::Type, obj}});
-        throw std::runtime_error("accepted unproved ObjectEqualityComparer activation");
+        int_first.bind_factory(table, eq_factory, {ir::Fact{ir::FactKind::Type, nullable_i32}});
+        throw std::runtime_error("accepted unproved Nullable<int> equality comparer activation");
     } catch (const Failure& failure) {
-        require(failure.code == Error::Unsupported, "wrong rejection for non-IEquatable factory");
+        require(failure.code == Error::Unsupported, "wrong rejection for Nullable<int> factory");
+    }
+    {
+        prepare::DispatchPlan fallback_plan;
+        require(fallback_plan.bind_factory(table, eq_factory, {ir::Fact{ir::FactKind::Type, obj}}),
+                "object equality comparer fallback rejected");
+        const auto* fb = fallback_plan.factory(eq_factory);
+        require(fb && fb->targets.size() == 1 && fb->targets.front().argument == obj &&
+                fb->is_fallback_constructor(table, fb->targets.front().constructor),
+                "object equality comparer did not bind ObjectEqualityComparer<T> fallback");
     }
 
     // ArraySortHelper<T>::CreateArraySortHelper (comparable & non-comparable constructor == 0)

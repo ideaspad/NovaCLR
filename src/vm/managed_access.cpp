@@ -119,7 +119,7 @@ ManagedAccess ManagedAccess::elements(gc::PreciseHeap& heap, gc::ObjectRef array
                                       std::uint32_t first, std::uint32_t count) {
     check_range(first, count, heap.length(array));
     const auto& layout = heap.layout(array);
-    const auto prefix = layout.target().pointer_bytes;
+    const auto prefix = gc::PreciseHeap::array_prefix(layout);
     const auto size = heap.data(array).size;
     if (size < prefix) {
         throw Failure{Error::InternalError, "array payload lacks length prefix"};
@@ -142,12 +142,17 @@ ManagedAccess ManagedAccess::clone_array(gc::PreciseHeap& heap, gc::ObjectRef so
 }
 
 std::uint32_t ManagedAccess::checked_prefix(const std::uint8_t* data) const {
-    if (!clone_array_ || offset_ >= word_bytes || !size_) {
+    if (!clone_array_ || !size_) {
         return 0;
     }
-    const auto prefix = std::min(size_, word_bytes - offset_);
-    // Allocation initialized this word. Account for the prefix in the
-    // managed move budget and cursor, never pass it to a heap byte store.
+    const auto prefix_bytes = gc::PreciseHeap::array_prefix(heap_->layout(owner_));
+    if (offset_ >= prefix_bytes) {
+        return 0;
+    }
+    const auto prefix = std::min(size_, prefix_bytes - offset_);
+    // Allocation initialized this prefix (length word and any alignment
+    // padding). Account for it in the managed move budget and cursor,
+    // never pass it to a heap byte store.
     if (!data || std::memcmp(heap_->data(owner_).data + offset_, data, prefix)) {
         throw Failure{Error::Unsupported, "array clone would modify its length word"};
     }

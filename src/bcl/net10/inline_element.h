@@ -158,16 +158,22 @@ inline Id extent(types::LayoutTable& layouts, const Chain& chain, Id* remaining)
     const auto& item = layouts.storage(chain.element);
     const auto& map = whole.reference_offsets();
     const auto& fields = item.reference_offsets();
+    const auto& fn_map = whole.function_offsets();
+    const auto& fn_fields = item.function_offsets();
     if (!count || !item.size_bytes() || whole.target().pointer_bytes != 8 ||
         whole.alignment_bytes() != item.alignment_bytes() ||
         whole.size_bytes() != std::uint64_t{count} * item.size_bytes() ||
-        map.size() != std::uint64_t{count} * fields.size()) return 0;
+        map.size() != std::uint64_t{count} * fields.size() ||
+        fn_map.size() != std::uint64_t{count} * fn_fields.size()) return 0;
     if (remaining) {
-        if (map.size() > *remaining) throw Failure{Error::LimitExceeded, "Inline array reference work limit"};
-        *remaining -= static_cast<Id>(map.size());
+        if (map.size() + fn_map.size() > *remaining) throw Failure{Error::LimitExceeded, "Inline array reference work limit"};
+        *remaining -= static_cast<Id>(map.size() + fn_map.size());
     }
     for (std::size_t i = 0; i < map.size(); ++i) {
         if (map[i] != (i / fields.size()) * item.size_bytes() + fields[i % fields.size()]) return 0;
+    }
+    for (std::size_t i = 0; i < fn_map.size(); ++i) {
+        if (fn_map[i] != (i / fn_fields.size()) * item.size_bytes() + fn_fields[i % fn_fields.size()]) return 0;
     }
     return count;
 }
@@ -192,8 +198,8 @@ inline bool value_reinterpret_layouts(types::InstantiationTable& table, types::L
             storage.kind() != types::StorageKind::Value ||
             storage.rule() == types::LayoutRule::Auto ||
             !storage.size_bytes() || storage.size_bytes() != stack.layout.size_bytes() ||
-            !storage.reference_offsets().empty() || !stack.borrow_offsets.empty() ||
-            !storage.fully_covered()) {
+            !storage.reference_offsets().empty() || storage.contains_functions() ||
+            !stack.borrow_offsets.empty() || !storage.fully_covered()) {
             return nullptr;
         }
         return &storage;
@@ -291,9 +297,10 @@ inline InlineProjection prove_inline_projection(types::InstantiationTable& table
     if (!chain.cast || !layouts.belongs_to(table)) return {};
     const auto def = table.method(caller).definition;
     if (!chain.span && !chain.use && !chain.borrow &&
-        def.image == table.scope().core_library() &&
-        !has_writable_reinterpret_grant(table.scope(), def) &&
-        value_reinterpret_layouts(table, layouts, chain.buffer, chain.element)) {
+        (chain.buffer == chain.element ||
+         (def.image == table.scope().core_library() &&
+          !has_writable_reinterpret_grant(table.scope(), def) &&
+          value_reinterpret_layouts(table, layouts, chain.buffer, chain.element)))) {
         return {};
     }
     std::uint32_t count = 0;

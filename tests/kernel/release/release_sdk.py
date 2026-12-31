@@ -4,6 +4,7 @@ Requires trusted local inputs, x64 MSVC PowerShell, CMake, Ninja and Python 3.11
 See release_sdk.txt. No distribution, signing or approval operation exists here.
 """
 import argparse
+import base64
 import contextlib
 import hashlib
 import io
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -21,17 +23,33 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, BadZipFile
 HERE = Path(__file__).resolve().parent
 SDK = "NovaCLR-win-x64-Release.zip"
 PRIVATE = "NovaCLR-win-x64-PrivateSymbols.zip"
+WASM_SDK = "NovaCLR-wasm32-Release.zip"
 SUMS = "SHA256SUMS.txt"
 LIB = "lib/novaclr.lib"
+WASM_LIB = "lib/libnovaclr.a"
 TOOL = "bin/ncr_aot.exe"
 BASE = ("include/novaclr/api.h", LIB, "lib/cmake/NovaCLR/NovaCLRConfig.cmake",
         "lib/cmake/NovaCLR/NovaCLRTargets.cmake", "lib/cmake/NovaCLR/NovaCLRTargets-release.cmake")
 OPTION = (TOOL, "share/novaclr/aot/mixed.h", "share/novaclr/aot/static_package.h")
 DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.txt", "consumer/main.c", "consumer/CMakeLists.txt",
         "README.txt", "release.json")
+WASM_BASE = ("include/novaclr/api.h", WASM_LIB, "lib/cmake/NovaCLR/NovaCLRConfig.cmake",
+             "lib/cmake/NovaCLR/NovaCLRTargets.cmake", "lib/cmake/NovaCLR/NovaCLRTargets-release.cmake")
+WASM_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.txt", "consumer/wasm_consumer.c",
+             "consumer/wasm_consumer.js", "README.txt", "release.json", "source.sha256")
+WASM_WINDOWS_ONLY = {"src/pal/windows_timer.cpp", "src/threading/timer_producer.cpp"}
+WASM_CASES_SHA256 = "8d3b4d87a0b0453bf96a4be896d2e06485eb28954aee5f1538c9aaebd1c148d3"
 SYMBOLS = ("probe.exe", "probe.pdb", "probe.map", "src/host/api.cpp", "source.sha256",
            "symbols.json", "LICENSE", "THIRD_PARTY_NOTICES.txt")
 LINK = ("/DEBUG:FULL", "/INCREMENTAL:NO", "/OPT:REF", "/OPT:ICF", "/PDBALTPATH:%_PDB%")
+WASM_README = b"""NovaCLR local wasm32 Release candidate. Unpublished. No compatibility approval.
+Built for Emscripten 3.1.56 (wasm32, -std=c++17 -fwasm-exceptions).
+Only the C header include/novaclr/api.h defines the public ABI (sole export ncr_query).
+R7 timers and R9 seal_profile honestly return NCR_UNSUPPORTED on Wasm32.
+The archive contains no Microsoft framework assemblies or Emscripten runtime tools.
+Paths embedded during compilation are remapped under /NovaCLR/source.
+This archive is for local validation only. Distribution has not been approved.
+"""
 README = b"""NovaCLR local win-x64 Release candidate. Unpublished. No compatibility approval.
 Use MSVC x64 with /MD, matching Release configuration, CMake and Ninja.
 From this directory in a fresh PowerShell developer shell run
@@ -315,6 +333,332 @@ def build(args, parser):
     print((work / "pins.txt").read_text(encoding="utf8"))
 
 
+def _wasm_emscripten(packs, pack_version, node, work):
+    def tools(kind):
+        return packs / f"Microsoft.NET.Runtime.Emscripten.3.1.56.{kind}.win-x64" / pack_version / "tools"
+    sdk = tools("Sdk")
+    em = sdk / "emscripten"
+    python = tools("Python") / "python.exe"
+    cache = tools("Cache") / "emscripten/cache"
+    for item in (python, em / "emcc.py", em / "em++.py", cache / "sysroot",
+                 sdk / "bin/llvm-ar.exe", sdk / "bin/llvm-readobj.exe", sdk / "bin/llvm-nm.exe"):
+        require(item.exists(), f"missing Emscripten tool: {item}")
+    env = os.environ.copy()
+    env.update(
+        EM_CACHE=str(cache),
+        EM_CONFIG=str(em / ".emscripten"),
+        DOTNET_EMSCRIPTEN_LLVM_ROOT=str(sdk / "bin"),
+        DOTNET_EMSCRIPTEN_BINARYEN_ROOT=str(sdk),
+        DOTNET_EMSCRIPTEN_NODE_JS=str(node),
+        EMSDK_PYTHON=str(python),
+        PYTHONDONTWRITEBYTECODE="1",
+        TEMP=str(work),
+        TMP=str(work),
+    )
+    return env, sdk, em, python, cache
+
+
+def _run_env(work, label, cmd, env, codes=(0,)):
+    cmd = list(map(str, cmd))
+    proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, timeout=900, check=False)
+    (work / (label + ".json")).write_bytes(encode({"command": cmd, "code": proc.returncode}))
+    data = proc.stdout + proc.stderr
+    (work / (label + ".log")).write_bytes(data)
+    require(proc.returncode in codes, f"{label} failed in {work}: {data.decode('utf8', 'replace')[-1500:]}")
+    return data.decode("utf8", "replace")
+
+
+def wasm_units_from_rules(source):
+    rules = runpy.run_path(str(source / "tests/kernel/dependencies/rules.py"))
+    return {u: h for u, h in rules["UNITS"].items() if u not in WASM_WINDOWS_ONLY}
+
+
+def source_manifest_wasm(source):
+    units = wasm_units_from_rules(source)
+    manifest_names = set(units)
+    for headers in units.values():
+        manifest_names.update(headers)
+    manifest_names.update((
+        "LICENSE", "THIRD_PARTY_NOTICES.txt", "CMakeLists.txt", "cmake/NovaCLRConfig.cmake",
+        "tests/kernel/release/wasm_consumer.c", "tests/kernel/release/wasm_consumer.js",
+        "tests/kernel/dependencies/rules.py",
+    ))
+    return units, {name: digest((source / name).read_bytes()) for name in manifest_names}
+
+
+def wasm_manifest_units(manifest_bytes):
+    lines = manifest_bytes.decode("utf8").splitlines()
+    units = []
+    seen_paths = set()
+    for line in lines:
+        parts = line.split("  ", 1)
+        require(len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0]) and parts[1],
+                "invalid wasm32 source.sha256 line")
+        rel = parts[1]
+        require(rel not in seen_paths, f"duplicate source.sha256 entry: {rel}")
+        seen_paths.add(rel)
+        if rel.startswith("src/") and rel.endswith(".cpp"):
+            units.append(rel)
+    require(len(units) > 0, "no src/*.cpp units in wasm32 source.sha256")
+    expected_members = [Path(u).name + ".o" for u in units]
+    require(len(expected_members) == len(set(expected_members)), "ambiguous wasm32 unit basenames")
+    return units, expected_members
+
+
+def wasm_check_archive_file(archive_path, llvm_bin, work, expected_count=None, expected_members=None):
+    members = subprocess.check_output(
+        [str(llvm_bin / "llvm-ar.exe"), "t", str(archive_path)], cwd=work, text=True, timeout=120
+    ).splitlines()
+    require(len(members) > 0 and len(set(members)) == len(members), "ambiguous or empty Wasm archive")
+    if expected_count is not None:
+        require(len(members) == expected_count, f"expected {expected_count} Wasm objects, got {len(members)}")
+    if expected_members is not None:
+        require(sorted(members) == sorted(expected_members), "Wasm archive member set mismatch")
+    info = subprocess.check_output(
+        [str(llvm_bin / "llvm-readobj.exe"), "--file-headers", str(archive_path)], cwd=work, text=True, timeout=120
+    )
+    require(re.findall(r"^Format: (.*)$", info, re.M) == ["WASM"] * len(members)
+            and re.findall(r"^Arch: (.*)$", info, re.M) == ["wasm32"] * len(members)
+            and re.findall(r"^AddressSize: (.*)$", info, re.M) == ["32bit"] * len(members),
+            "archive contains non-wasm32 object")
+    symbols = subprocess.check_output(
+        [str(llvm_bin / "llvm-nm.exe"), "--extern-only", "--defined-only", "--format=posix", str(archive_path)],
+        cwd=work, text=True, timeout=120,
+    )
+    external = []
+    member = None
+    for line in symbols.splitlines():
+        if line.endswith(":"):
+            member = line[:-1]
+        elif line and not line.startswith("_Z"):
+            if line == "__cpp_exception W 0 0":
+                continue
+            name, kind, *_ = line.split()
+            external.append((member, name, kind))
+    require(external == [("api.cpp.o", "ncr_query", "T")], f"Wasm C symbol mismatch: {external}")
+    return members
+
+
+def inspect_wasm(files, roots=(), llvm_bin=None, work=None, expected_objects=None):
+    path_check(files, roots)
+    lib = files[WASM_LIB]
+    require(lib.startswith(b"!<arch>\n"), "missing Wasm32 archive header")
+    manifest_units, expected_members = wasm_manifest_units(files["source.sha256"])
+    if expected_objects is not None:
+        require(len(manifest_units) == expected_objects,
+                f"wasm32 source manifest unit count {len(manifest_units)} != {expected_objects}")
+    release = json.loads(files["release.json"])
+    require(release["configuration"] == "Release" and release["target"] == "wasm32"
+            and release["published"] is False and release["aot_tool"] is False
+            and release["library"] == digest(lib)
+            and release["header"] == digest(files[WASM_BASE[0]])
+            and release["source_manifest"] == digest(files["source.sha256"])
+            and release["c_exports"] == ["ncr_query"]
+            and type(release["objects"]) is int
+            and release["objects"] == len(manifest_units),
+            "wrong wasm32 release configuration")
+    require(b"MIT License" in files["LICENSE"]
+            and b"Distribution has not been approved" in files["THIRD_PARTY_NOTICES.txt"],
+            "missing licensing scope")
+    require((digest(files[WASM_BASE[0]]) + "  include/novaclr/api.h\n").encode()
+            in files["source.sha256"].splitlines(keepends=True), "wrong source identity")
+    for path in WASM_BASE[2:]:
+        text = files[path].decode("utf8")
+        require(not re.search(r"[A-Za-z]:[\\/]|\\\\", text), f"absolute path in {path}")
+    require("NovaCLR::novaclr" in files["lib/cmake/NovaCLR/NovaCLRTargets.cmake"].decode("utf8"),
+            "missing exported Wasm32 CMake target")
+    if llvm_bin is not None and work is not None:
+        check_lib = work / "inspect-libnovaclr.a"
+        check_lib.write_bytes(lib)
+        wasm_check_archive_file(check_lib, llvm_bin, work,
+                                expected_count=len(manifest_units),
+                                expected_members=expected_members)
+        check_lib.unlink()
+    return release
+
+
+def verify_wasm(work, sdk_zip, pin, packs, pack_version, node, cases_path, browsers=()):
+    files = read(sdk_zip, pin, (*WASM_BASE, *WASM_DOCS), ())
+    work.mkdir()
+    em_env, sdk_tools, em, em_py, cache = _wasm_emscripten(packs, pack_version, node, work)
+    release = inspect_wasm(files, llvm_bin=sdk_tools / "bin", work=work)
+
+    prefix = work / "moved SDK"
+    for name, data in files.items():
+        path = prefix / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    cases_bytes = cases_path.read_bytes()
+    require(digest(cases_bytes) == WASM_CASES_SHA256, "unexpected KernelCases.dll digest")
+
+    # Compile pure-C11 consumer strictly against relocated include/ and verify depfile headers.
+    consumer_dir = work / "consumer-link"
+    consumer_dir.mkdir()
+    _run_env(consumer_dir, "emcc-consumer", [
+        em_py, "-B", em / "emcc.py", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+        "-MD", "-MF", "consumer.d", "-I", prefix / "include", "-c",
+        prefix / "consumer/wasm_consumer.c", "-o", "consumer.o",
+    ], em_env)
+    dep_text = (consumer_dir / "consumer.d").read_text(encoding="utf8").replace("\\\n", " ")
+    dep_items = [p.replace("\\ ", " ") for p in re.findall(r"(?:\\ |[^\s])+", dep_text.split(":", 1)[1])]
+    expected_header = (prefix / "include/novaclr/api.h").resolve()
+    allowed_sys = [(cache / "sysroot/include").resolve(),
+                   *(p.resolve() for p in (sdk_tools / "lib/clang").glob("*/include"))]
+    seen_header = False
+    for dep in dep_items:
+        resolved = Path(dep).resolve()
+        if resolved == (prefix / "consumer/wasm_consumer.c").resolve():
+            continue
+        if resolved == expected_header:
+            seen_header = True
+            continue
+        require(any(resolved.is_relative_to(root) for root in allowed_sys),
+                f"consumer header escaped relocated Wasm32 SDK: {resolved}")
+    require(seen_header, "consumer did not include relocated api.h")
+
+    _run_env(consumer_dir, "emxx-link", [
+        em_py, "-B", em / "em++.py", "-O2", "-std=c++17", "-fwasm-exceptions",
+        "consumer.o", prefix / WASM_LIB,
+        "-sMODULARIZE=1", "-sEXPORT_NAME=createWasmSdk", "-sALLOW_MEMORY_GROWTH=1",
+        "-sEXPORTED_FUNCTIONS=_malloc,_free,_verify_wasm_sdk", "--no-entry",
+        "-o", "consumer.js",
+    ], em_env)
+
+    wasm_bytes = (consumer_dir / "consumer.wasm").read_bytes()
+    payload = json.dumps({
+        "wasm": base64.b64encode(wasm_bytes).decode("ascii"),
+        "cases": base64.b64encode(cases_bytes).decode("ascii"),
+    })
+    driver = (prefix / "consumer/wasm_consumer.js").read_text(encoding="utf8")
+    (consumer_dir / "run.cjs").write_text(
+        driver + f'\nverifyWasmSdk(require("./consumer.js"), {payload})'
+        '.then(console.log).catch((e) => { console.error(e); process.exitCode = 1; });\n',
+        encoding="utf8",
+    )
+    node_out = _run_env(consumer_dir, "node-verify", [node, "run.cjs"], em_env).strip()
+    require(node_out.startswith("PASS wasm32-release-sdk "), f"unexpected Node output: {node_out}")
+    node_ver = subprocess.check_output([str(node), "--version"], text=True, timeout=30).strip()
+
+    browser_results = []
+    if browsers:
+        html = (
+            '<!doctype html><body>pending<script src="consumer.js"></script><script>\n'
+            + driver + f'\nverifyWasmSdk(createWasmSdk, {payload}).then((r) => {{'
+            'document.body.textContent = navigator.userAgent + " | " + r;'
+            '}).catch((e) => {document.body.textContent = String(e);});</script></body>'
+        )
+        page = consumer_dir / "run.html"
+        page.write_text(html, encoding="utf8")
+        for idx, browser in enumerate(browsers):
+            browser_exe = Path(shutil.which(str(browser)) or browser).resolve()
+            dom = _run_env(consumer_dir, f"browser{idx}", [
+                browser_exe, "--headless", "--no-first-run", "--disable-background-networking",
+                f"--user-data-dir={consumer_dir / f'profile{idx}'}",
+                "--virtual-time-budget=15000", "--dump-dom", page.as_uri(),
+            ], em_env)
+            match = re.search(r"<body>([^<]+) \| " + re.escape(node_out) + r"</body>", dom)
+            require(match is not None, f"Headless browser mismatch for Wasm32 SDK: {browser}")
+            browser_results.append(match.group(1))
+
+    result = {
+        "sdk": pin.lower(),
+        "target": "wasm32",
+        "configuration": "Release",
+        "objects": release["objects"],
+        "c_exports": release["c_exports"],
+        "node": node_ver,
+        "browsers": browser_results,
+        "result": node_out,
+        "consumer_wasm_bytes": len(wasm_bytes),
+        "consumer_wasm_sha256": digest(wasm_bytes),
+        "published": False,
+    }
+    (work / "verified-wasm32.json").write_bytes(encode(result))
+    print(f"Wasm32 Release SDK verified ({node_ver}, browsers={len(browser_results)}): {node_out}")
+    return result
+
+
+def wasm_prefix_flags(source, directory, packs):
+    remap = [
+        f"-ffile-prefix-map={source.as_posix()}=/NovaCLR/source",
+        f"-ffile-prefix-map={str(source)}=/NovaCLR/source",
+        f"-ffile-prefix-map={directory.as_posix()}=/NovaCLR/build",
+        f"-ffile-prefix-map={str(directory)}=/NovaCLR/build",
+        f"-ffile-prefix-map={packs.as_posix()}=/NovaCLR/packs",
+        f"-ffile-prefix-map={str(packs)}=/NovaCLR/packs",
+        f"-fdebug-prefix-map={source.as_posix()}=/NovaCLR/source",
+        f"-fdebug-prefix-map={str(source)}=/NovaCLR/source",
+    ]
+    return subprocess.list2cmdline(["-O2", "-DNDEBUG", "-g0", *remap])
+
+
+def build_wasm(args):
+    require(not args.aot_tool, "--wasm32 cannot be combined with --aot-tool")
+    require(args.packs and args.cases, "--wasm32 build requires --packs and --cases")
+    source, work = args.source, args.out
+    packs = args.packs.resolve()
+    node = Path(shutil.which(args.node) or args.node).resolve()
+    require(node.is_file(), "node executable not found")
+
+    units, before = source_manifest_wasm(source)
+    build_inputs = "".join(f"{before[p]}  {p}\n" for p in sorted(before)).encode()
+    directory, prefix = work / "build", work / "install"
+    em_env, sdk_tools, em, em_py, cache = _wasm_emscripten(packs, args.pack_version, node, work)
+
+    cxx_flags = wasm_prefix_flags(source, directory, packs)
+    c_flags = cxx_flags
+    _run_env(work, "configure-wasm", [
+        "cmake", "-S", source, "-B", directory, "-G", "Ninja",
+        f"-DCMAKE_TOOLCHAIN_FILE={em / 'cmake/Modules/Platform/Emscripten.cmake'}",
+        "-DBUILD_TESTING=OFF", "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        f"-DCMAKE_CXX_FLAGS_RELEASE={cxx_flags}",
+        f"-DCMAKE_C_FLAGS_RELEASE={c_flags}",
+        f"-DCMAKE_INSTALL_PREFIX={prefix}",
+    ], em_env)
+    _run_env(work, "build-wasm", ["cmake", "--build", directory, "--target", "install",
+                                  "--parallel", str(args.jobs)], em_env)
+
+    # Reuse verify_wasm_graph.py exact unit, dep, archive, and install invariants.
+    graph_mod = runpy.run_path(str(source / "tests/kernel/targets/verify_wasm_graph.py"))
+    graph_mod["check_inputs"](source, directory, units, sdk_tools, cache.parents[1])
+    members = graph_mod["check_archive"](sdk_tools, directory, prefix / WASM_LIB, units)
+    graph_mod["check_install"](source, prefix)
+    require(all(digest((source / p).read_bytes()) == h for p, h in before.items()),
+            "source changed during Wasm32 build")
+
+    em_ver = _run_env(work, "emcc-version", [em_py, "-B", em / "emcc.py", "--version"], em_env).splitlines()[0]
+    files = {p: (prefix / p).read_bytes() for p in WASM_BASE}
+    files["consumer/wasm_consumer.c"] = (source / "tests/kernel/release/wasm_consumer.c").read_bytes()
+    files["consumer/wasm_consumer.js"] = (source / "tests/kernel/release/wasm_consumer.js").read_bytes()
+    files["LICENSE"] = (source / "LICENSE").read_bytes()
+    notice = "THIRD_PARTY_NOTICES.txt"
+    files[notice] = (HERE / "release_notices.txt").read_bytes() + b"\n" + (source / notice).read_bytes()
+    files["README.txt"] = WASM_README
+    files["source.sha256"] = build_inputs
+    files["release.json"] = encode({
+        "configuration": "Release",
+        "target": "wasm32",
+        "published": False,
+        "aot_tool": False,
+        "emscripten": em_ver,
+        "pack_version": args.pack_version,
+        "objects": len(members),
+        "c_exports": ["ncr_query"],
+        "source_manifest": digest(build_inputs),
+        "header": digest(files[WASM_BASE[0]]),
+        "library": digest(files[WASM_LIB]),
+    })
+    inspect_wasm(files, roots=(source, work, packs), llvm_bin=sdk_tools / "bin",
+                 work=work, expected_objects=len(units))
+    pin = archive(work / WASM_SDK, files)
+    verify_wasm(work / "verified", work / WASM_SDK, pin, packs, args.pack_version,
+                node, args.cases.resolve(), args.browser)
+    (work / "pins.txt").write_text(f"{pin}  {WASM_SDK}\n", encoding="utf8")
+    print((work / "pins.txt").read_text(encoding="utf8"))
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     mode = cli.add_subparsers(dest="command", required=True)
@@ -322,21 +666,44 @@ def main():
     replay = mode.add_parser("verify")
     for parser in (create, replay):
         parser.add_argument("--out", type=lambda p: Path(p).resolve(), required=True)
+        parser.add_argument("--wasm32", action="store_true",
+                            help="build or verify NovaCLR-wasm32-Release.zip instead of win-x64")
+        parser.add_argument("--packs", type=Path, help="Microsoft Emscripten 3.1.56 packs directory (--wasm32)")
+        parser.add_argument("--pack-version", default="10.0.16")
+        parser.add_argument("--node", default="node")
+        parser.add_argument("--cases", type=Path, help="Reference KernelCases.dll (--wasm32)")
+        parser.add_argument("--browser", action="append", default=[],
+                            help="Optional Chromium executable for headless Wasm32 verification")
     create.add_argument("--source", type=lambda p: Path(p).resolve(), required=True)
     create.add_argument("--aot-tool", action="store_true")
     create.add_argument("--jobs", type=int, default=4)
     replay.add_argument("--sdk", type=Path, required=True)
     replay.add_argument("--sha256", required=True)
-    replay.add_argument("--symbols", type=Path, required=True)
-    replay.add_argument("--symbols-sha256", required=True)
+    replay.add_argument("--symbols", type=Path)
+    replay.add_argument("--symbols-sha256")
     args = cli.parse_args()
     require(not args.out.exists(), "new output directory required")
     if args.command == "build":
         require(args.jobs > 0 and not args.out.is_relative_to(args.source), "invalid jobs or output location")
-        args.out.mkdir()
-        build(args, pdb_info)
+        if args.wasm32:
+            require(not args.aot_tool, "--wasm32 cannot be combined with --aot-tool")
+            require(args.packs and args.cases, "--wasm32 build requires --packs and --cases")
+            args.out.mkdir()
+            build_wasm(args)
+        else:
+            args.out.mkdir()
+            build(args, pdb_info)
     else:
-        verify(args.out, args.sdk, args.sha256, args.symbols, args.symbols_sha256, pdb_info)
+        if args.wasm32:
+            require(args.packs and args.cases, "--wasm32 verify requires --packs and --cases")
+            node = Path(shutil.which(args.node) or args.node).resolve()
+            require(node.is_file(), "node executable not found")
+            verify_wasm(args.out, args.sdk, args.sha256, args.packs.resolve(),
+                        args.pack_version, node, args.cases.resolve(), args.browser)
+        else:
+            require(args.symbols and args.symbols_sha256,
+                    "win-x64 verify requires --symbols and --symbols-sha256")
+            verify(args.out, args.sdk, args.sha256, args.symbols, args.symbols_sha256, pdb_info)
     print("Local verification only. Not approved for distribution.")
 
 

@@ -1,9 +1,12 @@
 #include "span_return.h"
 
 #include "type_query_internal.h"
+#include "metadata/cli_signature.h"
 #include "types/assignability.h"
+#include "types/layout_table.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace novaclr::bcl::net10 {
 namespace {
@@ -28,6 +31,99 @@ bool trusted(const types::BindingScope& scope, Definition member) {
     const auto& tables = scope.image(member.image).tables();
     const auto id = tables.guid(tables.column(1, 2));
     return id.size == sizeof(mvid) && std::equal(id.data, id.data + id.size, mvid);
+}
+
+bool span_cast_value_type(const InstantiationTable& table, TypeId id) {
+    if (!id) {
+        return false;
+    }
+    const auto& info = table.type(id);
+    if (info.open_definition || !table.is_value_type(id) || types::is_byref_like(table, id) ||
+        info.element == 0x01u || info.element == 0x0fu || info.element == 0x10u ||
+        info.element == 0x16u || info.element == 0x1bu) {
+        return false;
+    }
+    if (!info.element) {
+        const auto& scope = table.scope();
+        const auto core = scope.core_library();
+        if (core && info.definition.image == *core && scope.is_framework(*core)) {
+            if (info.definition == scope.find_type(*core, "System", "RuntimeArgumentHandle") ||
+                info.definition == scope.find_type(*core, "System", "ArgIterator")) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+constexpr std::uint8_t kCastSpanIl[113] = {
+    0x28, 0x92, 0x00, 0x00, 0x2b, 0x2c, 0x0f, 0xd0, 0x2b, 0x00, 0x00, 0x1b, 0x28, 0x81, 0x0a, 0x00,
+    0x06, 0x28, 0x48, 0x24, 0x00, 0x06, 0x28, 0x97, 0x11, 0x00, 0x2b, 0x2c, 0x0f, 0xd0, 0x32, 0x00,
+    0x00, 0x1b, 0x28, 0x81, 0x0a, 0x00, 0x06, 0x28, 0x48, 0x24, 0x00, 0x06, 0xfe, 0x1c, 0x2b, 0x00,
+    0x00, 0x1b, 0x0a, 0xfe, 0x1c, 0x32, 0x00, 0x00, 0x1b, 0x0b, 0x0f, 0x00, 0x28, 0x3f, 0x04, 0x00,
+    0x0a, 0x0c, 0x06, 0x07, 0x33, 0x04, 0x08, 0x0d, 0x2b, 0x14, 0x06, 0x17, 0x33, 0x06, 0x08, 0x07,
+    0x5c, 0x0d, 0x2b, 0x0a, 0x08, 0x6e, 0x06, 0x6e, 0x5a, 0x07, 0x6e, 0x5c, 0x84, 0x0d, 0x0f, 0x00,
+    0x7b, 0x89, 0x07, 0x00, 0x0a, 0x28, 0x0c, 0x01, 0x00, 0x2b, 0x09, 0x73, 0x7a, 0x00, 0x00, 0x0a,
+    0x2a
+};
+
+constexpr std::uint8_t kCastReadOnlyIl[112] = {
+    0x28, 0x92, 0x00, 0x00, 0x2b, 0x2c, 0x0f, 0xd0, 0x2b, 0x00, 0x00, 0x1b, 0x28, 0x81, 0x0a, 0x00,
+    0x06, 0x28, 0x48, 0x24, 0x00, 0x06, 0x28, 0x97, 0x11, 0x00, 0x2b, 0x2c, 0x0f, 0xd0, 0x32, 0x00,
+    0x00, 0x1b, 0x28, 0x81, 0x0a, 0x00, 0x06, 0x28, 0x48, 0x24, 0x00, 0x06, 0xfe, 0x1c, 0x2b, 0x00,
+    0x00, 0x1b, 0x0a, 0xfe, 0x1c, 0x32, 0x00, 0x00, 0x1b, 0x0b, 0x0f, 0x00, 0x28, 0x43, 0x04, 0x00,
+    0x0a, 0x0c, 0x06, 0x07, 0x33, 0x04, 0x08, 0x0d, 0x2b, 0x14, 0x06, 0x17, 0x33, 0x06, 0x08, 0x07,
+    0x5c, 0x0d, 0x2b, 0x0a, 0x08, 0x6e, 0x06, 0x6e, 0x5a, 0x07, 0x6e, 0x5c, 0x84, 0x0d, 0x02, 0x28,
+    0x9f, 0x02, 0x00, 0x2b, 0x28, 0x0c, 0x01, 0x00, 0x2b, 0x09, 0x73, 0xda, 0x19, 0x00, 0x0a, 0x2a
+};
+
+bool span_cast_body(const InstantiationTable& table, types::MethodId caller, bool expect_readonly) {
+    if (!caller) {
+        return false;
+    }
+    const auto& method = table.method(caller);
+    const auto def = method.definition;
+    const auto& scope = table.scope();
+    const std::uint32_t expected_token = expect_readonly ? 0x06007bb3u : 0x06007bb2u;
+    if (def.token != expected_token || !trusted(scope, def) ||
+        !(method.flags & 0x10u) || method.vararg ||
+        method.arguments.size() != 2u || method.parameters.size() != 1u) {
+        return false;
+    }
+    const auto from = method.arguments[0];
+    const auto to = method.arguments[1];
+    if (!span_cast_value_type(table, from) || !span_cast_value_type(table, to)) {
+        return false;
+    }
+    const std::uint32_t span_tok = expect_readonly ? read_only : span;
+    const auto& param_span = table.type(method.parameters[0]);
+    const auto& res_span = table.type(method.result);
+    if (param_span.definition != Definition{def.image, span_tok} ||
+        param_span.arguments.size() != 1u || param_span.arguments[0] != from ||
+        res_span.definition != Definition{def.image, span_tok} ||
+        res_span.arguments.size() != 1u || res_span.arguments[0] != to) {
+        return false;
+    }
+    const auto& image = scope.image(def.image);
+    const auto info = image.method(def.token);
+    if (!info.rva || info.name != "Cast" || info.flags != 0x96u || info.impl_flags != 0x100u ||
+        info.owner != scope.find_type(def.image, "System.Runtime.InteropServices", "MemoryMarshal").token) {
+        return false;
+    }
+    const auto body = image.body(def.token);
+    if (body.has_eh || body.local_signature != 0x11000a10u) {
+        return false;
+    }
+    constexpr std::uint8_t kLocals[6] = {0x07u, 0x04u, 0x09u, 0x09u, 0x09u, 0x08u};
+    const auto& tables = image.tables();
+    const auto lsig = tables.blob(tables.column(body.local_signature, 0));
+    if (lsig.size != sizeof(kLocals) || !std::equal(kLocals, kLocals + sizeof(kLocals), lsig.data)) {
+        return false;
+    }
+    const auto* expected_il = expect_readonly ? kCastReadOnlyIl : kCastSpanIl;
+    const std::size_t expected_size = expect_readonly ? sizeof(kCastReadOnlyIl) : sizeof(kCastSpanIl);
+    return body.il.size == expected_size &&
+           std::equal(expected_il, expected_il + expected_size, body.il.data);
 }
 
 }  // namespace
@@ -263,6 +359,54 @@ SpanReturnKind borrowed_span_return_kind(InstantiationTable& table, types::Metho
                slice.parameters.size() == 2 && slice.parameters[0] == i32_t && slice.parameters[1] == i32_t;
         return ok ? SpanReturnKind::FromObject : SpanReturnKind::None;
     }
+    if (source.token == 0x06007bb3u) {
+        // MemoryMarshal.Cast<TFrom, TTo>(ReadOnlySpan<TFrom>): reinterprets an
+        // unmanaged value-type ReadOnlySpan<TFrom> as ReadOnlySpan<TTo> via
+        // GetReference<TFrom> + Service::ReadonlyBytes (forcing .read_only()).
+        if (!span_cast_body(table, caller, true)) {
+            return SpanReturnKind::None;
+        }
+        const auto from = method.arguments[0];
+        const auto to = method.arguments[1];
+        const auto from_ref = table.byref(from);
+        const auto to_ref = table.byref(to);
+        const auto u32_t = table.primitive(9);
+        const auto i32_t = table.primitive(8);
+        const auto locals = table.locals(caller);
+        const auto contains_from_id = table.bind_method(caller, 0x2b000092u);
+        const auto contains_to_id = table.bind_method(caller, 0x2b001197u);
+        const auto length_id = table.bind_method(caller, 0x0a000443u);
+        const auto get_ref_id = table.bind_method(caller, 0x2b00029fu);
+        const auto cast_id = table.bind_method(caller, 0x2b00010cu);
+        const auto ctor_id = table.bind_method(caller, 0x0a0019dau);
+        const auto& method_ref = table.method(caller);
+        const auto& contains_from = table.method(contains_from_id);
+        const auto& contains_to = table.method(contains_to_id);
+        const auto& length = table.method(length_id);
+        const auto& get_ref = table.method(get_ref_id);
+        const auto& cast = table.method(cast_id);
+        const auto& ctor = table.method(ctor_id);
+        const bool ok = locals.size() == 4u && locals[0] == u32_t && locals[1] == u32_t &&
+               locals[2] == u32_t && locals[3] == i32_t &&
+               contains_from.arguments.size() == 1u && contains_from.arguments[0] == from &&
+               contains_from.parameters.empty() && table.type(contains_from.result).element == 2u &&
+               query_detail::has_projection(scope, contains_from.definition, Service::ContainsReferences) &&
+               contains_to.arguments.size() == 1u && contains_to.arguments[0] == to &&
+               contains_to.parameters.empty() && table.type(contains_to.result).element == 2u &&
+               query_detail::has_projection(scope, contains_to.definition, Service::ContainsReferences) &&
+               length.owner == method_ref.parameters[0] && length.definition.token == 0x06001cdau &&
+               length.result == i32_t && length.parameters.empty() &&
+               get_ref.definition == Definition{source.image, 0x06007bafu} &&
+               get_ref.arguments.size() == 1u && get_ref.arguments[0] == from &&
+               get_ref.parameters.size() == 1u && get_ref.parameters[0] == method_ref.parameters[0] &&
+               get_ref.result == from_ref &&
+               cast.arguments.size() == 2u && cast.arguments[0] == from && cast.arguments[1] == to &&
+               cast.parameters.size() == 1u && cast.parameters[0] == from_ref && cast.result == to_ref &&
+               query_detail::has_projection(scope, cast.definition, Service::ReinterpretByRef) &&
+               ctor.owner == method_ref.result && ctor.definition.token == 0x06001cd8u &&
+               ctor.parameters.size() == 2u && ctor.parameters[0] == to_ref && ctor.parameters[1] == i32_t;
+        return ok ? SpanReturnKind::FromEmbedded : SpanReturnKind::None;
+    }
     if (body.has_eh || body.local_signature) {
         return SpanReturnKind::None;
     }
@@ -436,6 +580,324 @@ SpanReturnKind borrowed_span_return_kind(InstantiationTable& table, types::Metho
 
 bool borrowed_span_return(InstantiationTable& table, types::MethodId caller) {
     return borrowed_span_return_kind(table, caller) != SpanReturnKind::None;
+}
+
+bool span_cast_caller(const InstantiationTable& table, types::MethodId caller, bool read_only_flag) {
+    return span_cast_body(table, caller, read_only_flag);
+}
+
+bool span_cast_site(const InstantiationTable& table, types::MethodId caller,
+                    const ir::ManagedBinding& binding, std::uint32_t offset) {
+    using ir::Kind;
+    using ir::ValueType;
+    const bool is_ro = span_cast_body(table, caller, true);
+    const bool is_rw = !is_ro && span_cast_body(table, caller, false);
+    const auto expected_svc = static_cast<std::uint32_t>(
+        is_ro ? Service::ReadonlyBytes : Service::ReinterpretByRef);
+    if ((!is_ro && !is_rw) || offset != (is_ro ? 0x64u : 0x65u) ||
+        (binding.service != 0u && binding.service != expected_svc) ||
+        !binding.symbol || !(binding.owner == ValueType{}) ||
+        binding.constrained_type || binding.receiver_type ||
+        binding.constructor || binding.delegate || binding.function ||
+        binding.string_length != UINT32_MAX || binding.writes_last_argument ||
+        binding.writes_receiver || binding.numeric != ir::Numeric::None ||
+        binding.unaligned || binding.readonly_element ||
+        binding.transfer != ir::CallTransfer::Normal || binding.vararg_start != UINT32_MAX ||
+        binding.returns_typed_reference || binding.argument_frame || binding.nonzero_result ||
+        binding.host_callback || binding.readonly_field || binding.readonly_receiver ||
+        binding.parameters.size() != 1u) {
+        return false;
+    }
+    const auto& method = table.method(caller);
+    const auto from = method.arguments[0];
+    const auto to = method.arguments[1];
+    const auto& target = table.method(binding.symbol);
+    return target.arguments.size() == 2u && target.arguments[0] == from && target.arguments[1] == to &&
+           target.parameters.size() == 1u &&
+           binding.parameters[0] == ValueType{Kind::ByRef, from, false} &&
+           binding.value == ValueType{Kind::ByRef, to, false} &&
+           query_detail::has_projection(table.scope(), target.definition, Service::ReinterpretByRef);
+}
+
+bool has_byref_like_attribute(const types::BindingScope& scope, Definition def) {
+    const auto core = scope.core_library();
+    if (!core || !def.token) {
+        return false;
+    }
+    const auto byref_attr = scope.find_type(*core, "System.Runtime.CompilerServices",
+                                            "IsByRefLikeAttribute");
+    if (!byref_attr.token) {
+        return false;
+    }
+    const auto& image = scope.image(def.image);
+    const auto& tables = image.tables();
+    const auto rows = tables.rows(12);
+    if (!rows) {
+        return false;
+    }
+    const auto parent = ((def.token & 0x00ffffffu) << 5) | 3u;
+    std::uint32_t lo = 1;
+    std::uint32_t hi = rows + 1;
+    while (lo < hi) {
+        const auto mid = lo + (hi - lo) / 2;
+        if (tables.column(0x0c000000u | mid, 0) < parent) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    for (auto row = lo; row <= rows; ++row) {
+        const auto token = 0x0c000000u | row;
+        if (tables.column(token, 0) != parent) break;
+        const auto coded = tables.column(token, 1);
+        const auto tag = coded & 7u;
+        Definition owner{};
+        if (tag == 2) {
+            const auto ctor = 0x06000000u | (coded >> 3);
+            if ((coded >> 3) && (coded >> 3) <= tables.rows(6)) {
+                owner = {def.image, image.method(ctor).owner};
+            }
+        } else if (tag == 3) {
+            const auto ctor = 0x0a000000u | (coded >> 3);
+            if ((coded >> 3) && (coded >> 3) <= tables.rows(10) &&
+                (tables.column(ctor, 0) & 7u) <= 1u) {
+                const auto resolved = scope.method(def.image, ctor);
+                if (resolved.token) {
+                    owner = {resolved.image, scope.image(resolved.image).method(resolved.token).owner};
+                }
+            }
+        }
+        if (owner == byref_attr) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool is_fixed_primitive_element(std::uint8_t element) noexcept {
+    return (element >= 0x02u && element <= 0x0du) || element == 0x18u || element == 0x19u;
+}
+
+// Pure-const recursive structural check on nominal value-type declarations
+// (no interning, callable from publication-time validators). Rejects AutoLayout
+// structs (including nested Auto fields and [InlineArray] wrappers), generic
+// structs (including Nullable<T> and nested Nullable<byte>), ByRefLike structs,
+// and any reference/pointer/fnptr/typedref field.
+bool span_cast_def_valid(const types::BindingScope& scope, Definition def,
+                         std::vector<Definition>& stack_seen, std::uint32_t depth) {
+    const auto core = scope.core_library();
+    if (!core || !def.token || (def.token >> 24) != 2u || depth > 32u) {
+        return false;
+    }
+    if (def.image == *core && scope.is_framework(*core)) {
+        if (def == scope.find_type(*core, "System", "RuntimeArgumentHandle") ||
+            def == scope.find_type(*core, "System", "ArgIterator") ||
+            def == scope.find_type(*core, "System", "Nullable`1")) {
+            return false;
+        }
+    }
+    const auto& image = scope.image(def.image);
+    const auto& tables = image.tables();
+    const auto rid = def.token & 0x00ffffffu;
+    if (!rid || rid > tables.rows(2)) {
+        return false;
+    }
+    const auto flags = tables.column(def.token, 0);
+    if ((flags & 0x20u) != 0u) {
+        return false;
+    }
+    const auto ext_coded = tables.column(def.token, 3);
+    const auto ext_tag = ext_coded & 3u;
+    const auto ext_rid = ext_coded >> 2;
+    if (!ext_rid || ext_tag > 1u) {
+        return false;
+    }
+    const auto ext_tok = ((ext_tag == 0u) ? 0x02000000u : 0x01000000u) | ext_rid;
+    const auto base_def = scope.type(def.image, ext_tok);
+    const auto vt_def = scope.find_type(*core, "System", "ValueType");
+    const auto enum_def = scope.find_type(*core, "System", "Enum");
+    const bool is_enum = base_def == enum_def;
+    if (!is_enum && base_def != vt_def) {
+        return false;
+    }
+    if (has_byref_like_attribute(scope, def)) {
+        return false;
+    }
+    const auto layout_bits = flags & 0x18u;
+    if (is_enum) {
+        if (layout_bits != 0x00u) return false;
+    } else if (layout_bits != 0x08u && layout_bits != 0x10u) {
+        return false;
+    }
+    if (std::find(stack_seen.begin(), stack_seen.end(), def) != stack_seen.end()) {
+        return false;
+    }
+    stack_seen.push_back(def);
+    const auto first = tables.column(def.token, 4);
+    const auto end = rid == tables.rows(2) ? tables.rows(4) + 1 : tables.column(def.token + 1, 4);
+    std::uint32_t instance_fields = 0;
+    bool ok = true;
+    for (auto row = first; row < end; ++row) {
+        const auto ftok = 0x04000000u | row;
+        const auto fflags = tables.column(ftok, 0);
+        if (fflags & 0x10u) continue;  // static
+        ++instance_fields;
+        const auto parsed = metadata::parse_signature(tables.blob(tables.column(ftok, 2)),
+                                                      metadata::SignatureKind::Field);
+        const auto& ft = parsed.return_type;
+        if (is_enum) {
+            if (instance_fields != 1u || ft.element < 0x04u || ft.element > 0x0bu) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
+        if (is_fixed_primitive_element(ft.element)) {
+            continue;
+        }
+        if (ft.element == 0x11u && ft.token != 0u && ft.children.empty()) {
+            const auto field_def = scope.type(def.image, ft.token);
+            if (!span_cast_def_valid(scope, field_def, stack_seen, depth + 1u)) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
+        ok = false;
+        break;
+    }
+    stack_seen.pop_back();
+    return ok && instance_fields > 0u && (!is_enum || instance_fields == 1u);
+}
+
+bool span_cast_decl_valid(const InstantiationTable& table, TypeId id) {
+    if (!span_cast_value_type(table, id)) {
+        return false;
+    }
+    const auto& info = table.type(id);
+    if (info.element != 0u) {
+        return info.arguments.empty() && is_fixed_primitive_element(info.element);
+    }
+    if (!info.arguments.empty() || !info.definition.token) {
+        return false;
+    }
+    std::vector<Definition> seen;
+    return span_cast_def_valid(table.scope(), info.definition, seen, 0u);
+}
+
+bool valid_span_cast_layouts(InstantiationTable& table, types::LayoutTable& layouts,
+                             TypeId from, TypeId to) {
+    if (!layouts.belongs_to(table) || !span_cast_decl_valid(table, from) ||
+        !span_cast_decl_valid(table, to)) {
+        return false;
+    }
+    std::vector<TypeId> stack_seen;
+    const auto check_elem = [&](auto&& self, TypeId id, std::uint32_t depth) -> bool {
+        if (depth > 32u || !span_cast_value_type(table, id) || layouts.nullable(id).has_value()) {
+            return false;
+        }
+        const auto& info = table.type(id);
+        if (!info.element && !info.arguments.empty()) {
+            return false;
+        }
+        const auto& stack = layouts.stack(id);
+        const auto& storage = layouts.storage(id);
+        if (!storage.reference_offsets().empty() || storage.contains_functions() ||
+            !stack.borrow_offsets.empty() || storage.size_bytes() == 0u ||
+            storage.size_bytes() != stack.layout.size_bytes() ||
+            !storage.fully_covered() || storage.rule() == types::LayoutRule::Auto) {
+            return false;
+        }
+        if (info.element != 0u) {
+            return true;
+        }
+        if (std::find(stack_seen.begin(), stack_seen.end(), id) != stack_seen.end()) {
+            return false;
+        }
+        stack_seen.push_back(id);
+        const auto fields = table.instance_fields(id);
+        bool ok = true;
+        for (const auto fid : fields) {
+            if (!self(self, table.field(fid).value, depth + 1u)) {
+                ok = false;
+                break;
+            }
+        }
+        stack_seen.pop_back();
+        return ok;
+    };
+    return check_elem(check_elem, from, 0u) && check_elem(check_elem, to, 0u);
+}
+
+bool valid_span_cast_site(const InstantiationTable& table, types::MethodId caller,
+                          const ir::ManagedSite& site, const ir::CheckedMethod* checked) {
+    const bool is_ro = span_cast_body(table, caller, true);
+    const bool is_rw = !is_ro && span_cast_body(table, caller, false);
+    if (!is_ro && !is_rw) {
+        return false;
+    }
+    const auto& method = table.method(caller);
+    if (!span_cast_decl_valid(table, method.arguments[0]) ||
+        !span_cast_decl_valid(table, method.arguments[1])) {
+        return false;
+    }
+    const auto expected_svc = static_cast<std::uint32_t>(
+        is_ro ? Service::ReadonlyBytes : Service::ReinterpretByRef);
+    if (site.op != ir::ManagedOp::Call || site.count != 1u || site.source != site.destination ||
+        !(site.result == site.binding.value) || site.binding.service != expected_svc ||
+        !span_cast_site(table, caller, site.binding, site.il_offset)) {
+        return false;
+    }
+    bool rooted = false;
+    for (const auto& root : site.roots) {
+        if (root.slot == site.source) {
+            if (rooted || !(root.value == site.binding.parameters[0])) {
+                return false;
+            }
+            rooted = true;
+        }
+    }
+    if (!rooted) {
+        return false;
+    }
+    if (!checked) {
+        return true;
+    }
+    std::uint32_t matches = 0;
+    std::uint32_t pos = 0;
+    for (std::uint32_t i = 0; i < checked->instructions.size(); ++i) {
+        const auto& ins = checked->instructions[i];
+        if (ins.op != ir::Op::Managed || ins.il_offset != site.il_offset) continue;
+        if (ins.y >= checked->sites.size()) return false;
+        const auto& s = checked->sites[ins.y];
+        if (s.il_offset == ins.il_offset && s.source == ins.x && s.count == ins.z &&
+            s.op == site.op && s.binding == site.binding && s.source == site.source &&
+            s.destination == site.destination && s.count == site.count && s.result == site.result) {
+            ++matches;
+            pos = i;
+        } else {
+            return false;
+        }
+    }
+    if (matches != 1u) {
+        return false;
+    }
+    if (is_ro) {
+        if (pos == 0u || !query_detail::single_block(*checked, pos - 1u, 2u)) {
+            return false;
+        }
+        const auto* prev = query_detail::site_at(*checked, pos - 1u);
+        const auto core = table.scope().core_library();
+        if (!prev || !core || prev->op != ir::ManagedOp::Call || prev->binding.service ||
+            prev->count != 1u || prev->source != prev->destination ||
+            prev->destination != site.source || prev->il_offset + 5u != site.il_offset ||
+            !(prev->result == site.binding.parameters[0]) ||
+            !prev->binding.symbol ||
+            table.method(prev->binding.symbol).definition != Definition{*core, 0x06007bafu}) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void validate_read_only_indices(const types::InstantiationTable& table, const ir::CheckedMethod& method) {

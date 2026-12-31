@@ -92,7 +92,8 @@ inline void require_bit_cast_layout(types::InstantiationTable& table, types::Lay
         }
         const auto& stack = layouts.stack(id);
         const auto& layout = layouts.storage(id);
-        if (!layout.reference_offsets().empty() || !stack.borrow_offsets.empty() ||
+        if (!layout.reference_offsets().empty() || layout.contains_functions() ||
+            !stack.borrow_offsets.empty() ||
             !layout.size_bytes() || layout.size_bytes() != stack.layout.size_bytes() ||
             layout.rule() == types::LayoutRule::Auto || !layout.fully_covered()) {
             throw Failure{Error::Unsupported, "BitCast requires a closed reference-free layout"};

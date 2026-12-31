@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <set>
 
 namespace novaclr::bcl::net10 {
@@ -436,7 +437,10 @@ ir::CheckedMethod project_initialize_array(InstantiationTable& table, MethodId c
     return checked;
 }
 
-RvaSpanPlan prove_rva_spans(InstantiationTable& table, MethodId caller) {
+namespace {
+
+RvaSpanPlan prove_rva_spans_impl(InstantiationTable& table, MethodId caller,
+                                 const std::vector<TypeId>* provided_locals) {
     const auto def = table.method(caller).definition;
     const auto body = table.scope().image(def.image).body(def.token);
     if (!body.il.size || std::find(body.il.data, body.il.data + body.il.size, 0x7fu) == body.il.data + body.il.size) {
@@ -444,6 +448,8 @@ RvaSpanPlan prove_rva_spans(InstantiationTable& table, MethodId caller) {
     }
     const auto code = il::decode(body.il);
     const auto targets = branch_and_eh_targets(body, code);
+    std::vector<TypeId> fetched_locals;
+    bool locals_loaded = provided_locals != nullptr;
     RvaSpanPlan plan;
     for (std::size_t i = 0; i < code.size(); ++i) {
         if (code[i].code != il::Code::Ldsflda || !code[i].prefixes.empty() ||
@@ -458,17 +464,46 @@ RvaSpanPlan prove_rva_spans(InstantiationTable& table, MethodId caller) {
         require(i + 2 < code.size() && !targets.count(code[i + 1].il_offset) &&
                 !targets.count(code[i + 2].il_offset) &&
                 code[i + 1].code == il::Code::LdcI4 && code[i + 1].prefixes.empty() &&
-                code[i + 2].code == il::Code::Newobj && code[i + 2].prefixes.empty(), off);
+                (code[i + 2].code == il::Code::Newobj || code[i + 2].code == il::Code::Call) &&
+                code[i + 2].prefixes.empty(), off);
+        const bool in_place = code[i + 2].code == il::Code::Call;
+        Id local_index = 0;
+        if (in_place) {
+            require(i >= 1 && !targets.count(off) &&
+                    code[i - 1].code == il::Code::Ldloca && code[i - 1].prefixes.empty(), off);
+            local_index = code[i - 1].operand;
+        }
         require(table.initializer(table.field(field).owner) == 0, off);
         const auto ctor = table.bind_method(caller, code[i + 2].operand);
         require(is_rva_span_constructor(table, ctor), off);
+        if (in_place) {
+            if (!locals_loaded) {
+                std::map<Id, types::IndirectSignature> functions;
+                fetched_locals = table.locals(caller, functions);
+                locals_loaded = true;
+            }
+            const auto& locals = provided_locals ? *provided_locals : fetched_locals;
+            require(local_index < locals.size() && locals[local_index] == table.method(ctor).owner, off);
+        }
         const auto element = table.type(table.method(ctor).owner).arguments.front();
         const auto data = field_span_data(table, field, element);
         const auto count = code[i + 1].operand;
         require(count <= INT32_MAX && count <= data.count, off);
-        plan.sites.push_back({off, code[i + 2].il_offset, field, ctor, element, count});
+        plan.sites.push_back({off, code[i + 2].il_offset, field, ctor, element, count,
+                              in_place, local_index});
     }
     return plan;
+}
+
+}  // namespace
+
+RvaSpanPlan prove_rva_spans(InstantiationTable& table, MethodId caller) {
+    return prove_rva_spans_impl(table, caller, nullptr);
+}
+
+RvaSpanPlan prove_rva_spans(InstantiationTable& table, MethodId caller,
+                            const std::vector<TypeId>& locals) {
+    return prove_rva_spans_impl(table, caller, &locals);
 }
 
 bool field_span_service(const InstantiationTable& table, MethodId caller, const ir::ManagedSite& site) {
@@ -696,26 +731,71 @@ bool valid_rva_span_site(const InstantiationTable& table, MethodId caller,
             index = i;
         }
     }
-    if (index == UINT32_MAX || index + 2 >= checked.instructions.size() ||
-        !query_detail::single_block(checked, index, 3)) {
+    if (index == UINT32_MAX || index + 2 >= checked.instructions.size()) {
         return false;
     }
     const auto& length_ins = checked.instructions[index + 1];
-    const auto* newobj = site_at(checked, index + 2);
+    const auto* ctor = site_at(checked, index + 2);
     if (length_ins.op != Op::ConstI32 || length_ins.x != site.destination + 1 ||
-        !newobj || newobj->op != ManagedOp::NewObject || newobj->binding.service ||
-        newobj->count != 2 || newobj->source != site.destination ||
-        newobj->destination != site.destination || !newobj->binding.constructor ||
-        newobj->binding.delegate || newobj->binding.host_callback ||
-        newobj->binding.constrained_type || newobj->binding.function ||
-        newobj->binding.vararg_start != UINT32_MAX ||
-        newobj->binding.transfer != ir::CallTransfer::Normal ||
-        newobj->binding.parameters.size() != 2 || !(newobj->binding.parameters[0] == site.result) ||
-        newobj->binding.parameters[1].kind != Kind::I32 ||
-        !is_rva_span_constructor(table, newobj->binding.symbol) ||
-        !(newobj->result == ValueType{Kind::Value, table.method(newobj->binding.symbol).owner}) ||
-        table.type(newobj->result.type).arguments.front() != site.result.type) {
+        !ctor || ctor->binding.service || !ctor->binding.constructor ||
+        ctor->binding.delegate || ctor->binding.host_callback ||
+        ctor->binding.constrained_type || ctor->binding.function ||
+        ctor->binding.vararg_start != UINT32_MAX ||
+        ctor->binding.transfer != ir::CallTransfer::Normal ||
+        ctor->binding.parameters.size() != 2 || !(ctor->binding.parameters[0] == site.result) ||
+        ctor->binding.parameters[1].kind != Kind::I32 ||
+        !is_rva_span_constructor(table, ctor->binding.symbol)) {
         return false;
+    }
+    const auto owner_type = table.method(ctor->binding.symbol).owner;
+    if (table.type(owner_type).arguments.front() != site.result.type) {
+        return false;
+    }
+    const bool in_place = ctor->op == ManagedOp::Call;
+    const ir::ManagedSite* addr = nullptr;
+    Id local_index = 0;
+    if (in_place) {
+        if (index == 0 || !query_detail::single_block(checked, index - 1, 4)) {
+            return false;
+        }
+        addr = site_at(checked, index - 1);
+        if (!addr || addr->op != ManagedOp::Address || !(addr->binding == ir::ManagedBinding{}) ||
+            addr->count != 1 ||
+            addr->source < checked.argument_count ||
+            addr->source - checked.argument_count >= checked.locals.size() ||
+            addr->destination + 1 != site.destination ||
+            addr->result.readonly_byref ||
+            !(addr->result == ValueType{Kind::ByRef, owner_type})) {
+            return false;
+        }
+        local_index = addr->source - checked.argument_count;
+        if (!(checked.locals[local_index] == ValueType{Kind::Value, owner_type}) ||
+            ctor->count != 3 || ctor->source != addr->destination || ctor->destination != 0 ||
+            ctor->result.kind != Kind::Void || !(ctor->binding.value == ValueType{}) ||
+            !ctor->binding.writes_receiver || ctor->binding.writes_last_argument ||
+            !(ctor->binding.owner == ValueType{Kind::Value, owner_type})) {
+            return false;
+        }
+        bool found_recv_root = false;
+        bool found_ptr_root = false;
+        for (const auto& root : ctor->roots) {
+            if (root.slot == ctor->source && root.value == ValueType{Kind::ByRef, owner_type}) {
+                found_recv_root = true;
+            }
+            if (root.slot == ctor->source + 1 && root.value == site.result) {
+                found_ptr_root = true;
+            }
+        }
+        if (!found_recv_root || !found_ptr_root) {
+            return false;
+        }
+    } else {
+        if (ctor->op != ManagedOp::NewObject || !query_detail::single_block(checked, index, 3) ||
+            ctor->count != 2 || ctor->source != site.destination ||
+            ctor->destination != site.destination ||
+            !(ctor->result == ValueType{Kind::Value, owner_type})) {
+            return false;
+        }
     }
     const auto count = length_ins.y;
     try {
@@ -729,16 +809,23 @@ bool valid_rva_span_site(const InstantiationTable& table, MethodId caller,
         bool matched_il = false;
         for (std::size_t i = 0; i + 2 < code.size(); ++i) {
             if (code[i].il_offset != site.il_offset) continue;
-            matched_il = code[i].code == il::Code::Ldsflda && code[i].prefixes.empty() &&
+            const bool prefix_ok = !in_place ||
+                (i >= 1 && !targets.count(code[i].il_offset) &&
+                 code[i - 1].il_offset == addr->il_offset &&
+                 code[i - 1].code == il::Code::Ldloca && code[i - 1].prefixes.empty() &&
+                 code[i - 1].operand == local_index);
+            matched_il = prefix_ok &&
+                         code[i].code == il::Code::Ldsflda && code[i].prefixes.empty() &&
                          code[i].operand == field.definition.token &&
                          !targets.count(code[i + 1].il_offset) && !targets.count(code[i + 2].il_offset) &&
                          code[i + 1].il_offset == length_ins.il_offset &&
                          code[i + 1].code == il::Code::LdcI4 && code[i + 1].prefixes.empty() &&
                          code[i + 1].operand == count &&
-                         code[i + 2].il_offset == newobj->il_offset &&
-                         code[i + 2].code == il::Code::Newobj && code[i + 2].prefixes.empty() &&
+                         code[i + 2].il_offset == ctor->il_offset &&
+                         code[i + 2].code == (in_place ? il::Code::Call : il::Code::Newobj) &&
+                         code[i + 2].prefixes.empty() &&
                          rva_span_ctor_matches_il(table, caller, code[i + 2].operand,
-                                                  newobj->binding.symbol, site.result.type);
+                                                  ctor->binding.symbol, site.result.type);
             break;
         }
         return matched_il && valid_rva_extent(table, binding.symbol, site.result.type, count);
@@ -777,15 +864,34 @@ void project_field_spans(InstantiationTable& table, MethodId caller,
             if (const auto* rva = rva_spans->at_address(site->il_offset)) {
                 require(rva->field == site->binding.symbol &&
                         site->result == ValueType{Kind::ByRef, rva->element} &&
-                        i + 2 < method.instructions.size() && query_detail::single_block(method, i, 3),
-                        site->il_offset);
+                        i + 2 < method.instructions.size(), site->il_offset);
                 const auto& length_ins = method.instructions[i + 1];
                 const auto* ctor = site_at(method, i + 2);
-                require(length_ins.op == Op::ConstI32 && length_ins.x == site->destination + 1 &&
-                        length_ins.y == rva->count && ctor && ctor->op == ManagedOp::NewObject &&
-                        !ctor->binding.service && ctor->il_offset == rva->constructor_offset &&
-                        ctor->binding.symbol == rva->constructor && ctor->count == 2 &&
-                        ctor->source == site->destination, site->il_offset);
+                if (rva->in_place) {
+                    require(i >= 1 && query_detail::single_block(method, i - 1, 4), site->il_offset);
+                    const auto* addr = site_at(method, i - 1);
+                    const auto owner_type = table.method(rva->constructor).owner;
+                    require(addr && addr->op == ManagedOp::Address &&
+                            addr->binding == ir::ManagedBinding{} && addr->count == 1 &&
+                            addr->source == method.argument_count + rva->local_index &&
+                            addr->destination + 1 == site->destination &&
+                            !addr->result.readonly_byref &&
+                            addr->result == ValueType{Kind::ByRef, owner_type} &&
+                            length_ins.op == Op::ConstI32 && length_ins.x == site->destination + 1 &&
+                            length_ins.y == rva->count && ctor && ctor->op == ManagedOp::Call &&
+                            !ctor->binding.service && ctor->il_offset == rva->constructor_offset &&
+                            ctor->binding.symbol == rva->constructor && ctor->binding.constructor &&
+                            ctor->binding.writes_receiver && ctor->count == 3 &&
+                            ctor->source == addr->destination && ctor->destination == 0 &&
+                            ctor->result.kind == Kind::Void, site->il_offset);
+                } else {
+                    require(query_detail::single_block(method, i, 3) &&
+                            length_ins.op == Op::ConstI32 && length_ins.x == site->destination + 1 &&
+                            length_ins.y == rva->count && ctor && ctor->op == ManagedOp::NewObject &&
+                            !ctor->binding.service && ctor->il_offset == rva->constructor_offset &&
+                            ctor->binding.symbol == rva->constructor && ctor->count == 2 &&
+                            ctor->source == site->destination, site->il_offset);
+                }
                 auto& producer = method.sites[method.instructions[i].y];
                 producer.op = ManagedOp::Call;
                 producer.source = producer.destination;
@@ -797,7 +903,8 @@ void project_field_spans(InstantiationTable& table, MethodId caller,
                 producer.input_facts.clear();
                 method.instructions[i].x = producer.source;
                 method.instructions[i].z = 0;
-                if (i + 3 < method.instructions.size() && query_detail::single_block(method, i + 2, 2)) {
+                if (!rva->in_place && i + 3 < method.instructions.size() &&
+                    query_detail::single_block(method, i + 2, 2)) {
                     const auto use = site_at(method, i + 3);
                     if (use && use->op == ManagedOp::Call && !use->binding.service && use->count == 1 &&
                         use->source == ctor->destination && use->binding.owner.kind == Kind::Void &&

@@ -3239,7 +3239,8 @@ ir::Fact FieldFacts::step(ManagedOp op, const ir::ManagedBinding& binding,
             actual = value.object_type;
         } else if (value.kind == FactKind::StringLiteral || value.kind == FactKind::NonEmptyString) {
             actual = table_.primitive(0x0e);
-        } else if (value.kind == FactKind::Type && value.bits && table_.scope().core_library()) {
+        } else if ((value.kind == FactKind::Type || value.kind == FactKind::MaybeType) &&
+                   table_.scope().core_library()) {
             actual = table_.core_type("RuntimeType");
         }
         if (actual) {

@@ -778,9 +778,11 @@ bool FinalizerExecutor::allow_tracing() const noexcept {
 
 bool FinalizerExecutor::has_stale_program_locked() const {
     const auto& known = managed_.delegate_targets();
+    const auto& functions = managed_.function_targets();
     const auto& receivers = managed_.known_receivers();
     for (const auto& entry : programs_) {
         if (!entry.second.dispatch().supports_delegates(known) ||
+            !entry.second.dispatch().supports_functions(functions) ||
             !entry.second.dispatch().supports_receivers(services_.types, receivers)) {
             return true;
         }
@@ -1077,6 +1079,7 @@ void FinalizerExecutor::drain() {
         if (!program) {
             error = Failure{Error::StaleHandle, "No registered finalizer program for ticket"};
         } else if (!program->dispatch().supports_delegates(managed_.delegate_targets()) ||
+                   !program->dispatch().supports_functions(managed_.function_targets()) ||
                    !program->dispatch().supports_receivers(services_.types, managed_.known_receivers())) {
             error = Failure{Error::Unsupported,
                             "Finalizer dispatch target set changed during finalization"};
@@ -1276,9 +1279,11 @@ std::vector<types::MethodId> FinalizerExecutor::stale_finalizer_methods() const 
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<types::MethodId> stale;
     const auto& known = managed_.delegate_targets();
+    const auto& functions = managed_.function_targets();
     const auto& receivers = managed_.known_receivers();
     for (const auto& entry : programs_) {
         if (!entry.second.dispatch().supports_delegates(known) ||
+            !entry.second.dispatch().supports_functions(functions) ||
             !entry.second.dispatch().supports_receivers(services_.types, receivers)) {
             stale.push_back(entry.first);
         }

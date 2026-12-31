@@ -303,9 +303,25 @@ void test_prove_factory(types::InstantiationTable& table, const CoreSymbols& sym
         rejects([&] { prove_factory(table, sym.create_cmp, {Fact{FactKind::Type, bad}}); });
     }
 
-    // Non-IEquatable / non-IComparable closed types must remain rejected
-    // (ObjectEqualityComparer<T> / ObjectComparer<T> are out of scope).
-    for (const auto unsupported : {sym.type_object, sym.type_exception, sym.type_plain_struct}) {
+    // Non-IEquatable / non-IComparable closed non-generic non-enum nominal types
+    // bind the ObjectEqualityComparer<T> / ObjectComparer<T> fallback constructors.
+    for (const auto fallback : {sym.type_object, sym.type_exception, sym.type_plain_struct}) {
+        const auto eq_proof = prove_factory(table, sym.create_eq, {Fact{FactKind::Type, fallback}});
+        check(eq_proof.targets.size() == 1 && eq_proof.targets[0].argument == fallback &&
+              eq_proof.is_fallback_constructor(table, eq_proof.targets[0].constructor) &&
+              !eq_proof.is_primary_constructor(table, eq_proof.targets[0].constructor),
+              "expected ObjectEqualityComparer<T> fallback proof");
+        const auto cmp_proof = prove_factory(table, sym.create_cmp, {Fact{FactKind::Type, fallback}});
+        check(cmp_proof.targets.size() == 1 && cmp_proof.targets[0].argument == fallback &&
+              cmp_proof.is_fallback_constructor(table, cmp_proof.targets[0].constructor) &&
+              !cmp_proof.is_primary_constructor(table, cmp_proof.targets[0].constructor),
+              "expected ObjectComparer<T> fallback proof");
+    }
+    // Nullable<T> and enums remain rejected on the generic factory path.
+    const auto nullable_int = table.construct_unary(sym.open_nullable, sym.type_int);
+    const auto day_enum = table.bind_type(
+        sym.create_eq, table.scope().find_type(sym.core_image, "System", "DayOfWeek").token);
+    for (const auto unsupported : {nullable_int, day_enum}) {
         rejects([&] { prove_factory(table, sym.create_eq, {Fact{FactKind::Type, unsupported}}); });
         rejects([&] { prove_factory(table, sym.create_cmp, {Fact{FactKind::Type, unsupported}}); });
     }
@@ -387,14 +403,15 @@ void test_bind_factory_orders(types::InstantiationTable& table, const CoreSymbol
     }
 
     // Multiple generic targets plus string in either order, plus independent
-    // Comparer<string> slot and failed object binding leaving state intact.
+    // Comparer<string> slot and failed Nullable<int> binding leaving state intact.
     {
         prepare::DispatchPlan dispatch;
         check(dispatch.bind_factory(table, sym.create_eq, fact(sym.type_int)), "int bind");
         check(dispatch.bind_factory(table, sym.create_eq, fact(sym.type_long)), "long bind");
         check(!dispatch.bind_factory(table, sym.create_eq, fact(sym.type_string)), "string after int/long");
         check(dispatch.bind_factory(table, sym.create_cmp, fact(sym.type_string)), "comparer string bind");
-        rejects([&] { dispatch.bind_factory(table, sym.create_eq, fact(sym.type_object)); });
+        const auto nullable_int = table.construct_unary(sym.open_nullable, sym.type_int);
+        rejects([&] { dispatch.bind_factory(table, sym.create_eq, fact(nullable_int)); });
 
         const auto* eq_slot = dispatch.factory(sym.create_eq);
         const auto* cmp_slot = dispatch.factory(sym.create_cmp);
@@ -517,8 +534,18 @@ void test_corelib_plans(types::InstantiationTable& table, const CoreSymbols& sym
               "NonRandomizedStringEqualityComparer admitted GenericEqualityComparer<string>");
     }
 
-    // 5. Negative CoreLib plans: object, Exception, plain struct reject cleanly.
-    for (const auto unsupported : {sym.type_object, sym.type_exception, sym.type_plain_struct}) {
+    // 5. Fallback CoreLib plans: object, Exception, plain struct plan cleanly via
+    // ObjectEqualityComparer<T> / ObjectComparer<T>, while Nullable<int> and enums reject cleanly.
+    for (const auto fallback : {sym.type_object, sym.type_exception, sym.type_plain_struct}) {
+        const auto eq_plan = prepare::plan_managed(table, equality_get_default(table, sym, fallback));
+        verify_plan_invariants(table, eq_plan);
+        const auto cmp_plan = prepare::plan_managed(table, comparer_get_default(table, sym, fallback));
+        verify_plan_invariants(table, cmp_plan);
+    }
+    const auto nullable_int = table.construct_unary(sym.open_nullable, sym.type_int);
+    const auto day_enum = table.bind_type(
+        sym.create_eq, table.scope().find_type(sym.core_image, "System", "DayOfWeek").token);
+    for (const auto unsupported : {nullable_int, day_enum}) {
         rejects_at([&] { prepare::plan_managed(table, equality_get_default(table, sym, unsupported)); },
                    Error::Unsupported, 0x0600a2c7, 0x0000000a);
         rejects_at([&] { prepare::plan_managed(table, comparer_get_default(table, sym, unsupported)); },

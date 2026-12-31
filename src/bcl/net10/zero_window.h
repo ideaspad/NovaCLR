@@ -163,7 +163,7 @@ inline bool bind_zero_window(types::InstantiationTable& table, types::LayoutTabl
         !layouts.stack(from).borrow_offsets.empty()) return false;
     const auto& storage = layouts.storage(from);
     const auto word = storage.target().pointer_bytes;
-    if (word != 8 || storage.reference_offsets().empty() ||
+    if (word != 8 || (storage.reference_offsets().empty() && !storage.contains_functions()) ||
         !storage.size_bytes() || storage.size_bytes() % word) return false;
     binding.service = static_cast<Id>(Service::StageZeroWindow);
     return true;
@@ -179,7 +179,8 @@ inline bool bind_byte_clear(types::InstantiationTable& table, types::LayoutTable
         op != Service::Managed) {
         const auto element = table.method(binding.symbol).arguments.front();
         if (types::is_byref_like(table, element) || !layouts.stack(element).borrow_offsets.empty() ||
-            !layouts.storage(element).reference_offsets().empty()) return false;
+            !layouts.storage(element).reference_offsets().empty() ||
+            layouts.storage(element).contains_functions()) return false;
         binding.service = static_cast<Id>(op);
         return true;
     }
@@ -189,7 +190,7 @@ inline bool bind_byte_clear(types::InstantiationTable& table, types::LayoutTable
     if (types::is_byref_like(table, from) || !layouts.stack(from).borrow_offsets.empty()) return false;
     const auto& storage = layouts.storage(from);
     if (storage.target().pointer_bytes != 8 || !storage.size_bytes() ||
-        !storage.reference_offsets().empty()) return false;
+        !storage.reference_offsets().empty() || storage.contains_functions()) return false;
     ir::ManagedSite candidate{};
     candidate.binding = binding;
     candidate.il_offset = offset;

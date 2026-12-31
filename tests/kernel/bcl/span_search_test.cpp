@@ -462,12 +462,12 @@ void test_corelib_plans_and_tamper(types::InstantiationTable& table) {
     for (const auto target_id : {span_to_str, ros_to_str}) {
         const auto plan = prepare::plan_managed(table, target_id);
         check_obligations(table, plan);
-        bool saw_ro = false;
+        bool saw_id = false;
         for (const auto& m : plan.methods) {
             if (m.id == target_id) {
                 for (const auto& s : m.checked.sites) {
-                    if (s.binding.service == static_cast<Index>(Service::ReadonlyBytes)) {
-                        saw_ro = true;
+                    if (s.binding.service == static_cast<Index>(Service::IdentityByRef)) {
+                        saw_id = true;
                         validate_restricted_site(table, target_id, s);
                     }
                 }
@@ -477,7 +477,7 @@ void test_corelib_plans_and_tamper(types::InstantiationTable& table) {
             check(owner_name != "DefaultInterpolatedStringHandler",
                   "Span<char>::ToString failed to fold away DefaultInterpolatedStringHandler");
         }
-        check(saw_ro, "expected ReadonlyBytes in Span<char>/ReadOnlySpan<char>::ToString");
+        check(saw_id, "expected IdentityByRef in Span<char>/ReadOnlySpan<char>::ToString");
     }
 
     // 5. Verify Unsafe::BitCast (06008369) keeps its own contract (not diverted to readonly_primitive_view).
@@ -797,7 +797,7 @@ void run_user_suite(const types::BindingScope& scope) {
 
     // Negative controls: direct user Unsafe.As and unsupported generic search types must reject at Stage 8.
     for (const auto* neg : {"NegUserUnsafeAsCharByte", "NegUserUnsafeAsCharChar",
-                            "NegRosStructIndexOf", "NegRosStringIndexOf", "NegRosIntSeqIndexOf"}) {
+                            "NegRosStructIndexOf", "NegRosStringIndexOf"}) {
         const auto token = resolve(neg);
         rejects([&] {
             const auto plan = prepare::plan_managed(table, table.entry({0, token}));

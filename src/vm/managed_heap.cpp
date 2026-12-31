@@ -732,6 +732,20 @@ types::TypeId ManagedHeap::type_id(gc::ObjectRef object) const {
     return record.type_id;
 }
 
+void ManagedHeap::record_function(types::TypeId signature, types::MethodId target) {
+    if (!signature || !target || instances_.type(signature).element != 0x1bu) {
+        throw Failure{Error::InternalError, "Invalid function target identity"};
+    }
+    auto& known = function_targets_[signature];
+    if (!known.count(target)) {
+        if (function_pairs_ == 65536) {
+            throw Failure{Error::LimitExceeded, "Function target index is full"};
+        }
+        known.insert(target);
+        ++function_pairs_;
+    }
+}
+
 gc::CollectionStats ManagedHeap::collect(const StaticState& statics, const ManagedValues& values,
                                         const gc::ObjectRef* extra, std::size_t count,
                                         gc::CollectionPhase phase) {

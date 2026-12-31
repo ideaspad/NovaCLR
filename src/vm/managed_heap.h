@@ -120,6 +120,8 @@ public:
     types::TypeId type_id(gc::ObjectRef object) const;
     const types::DelegateLayout& delegate_layout(types::TypeId owner);
     const types::DelegateTargets& delegate_targets() const noexcept { return delegate_targets_; }
+    const types::DelegateTargets& function_targets() const noexcept { return function_targets_; }
+    void record_function(types::TypeId signature, types::MethodId target);
 
     gc::ObjectRef allocate_string(types::TypeId type, Bytes utf16_le);
     // Nonempty, non-interned String.Ctor result. The caller roots the result
@@ -230,6 +232,8 @@ private:
     std::unordered_map<types::TypeId, types::DelegateLayout> delegates_;
     types::DelegateTargets delegate_targets_;
     std::uint32_t delegate_pairs_ = 0;
+    types::DelegateTargets function_targets_;
+    std::uint32_t function_pairs_ = 0;
     std::set<types::TypeId> known_receivers_;
     gc::PreciseHeap heap_;
     MonitorState monitors_{heap_};

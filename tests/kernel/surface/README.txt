@@ -109,3 +109,31 @@ C# 包装里用 constrained. 后的 Object 虚槽调用，该类调用不满足�
 验证配对结果、完整成员键、唯一直接目标、逐条轨迹与失败快照。独立目录未带
 --previous 数据，重放不会重做外部查重。files.json 为本地一致性检查，不能替代
 可信归档签名、原库执行或独立复验。
+
+第三批核心 BCL 扩展样本（--core）
+
+把上方 run.py 命令中的 --extra 替换成 --core，使用独立新目录和同一组安装前缀。
+--core 按原始 case_id 严格排除 --extra（899）、--numeric（880）和 --values（82）
+全部既有声明，无交叠。新批覆盖 41 个核心类型、1267 个公有声明、1454 个包装与
+2848 次请求（其中 16 个 Int128/UInt128/Decimal 声明按四字 bits0..bits3 全位观察），
+横跨 System.Threading（Interlocked、Volatile）、System.Memory
+（BinaryPrimitives、MemoryExtensions）、System.Runtime（Span/ReadOnlySpan、
+Memory/ReadOnlyMemory、MemoryMarshal、BitConverter、Buffer、Type、RuntimeHelpers、
+非指针安全 Unsafe、TupleExtensions、TimeSpan、Guid、DateOnly、TimeOnly、
+DateTimeOffset、Version、Index、ValueTuple、Math/MathF 余项、Ascii、Array、
+ArraySegment、StringBuilder）、System.Collections（Comparer、EqualityComparer、
+List、Queue、Stack）及定宽 System.Numerics（Vector2/3/4、Matrix3x2/4x4、
+Quaternion、Plane）。明确排除时钟、本地时区、进程随机哈希、裸指针重载及硬件宽度
+相关的 Vector<T>。
+
+--core 编译包装库时除 System.Runtime.dll 外额外引用 System.Collections.dll、
+System.Threading.dll、System.Memory.dll、System.Numerics.Vectors.dll，并在宿主与
+观察器命令行追加三个转发门面（System.Threading.dll、System.Memory.dll、
+System.Numerics.Vectors.dll），实际目标仍指向原版 CoreLib 与 System.Collections。
+--extra、--numeric、--values 保持原三件套加载与日志格式不变。
+
+    python -B "$suite/combine.py" $first $second --out $report_base
+    python -B "$suite/combine.py" $first $second $third --out $report_all
+
+双批基线仍单独保留 1779 个声明、5322 次调用；三批合并为 3046 个声明、8170 次调用，
+如同时加入 --values 则为 3128 个声明，全部互不交叠。

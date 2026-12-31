@@ -1,12 +1,17 @@
 """Local paired archive controls and three isolated recompilations of the API unit."""
 import argparse
+import json
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_sdk as sdk  # noqa: E402
 import release_rollback as drill  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class ReleaseTests(unittest.TestCase):
@@ -116,6 +121,137 @@ class ReleaseTests(unittest.TestCase):
             records[tag] = dict(debug=debug, mapped=mapping, line=int(number), output=line,
                                 sha256=sdk.digest(obj), bytes=len(obj))
         (args.out / "controls.json").write_bytes(sdk.encode(records))
+
+
+def _synthetic_wasm_files(root, unit_paths=None):
+    if unit_paths is None:
+        unit_paths = sorted(sdk.wasm_units_from_rules(root))
+    api_bytes = (root / "include/novaclr/api.h").read_bytes()
+    lib_bytes = b"!<arch>\n/NovaCLR/source/src/host/api.cpp\n"
+    manifest_rows = [f"{sdk.digest(api_bytes)}  include/novaclr/api.h\n"]
+    for idx, unit in enumerate(unit_paths):
+        manifest_rows.append(f"{idx:064x}  {unit}\n")
+    source_manifest = "".join(sorted(manifest_rows)).encode("utf8")
+    notices = (sdk.HERE / "release_notices.txt").read_bytes() + b"\n" + (root / "THIRD_PARTY_NOTICES.txt").read_bytes()
+    files = {
+        "include/novaclr/api.h": api_bytes,
+        sdk.WASM_LIB: lib_bytes,
+        "lib/cmake/NovaCLR/NovaCLRConfig.cmake": (root / "cmake/NovaCLRConfig.cmake").read_bytes(),
+        "lib/cmake/NovaCLR/NovaCLRTargets.cmake": b"add_library(NovaCLR::novaclr STATIC IMPORTED)\n",
+        "lib/cmake/NovaCLR/NovaCLRTargets-release.cmake": b'set_target_properties(NovaCLR::novaclr PROPERTIES IMPORTED_LOCATION_RELEASE "${_IMPORT_PREFIX}/lib/libnovaclr.a")\n',
+        "consumer/wasm_consumer.c": (root / "tests/kernel/release/wasm_consumer.c").read_bytes(),
+        "consumer/wasm_consumer.js": (root / "tests/kernel/release/wasm_consumer.js").read_bytes(),
+        "LICENSE": (root / "LICENSE").read_bytes(),
+        "THIRD_PARTY_NOTICES.txt": notices,
+        "README.txt": sdk.WASM_README,
+        "source.sha256": source_manifest,
+        "release.json": sdk.encode({
+            "configuration": "Release",
+            "target": "wasm32",
+            "published": False,
+            "aot_tool": False,
+            "emscripten": "emcc 3.1.56",
+            "pack_version": "10.0.16",
+            "objects": len(unit_paths),
+            "c_exports": ["ncr_query"],
+            "source_manifest": sdk.digest(source_manifest),
+            "header": sdk.digest(api_bytes),
+            "library": sdk.digest(lib_bytes),
+        }),
+    }
+    return files
+
+
+class Wasm32ReleaseUnitTests(unittest.TestCase):
+    def test_wasm32_archive_roundtrip_and_negative_controls(self):
+        units = sorted(sdk.wasm_units_from_rules(REPO_ROOT))
+        files = _synthetic_wasm_files(REPO_ROOT, units)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            target = work / sdk.WASM_SDK
+            pin = sdk.archive(target, files.copy())
+            loaded = sdk.read(target, pin, (*sdk.WASM_BASE, *sdk.WASM_DOCS), ())
+            rel = sdk.inspect_wasm(loaded)
+            self.assertEqual(rel["target"], "wasm32")
+            self.assertIs(rel["published"], False)
+            self.assertEqual(rel["objects"], len(units))
+            self.assertEqual(rel["c_exports"], ["ncr_query"])
+
+            # Dynamic object count works seamlessly for expanded unit graphs (e.g., 105 -> 106).
+            expanded_units = [*units, "src/prepare/synthetic_extra_unit.cpp"]
+            expanded_files = _synthetic_wasm_files(REPO_ROOT, expanded_units)
+            expanded_rel = sdk.inspect_wasm(expanded_files)
+            self.assertEqual(expanded_rel["objects"], len(expanded_units))
+
+            # Prefix-map flags quote paths containing spaces cleanly.
+            spaced_flags = sdk.wasm_prefix_flags(
+                Path(r"C:\My Repo\NovaCLR"),
+                Path(r"C:\Build Dir\out"),
+                Path(r"C:\Program Files\dotnet\packs"),
+            )
+            self.assertIn('"-ffile-prefix-map=C:/Program Files/dotnet/packs=/NovaCLR/packs"', spaced_flags)
+            self.assertIn('"-ffile-prefix-map=C:\\My Repo\\NovaCLR=/NovaCLR/source"', spaced_flags)
+
+            # 1. Wrong ZIP pin rejected.
+            with self.assertRaisesRegex(ValueError, "wrong ZIP digest"):
+                sdk.read(target, "0" * 64, (*sdk.WASM_BASE, *sdk.WASM_DOCS), ())
+
+            # 2. Extra / forbidden members rejected.
+            for forbidden in ("lib/novaclr.lib", "bin/ncr_aot.exe", "Debug/lib/libnovaclr.a",
+                              "probe.pdb", "System.Private.CoreLib.dll"):
+                with self.subTest(forbidden=forbidden):
+                    bad_zip = work / (Path(forbidden).name + ".zip")
+                    bad_pin = sdk.archive(bad_zip, files | {forbidden: b"bad"})
+                    with self.assertRaisesRegex(ValueError, "unexpected archive members"):
+                        sdk.read(bad_zip, bad_pin, (*sdk.WASM_BASE, *sdk.WASM_DOCS), ())
+
+            # 3. Private path markers inside libnovaclr.a or CMake targets rejected.
+            for enc in ("utf8", "utf-16le"):
+                bad_lib = files | {sdk.WASM_LIB: b"!<arch>\n" + r"C:\Users\dev\api.cpp".encode(enc)}
+                with self.assertRaisesRegex(ValueError, "private path"):
+                    sdk.inspect_wasm(bad_lib)
+            bad_cmake = files | {"lib/cmake/NovaCLR/NovaCLRTargets.cmake": b"E:/NoveCLR/lib/libnovaclr.a"}
+            with self.assertRaisesRegex(ValueError, "absolute path"):
+                sdk.inspect_wasm(bad_cmake)
+
+            # 4. Metadata tampering rejected (published, objects count/bool, c_exports, target).
+            for key, bad_val in (("published", True), ("objects", len(units) - 1), ("objects", True),
+                                 ("c_exports", ["ncr_query", "extra_c"]), ("target", "win-x64")):
+                with self.subTest(key=key, bad_val=bad_val):
+                    meta = json.loads(files["release.json"])
+                    meta[key] = bad_val
+                    with self.assertRaisesRegex(ValueError, "wrong wasm32 release configuration"):
+                        sdk.inspect_wasm(files | {"release.json": sdk.encode(meta)})
+
+            # 5. source.sha256 with zero src/*.cpp units rejected.
+            empty_units_manifest = (sdk.digest(files["include/novaclr/api.h"]) + "  include/novaclr/api.h\n").encode()
+            with self.assertRaisesRegex(ValueError, "no src/\\*\\.cpp units"):
+                sdk.inspect_wasm(files | {"source.sha256": empty_units_manifest})
+
+            # 6. Missing licensing scope rejected.
+            with self.assertRaisesRegex(ValueError, "licensing scope"):
+                sdk.inspect_wasm(files | {"THIRD_PARTY_NOTICES.txt": b"approved"})
+
+            # 7. CLI rejects --wasm32 combined with --aot-tool AND rejects missing --packs/--cases without creating --out.
+            bad_combo_out = work / "bad-combo"
+            proc = subprocess.run(
+                [sys.executable, "-B", str(Path(sdk.__file__)), "build", "--wasm32", "--aot-tool",
+                 "--source", str(REPO_ROOT), "--out", str(bad_combo_out)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("--aot-tool", proc.stderr)
+            self.assertFalse(bad_combo_out.exists())
+
+            missing_packs_out = work / "missing-packs"
+            proc2 = subprocess.run(
+                [sys.executable, "-B", str(Path(sdk.__file__)), "build", "--wasm32",
+                 "--source", str(REPO_ROOT), "--out", str(missing_packs_out)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(proc2.returncode, 0)
+            self.assertIn("--packs", proc2.stderr)
+            self.assertFalse(missing_packs_out.exists())
 
 
 if __name__ == "__main__":

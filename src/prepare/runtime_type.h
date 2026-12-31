@@ -27,6 +27,18 @@ namespace novaclr::prepare {
 // RuntimeType::get_IsActualEnum (0x06000883),
 // RuntimeType::get_IsActualInterface (0x06000884),
 // RuntimeType::get_IsEnum (0x06000882),
+// RuntimeType::IsValueTypeImpl (0x06000880),
+// RuntimeType::GetAttributeFlagsImpl (0x060008c5),
+// RuntimeType::get_IsGenericParameter (0x060008b7),
+// RuntimeType::get_IsConstructedGenericType (0x06000887),
+// RuntimeType::get_IsByRefLike (0x06000885),
+// RuntimeType::get_IsUnmanagedFunctionPointer (0x0600089f),
+// RuntimeType::GetBaseType (0x060008e0),
+// RuntimeType::GetParentType (0x06000837),
+// RuntimeTypeHandle::CanCastTo (0x0600074c),
+// RuntimeTypeHandle::IsEquivalentTo (0x0600076d),
+// RuntimeTypeHandle::ContainsGenericVariables (0x06000766),
+// RuntimeTypeHandle::GetElementType (0x06000729),
 // RuntimeType::GetCorElementType (0x06000895),
 // Enum::InternalGetCorElementType (0x060004cf),
 // Enum::InternalGetUnderlyingType (0x060004d1), and
@@ -40,6 +52,7 @@ public:
                                  types::MethodId caller);
     std::optional<ir::ValueType> local(Index index) const;
     std::optional<ir::ManagedBinding> binding(ir::ManagedOp op, Index token, Index offset) const;
+    std::optional<types::TypeId> constrained(Index token, Index offset) const;
     void lower(ir::CheckedMethod& method) const;
     static ir::Fact fold(const types::InstantiationTable& table, types::MethodId caller,
                          const ir::ManagedBinding& binding, Index count,
@@ -49,7 +62,11 @@ private:
     enum class Kind : std::uint8_t {
         None, Cache, ConstructName, AssemblyFullName, AllocateNewArray,
         ExceptionNativeMessage, IsActualEnum, IsActualInterface, ArrayValueOfElementType,
-        CorElementType, EnumCorElementType, EnumUnderlyingType, IsEnum
+        CorElementType, EnumCorElementType, EnumUnderlyingType, IsEnum,
+        IsGenericType, IsGenericTypeDefinition, GetFullName, GetNamespace,
+        GetAttributes, IsValueType, IsGenericParameter, CanCastTo, IsEquivalentTo,
+        IsConstructedGenericType, IsByRefLike, GetBaseType, GetParentType,
+        IsUnmanagedFunctionPointer, ContainsGenericVariables, GetElementType
     };
     struct Use {
         ir::ManagedOp op;
@@ -58,12 +75,14 @@ private:
     };
     Kind kind_ = Kind::None;
     ir::ValueType runtime_type_{};
+    ir::ValueType type_val_{};
     ir::ValueType handle_ref_{};
     ir::ValueType string_ref_{};
     ir::ValueType qcall_handle_{};
     ir::ValueType string_handle_{};
     std::map<Index, ir::ValueType> locals_;
     std::map<Index, Use> uses_;
+    std::map<Index, std::pair<Index, types::TypeId>> constrained_;
 };
 
 types::TypeId prepare_type_handle(types::InstantiationTable& table, types::LayoutTable& layouts,
@@ -78,16 +97,45 @@ void prepare_type_identity(types::InstantiationTable& table, types::LayoutTable&
 bcl::RuntimeTypeCacheIdentity prepare_type_cache_identity(types::InstantiationTable& table,
                                                           types::LayoutTable& layouts);
 // Format represented type according to System.TypeNameFormatFlags (0 = FormatBasic,
-// 1 = FormatNamespace, 3 = FormatNamespace | FormatFullInst for non-generic / open types).
+// 1 = FormatNamespace, 3 = FormatNamespace | FormatFullInst including closed generics).
 std::vector<std::uint16_t> format_runtime_type_name(const types::InstantiationTable& table,
                                                     types::TypeId represented,
                                                     std::uint32_t format_flags);
+// Format outermost enclosing TypeDef namespace (UTF-16) for System.Type.Namespace.
+// Returns std::nullopt for function pointers, generic parameters, or global/empty namespaces.
+std::optional<std::vector<std::uint16_t>> format_runtime_type_namespace(
+    const types::InstantiationTable& table, types::TypeId represented);
 // Format resident assembly identity matching .NET 10.0.14 RuntimeAssembly.FullName.
 std::vector<std::uint16_t> format_runtime_assembly_full_name(const types::InstantiationTable& table,
                                                              std::uint32_t image);
 // Format System.Exception.GetMessageFromNativeResources(ExceptionMessageKind) matching .NET 10.0.14.
 std::vector<std::uint16_t> format_exception_native_message(std::uint32_t kind);
 // RuntimeType TypeHandle / MethodTable read-only classification helpers (zero allocation).
+types::TypeId runtime_type_root_element(const types::InstantiationTable& table,
+                                        types::TypeId represented);
+bool runtime_type_is_function_pointer(const types::InstantiationTable& table,
+                                      types::TypeId represented);
+bool runtime_type_has_instantiation(const types::InstantiationTable& table,
+                                    types::TypeId represented);
+bool runtime_type_is_generic_type_definition(const types::InstantiationTable& table,
+                                             types::TypeId represented);
+bool runtime_type_contains_generic_parameters(const types::InstantiationTable& table,
+                                              types::TypeId represented);
+bool runtime_type_is_full_name_roundtrip_compatible(const types::InstantiationTable& table,
+                                                    types::TypeId represented);
+std::uint32_t runtime_type_outer_metadata_token(const types::InstantiationTable& table,
+                                                types::TypeId represented);
+// Authenticated .NET 10.0.14 CoreLib body matchers for Namespace / FullName / IsGenericType*.
+bool matches_runtime_type_get_namespace_body(const types::InstantiationTable& table,
+                                             types::MethodId caller);
+bool matches_runtime_type_get_full_name_body(const types::InstantiationTable& table,
+                                             types::MethodId caller);
+bool matches_runtime_type_is_full_name_roundtrip_body(const types::InstantiationTable& table,
+                                                      types::MethodId caller);
+bool matches_runtime_type_is_generic_type_body(const types::InstantiationTable& table,
+                                               types::MethodId caller);
+bool matches_runtime_type_is_generic_type_definition_body(const types::InstantiationTable& table,
+                                                          types::MethodId caller);
 bool runtime_type_is_type_desc(const types::InstantiationTable& table, types::TypeId represented);
 bool runtime_type_parent_is_enum(const types::InstantiationTable& table, types::TypeId represented);
 bool runtime_type_is_interface(const types::InstantiationTable& table, types::TypeId represented);
@@ -97,6 +145,24 @@ std::uint8_t runtime_type_primitive_cor_element_type(const types::InstantiationT
                                                      types::TypeId represented);
 bool runtime_type_is_subclass_of(types::InstantiationTable& table,
                                  types::TypeId sub, types::TypeId base);
+std::uint32_t runtime_type_attributes(const types::InstantiationTable& table,
+                                      types::TypeId represented);
+bool runtime_type_is_value_type(const types::InstantiationTable& table,
+                                types::TypeId represented);
+bool runtime_type_is_generic_variable(const types::InstantiationTable& table,
+                                      types::TypeId represented);
+bool runtime_type_is_constructed_generic_type(const types::InstantiationTable& table,
+                                              types::TypeId represented);
+bool runtime_type_is_byref_like(const types::InstantiationTable& table,
+                                types::TypeId represented);
+bool runtime_type_is_unmanaged_function_pointer(const types::InstantiationTable& table,
+                                                types::TypeId represented);
+types::TypeId runtime_type_parent_type_id(types::InstantiationTable& table,
+                                          types::TypeId represented);
+types::TypeId runtime_type_element_type_id(const types::InstantiationTable& table,
+                                           types::TypeId represented);
+bool runtime_type_can_cast_to(types::InstantiationTable& table,
+                              types::TypeId from, types::TypeId to);
 // Map closed SZArray element TypeId to .NET 10.0.14 System.Reflection.CorElementType byte.
 std::uint8_t array_element_cor_type(types::InstantiationTable& table, types::LayoutTable& layouts,
                                     types::TypeId element);

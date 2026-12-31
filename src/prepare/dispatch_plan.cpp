@@ -85,7 +85,8 @@ TypeId exact_receiver(types::InstantiationTable& table, const std::vector<ir::Fa
         return 0;
     }
     const auto& first = inputs.front();
-    if (first.kind == ir::FactKind::Type && table.scope().core_library()) {
+    if ((first.kind == ir::FactKind::Type || first.kind == ir::FactKind::MaybeType) &&
+        table.scope().core_library()) {
         return table.core_type("RuntimeType");
     }
     if (first.kind == ir::FactKind::StringLiteral || first.kind == ir::FactKind::NonEmptyString) {
@@ -338,6 +339,41 @@ bool DispatchPlan::supports_delegates(const types::DelegateTargets& known) const
     return true;
 }
 
+void DispatchPlan::include_function(TypeId signature, MethodId target) {
+    if (!signature || !target) {
+        throw Failure{Error::InternalError, "Missing function target edge identity"};
+    }
+    function_targets_[signature].insert(target);
+}
+
+void DispatchPlan::invoke_function(TypeId signature) {
+    if (!signature) {
+        throw Failure{Error::InternalError, "Missing indirect call signature identity"};
+    }
+    function_invocations_.insert(signature);
+}
+
+bool DispatchPlan::has_function(TypeId signature, MethodId target) const noexcept {
+    const auto group = function_targets_.find(signature);
+    return group != function_targets_.end() && group->second.count(target);
+}
+
+bool DispatchPlan::supports_functions(const types::DelegateTargets& known) const noexcept {
+    for (const auto signature : function_invocations_) {
+        const auto history = known.find(signature);
+        if (history == known.end()) {
+            continue;
+        }
+        const auto prepared = function_targets_.find(signature);
+        for (const auto target : history->second) {
+            if (prepared == function_targets_.end() || !prepared->second.count(target)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool DispatchPlan::supports_receivers(types::InstantiationTable& table,
                                       const std::set<types::TypeId>& known) const {
     if (open_sites_.empty() || external_bounds_.empty() || known.empty()) {
@@ -433,10 +469,15 @@ std::uint64_t DispatchPlan::retained_bytes() const noexcept {
     for (const auto& entry : delegate_targets_) {
         delegates += (entry.second.size() + 1ull) * (sizeof(MethodId) + overhead);
     }
+    auto functions = (function_invocations_.size() + 1ull) * (sizeof(TypeId) + overhead) +
+                     (function_targets_.size() + 1ull) * (sizeof(types::DelegateTargets::value_type) + overhead);
+    for (const auto& entry : function_targets_) {
+        functions += (entry.second.size() + 1ull) * (sizeof(MethodId) + overhead);
+    }
     const auto open = (external_bounds_.size() + 1ull) * (sizeof(TypeId) + overhead) +
                       (observed_known_.size() + 1ull) * (sizeof(TypeId) + overhead) +
                       open_sites_.capacity() * sizeof(OpenSite);
-    return factories + delegates + open +
+    return factories + delegates + functions + open +
            (targets_.size() + 1ull) * (sizeof(decltype(targets_)::value_type) + overhead) +
            (callers_.size() + 1ull) * (sizeof(decltype(callers_)::value_type) + overhead);
 }
@@ -646,7 +687,7 @@ std::vector<VirtualEdge> DispatchClosure::observe(types::InstantiationTable& tab
             const auto* factory = plan.factory(caller);
             if (!factory) throw Failure{Error::Unsupported, "Missing activation proof"};
             for (const auto& item : factory->targets) {
-                if (item.constructor) {
+                if (factory->site_matches_constructor(table, op.il_offset, item.constructor)) {
                     introduce(table.method(item.constructor).owner);
                 }
             }

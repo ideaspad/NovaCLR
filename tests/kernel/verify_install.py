@@ -28,6 +28,7 @@ def stage(work, tests, aot_tool):
     # prebuilt artifacts, an old cache, or even the rest of this checkout.
     source = work / "源文件 tree"
     for relative in ("CMakeLists.txt", "cmake/NovaCLRConfig.cmake", "cmake/msvc_dependencies.py",
+                     "src/aot/verified_batch.h", "src/aot/verified_batch.cpp",
                      *rules.production_files(aot_tool), *(f"tests/kernel/{path}" for path in tests.values())):
         dst = source / relative
         dst.parent.mkdir(parents=True, exist_ok=True)

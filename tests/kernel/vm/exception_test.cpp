@@ -429,7 +429,8 @@ void test_stress_gc_during_filter_and_finally_with_partial_write() {
     using namespace novaclr::gc;
     using namespace novaclr::types;
 
-    const LayoutTarget target{8, 8};
+    constexpr std::uint32_t p = sizeof(std::uintptr_t);
+    const LayoutTarget target{p, 8};
     const ManagedLayout i32 = ManagedLayout::primitive(target, StorageKind::Int32);
     const ManagedLayout ref = ManagedLayout::primitive(target, StorageKind::Reference);
     const ManagedLayout partial_struct = ManagedLayout::aggregate(target, {&ref, &ref, &i32});
@@ -469,8 +470,8 @@ void test_stress_gc_during_filter_and_finally_with_partial_write() {
 
     // Partial write to struct local 0: field 0 = obj_a, field 1 = null, field 2 = 42.
     values.set_value(0, partial_struct);
-    values.borrow(0, 0, 8).store_reference(obj_a);
-    values.borrow(0, 16, 4).store_bits(42);
+    values.borrow(0, 0, p).store_reference(obj_a);
+    values.borrow(0, 2 * p, 4).store_bits(42);
     values.set_bits(1, 7);
     values.set_reference(2, eval_temp);
 
@@ -518,13 +519,13 @@ void test_stress_gc_during_filter_and_finally_with_partial_write() {
     CHECK(heap.alive(obj_a) && heap.alive(exc_1) && heap.alive(exc_2) && heap.alive(eval_temp));
 
     // Filter observes the partial write on shared local 0 and writes field 1.
-    CHECK(values.borrow(0, 0, 8).load_reference() == obj_a);
-    CHECK(values.borrow(0, 8, 8).load_reference().address == 0);
-    CHECK(values.borrow(0, 16, 4).load_bits() == 42);
+    CHECK(values.borrow(0, 0, p).load_reference() == obj_a);
+    CHECK(values.borrow(0, p, p).load_reference().address == 0);
+    CHECK(values.borrow(0, 2 * p, 4).load_bits() == 42);
     CHECK(values.load_bits(1) == 7);
     const auto obj_b = heap.allocate(box);
     ManagedAccess::payload(heap, obj_b).store_bits(222);
-    values.borrow(0, 8, 8).store_reference(obj_b);
+    values.borrow(0, p, p).store_reference(obj_b);
     values.set_bits(1, 99);
 
     // Filter calls a helper (frame 3) that throws exc_2; clear exc_2 from filter
@@ -579,9 +580,9 @@ void test_stress_gc_during_filter_and_finally_with_partial_write() {
     const auto gc4 = collect_gc();
     CHECK(gc4.objects_freed == 1 && !heap.alive(eval_temp));
     CHECK(heap.alive(exc_1) && heap.alive(obj_a) && heap.alive(obj_b));
-    CHECK(values.borrow(0, 0, 8).load_reference() == obj_a);
-    CHECK(values.borrow(0, 8, 8).load_reference() == obj_b);
-    CHECK(values.borrow(0, 16, 4).load_bits() == 42);
+    CHECK(values.borrow(0, 0, p).load_reference() == obj_a);
+    CHECK(values.borrow(0, p, p).load_reference() == obj_b);
+    CHECK(values.borrow(0, 2 * p, 4).load_bits() == 42);
     CHECK(values.load_bits(1) == 99);
     CHECK(ManagedAccess::payload(heap, obj_a).load_bits() == 111);
     CHECK(ManagedAccess::payload(heap, obj_b).load_bits() == 222);

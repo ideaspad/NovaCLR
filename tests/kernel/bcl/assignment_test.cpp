@@ -113,8 +113,10 @@ void run(types::InstantiationTable& table, Id user) {
     const auto locals = table.locals(classify);
     const auto proof = prove_assignment(table, classify, locals, {broad, narrow});
     check(proof.local(3) && !proof.local(4), "Unexpected TypeHandle extent");
-    reject([&] { prove_assignment(table, classify, locals, {broad, {}}); });
-    reject([&] { prove_assignment(table, classify, locals, {broad, {FactKind::Array, 3, number}}); });
+    check(prove_assignment(table, classify, locals, {broad, {}}).local(3).has_value(),
+          "Generalized 0x06000265 accepts unknown Array");
+    check(prove_assignment(table, classify, locals, {broad, {FactKind::Array, 3, number}}).local(3).has_value(),
+          "Generalized 0x06000265 accepts mixed ref/value pair");
     reject([&] { prove_assignment(table, classify, {}, {broad, narrow}); });
     reject([&] { proof.binding(ManagedOp::Call, 0x06008157, 1); });
     reject([&] { proof.binding(ManagedOp::CallVirt, 0x0600811b, 1); });
@@ -152,7 +154,7 @@ void run(types::InstantiationTable& table, Id user) {
         site.il_offset = offset;
         execute_service(site, values, heap, layouts);
     };
-    values.set_reference(0, heap.allocate(table.szarray(number), 3));
+    values.set_reference(0, heap.allocate(object));
     reject([&] { invoke(proof, 0x0600811b, 1); });
     values.set_reference(0, objects);
     invoke(proof, 0x0600811b, 1);

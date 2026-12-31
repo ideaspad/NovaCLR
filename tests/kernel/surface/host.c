@@ -9,11 +9,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define MAX_IMAGES 12
 static const NCR_ApiR3* api;
 static NCR_Handle context, app;
-static const char* const paths[] = {
+static const char* image_paths[MAX_IMAGES] = {
     "Surface.dll", "System.Private.CoreLib.dll", "System.Runtime.dll", "System.Collections.dll"
 };
+static unsigned image_count = 4;
 
 static void check(int ok, const char* detail) {
     if (!ok) {
@@ -37,10 +39,10 @@ static void open_catalog(void) {
     const uint64_t start = now();
     check(api->base.base.create(&context) == NCR_OK, "create");
     const uint64_t created = now();
-    NCR_Handle images[4] = {0};
-    for (unsigned i = 0; i < 4; ++i) {
+    NCR_Handle images[MAX_IMAGES] = {0};
+    for (unsigned i = 0; i < image_count; ++i) {
         FILE* file = NULL;
-        check(fopen_s(&file, paths[i], "rb") == 0, "open");
+        check(fopen_s(&file, image_paths[i], "rb") == 0, "open");
         check(fseek(file, 0, SEEK_END) == 0, "seek");
         const long length = ftell(file);
         check(length > 0 && length <= 64 * 1024 * 1024, "image size");
@@ -52,14 +54,14 @@ static void open_catalog(void) {
         const NCR_Status status = i ? api->load_framework(context, image, &images[i])
                                     : api->base.load(context, image, &images[i]);
         free(bytes);
-        check(status == NCR_OK && images[i], paths[i]);
+        check(status == NCR_OK && images[i], image_paths[i]);
     }
     app = images[0];
     const uint64_t loaded = now();
     check(api->base.seal(context) == NCR_OK, "seal");
-    printf("open\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64
-           "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\n",
-           context, images[0], images[1], images[2], images[3],
+    printf("open\t%" PRIu64, context);
+    for (unsigned i = 0; i < image_count; ++i) printf("\t%" PRIu64, images[i]);
+    printf("\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\n",
            created - start, loaded - created, now() - loaded);
 }
 
@@ -109,7 +111,9 @@ int main(int argc, char** argv) {
     const uint64_t start = now();
     const NCR_Api* table = NULL;
     LARGE_INTEGER freq = {0};
-    check(argc == 2 && QueryPerformanceFrequency(&freq), "supply request file");
+    check(argc >= 2 && (unsigned)(argc - 2) <= MAX_IMAGES - 4 && QueryPerformanceFrequency(&freq),
+          "supply request file");
+    for (int i = 2; i < argc; ++i) image_paths[image_count++] = argv[i];
     check(ncr_query(NCR_API_MAJOR, sizeof(NCR_ApiR3), &table) == NCR_OK && table &&
           table->size >= sizeof(NCR_ApiR3), "R3 query");
     api = (const NCR_ApiR3*)table;

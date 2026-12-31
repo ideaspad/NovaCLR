@@ -1,6 +1,9 @@
 #include "facts.h"
 
+#include "base/floating.h"
+
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 
@@ -11,11 +14,75 @@ using ir::Fact;
 using ir::FactKind;
 using ir::Op;
 using std::uint32_t;
+using std::uint64_t;
 
 constexpr uint32_t sign_bit = 0x80000000u;
 
 Fact i32(uint32_t bits) noexcept {
     return {FactKind::I32, bits};
+}
+
+Fact f32_fact(uint32_t bits) noexcept {
+    return {FactKind::F32, bits};
+}
+
+Fact f64_fact(uint64_t bits) noexcept {
+    Fact result{FactKind::F64, static_cast<uint32_t>(bits)};
+    result.high_bits = static_cast<uint32_t>(bits >> 32);
+    return result;
+}
+
+uint64_t f64_bits(Fact value) noexcept {
+    return static_cast<uint64_t>(value.bits) | (static_cast<uint64_t>(value.high_bits) << 32);
+}
+
+bool valid_f32(Fact value) noexcept {
+    return value.kind == FactKind::F32 && value.high_bits == 0;
+}
+
+template<class Float>
+std::optional<bool> floating_predicate(Op family, Float a, Float b) noexcept {
+    // Match src/interp/float_ops.cpp exactly: .un predicates include
+    // unordered (either operand NaN) by negating the opposite ordered test.
+    switch (family) {
+    case Op::Ceq: case Op::Beq: return a == b;
+    case Op::BneUn: return a != b;
+    case Op::Cgt: case Op::Bgt: return a > b;
+    case Op::CgtUn: case Op::BgtUn: return !(a <= b);
+    case Op::Clt: case Op::Blt: return a < b;
+    case Op::CltUn: case Op::BltUn: return !(a >= b);
+    case Op::Bge: return a >= b;
+    case Op::BgeUn: return !(a < b);
+    case Op::Ble: return a <= b;
+    case Op::BleUn: return !(a > b);
+    default: return std::nullopt;
+    }
+}
+
+std::optional<bool> floating_compare(Op op, Fact left, Fact right) noexcept {
+    if (!ir::floating_binary(op)) {
+        return std::nullopt;
+    }
+    const uint32_t index = ir::floating_index(op);
+    const Op family = ir::floating_families[index / 4];
+    const bool left_f64 = (index & 2u) != 0;
+    const bool right_f64 = (index & 1u) != 0;
+    if ((left_f64 ? left.kind != FactKind::F64 : !valid_f32(left)) ||
+        (right_f64 ? right.kind != FactKind::F64 : !valid_f32(right))) {
+        return std::nullopt;
+    }
+#if defined(_M_X64) || defined(__x86_64__)
+    const floating::FloatingEnvironment environment;
+#endif
+    if (!left_f64 && !right_f64) {
+        return floating_predicate(family, floating::unpack<float>(left.bits),
+                                  floating::unpack<float>(right.bits));
+    }
+    const double a = left_f64 ? floating::unpack<double>(f64_bits(left))
+                              : static_cast<double>(floating::unpack<float>(left.bits));
+    const double b = right_f64 ? floating::unpack<double>(f64_bits(right))
+                               : static_cast<double>(floating::unpack<float>(right.bits));
+    return floating_predicate(family, a, b);
 }
 
 // NativeUInt32 is an exact, nonnegative native word. In particular, a 64-bit
@@ -93,10 +160,7 @@ std::optional<bool> truth(Fact value) noexcept {
     case FactKind::NonEmptyString:
     case FactKind::NonNull: return true;
     case FactKind::Type:
-        if (value.bits != 0) {
-            return true;
-        }
-        break;
+        return true;
     default: break;
     }
     return std::nullopt;
@@ -244,6 +308,42 @@ Fact fold(Op op, Fact left, Fact right) noexcept {
     }
     default: break;
     }
+    if (op >= Op::CeqF32 && op <= Op::CltUnF64) {
+        if (const auto result = floating_compare(op, left, right)) {
+            return i32(*result ? 1u : 0u);
+        }
+        return {};
+    }
+    if (op == Op::NegF32) {
+        return valid_f32(left) ? f32_fact(left.bits ^ sign_bit) : Fact{};
+    }
+    if (op == Op::NegF64) {
+        return left.kind == FactKind::F64 ? f64_fact(f64_bits(left) ^ (uint64_t{1} << 63)) : Fact{};
+    }
+    if (op == Op::F32ToF64) {
+        if (!valid_f32(left)) return {};
+#if defined(_M_X64) || defined(__x86_64__)
+        const floating::FloatingEnvironment environment;
+#endif
+        const float value = floating::unpack<float>(left.bits);
+        if (std::isnan(value)) return {};
+        return f64_fact(floating::pack(static_cast<double>(value)));
+    }
+    if (op == Op::F64ToF32) {
+        if (left.kind != FactKind::F64) return {};
+#if defined(_M_X64) || defined(__x86_64__)
+        const floating::FloatingEnvironment environment;
+#endif
+        const double value = floating::unpack<double>(f64_bits(left));
+        if (std::isnan(value)) return {};
+        return f32_fact(static_cast<uint32_t>(floating::pack(static_cast<float>(value))));
+    }
+    if (op == Op::Move && valid_f32(left)) {
+        return left;
+    }
+    if (op == Op::Move64 && left.kind == FactKind::F64) {
+        return left;
+    }
     if (!integer(left)) {
         return {};
     }
@@ -333,6 +433,9 @@ Fact fold(Op op, Fact left, Fact right) noexcept {
 std::optional<bool> branch_taken(Op op, Fact left, Fact right) noexcept {
     if (op == Op::Br) {
         return true;
+    }
+    if (ir::floating_branch(op)) {
+        return floating_compare(op, left, right);
     }
     if (op == Op::Brtrue || op == Op::Brfalse) {
         if (const auto test = truth(left)) {

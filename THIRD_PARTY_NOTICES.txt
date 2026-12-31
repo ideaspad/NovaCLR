@@ -1,91 +1,91 @@
-NovaCLR dependency and distribution notes
+NovaCLR dependency and third-party notices
 
-The accompanying LICENSE covers the original NovaCLR sources, documentation,
-and examples, including the source for the Probe test input. It does not
-relicense third-party software, dependencies, or external reference material.
+The accompanying LICENSE (MIT License) covers original NovaCLR sources, the
+public C11 header (include/novaclr/api.h), CMake package configuration,
+optional offline AOT package generator (ncr_aot), documentation, examples, and
+test harnesses. It does not relicense third-party software, system libraries,
+toolchains, or external reference and runtime inputs.
 
-The Windows x64 scalar development package contains a NovaCLR static library,
-its C header, the C example, a compiled Probe test input, and supporting
-metadata and notices. Probe.dll is an assembly built from the project's own
-example. The package does not supply a .NET runtime, CoreLib, reference pack,
-Mono, LeanCLR, Emscripten, Node.js, or a game engine.
+Single-kernel R0-R9 scope
 
-The Windows host supplies its system and C/C++ runtime dependencies. See the
-specific package manifest for the toolchain and host imports. Build tools,
-runtime installers, and optional test inputs acquired separately retain
-their own terms. Review those terms before bundling any such components.
+The single-kernel NovaCLR build (CMakeLists.txt and
+tests/kernel/dependencies/rules.py) produces a single static library target,
+NovaCLR::novaclr (novaclr.lib on Windows x64; libnovaclr.a on Wasm32), with
+sole exported public C ABI entry point ncr_query negotiating versioned NCR_Api
+function tables through NCR_ApiR9. When NOVACLR_BUILD_AOT_TOOL=ON is selected
+on a native host, the build also produces the offline ncr_aot generator and its
+two private C++ contract headers (share/novaclr/aot/mixed.h and
+share/novaclr/aot/static_package.h), which are not part of the public C ABI.
 
-Upstream information
-  .NET runtime and libraries   https://github.com/dotnet/runtime
-  .NET SDK                     https://github.com/dotnet/sdk
-  Microsoft Visual C++         https://visualstudio.microsoft.com/license-terms/
-  CMake                        https://cmake.org/licensing/
-  Ninja                        https://github.com/ninja-build/ninja
-  Python                       https://docs.python.org/3/license.html
-  Emscripten                   https://github.com/emscripten-core/emscripten
-  Node.js                      https://github.com/nodejs/node
+The single-kernel library embeds no third-party runtime libraries and no
+embedded ICU or Unicode lookup tables. NovaCLR packages do not bundle a .NET
+runtime, CoreLib, framework or reference assemblies, Mono, LeanCLR, Visual C++
+or UCRT redistributables, Emscripten, Node.js, Chromium, or a game engine.
 
-These notes describe the scope of the local scalar package. They do not
-approve a product release or distribution of third-party binaries.
+Target link interfaces and host-supplied dependencies
 
-Unicode character data
+  Windows x64 (win-x64, MSVC)
+    CMake link interface: Threads::Threads and bcrypt (Windows CNG SHA-256 for
+    explicit framework authentication). The Windows host supplies its OS system
+    libraries and matching C/C++ runtime (/MD for Release; Debug /MDd is for
+    local development only and is not redistributable). Controlled R9
+    PlatformEventTracing (NCR_ApiR9::seal_profile) keeps novaclr.lib free of
+    advapi32.lib and Win32 ETW imports; hosts bridging to OS ETW supply and
+    review their own Windows SDK and advapi32 dependencies.
 
-The normalization tables in src/vm/typed/normalization_data.inc are derived
-from Unicode 16.0.0 using Python unicodedata. They contain combining classes,
-canonical and compatibility decompositions and canonical composition pairs.
-See tests/compat/priority/normalization29/generate.py.
+  WebAssembly (wasm32, Emscripten)
+    CMake link interface: Threads::Threads (compiled with -fwasm-exceptions).
+    Exports only ncr_query; R7 host timers and R9 seal_profile return
+    NCR_UNSUPPORTED on Wasm32.
 
-The NovaCLR static library includes tables generated in
-src/vm/typed/char_data.inc from the following Unicode data files.
+External non-bundled .NET 10.0.14 inputs and test harnesses
 
-Character categories and numeric values (Unicode 16.0.0)
-  https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt
-  SHA256 ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f
+NovaCLR targets .NET 10.0.14 BCL compatibility and C# 14. Managed framework
+implementation assemblies (such as System.Private.CoreLib.dll,
+System.Runtime.dll, System.Collections.dll, and System.Console.dll), .NET
+10.0.14 reference packs, and the .NET SDK (10.0.403 / Roslyn) are acquired and
+supplied separately by the host or developer as external runtime, compilation,
+and differential-oracle inputs. They are never bundled into NovaCLR archives.
 
-Invariant case mappings (UnicodeData.txt from the ICU 64.2 source tree)
-  https://raw.githubusercontent.com/unicode-org/icu/release-64-2/icu4c/source/data/unidata/UnicodeData.txt
-  SHA256 93ab1acd8fd9d450463b50ae77eab151a7cda48f98b25b56baed8070f80fc936
+The .NET runtime and SDK source repositories are MIT-licensed; official .NET
+binary distributions and host runtimes remain subject to their respective
+Microsoft license and redistribution terms. Optional third-party pretest inputs
+fetched on demand by tests/kernel/release/library.py (such as Math.NET Numerics
+v5.0.0 Euclid.cs, MIT License) are never bundled in NovaCLR packages and retain
+their original copyright and license notices.
 
-The data tables are derived from selected fields of these files and
-compressed into ranges and lookup tables. The ICU runtime is not bundled.
-See https://www.unicode.org/copyright.html and https://www.unicode.org/license.txt.
+Build tools, runtime installers, and optional test inputs acquired separately
+retain their own terms. Review those terms before bundling any such components.
 
-UNICODE LICENSE V3
+Upstream references
 
-COPYRIGHT AND PERMISSION NOTICE
+  .NET runtime and libraries (MIT source)
+    https://github.com/dotnet/runtime
+    https://github.com/dotnet/runtime/blob/v10.0.14/LICENSE.TXT
+    https://github.com/dotnet/runtime/blob/v10.0.14/THIRD-PARTY-NOTICES.TXT
+  .NET SDK (MIT source)
+    https://github.com/dotnet/sdk
+  Math.NET Numerics v5.0.0 (MIT, optional local pretest input only)
+    https://github.com/mathnet/mathnet-numerics/blob/v5.0.0/LICENSE.md
+  Microsoft Visual C++ and Windows SDK
+    https://visualstudio.microsoft.com/license-terms/
+  CMake
+    https://cmake.org/licensing/
+  Ninja
+    https://github.com/ninja-build/ninja
+  Python
+    https://docs.python.org/3/license.html
+  Emscripten
+    https://github.com/emscripten-core/emscripten
+  Node.js
+    https://github.com/nodejs/node
+  Chromium (optional Wasm32 headless verification)
+    https://www.chromium.org/Home/
 
-Copyright © 1991-2026 Unicode, Inc.
+Distribution status
 
-NOTICE TO USER: Carefully read the following legal agreement. BY
-DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
-SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
-TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
-DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of data files and any associated documentation (the "Data Files") or
-software and any associated documentation (the "Software") to deal in the
-Data Files or Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, and/or sell
-copies of the Data Files or Software, and to permit persons to whom the
-Data Files or Software are furnished to do so, provided that either (a)
-this copyright and permission notice appear with all copies of the Data
-Files or Software, or (b) this copyright and permission notice appear in
-associated Documentation.
-
-THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
-THIRD PARTY RIGHTS.
-
-IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
-BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
-OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
-WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
-ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
-FILES OR SOFTWARE.
-
-Except as contained in this notice, the name of a copyright holder shall
-not be used in advertising or otherwise to promote the sale, use or other
-dealings in these Data Files or Software without prior written
-authorization of the copyright holder.
+These notices describe the single-kernel R0-R9 static library and its external
+build and validation inputs. Distribution has not been approved, and these
+notices do not authorize bundling or redistribution of third-party binaries or
+runtimes. Review all component, toolchain, and runtime obligations before any
+redistribution.

@@ -16,13 +16,15 @@ ir::Kind simple_element_kind(std::uint8_t element) noexcept;
 // checked IR. Symbol IDs remain scoped to the live instantiation table.
 CallPlan plan_managed(types::InstantiationTable& table, types::MethodId entry,
                       PlanLimits limits = {}, const types::DelegateTargets& known = {},
-                      const std::set<types::TypeId>& receivers = {});
+                      const std::set<types::TypeId>& receivers = {},
+                      const types::DelegateTargets& known_functions = {});
 
 // One invocation, one sealed scope, and at most one authorized import.
 // The binding stores method identity only. Callback code stays in the host.
 CallPlan plan_host(types::InstantiationTable& table, types::MethodId entry,
                    types::Definition callback, const types::DelegateTargets& known = {},
-                   PlanLimits limits = {}, const std::set<types::TypeId>& receivers = {});
+                   PlanLimits limits = {}, const std::set<types::TypeId>& receivers = {},
+                   const types::DelegateTargets& known_functions = {});
 
 // Explicit opt-in options for internal lifetime planning (ADR-0032 Accepted).
 // Default public hosts (plan_managed, plan_host, compile_calls, ncr_aot, ncr_query)
@@ -39,14 +41,16 @@ CallPlan plan_managed_lifetime(types::InstantiationTable& table, types::MethodId
                                PlanLimits limits = {}, const types::DelegateTargets& known = {},
                                const std::set<types::TypeId>& receivers = {},
                                LifetimePlanOptions options = {},
-                               bool allow_tracing = false);
+                               bool allow_tracing = false,
+                               const types::DelegateTargets& known_functions = {});
 
 // Public R9 seal_profile typed-value entry planner. Always hard-codes
 // LifetimePlanOptions{false, false}; experiment flags are never accepted.
 CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId entry,
                             types::Definition callback, const types::DelegateTargets& known = {},
                             PlanLimits limits = {}, const std::set<types::TypeId>& receivers = {},
-                            bool allow_tracing = false);
+                            bool allow_tracing = false,
+                            const types::DelegateTargets& known_functions = {});
 
 bool valid_host_callback(const CallPlan& plan, const ir::ManagedSite& site);
 

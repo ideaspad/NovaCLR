@@ -150,7 +150,7 @@ struct Step {
         if (target.kind == Kind::TypedRef && !input.returns_typed_reference) {
             reject("Typed reference address is restricted to an authenticated producer", Error::Unsupported);
         }
-        if (target.kind == Kind::ByRef || target.kind == Kind::Function || target.kind == Kind::Resource) {
+        if (target.kind == Kind::ByRef || target.kind == Kind::Resource) {
             reject("Managed pointer to managed pointer", Error::Unsupported);
         }
         require(target.kind != Kind::Void && target.type != 0, "Address without referent type");
@@ -219,6 +219,13 @@ struct Step {
                 }
             }
             assign(top(), declared);
+        } else if (declared.kind == Kind::ByRef && declared.type && input.checked_pointer_convert) {
+            const V target = input.checked_pointer_convert(context, ins.il_offset, declared);
+            if (target.kind == Kind::ByRef && target.type && target.type != declared.type) {
+                require(!declared.readonly_byref || target.readonly_byref,
+                        "Cannot weaken readonly managed address");
+                return managed(M::AddressCast, 0, target);
+            }
         }
         const V result = store ? V{} : declared;
         if (floating(declared.kind)) {
@@ -262,7 +269,7 @@ struct Step {
         }
         const bool construct = op == M::NewObject;
         if (target.delegate && construct) {
-            require(top().kind == Kind::Function && top().type && top(1).kind == Kind::Ref,
+            require(top().kind == Kind::Function && top(1).kind == Kind::Ref,
                     "Delegate constructor requires a verified method");
             return managed(M::NewDelegate, 2, target.owner);
         }
@@ -437,12 +444,29 @@ struct Step {
             assign(top(), target.owner);
             return managed(op, 1, {Kind::Function, target.symbol});
         case M::LoadFunction:
+            if (target.value.kind == Kind::Function) {
+                require(target.symbol != 0 && !target.value.readonly_byref &&
+                        (!target.value.type || target.owner.kind == Kind::Void),
+                        "Invalid function pointer binding");
+                return managed(op, 0, target.value);
+            }
             return managed(op, 0, {Kind::Function, target.symbol});
         case M::CallIndirect: {
-            require(top().kind == Kind::Function && top().type == target.symbol,
-                    "Indirect target differs from verified method");
+            const bool typed_sig = target.owner.kind == Kind::Function && target.owner.type != 0;
+            if (typed_sig) {
+                require(target.symbol == 0 && !target.owner.readonly_byref &&
+                        top().kind == Kind::Function && top().type == target.owner.type,
+                        "Indirect target differs from verified signature");
+            } else {
+                require(target.symbol != 0 && top().kind == Kind::Function &&
+                        top().type == target.symbol,
+                        "Indirect target differs from verified method");
+            }
             const auto count = static_cast<Index>(target.parameters.size());
             for (Index i = 0; i < count; ++i) {
+                if (target.parameters[i].kind == Kind::TypedRef || frame_type(target.parameters[i])) {
+                    reject("Escaping stack-only argument", Error::Unsupported);
+                }
                 assign(top(count - i), target.parameters[i]);
             }
             return managed(op, count + 1, target.value);
@@ -451,7 +475,9 @@ struct Step {
             require(target.symbol && target.owner.kind == Kind::ByRef && !target.owner.readonly_byref &&
                     target.owner.type == target.symbol && target.value.kind == Kind::TypedRef &&
                     target.value.type && target.symbol != target.value.type && input.primitive &&
-                    target.value.type == input.primitive(context, 0x16), "Invalid typed reference construction");
+                    target.value.type == input.primitive(context, 0x16) &&
+                    (!input.describe || input.describe(context, target.symbol).kind != Kind::Function),
+                    "Invalid typed reference construction");
             assign(top(), target.owner);
             return managed(op, 1, target.value);
         case M::RefAnyVal: case M::RefAnyType:
@@ -460,7 +486,8 @@ struct Step {
                     target.owner.type == input.primitive(context, 0x16) &&
                     (op == M::RefAnyVal
                         ? target.symbol == target.value.type && target.value.kind == Kind::ByRef &&
-                          !target.value.readonly_byref
+                          !target.value.readonly_byref &&
+                          (!input.describe || input.describe(context, target.symbol).kind != Kind::Function)
                         : !target.symbol && target.value.kind == Kind::Value),
                     "Invalid typed reference extraction");
             assign(top(), target.owner);
@@ -494,7 +521,8 @@ struct Step {
             return managed(op, op == M::StoreIndirect ? 2 : 1,
                            op == M::LoadIndirect ? target.value : V{});
         case M::Box:
-            require(target.value.kind != Kind::ByRef && target.value.type != 0,
+            require(target.value.kind != Kind::ByRef && target.value.kind != Kind::Function &&
+                    target.value.type != 0,
                     "Invalid boxing operand type");
             assign(top(), target.value);
             if (input.is_byref_like && input.is_byref_like(context, target.value.type)) {
@@ -513,13 +541,15 @@ struct Step {
             return managed(op, 1, {Kind::Ref, target.value.type});
         case M::Unbox:
             require(top().kind == Kind::Ref, "Unbox requires an object reference");
-            require(target.symbol == target.value.type && target.value.kind != Kind::Ref,
+            require(target.symbol == target.value.type && target.value.kind != Kind::Ref &&
+                    target.value.kind != Kind::Function,
                     "Unbox requires a closed value type");
             return managed(op, 1, address_of(target.value));
         case M::IsInstance: case M::CastClass: case M::UnboxAny:
             require(top().kind == Kind::Ref, "Expected object for cast");
             require(target.value.type != 0 && target.value.kind != Kind::ByRef &&
-                    target.value.kind != Kind::Void, "Invalid cast target");
+                    target.value.kind != Kind::Void && target.value.kind != Kind::Function,
+                    "Invalid cast target");
             return managed(op, 1, op == M::UnboxAny ? target.value : V{Kind::Ref, target.value.type});
         case M::SizeOf:
             return managed(op, 0, i32);
@@ -580,6 +610,9 @@ struct Step {
         }
         if (left == Kind::Ref && right == Kind::Ref) {
             require(equal || code == Code::CgtUn, "Invalid object comparison");
+        } else if (left == Kind::Function && right == Kind::Function) {
+            require(equal && top(1).type != 0 && top(1).type == top().type,
+                    "Invalid function pointer comparison");
         } else {
             if (left == Kind::ByRef || right == Kind::ByRef ||
                 (integer(left) && integer(right) && left != right)) {
@@ -812,6 +845,9 @@ struct Step {
             }
             return storage;
         }
+        if (element == 0x18 && storage.kind == Kind::Function && storage.type) {
+            return storage;
+        }
         const auto declared = integer_view(storage);
         const auto view = declared == 2 ? 5 : declared == 3 ? 7 : declared;
         const auto kind = element == 0x18 ? Kind::NativeInt : element == 0x0a ? Kind::I64 : Kind::I32;
@@ -913,6 +949,11 @@ struct Step {
         if (frame_type(destination) || (copy && frame_type(top(1)))) {
             reject("Block access to argument frame state", Error::Unsupported);
         }
+        if ((!unmanaged_dst && referent(destination).kind == Kind::Function) ||
+            (copy && !(input.checking_signatures && top(1).kind == Kind::NativeInt) &&
+             referent(top(1)).kind == Kind::Function)) {
+            reject("Block access to managed function pointer", Error::Unsupported);
+        }
         require(top().kind == Kind::I32 || top().kind == Kind::NativeInt,
                 "Invalid block byte count");
         return managed(copy ? M::CopyBlock : M::InitBlock, 3);
@@ -1011,7 +1052,8 @@ struct Step {
             if (top().kind == Kind::ByRef) {
                 reject("Unsupported address branch", Error::Unsupported);
             }
-            require(integer(top().kind) || top().kind == Kind::Ref, "Invalid branch operand");
+            require(integer(top().kind) || top().kind == Kind::Ref ||
+                    (top().kind == Kind::Function && top().type != 0), "Invalid branch operand");
             return scalar(1);
         case Code::ConvI: case Code::ConvU: case Code::ConvI4: case Code::ConvU4:
         case Code::ConvI8: case Code::ConvU8:
@@ -1106,6 +1148,7 @@ Transition transfer(const ManagedInput& input, const Decoded& ins, const std::ve
         (ins.code == Code::Ldfld || ins.code == Code::Stfld ||
          ins.code == Code::Ldsfld || ins.code == Code::Stsfld) &&
         binding && (binding->value.kind == Kind::I32 || binding->value.kind == Kind::I64 ||
+                    binding->value.kind == Kind::F32 ||
                     binding->value.kind == Kind::NativeInt || binding->value.kind == Kind::Ref);
     const bool readonly_element = ins.code == Code::Ldelema && ins.prefixes.size() == 1 &&
                                   ins.prefixes.front().code == Code::Readonly;

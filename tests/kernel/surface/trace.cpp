@@ -218,13 +218,22 @@ struct Session {
     }
 };
 
-void batch(const char* input) {
+void batch(const char* input, const std::vector<std::string>& extra_fx) {
     const metadata::CliImage app(Image("Surface.dll").bytes());
-    const loader::FrameworkInput core(Image("System.Private.CoreLib.dll").bytes(), "win-x64");
-    const loader::FrameworkInput runtime(Image("System.Runtime.dll").bytes(), "win-x64");
-    const loader::FrameworkInput collections(Image("System.Collections.dll").bytes(), "win-x64");
-    const types::BindingScope scope({&app, &core.image(), &runtime.image(), &collections.image()},
-                                     {&core, &runtime, &collections});
+    std::vector<std::string> names = {
+        "System.Private.CoreLib.dll", "System.Runtime.dll", "System.Collections.dll"
+    };
+    names.insert(names.end(), extra_fx.begin(), extra_fx.end());
+    std::vector<std::unique_ptr<loader::FrameworkInput>> owned;
+    std::vector<const metadata::CliImage*> images = {&app};
+    std::vector<const loader::FrameworkInput*> frameworks;
+    owned.reserve(names.size());
+    for (const auto& name : names) {
+        owned.push_back(std::make_unique<loader::FrameworkInput>(Image(name).bytes(), "win-x64"));
+        images.push_back(&owned.back()->image());
+        frameworks.push_back(owned.back().get());
+    }
+    const types::BindingScope scope(images, frameworks);
     Trace trace(1000000);
     std::unique_ptr<Session> session;
     std::ifstream requests(input);
@@ -247,8 +256,10 @@ void batch(const char* input) {
 int main(int argc, char** argv) {
     try {
         std::ios::sync_with_stdio(false);
-        check(argc == 2, "supply request file");
-        batch(argv[1]);
+        check(argc >= 2 && argc <= 10, "supply request file");
+        std::vector<std::string> extra_fx;
+        for (int i = 2; i < argc; ++i) extra_fx.emplace_back(argv[i]);
+        batch(argv[1], extra_fx);
         return 0;
     } catch (const novaclr::Failure& failure) {
         std::cerr << "observer error " << failure.reason << " token=" << failure.token << '\n';

@@ -227,10 +227,11 @@ void run_corelib_matrix(const char* core_path) {
         const auto div_id = table.entry({0, 0x060029ba});
         const auto divplan = prepare::LocalAllocPlan::prove(
             table, layouts, div_id, table.locals(div_id), budget);
-        check(divplan.active() && !divplan.at_localloc(0x03) && !divplan.at_localloc(0x62) &&
+        check(divplan.active() && divplan.at_localloc(0x03) && divplan.at_localloc(0x03)->scoped_local &&
+              divplan.at_localloc(0x62) && divplan.at_localloc(0x62)->scoped_local &&
               divplan.at_localloc(0xc1) && divplan.at_localloc(0xc1)->element == u32_t &&
               divplan.at_localloc(0xc1)->count == 4,
-              "UInt128::DivideSlow mixed Tier-A/Tier-B selection mismatch");
+              "UInt128::DivideSlow scoped/immediate localloc selection mismatch");
 
         // Pure non-Tier-A controls: FormatDecimal (0x06001ae8) and Array::CreateInstance (0x06000273) stay inactive.
         for (const Index neg_tok : {0x06001ae8u, 0x06000273u}) {

@@ -1285,6 +1285,106 @@ bool ManagedAddress::contains_reference() const {
     return borrow != borrows.end() && borrow->offset < end;
 }
 
+bool ManagedAddress::contains_function() const {
+    if (image_.data) return false;
+    validate();
+    if (!size_) {
+        return false;
+    }
+    if (heap_) {
+        if (heap_->zero_padded_) {
+            return false;
+        }
+        return values_->heap_.contains_function(owner(), offset_, size_);
+    }
+    const auto first = offset_ - offset_ % word;
+    const auto end = offset_ + size_;
+    const auto& fns = layout_->function_offsets();
+    const auto fn = std::lower_bound(fns.begin(), fns.end(), first);
+    return fn != fns.end() && *fn < end;
+}
+
+bool ManagedAddress::is_exact_function_slot() const {
+    if (image_.data || null_) return false;
+    validate();
+    if (size_ != word) {
+        return false;
+    }
+    if (heap_) {
+        return !heap_->zero_padded_ && values_->heap_.function_slot(owner(), offset_);
+    }
+    if (offset_ % word != 0) {
+        return false;
+    }
+    const auto& fns = layout_->function_offsets();
+    return std::binary_search(fns.begin(), fns.end(), offset_);
+}
+
+bool ManagedAddress::complete_function_slots() const {
+    if (image_.data) return true;
+    validate();
+    if (!size_) {
+        return true;
+    }
+    if (heap_) {
+        return heap_->zero_padded_ ||
+               values_->heap_.complete_function_slots(owner(), offset_, size_);
+    }
+    const auto& fns = layout_->function_offsets();
+    if (fns.empty()) {
+        return true;
+    }
+    const auto straddles = [&](std::uint32_t pos) {
+        const auto it = std::lower_bound(fns.begin(), fns.end(), pos);
+        return it != fns.begin() && (*(it - 1) + word > pos);
+    };
+    return !straddles(offset_) && !straddles(offset_ + size_);
+}
+
+bool ManagedAddress::same_typed_function_elements(const ManagedAddress& source,
+                                                  std::uint32_t count) const {
+    validate();
+    source.validate();
+    if (!heap_ || !source.heap_ || heap_->zero_padded_ || source.heap_->zero_padded_) {
+        return false;
+    }
+    const auto dst_owner = owner();
+    const auto src_owner = source.owner();
+    const auto& dst_type = values_->heap_.type(dst_owner);
+    const auto& src_type = values_->heap_.type(src_owner);
+    if (dst_type.shape != gc::HeapShape::Array || !dst_type.type_id) {
+        return false;
+    }
+    const auto stride = dst_type.layout.size_bytes();
+    const auto prefix = gc::PreciseHeap::array_prefix(dst_type.layout);
+    if (!stride || offset_ < prefix) {
+        return false;
+    }
+    if (src_type.shape == gc::HeapShape::Box) {
+        // Exact same-element-type Box -> aligned Array element unbox (CopyImplUnBoxEachElement).
+        // LayoutTable interns one distinct ManagedLayout per closed TypeId, so pointer identity
+        // proves exact nominal element-type equality without coupling VM values to InstantiationTable.
+        if (!src_type.type_id || &dst_type.layout != &src_type.layout ||
+            source.offset_ != 0u || count != stride ||
+            ((offset_ - prefix) % stride) != 0u) {
+            return false;
+        }
+        return count <= size_ && count <= source.size_ &&
+               slice(0, count).complete_function_slots() &&
+               source.slice(0, count).complete_function_slots();
+    }
+    if (src_type.shape != gc::HeapShape::Array || dst_type.type_id != src_type.type_id ||
+        source.offset_ < prefix) {
+        return false;
+    }
+    if ((offset_ - prefix) % stride != (source.offset_ - prefix) % stride) {
+        return false;
+    }
+    return count <= size_ && count <= source.size_ &&
+           slice(0, count).complete_function_slots() &&
+           source.slice(0, count).complete_function_slots();
+}
+
 std::uint32_t ManagedAddress::alignment_bits() const {
     // position() validates the borrow before projecting its low bits.
     return static_cast<std::uint32_t>(position() & 63u);

@@ -11,15 +11,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import product  # noqa: E402
 
 
+def resolve_members_sha256(report, stage, override=None):
+    pinned = product.INVENTORIES.get(stage)
+    reported = report.get("members_sha256")
+    if reported is not None:
+        reported = str(reported).lower()
+    if override is not None:
+        expected = override.lower()
+        if reported is not None:
+            product.check(reported == expected, "members digest disagrees with product report")
+        if pinned is not None:
+            product.check(expected == pinned, f"members digest disagrees with pinned {stage} inventory")
+        return expected
+    if reported:
+        if pinned is not None:
+            product.check(reported == pinned, f"report members digest disagrees with pinned {stage} inventory")
+        return reported
+    product.check(pinned, f"missing members digest for {stage}")
+    return pinned
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "zip", "report", "out"):
         parser.add_argument("--" + name, type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--members-sha256")
     args = parser.parse_args()
     report = json.loads((args.report / "product.json").read_bytes())
     stage = report["stage"]
-    files = product.package(args.zip.read_bytes(), stage, args.sha256, product.INVENTORIES[stage], args.root)
+    members = resolve_members_sha256(report, stage, args.members_sha256)
+    files = product.package(args.zip.read_bytes(), stage, args.sha256, members, args.root)
     product.check(report["zip_sha256"] == args.sha256.lower(), "foreign report")
     details = (args.report / "symbols.json").read_bytes()
     product.check(product.sha(details) == report["evidence"]["symbols.json"], "wrong symbol record")

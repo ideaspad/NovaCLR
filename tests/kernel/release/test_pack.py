@@ -1,6 +1,7 @@
 """Exercise the SDK checker using a genuine, locally created archive.
 
-python -B tests/kernel/release/test_pack.py --stage R8 --zip FILE.zip --sha256 HEX
+python -B tests/kernel/release/test_pack.py --stage R9 --zip FILE.zip --sha256 HEX
+python -B -m unittest tests/kernel/release/test_pack.py -v
 """
 import argparse
 import io
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -168,6 +170,38 @@ class PackageTests(unittest.TestCase):
         for script in (b"sdk/verify_consumer.ps1", b"host_values/reference.ps1", b"host_values/run.ps1"):
             self.assertIn(script, self.files["README.md"])
 
+    def test_r9_fixtures(self):
+        if int(self.stage[1:]) < 9:
+            return
+        self.require_sources("docs/adr/0032-finalization.md", "docs/contracts/ABI.md",
+                             "docs/contracts/error-codes.md",
+                             "tests/kernel/compat/r8_consumer.c", "tests/kernel/compat/r9_consumer.c",
+                             "tests/kernel/profile/consumer.c",
+                             "tests/kernel/runtime/CwtLifetimeCases.cs",
+                             "tests/kernel/runtime/verify_cwt_lifetime.ps1",
+                             "tests/kernel/static/borrows_mixed.cpp",
+                             "tests/kernel/static/verify_borrows.ps1",
+                             "tests/kernel/targets/profile_unsupported.c",
+                             "tests/kernel/targets/verify_profile_wasm.py",
+                             "tests/kernel/targets/values_unsupported.c",
+                             "tests/kernel/targets/verify_values_wasm.py",
+                             "tests/kernel/targets/verify_wasm_ctests.py",
+                             "tests/kernel/cost/matrix.py",
+                             "tests/kernel/cost/matrix_x64_aot.cpp",
+                             "tests/kernel/cost/matrix_x64_r9.c",
+                             "tests/kernel/cost/matrix_wasm.c",
+                             "tests/kernel/cost/matrix_wasm_static.cpp",
+                             "tests/kernel/cost/matrix_wasm_runner.cjs",
+                             "tests/kernel/cost/test_matrix.py",
+                             "tests/kernel/release/wasm_consumer.c",
+                             "tests/kernel/release/wasm_consumer.js")
+        for fragment in (b"NCR_ApiR9::seal_profile", b"profile/consumer.c",
+                         b"verify_profile_wasm.py", b"verify_values_wasm.py",
+                         b"verify_wasm_ctests.py", b"verify_borrows.ps1",
+                         b"verify_cwt_lifetime.ps1", b"compat/relink.py",
+                         b"cost/matrix.py", b"wasm_consumer.{c,js}"):
+            self.assertIn(fragment, self.files["README.md"])
+
     def test_r7_debug_contract(self):
         if int(self.stage[1:]) < 7:
             return
@@ -252,6 +286,183 @@ class PackageTests(unittest.TestCase):
                 pack.extract(self.files, root)
             self.assertEqual(archive.read_bytes(), b"existing")
             self.assertEqual(list(root.iterdir()), [archive])
+
+
+def _synthetic_package(stage, aot_tool=True):
+    """Build a deterministic in-memory archive matching pack.names(stage, aot_tool)."""
+    files = {"README.md": pack.instructions(stage, aot_tool)}
+    sources = pack.source_names(aot_tool, stage)
+    for source in sources:
+        files["sources/" + source] = b"synthetic-source:" + source.encode("ascii")
+    # Reuse real public header and config/notice bytes for realistic checks.
+    for real in ("include/novaclr/api.h", "cmake/NovaCLRConfig.cmake", "LICENSE",
+                 "THIRD_PARTY_NOTICES.txt", "tests/kernel/consumer/CMakeLists.txt",
+                 "tests/kernel/consumer/main.c"):
+        if real in sources:
+            files["sources/" + real] = (pack.ROOT / real).read_bytes()
+    for path, source in pack.COPIES.items():
+        files[path] = files["sources/" + source]
+    pe_stub = bytearray(128)
+    pe_stub[0:2] = b"MZ"
+    pe_stub[60:64] = (64).to_bytes(4, "little")
+    pe_stub[64:70] = b"PE\0\0\x64\x86"
+    targets_cmake = (
+        b'set_target_properties(NovaCLR::novaclr PROPERTIES ' + pack.DEBUG_TARGET + b')\n'
+    )
+    for cfg, crt in pack.CRT.items():
+        lib = b"!<arch>\n/DEFAULTLIB:RuntimeLibrary=" + crt + b"\n"
+        if cfg == "Debug":
+            lib += b"_ITERATOR_DEBUG_LEVEL=0\n"
+        files[f"{cfg}/include/novaclr/api.h"] = files["sources/include/novaclr/api.h"]
+        files[f"{cfg}/lib/novaclr.lib"] = lib
+        files[f"{cfg}/{pack.PACKAGE}/NovaCLRConfig.cmake"] = files["sources/cmake/NovaCLRConfig.cmake"]
+        files[f"{cfg}/{pack.PACKAGE}/NovaCLRTargets.cmake"] = targets_cmake
+        files[f"{cfg}/{pack.PACKAGE}/NovaCLRTargets-{cfg.lower()}.cmake"] = (
+            f'IMPORTED_LOCATION_{cfg.upper()} "${{_IMPORT_PREFIX}}/lib/novaclr.lib"\n'
+        ).encode("ascii")
+        if aot_tool:
+            files[f"{cfg}/{pack.TOOL}"] = bytes(pe_stub)
+            for priv in pack.PRIVATE:
+                files[f"{cfg}/{priv}"] = files[f"sources/src/aot/{Path(priv).name}"]
+    files[f"{stage}-{pack.FULL}"] = pack.manifest(files, "sources/")
+    files[pack.FULL] = pack.manifest(files)
+    return files
+
+
+class R9StageUnitTests(unittest.TestCase):
+    def test_r8_unchanged_and_r9_superset(self):
+        r8 = pack.source_names(aot_tool=True, stage="R8")
+        r9 = pack.source_names(aot_tool=True, stage="R9")
+        self.assertTrue(r8 < r9)
+        expected_r9_only = {
+            "docs/adr/0032-finalization.md",
+            "docs/contracts/ABI.md",
+            "docs/contracts/error-codes.md",
+            "tests/kernel/compat/r8_consumer.c",
+            "tests/kernel/compat/r9_consumer.c",
+            "tests/kernel/profile/consumer.c",
+            "tests/kernel/runtime/CwtLifetimeCases.cs",
+            "tests/kernel/runtime/verify_cwt_lifetime.ps1",
+            "tests/kernel/static/borrows_mixed.cpp",
+            "tests/kernel/static/verify_borrows.ps1",
+            "tests/kernel/targets/profile_unsupported.c",
+            "tests/kernel/targets/verify_profile_wasm.py",
+            "tests/kernel/targets/values_unsupported.c",
+            "tests/kernel/targets/verify_values_wasm.py",
+            "tests/kernel/targets/verify_wasm_ctests.py",
+            "tests/kernel/cost/matrix.py",
+            "tests/kernel/cost/matrix_x64_aot.cpp",
+            "tests/kernel/cost/matrix_x64_r9.c",
+            "tests/kernel/cost/matrix_wasm.c",
+            "tests/kernel/cost/matrix_wasm_static.cpp",
+            "tests/kernel/cost/matrix_wasm_runner.cjs",
+            "tests/kernel/cost/test_matrix.py",
+            "tests/kernel/release/wasm_consumer.c",
+            "tests/kernel/release/wasm_consumer.js",
+        }
+        for path in expected_r9_only:
+            self.assertNotIn(path, r8, f"R8 layout must stay unchanged: {path}")
+            self.assertIn(path, r9, f"R9 layout missing required source: {path}")
+        self.assertEqual(r9 - r8, expected_r9_only)
+        self.assertFalse(any(p.startswith("tests/kernel/surface/") for p in r9),
+                         "tests/kernel/surface/ must stay repo-only")
+        for path in r9:
+            self.assertTrue((pack.ROOT / path).is_file(), f"Missing R9 source on disk: {path}")
+
+    def test_r9_roundtrip_and_negative_controls(self):
+        r9_files = _synthetic_package("R9", aot_tool=True)
+        r9_raw = pack.encode(r9_files)
+        r9_sha = pack.digest(r9_raw)
+        verified = pack.verify(r9_raw, "R9", r9_sha)
+        self.assertEqual(set(verified), set(r9_files))
+        self.assertIn(b"NCR_ApiR9::seal_profile", verified["README.md"])
+        self.assertIn(b"cost/matrix.py", verified["README.md"])
+        self.assertIn(b"wasm_consumer.{c,js}", verified["README.md"])
+        self.assertNotIn(b"NCR_ApiR9::seal_profile", pack.instructions("R8", True))
+
+        # Cross-stage rejection: R9 archive must fail R8 verify and vice versa.
+        with self.assertRaisesRegex(ValueError, "ZIP inventory"):
+            pack.verify(r9_raw, "R8", r9_sha)
+        r8_raw = pack.encode(_synthetic_package("R8", aot_tool=True))
+        with self.assertRaisesRegex(ValueError, "ZIP inventory"):
+            pack.verify(r8_raw, "R9", pack.digest(r8_raw))
+
+        # Dropping any Wave 8/10/11 standalone fixture must fail R9 validation.
+        for path in ("tests/kernel/profile/consumer.c", "tests/kernel/compat/r9_consumer.c",
+                     "tests/kernel/targets/verify_profile_wasm.py",
+                     "tests/kernel/targets/values_unsupported.c",
+                     "tests/kernel/targets/verify_values_wasm.py",
+                     "tests/kernel/targets/verify_wasm_ctests.py",
+                     "tests/kernel/runtime/verify_cwt_lifetime.ps1",
+                     "tests/kernel/static/verify_borrows.ps1",
+                     "tests/kernel/cost/matrix.py",
+                     "tests/kernel/cost/matrix_x64_aot.cpp",
+                     "tests/kernel/cost/matrix_x64_r9.c",
+                     "tests/kernel/cost/matrix_wasm.c",
+                     "tests/kernel/cost/matrix_wasm_static.cpp",
+                     "tests/kernel/cost/matrix_wasm_runner.cjs",
+                     "tests/kernel/cost/test_matrix.py",
+                     "tests/kernel/release/wasm_consumer.c",
+                     "tests/kernel/release/wasm_consumer.js"):
+            with self.subTest(missing=path):
+                damaged = r9_files.copy()
+                del damaged["sources/" + path]
+                damaged[f"R9-{pack.FULL}"] = pack.manifest(damaged, "sources/")
+                damaged[pack.FULL] = pack.manifest(damaged)
+                with self.assertRaisesRegex(ValueError, "package inventory"):
+                    pack.validate(damaged, "R9")
+
+    def test_rules_driven_wave11_pickup_and_surface_excluded(self):
+        # Once rules.py registers Wave 11 production units and FRAMEWORK_TESTS,
+        # pack.source_names() automatically includes them while keeping surface/ repo-only.
+        with mock.patch.dict(
+            pack.rules.UNITS,
+            {"src/prepare/stack_struct_view.cpp": {"src/prepare/stack_struct_view.h"}},
+        ), mock.patch.dict(
+            pack.rules.FRAMEWORK_TESTS,
+            {
+                "stack_struct_view": "bcl/stack_struct_view_test.cpp",
+                "array_assign_cast": "bcl/array_assign_cast_test.cpp",
+                "identity_volatile": "bcl/identity_volatile_test.cpp",
+            },
+        ):
+            r9 = pack.source_names(aot_tool=True, stage="R9")
+            for path in (
+                "src/prepare/stack_struct_view.h",
+                "src/prepare/stack_struct_view.cpp",
+                "tests/kernel/bcl/stack_struct_view_test.cpp",
+                "tests/kernel/bcl/array_assign_cast_test.cpp",
+                "tests/kernel/bcl/identity_volatile_test.cpp",
+            ):
+                self.assertIn(path, r9)
+                self.assertTrue((pack.ROOT / path).is_file(), f"Missing Wave 11 file on disk: {path}")
+            self.assertFalse(any(p.startswith("tests/kernel/surface/") for p in r9))
+
+    def test_rules_extras_overlap_deduplicated(self):
+        # frame_borrow_test.cpp & arg_iterator_test.cpp live in R8_EXTRAS["typed"] and may also
+        # be registered in rules.TESTS / rules.FRAMEWORK_TESTS; pack must deduplicate cleanly.
+        with mock.patch.dict(pack.rules.TESTS, {"frame_borrow": "typed/frame_borrow_test.cpp"}), \
+             mock.patch.dict(pack.rules.FRAMEWORK_TESTS, {"arg_iterator": "typed/arg_iterator_test.cpp"}):
+            for stage in ("R8", "R9"):
+                with self.subTest(stage=stage):
+                    expected = pack.names(stage, aot_tool=True)
+                    self.assertEqual(len(expected), len({p.casefold() for p in expected}))
+                    self.assertIn("sources/tests/kernel/typed/frame_borrow_test.cpp", expected)
+                    self.assertIn("sources/tests/kernel/typed/arg_iterator_test.cpp", expected)
+                    raw = pack.encode(_synthetic_package(stage, aot_tool=True))
+                    with ZipFile(io.BytesIO(raw)) as archive:
+                        listed = archive.namelist()
+                        self.assertEqual(len(listed), len(set(listed)))
+                        self.assertEqual(set(listed), expected)
+                    pack.verify(raw, stage, pack.digest(raw))
+
+    def test_historic_stages_preserved(self):
+        with self.assertRaisesRegex(ValueError, "R8 or R9"):
+            pack.collect("R7", {})
+        with self.assertRaisesRegex(ValueError, "historical ZIP inventory"):
+            pack.names("R7", ("README.md",))
+        with self.assertRaisesRegex(ValueError, "R8 or R9"):
+            pack.collect("R10", {})
 
 
 if __name__ == "__main__":

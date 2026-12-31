@@ -46,6 +46,10 @@ public:
     // For verified alignment probes only. Never export the underlying address.
     std::uint32_t alignment_bits() const;
     bool contains_reference() const;  // Includes partial and stack byref fields.
+    bool contains_function() const;   // Includes any overlapping 0x1b function pointer slot.
+    bool is_exact_function_slot() const;
+    bool complete_function_slots() const;
+    bool same_typed_function_elements(const ManagedAddress& source, std::uint32_t count) const;
     // Validates the original permission even for a zero-length operation.
     void check_block_permission(bool writing) const;
     // Validate a complete localloc for a bounded output operation. The

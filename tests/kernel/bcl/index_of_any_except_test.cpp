@@ -425,9 +425,9 @@ void test_corelib_plans_and_tamper(types::InstantiationTable& table, const Memor
     verify_ro_tamper(ioae_char_plan, ioae_char_id, t_i4);
     verify_ro_tamper(sw_byte_plan, sw_byte_id, t_i4);
 
-    // 6. Non-bitwise direct-load path (double IEEE-754 equality) plans cleanly without any
-    //    Service::ReadonlyBytes bitwise-punning sites; unspecialized 4B 2-value fallback,
-    //    string, and char 2-span ProbabilisticMap stay fail-closed.
+    // 6. Non-bitwise direct-load path (double IEEE-754 equality) and 4B 2-value
+    //    read-only ByRef consumer path plan cleanly without Service::ReadonlyBytes
+    //    bitwise-punning sites; string and char 2-span ProbabilisticMap stay fail-closed.
     {
         const auto mid = table.instantiate_method(tok.owner, tok.ioae_1, {table.primitive(0x0d)});  // double
         const auto plan = prepare::plan_managed(table, mid);
@@ -445,10 +445,15 @@ void test_corelib_plans_and_tamper(types::InstantiationTable& table, const Memor
         }
         check(saw_root, "missing root method in non-bitwise double IndexOfAnyExcept plan");
     }
-    rejects([&] {
+    {
         const auto m = table.instantiate_method(tok.owner, tok.ioae_2, {t_i4});
-        (void)prepare::plan_managed(table, m);
-    });
+        const auto plan = prepare::plan_managed(table, m);
+        check_obligations(table, plan);
+        for (const auto& pm : plan.methods) {
+            const auto encoded = interp::encode(pm.checked);
+            interp::verify_encoding(pm.checked, encoded);
+        }
+    }
     rejects([&] {
         const auto m = table.instantiate_method(tok.owner, tok.ioae_1, {table.primitive(0x0e)});  // string
         (void)prepare::plan_managed(table, m);
@@ -567,7 +572,7 @@ void run_user_suite(const types::BindingScope& scope) {
         }
     }
 
-    for (const auto* neg : {"NegInt32TwoValIndexOfAnyExcept", "NegStringIndexOfAnyExcept",
+    for (const auto* neg : {"NegStringIndexOfAnyExcept",
                             "NegCharSpanIndexOfAnyExcept", "NegUserStructIndexOfAnyExcept",
                             "NegSearchValuesCreateChar"}) {
         const auto token = resolve(neg);

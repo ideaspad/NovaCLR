@@ -57,12 +57,69 @@ void verify_heap() {
     const gc::HeapType cells{gc::HeapShape::Array, cell};
     const gc::HeapType nodes{gc::HeapShape::Object, node};
     const gc::HeapType foreign{gc::HeapShape::Array, other};
-    const gc::HeapType misaligned{gc::HeapShape::Array, wide};
-    gc::PreciseHeap heap(4096, 16);
+    const gc::HeapType longs{gc::HeapShape::Array, wide};
+    auto wide_cell = ManagedLayout::explicit_value(target, {&wide, &ref}, {0, 8}, 0, 16);
+    CHECK(wide_cell.size_bytes() == 16 && wide_cell.alignment_bytes() == 8);
+    CHECK(wide_cell.reference_offsets() == std::vector<std::uint32_t>({8}));
+    const gc::HeapType wide_cells{gc::HeapShape::Array, wide_cell};
+    gc::PreciseHeap heap(8192, 32);
     reject(Error::Unsupported, [&] { heap.allocate(foreign, 1); });
-    // The current B+3P array base is 12 bytes, insufficient for 8-byte alignment.
-    reject(Error::Unsupported, [&] { heap.allocate(misaligned, 1); });
     CHECK(!heap.live_objects() && !heap.live_bytes());
+
+    // 8-byte-aligned arrays on Wasm32 place element 0 at D + 8 (B + 16) with
+    // an immutable 4-byte zero alignment pad at D + [4..7].
+    CHECK(gc::PreciseHeap::array_prefix(cell) == 4);
+    CHECK(gc::PreciseHeap::array_prefix(wide) == 8);
+    CHECK(gc::PreciseHeap::array_prefix(wide_cell) == 8);
+    const auto wide_array = heap.allocate(longs, 3);
+    CHECK(heap.length(wide_array) == 3 && heap.data(wide_array).size == 8 + 24);
+    CHECK(reinterpret_cast<std::uintptr_t>(heap.data(wide_array).data + 8) % 8 == 0);
+    auto wide_elems = ManagedAccess::elements(heap, wide_array, 0, 3);
+    CHECK(wide_elems.offset_bytes() == 8 && wide_elems.size_bytes() == 24);
+    // Reject mutations to both length [0..3] and alignment padding [4..7].
+    const std::uint32_t nonzero = 1;
+    reject(Error::BadArgument, [&] { heap.write_bytes(wide_array, 0, &nonzero, 4); });
+    reject(Error::BadArgument, [&] { heap.write_bytes(wide_array, 4, &nonzero, 4); });
+    wide_elems.slice(0, 8).store_bits(UINT64_C(0x1122334455667788));
+    wide_elems.slice(16, 8).store_bits(UINT64_C(0xfedcba9876543210));
+    CHECK(wide_elems.slice(0, 8).load_bits() == UINT64_C(0x1122334455667788));
+    CHECK(wide_elems.slice(16, 8).load_bits() == UINT64_C(0xfedcba9876543210));
+    const auto wide_clone = heap.allocate(longs, 3);
+    auto wide_src = ManagedAccess::clone_array(heap, wide_array, wide_clone, true);
+    auto wide_dst = ManagedAccess::clone_array(heap, wide_array, wide_clone, false);
+    CHECK(wide_src.size_bytes() == 32 && wide_dst.size_bytes() == 32);
+    reject(Error::Unsupported, [&] { wide_dst.slice(0, 4).store_bits(4); });
+    reject(Error::Unsupported, [&] { wide_dst.slice(4, 4).store_bits(1); });
+    wide_dst.copy_from(wide_src);
+    auto clone_elems = ManagedAccess::elements(heap, wide_clone, 0, 3);
+    CHECK(clone_elems.slice(0, 8).load_bits() == UINT64_C(0x1122334455667788));
+    CHECK(clone_elems.slice(16, 8).load_bits() == UINT64_C(0xfedcba9876543210));
+    // Verify 8-byte-aligned struct arrays with managed references under full & incremental GC.
+    const auto pair_array = heap.allocate(wide_cells, 2);
+    CHECK(heap.data(pair_array).size == 8 + 32);
+    CHECK(!heap.reference_slot(pair_array, 0) && !heap.reference_slot(pair_array, 4));
+    CHECK(!heap.reference_slot(pair_array, 8) && heap.reference_slot(pair_array, 16));
+    CHECK(!heap.reference_slot(pair_array, 24) && heap.reference_slot(pair_array, 32));
+    auto p0 = ManagedAccess::elements(heap, pair_array, 0, 1);
+    auto p1 = ManagedAccess::elements(heap, pair_array, 1, 1);
+    CHECK(p0.offset_bytes() == 8 && p1.offset_bytes() == 24);
+    const auto kept = heap.allocate(nodes);
+    const auto dropped = heap.allocate(nodes);
+    ManagedAccess::payload(heap, kept).store_bits(91);
+    p0.slice(0, 8).store_bits(dropped.address);
+    p0.slice(8, 4).store_reference(kept);
+    p1.slice(8, 4).store_reference(dropped);
+    // Incremental GC + interior owner root + write barrier on 8B-aligned array.
+    heap.prepare_incremental(4096);
+    const auto pair_root = p1.owner();
+    heap.begin_incremental(&pair_root, 1);
+    p1.slice(8, 4).store_reference(kept);
+    while (!heap.mark_slice(1)) {}
+    const auto inc = heap.finish_incremental(&pair_root, 1);
+    CHECK(!inc.fell_back && inc.objects_marked == 2 && !heap.alive(dropped) && heap.alive(kept));
+    CHECK(p0.slice(8, 4).load_reference() == kept && p1.slice(8, 4).load_reference() == kept);
+    CHECK(ManagedAccess::payload(heap, p1.slice(8, 4).load_reference()).load_bits() == 91);
+    CHECK(heap.collect(nullptr, 0).objects_freed == 2 && !heap.live_objects() && !heap.live_bytes());
 
     const auto array = heap.allocate(cells, 2);
     auto second = ManagedAccess::elements(heap, array, 1, 1);

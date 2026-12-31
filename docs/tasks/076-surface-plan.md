@@ -1,12 +1,12 @@
 # Wave 7 实施计划 · 默认 R5 决策与 R8 首拒复核
 
-[任务状态](TASKS.md) · [追踪矩阵](TRACEABILITY.md) · [final10 证据](../evidence/kernel-r5.md) · [ADR-0032 评审材料](../evidence/adr-0032-decision.md) · [验收目录](../development/acceptance.md)
+[任务状态](TASKS.md) · [追踪矩阵](TRACEABILITY.md) · [final15b 最新证据](../evidence/kernel-r5.md) · [ADR-0032 评审材料](../evidence/adr-0032-decision.md) · [验收目录](../development/acceptance.md)
 
 ## 目标与边界
 
 **先交付两份可裁决的结果。** R5 由 TASK-080、079 整理默认宿主的生命周期授权问题，交项目负责人评审。同期由 TASK-076 复现 R8 的三组首拒，先定位 BitCast 闭合实参，再分别处理数组取值和只读接收者。TASK-077、078、079 按调用义务、借用证明和服务边界承接通用实现。沿用现有编号，阶段顺序仍以[任务表](TASKS.md)为准。
 
-- 默认配置保持 [ADR-0032](../adr/0032-finalization.md) 的 Proposed 边界。内部实验、平台资源、公开宿主和静态包分开判定。继续使用原版 .NET 10.0.14 IL、既有 C ABI 和独立参照进程。
+- 默认 R0 至 R8 宿主保持既有封闭边界（[ADR-0032](../adr/0032-finalization.md) 在本计划实施 `final10` 时处于 `Proposed`，已于 2026-12-31 采纳 Option C 并在 `final11`..`final15b` 仅通过版本化 R9 `seal_profile` 显式开放，默认 R0..R8 宿主零放行蔓延）。内部实验、平台资源、公开宿主和静态包分开判定。继续使用原版 .NET 10.0.14 IL、既有 C ABI 和独立参照进程。
 - 首个实现目标是使能证明合法的调用沿原方法体执行。首拒移到下游、保留有依据的拒绝、结果一致、目标实际进入分别计数。116 次是排查范围，不能预报新增 116 次成功。
 - 不按样例名、方法名、令牌或固定输入放行。令牌只定位当前映像。服务资格按 [ADR-0008](../adr/0008-bcl-il.md)、[ADR-0031](../adr/0031-runtime-boundaries.md) 和[原版路径审计](054-bcl-audit.md)核对完整身份、签名、布局及调用位置。无新增平台、默认开关、发布或任务结案安排。
 
@@ -32,7 +32,7 @@
 
 三组均为映像索引 1、`NCR_STAGE_PREPARE`、零步、零效果、无结果。偏移 `0xffffffff` 表示未提供位置。入口按包装声明归类，内部类型必须另取证。
 
-**2026-12-31 Wave 7 实施结案实测（final10）**　在同源双配置冻结基线 `final10`（`source-{Debug,Release}.json` 368 文件 `bd83f924a42502092349a60af5c5a1d58ec0be84ca98bd1d308267fe1b2973d3`，109/109 D+R CTest，107 生产单元，105 x64 / 103 Wasm32 对象且公开 C ABI 仅 `ncr_query`，见 [final10 同源证据](../evidence/kernel-r5.md)）上完成全部五步交付：**A/B/C 三组 116 / 116 目标 `surface` 首拒 100% 清零**（0 残留、0 回退、0 `DIFFER`、0 溢出、Release == Debug 逐字节一致），同步交付经独立审计的 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md)（[ADR-0032](../adr/0032-finalization.md) 保持 `Proposed` 且逐字节冻结）。
+**2026-12-31 Wave 7 实施结案实测（final10，历史归档对照）**　在同源双配置冻结基线 `final10`（`source-{Debug,Release}.json` 368 文件 `bd83f924a42502092349a60af5c5a1d58ec0be84ca98bd1d308267fe1b2973d3`，109/109 D+R CTest，107 生产单元，105 x64 / 103 Wasm32 对象且公开 C ABI 仅 `ncr_query`，见 [同源证据](../evidence/kernel-r5.md)）上完成全部五步交付：**A/B/C 三组 116 / 116 目标 `surface` 首拒 100% 清零**（0 残留、0 回退、0 `DIFFER`、0 溢出、Release == Debug 逐字节一致），同步交付经独立审计的 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md)（当时 [ADR-0032](../adr/0032-finalization.md) 保持 `Proposed` 且逐字节冻结）。
 
 | `final10` 每配置统计 | 调用 | MATCH | 拒绝 | 首拒 `060039E8` | 其他首拒 | `direct_all_match` 声明 | 相对 `final9` 迁移（逐行对照） |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -41,7 +41,7 @@
 | 合并 | 5,322 | 3,438 | 1,884 | 1,494（79.3%） | 390 | 1,122 | `match_stable = 3,438`、`new_match = 0`、**`still_rejected_moved = 116`**、`same_rejection = 1,768`、`regression = 0`、`differ = 0`、`spillover = 0`、`direct_il_lost = 0` |
 
 - **验收行 A / B / C 独立实测（正例直接 `MATCH` + 全部强制反例保留）：** A 组未放宽 `src/bcl/net10/bit_cast.h`，通过闭合类型死分支裁剪清除全部 100 次首拒，扩展 `bit_cast_identity_test.cpp`，`w7_bitcast_probe` 584/584 位级一致（`-0.0`/qNaN/sNaN）、`w7_branch_audit` 142+96+64、三目标 `{8,8}`/`{4,8}`/`{4,4}` 矩阵与 `w7_bitcast` 80/80 全部通过；B 组落地 `ArrayGetValueQuery` + `BoxArrayElement` 与范围守卫补强，新增 `kernel.array_get_value`，`w7_group_b` 4 组合 `ref_0266` 128 -> 0 且直接 `MATCH` 176/176（含值复制隔离、引用身份/`null`、`Nullable<T>` 零分配、OOM 与压力 GC）；C 组落地 `ConstrainedReadonly` 三层证明，`w7_group_c` 含控制流重排等价程序集与 `0600A2CB` `Array.IndexOf<double/float>` 直接 `MATCH` 280/280、`0600A28C_IL0039` 176 -> 0、12 类对抗负控 96/96 全拒。
-- **默认宿主与证据分层：** `installed.py` 188/232、TEST-050 1,042/1,436（`C# 1–13: 628/628 100%`）、Wasm32 7/7、R6/R7/R8 与 TASK-080 20/20 + 纯 C11 12/12 负控零回退；独立只读复核者在新目录完成纯 C11（`0` 私有头）68/68 正反例双配复跑（136/136，D == R `host.log` 逐字节一致），明确区分**作者自检**、**隔离复跑**与尚待第三方签署的**独立接手**。TASK-071 与 TASK-076 至 TASK-080 保持 ACTIVE，待负责人基于 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md) 裁决。
+- **默认宿主与后续演进（`final11` -> `final13` -> `final14` -> `final15b`）：** `final10` 交付后，项目负责人已基于 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md) 正式批准采纳 [ADR-0032](../adr/0032-finalization.md) Option C（Wave 8 `final11` 经本地基线提交 `8685876` 落地 R9 `seal_profile` Phase C1/C2 并以真实 Win32 ETW 闭合 `TEST-080.4`，同时保持 R0..R8 默认宿主零放行蔓延）。在最新 Wave 12 同源基线 **`final15b`**（`source-{Release,Debug}.json` 395 文件 `7ef19324...`，256/256 CTest，Wasm32 11/11 含 46/46 核心 CTest，4/4 Wave 12 独立复审 `SOUND`、Wave 10–12 累计 56/56 审计发现全闭合，见 [final15b 证据](../evidence/kernel-r5.md)）上，默认 R0..R8 `surface` 两批稳守 **`3,450 / 5,322 MATCH` / `1,126` `direct_all_match`**（非 ADR `250`），三批含 `--core`（3,046 声明 / 8,170 调用）跃升至 **`4,348 / 8,170 MATCH`（较 `final14` `+160`，较 `final13` `+226`）**、**`1,480` `direct_all_match`（`+67` / `+92`）**（`W12-2 +74r/37d`、`W12-1 +64r/32d`、`W12-3 +18r/9d`、`W12-4 +4r/2d`；与 `final15` `8,170/8,170` 逐行一致；`code=7 == 0`、`stage9_faults == 0`、`0600058A` 稳守 `102`、`0` 回退 / `0` `DIFFER`），`installed.py` 188/232 与 TEST-050 1,042/1,436（`C# 1–13: 628/628 100%`）零回退。**剩余阻塞账本（`final15b` 三批 `3,822` 条拒绝）：** `2,722` 条（71.2%）为默认封闭的 ADR-0032 `060039E8`，其余 `1,100` 条非 ADR-0032 中所有主要 `>= 8c` 簇现已集中于 SIMD 向量内建（`0600562E`/`5095`/`5096`/`562D`/`5093`/`5094`/`507D`/`2DC8`/`146B` 等 417c+）、OS 环境变量 `0600058A`（102c）、ICU/NLS/P/Invoke 与裸指针修饰签名（`11000374` 76c、`110005CE`/`088D`/`05D0`/`088E`、`060038A8` 等）以及 `{ReadOnly,}Memory<T>::get_Span`/`AsSpan`/`StringBuilder::AppendSpanFormattable`/`PickPivotAndPartition` 等受多态借用或平台政策约束的深层边界，后续推进须另行裁决。明确区分**作者自检**、**隔离复跑**与尚待第三方签署的**独立接手**；TASK-071 与 TASK-076 至 TASK-080 保持 ACTIVE。
 
 ## 文件与契约
 

@@ -242,7 +242,9 @@ RuntimeTypeCacheIdentity CoreBootstrap::runtime_type_cache_identity(Instantiatio
         cache,
         require_field(instances, cache, "m_runtimeType", 0x12, 0x21, identity.runtime),
         require_field(instances, cache, "m_name", 0x0e, 1),
+        require_field(instances, cache, "m_fullName", 0x0e, 1),
         require_field(instances, cache, "m_toString", 0x0e, 1),
+        require_field(instances, cache, "m_namespace", 0x0e, 1),
         require_field(instances, cache, "m_isGlobal", 0x02, 0x21),
         require_field(instances, intptr, "Zero", 0x18, 0x36)
     };

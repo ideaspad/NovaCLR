@@ -175,6 +175,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
         "${PROJECT_SOURCE_DIR}/src/prepare/borrow_constructor.h"
         "${PROJECT_SOURCE_DIR}/src/prepare/local_alloc.h"
         "${PROJECT_SOURCE_DIR}/src/prepare/pinned_string.h"
+        "${PROJECT_SOURCE_DIR}/src/prepare/stack_struct_view.h"
         "${PROJECT_SOURCE_DIR}/src/prepare/plan_graph.h"
         "${PROJECT_SOURCE_DIR}/src/prepare/runtime_type.h"
         "${PROJECT_SOURCE_DIR}/src/prepare/scalar.h"
@@ -321,6 +322,7 @@ add_library(novaclr STATIC
     src/prepare/null_borrows.cpp
     src/prepare/local_alloc.cpp
     src/prepare/pinned_string.cpp
+    src/prepare/stack_struct_view.cpp
     src/prepare/runtime_type.cpp
     src/prepare/scalar.cpp
     src/runtime/call_driver.cpp
@@ -438,6 +440,8 @@ if(BUILD_TESTING)
     if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         kernel_test(atomic_bits vm/atomic_bits_test.cpp)
         kernel_test(atomic_gc vm/atomic_gc_test.cpp)
+        kernel_test(batch batch/batch_test.cpp)
+        target_sources(kernel_batch PRIVATE src/aot/verified_batch.cpp)
     endif()
     kernel_test(block vm/block_test.cpp)
     kernel_test(float_machine ir/float_machine_test.cpp)
@@ -464,10 +468,13 @@ if(BUILD_TESTING)
     kernel_test(write_summary il/write_summary_test.cpp)
     kernel_test(borrow ir/borrow_test.cpp)
     kernel_test(managed_verify ir/managed_verify_test.cpp)
+    kernel_test(fnptr_aot ir/fnptr_aot_test.cpp)
     kernel_test(transfer ir/transfer_test.cpp)
     kernel_test(facts il/facts_test.cpp)
+    kernel_test(float_facts il/float_facts_test.cpp)
     kernel_test(pressure gc/pressure_test.cpp)
     kernel_test(managed_move vm/managed_move_test.cpp)
+    kernel_test(frame_borrow typed/frame_borrow_test.cpp)
 
     kernel_test(gate threading/gate_test.cpp)
     kernel_test(gate_heap threading/gate_heap_test.cpp)
@@ -571,12 +578,21 @@ if(BUILD_TESTING)
         kernel_test(pinned_move bcl/pinned_move_test.cpp "${core}")
         kernel_test(pinned_string ir/pinned_string_test.cpp "${core}")
         kernel_test(local_alloc_plan ir/local_alloc_plan_test.cpp "${core}")
+        kernel_test(local_alloc_rva bcl/local_alloc_rva_test.cpp "${core}")
+        kernel_test(stack_struct_view bcl/stack_struct_view_test.cpp "${core}")
         kernel_test(dict_comparer bcl/dict_comparer_test.cpp "${core}")
+        kernel_test(runtime_type_namespace bcl/runtime_type_namespace_test.cpp "${core}")
+        kernel_test(runtime_type_queries bcl/runtime_type_queries_test.cpp "${core}")
         kernel_test(span_search bcl/span_search_test.cpp "${core}")
         kernel_test(index_of_any_except bcl/index_of_any_except_test.cpp "${core}")
+        kernel_test(readonly_span_search bcl/readonly_span_search_test.cpp "${core}")
         kernel_test(math_bitconverter bcl/math_bitconverter_test.cpp "${core}")
+        kernel_test(interlocked_generic bcl/interlocked_generic_test.cpp "${core}")
+        kernel_test(identity_volatile bcl/identity_volatile_test.cpp "${core}")
+        kernel_test(unsafe_address_ops bcl/unsafe_address_ops_test.cpp "${core}")
         kernel_test(bit_cast_identity bcl/bit_cast_identity_test.cpp "${core}")
         kernel_test(array_get_value bcl/array_get_value_test.cpp "${core}")
+        kernel_test(array_assign_cast bcl/array_assign_cast_test.cpp "${core}")
         kernel_test(lifetime_services bcl/lifetime_services_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(tracing_services bcl/tracing_services_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(finalizer_oracle runtime/finalizer_oracle_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
@@ -594,5 +610,6 @@ if(BUILD_TESTING)
         kernel_test(callback_controls host_values/callback_controls_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(borrow_stack_growth ir/borrow_stack_growth_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(finalizer_override vm/finalizer_override_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(arg_iterator typed/arg_iterator_test.cpp "${core}")
     endif()
 endif()

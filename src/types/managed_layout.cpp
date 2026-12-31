@@ -34,6 +34,7 @@ std::uint32_t align_payload(std::uint32_t position, std::uint32_t alignment) {
 
 struct Summary {
     std::uint32_t root_count = 0;
+    std::uint32_t function_count = 0;
     std::uint32_t max_alignment = 1;
     bool has_direct_fields = false;
 };
@@ -52,7 +53,11 @@ Summary check_fields(LayoutTarget target, const std::vector<const ManagedLayout*
         if (field->reference_offsets().size() > max_references - result.root_count) {
             throw Failure{Error::LimitExceeded, "Managed reference map exceeds limit"};
         }
+        if (field->function_offsets().size() > max_references - result.function_count) {
+            throw Failure{Error::LimitExceeded, "Managed function map exceeds limit"};
+        }
         result.root_count += static_cast<std::uint32_t>(field->reference_offsets().size());
+        result.function_count += static_cast<std::uint32_t>(field->function_offsets().size());
         result.max_alignment = std::max(result.max_alignment, field->alignment_bytes());
         result.has_direct_fields |= field->kind() != StorageKind::Value;
     }
@@ -151,9 +156,10 @@ bool intervals_cover(const std::vector<const ManagedLayout*>& fields,
 ManagedLayout::ManagedLayout(LayoutTarget target, StorageKind kind, LayoutRule rule,
                              std::uint32_t size_bytes, std::uint32_t alignment_bytes,
                              std::vector<std::uint32_t> fields, std::vector<std::uint32_t> references,
-                             bool fully_covered)
+                             std::vector<std::uint32_t> functions, bool fully_covered)
     : target_(target), kind_(kind), rule_(rule), size_bytes_(size_bytes), alignment_bytes_(alignment_bytes),
-      fields_(std::move(fields)), references_(std::move(references)), fully_covered_(fully_covered) {}
+      fields_(std::move(fields)), references_(std::move(references)), functions_(std::move(functions)),
+      fully_covered_(fully_covered) {}
 
 ManagedLayout ManagedLayout::primitive(LayoutTarget target, StorageKind kind) {
     check_target(target);
@@ -166,11 +172,17 @@ ManagedLayout ManagedLayout::primitive(LayoutTarget target, StorageKind kind) {
         case StorageKind::NativeInt: size = target.pointer_bytes; break;
         case StorageKind::Reference:
             return ManagedLayout(target, kind, LayoutRule::Sequential, target.pointer_bytes,
-                                 target.pointer_bytes, {}, {0}, true);
+                                 target.pointer_bytes, {}, {0}, {}, true);
         default: throw Failure{Error::BadArgument, "Expected a managed storage leaf"};
     }
     const std::uint32_t alignment = size == 8 ? target.align64_bytes : size;
-    return ManagedLayout(target, kind, LayoutRule::Sequential, size, alignment, {}, {}, true);
+    return ManagedLayout(target, kind, LayoutRule::Sequential, size, alignment, {}, {}, {}, true);
+}
+
+ManagedLayout ManagedLayout::function_pointer(LayoutTarget target) {
+    check_target(target);
+    return ManagedLayout(target, StorageKind::NativeInt, LayoutRule::Sequential,
+                         target.pointer_bytes, target.pointer_bytes, {}, {}, {0}, true);
 }
 
 ManagedLayout ManagedLayout::aggregate(LayoutTarget target, const std::vector<const ManagedLayout*>& fields,
@@ -211,10 +223,14 @@ ManagedLayout ManagedLayout::place(LayoutTarget target, const std::vector<const 
     std::uint32_t alignment = std::min(summary.max_alignment, packing);
     std::vector<std::uint32_t> offsets(fields.size(), UINT32_MAX);
     std::vector<std::uint32_t> references;
+    std::vector<std::uint32_t> functions;
     std::uint32_t end = 0;
     if (parent) {
         if (parent->references_.size() > max_references - summary.root_count) {
             throw Failure{Error::LimitExceeded, "Inherited reference map exceeds limit"};
+        }
+        if (parent->functions_.size() > max_references - summary.function_count) {
+            throw Failure{Error::LimitExceeded, "Inherited function map exceeds limit"};
         }
         // A 4/4 target alone cannot distinguish Windows x86 from the Unix
         // x86 ABI. An inherited direct I8 can begin at different offsets.
@@ -226,6 +242,8 @@ ManagedLayout ManagedLayout::place(LayoutTarget target, const std::vector<const 
         }
         references.reserve(parent->references_.size() + summary.root_count);
         references.insert(references.end(), parent->references_.begin(), parent->references_.end());
+        functions.reserve(parent->functions_.size() + summary.function_count);
+        functions.insert(functions.end(), parent->functions_.begin(), parent->functions_.end());
         end = parent->size_bytes_;
         if (rule == LayoutRule::Auto) {
             alignment = std::max(alignment, parent->alignment_bytes_);
@@ -238,6 +256,7 @@ ManagedLayout ManagedLayout::place(LayoutTarget target, const std::vector<const 
         }
     } else {
         references.reserve(summary.root_count);
+        functions.reserve(summary.function_count);
     }
 
     // A constant number of passes preserves declaration order within a group.
@@ -264,6 +283,19 @@ ManagedLayout ManagedLayout::place(LayoutTarget target, const std::vector<const 
                 }
                 references.push_back(root);
             }
+            for (const std::uint32_t relative : field.function_offsets()) {
+                const auto fn_off = offset + relative;
+                if (fn_off % target.pointer_bytes != 0 || fn_off + target.pointer_bytes > end) {
+                    throw Failure{Error::Unsupported, "Misaligned managed function pointer field"};
+                }
+                functions.push_back(fn_off);
+            }
+        }
+    }
+    if (functions.size() > 1) {
+        std::sort(functions.begin(), functions.end());
+        if (std::adjacent_find(functions.begin(), functions.end()) != functions.end()) {
+            throw Failure{Error::InternalError, "Duplicate managed function pointer offset"};
         }
     }
     if (kind == StorageKind::Value) {
@@ -281,12 +313,16 @@ ManagedLayout ManagedLayout::place(LayoutTarget target, const std::vector<const 
             }
         }
     }
+    if (summary.function_count != 0 || (parent && !parent->functions_.empty())) {
+        alignment = std::max(alignment, target.pointer_bytes);
+    }
     if (kind == StorageKind::Value || rule == LayoutRule::Sequential) {
         end = align_payload(end, alignment);
     }
     const bool parent_ok = !parent || !parent->size_bytes_ || parent->fully_covered_;
     const bool covered = parent_ok && intervals_cover(fields, offsets, end, parent ? parent->size_bytes_ : 0u);
-    return ManagedLayout(target, kind, rule, end, alignment, std::move(offsets), std::move(references), covered);
+    return ManagedLayout(target, kind, rule, end, alignment, std::move(offsets), std::move(references),
+                         std::move(functions), covered);
 }
 
 ManagedLayout ManagedLayout::sized_block(LayoutTarget target, std::uint32_t size_bytes) {
@@ -297,7 +333,7 @@ ManagedLayout ManagedLayout::sized_block(LayoutTarget target, std::uint32_t size
     if (size_bytes > max_payload_bytes) {
         throw Failure{Error::LimitExceeded, "Sized block exceeds managed payload limit"};
     }
-    return ManagedLayout(target, StorageKind::Value, LayoutRule::Sequential, size_bytes, 1, {}, {}, false);
+    return ManagedLayout(target, StorageKind::Value, LayoutRule::Sequential, size_bytes, 1, {}, {}, {}, false);
 }
 
 ManagedLayout ManagedLayout::fixed_vector(LayoutTarget target, const std::vector<const ManagedLayout*>& fields,
@@ -308,13 +344,15 @@ ManagedLayout ManagedLayout::fixed_vector(LayoutTarget target, const std::vector
     if (target.pointer_bytes != 8 || (width != 8 && width != 16 && width != 32 && width != 64) ||
         fields.size() != expected_count || value.size_bytes_ != width ||
         value.alignment_bytes_ != expected_part || !value.references_.empty() ||
+        !value.functions_.empty() ||
         std::any_of(fields.begin(), fields.end(), [&](const ManagedLayout* field) {
             return field->size_bytes_ != expected_part || field->alignment_bytes_ != expected_part;
         })) {
         throw Failure{Error::Unsupported, "Unsupported intrinsic vector layout"};
     }
     const bool covered = intervals_cover(fields, value.fields_, width);
-    return ManagedLayout(target, StorageKind::Value, LayoutRule::Sequential, width, width, value.fields_, {}, covered);
+    return ManagedLayout(target, StorageKind::Value, LayoutRule::Sequential, width, width,
+                         value.fields_, {}, {}, covered);
 }
 
 ManagedLayout ManagedLayout::inline_array(const ManagedLayout& element, std::uint32_t count) {
@@ -325,10 +363,12 @@ ManagedLayout ManagedLayout::inline_array(const ManagedLayout& element, std::uin
         throw Failure{Error::BadImage, "An inline array must have a positive length"};
     }
     if (count > max_payload_bytes / element.size_bytes_ ||
-        element.references_.size() > max_references / count) {
+        element.references_.size() > max_references / count ||
+        element.functions_.size() > max_references / count) {
         throw Failure{Error::LimitExceeded, "Inline array exceeds managed layout limits"};
     }
     std::vector<std::uint32_t> references;
+    std::vector<std::uint32_t> functions;
     LayoutRule rule = LayoutRule::Sequential;
     if (!element.references_.empty()) {
         rule = LayoutRule::Auto;
@@ -340,8 +380,18 @@ ManagedLayout ManagedLayout::inline_array(const ManagedLayout& element, std::uin
             }
         }
     }
+    if (!element.functions_.empty()) {
+        functions.reserve(element.functions_.size() * count);
+        for (std::uint32_t index = 0; index < count; ++index) {
+            const std::uint32_t offset = index * element.size_bytes_;
+            for (const std::uint32_t fn_off : element.functions_) {
+                functions.push_back(offset + fn_off);
+            }
+        }
+    }
     return ManagedLayout(element.target_, StorageKind::Value, rule, count * element.size_bytes_,
-                         element.alignment_bytes_, {0}, std::move(references), element.fully_covered_);
+                         element.alignment_bytes_, {0}, std::move(references), std::move(functions),
+                         element.fully_covered_);
 }
 
 ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vector<const ManagedLayout*>& fields,
@@ -356,7 +406,7 @@ ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vect
         throw Failure{Error::Unsupported, "Over-aligned explicit value field"};
     }
     std::uint32_t alignment = std::min(summary.max_alignment, pack ? pack : 8u);
-    if (summary.root_count) {
+    if (summary.root_count || summary.function_count) {
         alignment = std::max(alignment, target.pointer_bytes);
     }
     if (declared_size > max_payload_bytes) {
@@ -365,6 +415,8 @@ ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vect
     std::uint32_t end = std::max(1u, declared_size);
     std::vector<std::uint32_t> roots;
     roots.reserve(summary.root_count);
+    std::vector<std::uint32_t> functions;
+    functions.reserve(summary.function_count);
     for (std::size_t i = 0; i < fields.size(); ++i) {
         const auto& field = *fields[i];
         if (offsets[i] > max_payload_bytes - field.size_bytes_) {
@@ -377,6 +429,13 @@ ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vect
                 throw Failure{Error::BadImage, "Misaligned explicit reference"};
             }
             roots.push_back(root);
+        }
+        for (const auto relative : field.functions_) {
+            const auto fn_off = offsets[i] + relative;
+            if (fn_off % target.pointer_bytes) {
+                throw Failure{Error::BadImage, "Misaligned explicit function pointer"};
+            }
+            functions.push_back(fn_off);
         }
     }
     if (!roots.empty()) {
@@ -396,6 +455,25 @@ ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vect
                 throw Failure{Error::BadImage, "Explicit field overlaps a reference"};
             }
         }
+    }
+    if (!functions.empty()) {
+        // Enforce identical non-aliasing and non-overlap for 0x1b function
+        // pointers so explicit unions cannot leak, forge, or cross-cast MethodIds.
+        std::sort(functions.begin(), functions.end());
+        if (std::adjacent_find(functions.begin(), functions.end()) != functions.end()) {
+            throw Failure{Error::Unsupported, "Aliased explicit function pointer slots"};
+        }
+        for (std::size_t i = 0; i < fields.size(); ++i) {
+            const auto first = offsets[i] & ~(target.pointer_bytes - 1);
+            const auto last = offsets[i] + fields[i]->size_bytes_;
+            const auto begin = std::lower_bound(functions.begin(), functions.end(), first);
+            const auto stop = std::lower_bound(begin, functions.end(), last);
+            if (static_cast<std::size_t>(stop - begin) != fields[i]->functions_.size()) {
+                throw Failure{Error::BadImage, "Explicit field overlaps a managed function pointer"};
+            }
+        }
+    }
+    if (!roots.empty() || !functions.empty()) {
         if (declared_size && alignment > target.pointer_bytes && end % alignment) {
             throw Failure{Error::Unsupported, "Unaligned explicit value stride with references"};
         }
@@ -405,7 +483,7 @@ ManagedLayout ManagedLayout::explicit_value(LayoutTarget target, const std::vect
     }
     const bool covered = intervals_cover(fields, offsets, end);
     return ManagedLayout(target, StorageKind::Value, LayoutRule::Explicit, end, alignment,
-                         offsets, std::move(roots), covered);
+                         offsets, std::move(roots), std::move(functions), covered);
 }
 
 ManagedLayout ManagedLayout::derived_class(const ManagedLayout& parent,

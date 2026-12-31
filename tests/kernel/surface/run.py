@@ -41,12 +41,17 @@ def load_inventory(args):
     return rows, keys, graph, refs, summary, gaps
 
 
-def generate(work, groups, runtime, refs):
+def generate(work, groups, runtime, refs, extra_refs=()):
     work.mkdir()
     sdk = runtime.parents[2]
     dotnet = sdk / "dotnet.exe"
     compiler = sdk / "sdk/10.0.403/Roslyn/bincore/csc.dll"
-    definitions = [f'    public static int {g["method"]}(int x) => {g["expression"]};' for g in groups]
+    definitions = [
+        f'    public static int {g["method"]}(int x) {g["expression"]}'
+        if g["expression"].startswith("{")
+        else f'    public static int {g["method"]}(int x) => {g["expression"]};'
+        for g in groups
+    ]
     code = "namespace Surface;\npublic static class Batch\n{\n" + "\n".join(definitions) + "\n}\n"
     requests = "".join(f'{g["method"]}\t{x}\n' for g in groups for x in g["values"])
     (work / "Surface.cs").write_text(code, encoding="utf-8")
@@ -57,8 +62,11 @@ def generate(work, groups, runtime, refs):
         "framework": {"name": "Microsoft.NETCore.App", "version": "10.0.14"}}})
     common = [str(dotnet), str(compiler), "-nologo", "-noconfig", "-nostdlib+", "-langversion:14",
               "-optimize+", "-deterministic+", "-warnaserror+"]
+    surface_refs = ["-r:" + str(refs / "System.Runtime.dll")] + [
+        "-r:" + str(refs / name) for name in extra_refs
+    ]
     commands = [
-        common + ["-target:library", "-r:" + str(refs / "System.Runtime.dll"), "-out:Surface.dll", "Surface.cs"],
+        common + ["-target:library", *surface_refs, "-out:Surface.dll", "Surface.cs"],
         common + ["-target:exe"] + ["-r:" + str(p) for p in sorted(refs.glob("*.dll"))]
         + ["-out:Oracle.dll", "Oracle.cs"],
         [str(dotnet), "Oracle.dll"]]
@@ -104,6 +112,8 @@ def main():
     sample.add_argument("--extra", action="store_true")
     sample.add_argument("--numeric", action="store_true", help="disjoint numeric and enum extension")
     sample.add_argument("--values", action="store_true", help="disjoint deterministic value receivers")
+    sample.add_argument("--core", action="store_true",
+                        help="disjoint core BCL extension (atomics, spans, binary, type, structs, collections, vectors)")
     parser.add_argument("--config", choices=("Debug", "Release"), required=True)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--batch-size", type=int, default=128)
@@ -114,18 +124,25 @@ def main():
     args.out.mkdir(parents=True)
     rows, keys, graph, refs, summary, gaps = load_inventory(args)
     extra = None
-    if args.extra or args.numeric or args.values:
+    if args.extra or args.numeric or args.values or args.core:
         import extras as extra
     extension = None
+    extra_refs = ()
+    extra_fx = ()
     if args.numeric:
         import numeric
         extension = numeric.numeric
     if args.values:
         import receivers
         extension = receivers.select
+    if args.core:
+        import core
+        extension = core.select
+        extra_refs = core.EXTRA_REFS
+        extra_fx = core.EXTRA_FX
     groups = list(cases.groups(rows, extra, extension))
     work = args.out / "oracle"
-    pins = generate(work, groups, args.runtime, refs)
+    pins = generate(work, groups, args.runtime, refs, extra_refs=extra_refs)
     bindings(work, groups, graph)
     require(groups and all(len(g["sites"]) == 1 for g in groups),
             "expected one direct reference per wrapper, inspect oracle/signatures.json")
@@ -133,7 +150,7 @@ def main():
                                      if p.suffix in (".py", ".cs", ".c", ".cpp")})
     results = clients.run(args.source, args.install, args.runtime, work / "Surface.dll",
                           work / "requests.tsv", args.out / "clients", args.config, jobs=args.jobs,
-                          batch_size=args.batch_size)
+                          batch_size=args.batch_size, extra_fx=extra_fx)
     from compare import report
     data = report(args.out, groups, results, keys, summary, gaps, pins)
     print(json.dumps(data))

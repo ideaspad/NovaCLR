@@ -63,19 +63,32 @@ void check_projection(const ManagedAddress& address, const types::ManagedLayout&
     if (address.slice(next, address.size_bytes() - next).contains_reference()) {
         throw Failure{Error::Unsupported, "unexpected managed slot in cpobj payload"};
     }
+    std::uint32_t next_fn = 0;
+    for (const auto offset : layout.function_offsets()) {
+        if (address.slice(next_fn, offset - next_fn).contains_function()) {
+            throw Failure{Error::Unsupported, "unexpected managed function pointer before cpobj slot"};
+        }
+        if (!address.slice(offset, word).is_exact_function_slot()) {
+            throw Failure{Error::Unsupported, "cpobj function slot disagrees with target storage"};
+        }
+        next_fn = offset + word;
+    }
+    if (address.slice(next_fn, address.size_bytes() - next_fn).contains_function()) {
+        throw Failure{Error::Unsupported, "unexpected managed function pointer in cpobj payload"};
+    }
 }
 
 }  // namespace
 
 ManagedAddress ManagedAddress::stage_zero_window(const types::ManagedLayout& element) const {
-    if (element.reference_offsets().empty() || element.size_bytes() % word) {
+    if ((element.reference_offsets().empty() && !element.contains_functions()) || element.size_bytes() % word) {
         throw Failure{Error::Unsupported, "expected a reference-bearing native layout"};
     }
     return stage_clear(element);
 }
 
 ManagedAddress ManagedAddress::stage_byte_window(const types::ManagedLayout& element) const {
-    if (!element.reference_offsets().empty()) {
+    if (!element.reference_offsets().empty() || element.contains_functions()) {
         throw Failure{Error::Unsupported, "byte clearing requires a reference-free layout"};
     }
     return stage_clear(element);
@@ -102,7 +115,7 @@ ManagedAddress ManagedAddress::materialize_zero_window(std::uint64_t count) cons
     if (!pending_zero_) {
         throw Failure{Error::Unsupported, "unproven zero request"};
     }
-    const bool bytes = pending_zero_->reference_offsets().empty();
+    const bool bytes = pending_zero_->reference_offsets().empty() && !pending_zero_->contains_functions();
     const auto unit = bytes ? 1u : word;
     const auto stride = pending_zero_->size_bytes() / unit;
     if (count > size_ / unit || count % stride) {
@@ -123,7 +136,7 @@ ManagedAddress ManagedAddress::materialize_zero_window(std::uint64_t count) cons
     // operations are allowed only inside the narrowed, reference-free slice.
     base.check_block_permission(true);
     const auto view = base.slice(0, static_cast<std::uint32_t>(count));
-    if (view.contains_reference()) {
+    if (view.contains_reference() || view.contains_function()) {
         throw Failure{Error::Unsupported, "byte clearing overlaps a managed slot"};
     }
     return view;
@@ -134,7 +147,7 @@ ManagedAddress ManagedAddress::zero_window(const types::ManagedLayout& element,
     check_block_permission(true);
     const auto stride = element.size_bytes();
     if (element.kind() == types::StorageKind::ObjectData || element.target().pointer_bytes != word ||
-        element.reference_offsets().empty() || !stride || stride % word != 0) {
+        (element.reference_offsets().empty() && !element.contains_functions()) || !stride || stride % word != 0) {
         throw Failure{Error::Unsupported, "zero window requires a reference-bearing element"};
     }
     if (count > size_ / stride) {
@@ -148,8 +161,10 @@ ManagedAddress ManagedAddress::zero_window(const types::ManagedLayout& element,
         // during the borrow conversion, before the managed loop can poll.
         if (heap_ && values_->heap_.type(owner()).shape == gc::HeapShape::Array) {
             const auto& actual = values_->heap_.layout(owner());
-            if (offset_ < word || (offset_ - word) % stride || actual.size_bytes() != stride ||
-                actual.reference_offsets() != element.reference_offsets()) {
+            const auto prefix = gc::PreciseHeap::array_prefix(actual);
+            if (offset_ < prefix || (offset_ - prefix) % stride || actual.size_bytes() != stride ||
+                actual.reference_offsets() != element.reference_offsets() ||
+                actual.function_offsets() != element.function_offsets()) {
                 throw Failure{Error::Unsupported, "zero window conflicts with array layout"};
             }
         } else {
@@ -192,7 +207,7 @@ void ManagedAddress::check_stack_output(std::uint64_t byte_count, std::uint32_t 
     // was not allocated by the managed localloc instruction.
     if ((index >= frame.argument_start && index - frame.argument_start < frame.argument_count) ||
         index >= frame.blocks.size() || size_ != frame.blocks[index]->storage.bytes.size() ||
-        contains_reference()) {
+        contains_reference() || contains_function()) {
         throw Failure{Error::Unsupported, "output requires a complete unmanaged stack block"};
     }
     check_alignment(*this, alignment);
@@ -215,8 +230,9 @@ void copy_block(const ManagedAddress& destination, const ManagedAddress& source,
     const auto alignment = block_alignment(unaligned);
     const auto target = interval(destination, count, alignment, true);
     const auto input = interval(source, count, alignment, false);
-    if (target.contains_reference() || input.contains_reference()) {
-        throw Failure{Error::Unsupported, "cpblk overlaps a reference or byref"};
+    if (target.contains_reference() || input.contains_reference() ||
+        target.contains_function() || input.contains_function()) {
+        throw Failure{Error::Unsupported, "cpblk overlaps a reference, byref or function pointer"};
     }
     check_distinct(target, input, false);
     if (count) {
@@ -227,8 +243,8 @@ void copy_block(const ManagedAddress& destination, const ManagedAddress& source,
 void init_block(const ManagedAddress& destination, std::uint8_t value,
                 std::uint64_t count, std::uint8_t unaligned) {
     const auto target = interval(destination, count, block_alignment(unaligned), true);
-    if (target.contains_reference()) {
-        throw Failure{Error::Unsupported, "initblk overlaps a reference or byref"};
+    if (target.contains_reference() || target.contains_function()) {
+        throw Failure{Error::Unsupported, "initblk overlaps a reference, byref or function pointer"};
     }
     const auto bits = UINT64_C(0x0101010101010101) * value;
     for (std::uint32_t i = 0; i < target.size_bytes();) {

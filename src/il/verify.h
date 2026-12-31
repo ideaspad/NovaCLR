@@ -140,6 +140,8 @@ struct ManagedInput {
                                           ir::ValueType source, std::uint8_t element) = nullptr;
     bool returns_readonly_aggregate = false;
     bool returns_readonly_span_reference = false;
+    // Authenticated scoped local-alloc buffer element count (0 if none).
+    std::uint32_t (*scoped_local_elements)(void*, std::uint32_t il_offset) = nullptr;
 };
 
 // Caller verifies a static signature, only i32 parameters/locals and no EH.

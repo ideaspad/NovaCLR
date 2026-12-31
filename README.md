@@ -6,7 +6,7 @@
 
 面向游戏和其他原生宿主的独立、可嵌入式 .NET 运行时项目。只走 **.NET 10 BCL / C# 14** 技术路线。以微软 .NET 10 为行为参照，以 LeanCLR 为工程对照。NovaEngine 通过 SDK 独立接入。Git 分支按开发需要管理。
 
-**Windows x64 开发包**　单内核静态库只公开 `ncr_query`。[版本化函数表](docs/contracts/ABI.md)保留旧前缀。可装载标准 DLL 与已认证的框架实现，按精确签名调用[标量与多值入口](docs/contracts/host-values.md)，选择[静态 AOT](docs/design/028-static-aot.md)或使用[所有者推进的定时器](docs/design/029-cooperative-gc.md)。每种组合分别验收。当前证据入口是[任务交接](docs/tasks/HANDOFF.md)。完整 BCL、C# 14、正式 Wasm32 框架和发布仍待验收。
+**Windows x64 与 Wasm32 开发包**　单内核静态库只公开 `ncr_query`。[版本化函数表](docs/contracts/ABI.md)保留旧前缀（R0 至 R9）。Windows x64 可装载标准 DLL 与已认证的框架实现，按精确签名调用[标量与多值入口](docs/contracts/host-values.md)，选择[静态 AOT](docs/design/028-static-aot.md)、[所有者推进的定时器](docs/design/029-cooperative-gc.md)，或通过已采纳的 R9 `seal_profile`（[ADR-0032](docs/adr/0032-finalization.md) Option C）显式启用受控生命周期与宿主注入事件追踪（R0 至 R8 默认宿主维持封闭）；Wasm32 提供独立静态库开发包验证（支持标量、静态 AOT 与对象布局，对 R7 定时器与 R9 `seal_profile` 返回 `NCR_UNSUPPORTED`）。每种组合分别验收。当前证据入口是[任务交接](docs/tasks/HANDOFF.md)。完整 BCL、C# 14、正式 Wasm32 框架和发布仍待验收。
 
 NovaCLR 自研代码、文档和示例采用 [MIT 许可证](LICENSE)。分发副本或实质性部分时请保留版权和许可声明。外部依赖及单独取得的工具、运行库遵循各自的许可，见[第三方说明](THIRD_PARTY_NOTICES.txt)。
 

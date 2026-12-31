@@ -178,17 +178,22 @@ void cycles() {
     rejects(Error::Unsupported, [&] {
         swap_grow_bad.record(a, {a, {}, {formal1, vector0}}, RankChange::Equal);
     });
+    const auto i32_sig = [] {
+        metadata::TypeSignature s{};
+        s.element = 0x08;
+        return s;
+    }();
     detail::Substitutions swap_grow_dec;
     swap_grow_dec.record(a, {a, {}, {formal1, vector0}}, RankChange::Decreasing);
     // Resetting rank on the other parameter U -> U (Unknown) breaks well-foundedness.
     rejects(Error::Unsupported, [&] {
-        swap_grow_dec.record(a, {a, {}, {metadata::TypeSignature{0x08}, formal1}}, RankChange::Unknown);
+        swap_grow_dec.record(a, {a, {}, {i32_sig, formal1}}, RankChange::Unknown);
     });
 
     // Disconnected concrete reset: T grows with Decreasing, U resets with Unknown (no cycle between T and U).
     detail::Substitutions disconnected;
     disconnected.record(a, {a, {}, {vector0, formal1}}, RankChange::Decreasing);
-    disconnected.record(a, {a, {}, {metadata::TypeSignature{0x08}, formal1}}, RankChange::Unknown);
+    disconnected.record(a, {a, {}, {i32_sig, formal1}}, RankChange::Unknown);
     // Adding a swap connects the rank reset on U to the growth on T -> must reject.
     rejects(Error::Unsupported, [&] {
         disconnected.record(a, {a, {}, {formal1, formal0}}, RankChange::Unknown);

@@ -69,6 +69,12 @@ bool table_backed(const types::TypeInstance& closed) {
            (closed.definition.token != 0 || closed.element == 0x1d);
 }
 
+bool is_primitive_type(const types::TypeInstance& closed) {
+    const auto element = closed.element;
+    return !closed.open_definition && closed.arguments.empty() &&
+           ((element >= 0x02 && element <= 0x0d) || element == 0x18 || element == 0x19);
+}
+
 }  // namespace
 
 std::optional<TypeQuery> prove_type_query(types::InstantiationTable& table, types::MethodId caller,
@@ -110,9 +116,12 @@ std::optional<TypeQuery> prove_type_query(types::InstantiationTable& table, type
     const auto id = table.bind_type_token(caller, operand(p));
     const auto factory = table.bind_method(caller, operand(p + 5));
     const auto getter = table.bind_method(caller, operand(p + 10));
+    const auto getter_def = table.method(getter).definition;
+    const bool is_value = has_projection(scope, getter_def, Service::TypeIsValue);
+    const bool is_primitive = !is_value && has_projection(scope, getter_def, Service::TypeIsPrimitive);
     if (token->binding.symbol != id || from->binding.symbol != factory || get->binding.symbol != getter ||
         !has_projection(scope, table.method(factory).definition, Service::TypeFromHandle) ||
-        !has_projection(scope, table.method(getter).definition, Service::TypeIsValue)) {
+        (!is_value && !is_primitive)) {
         return std::nullopt;
     }
     const ValueType handle{Kind::Value, table.core_type("RuntimeTypeHandle")};
@@ -147,10 +156,12 @@ std::optional<TypeQuery> prove_type_query(types::InstantiationTable& table, type
     // reads the value-type category and retains its receiver through KeepAlive.
     // The projected value never materializes either handle and cannot escape.
     // No static field is accessed. All participating types are BeforeFieldInit.
-    if (!table_backed(table.type(id))) {
+    const auto& closed = table.type(id);
+    if (!table_backed(closed)) {
         return std::nullopt;
     }
-    return TypeQuery{id, factory, getter, table.is_value_type(id), offset, offset + 5, offset + 10};
+    return TypeQuery{id, factory, getter, is_value ? table.is_value_type(id) : is_primitive_type(closed),
+                     offset, offset + 5, offset + 10};
 }
 
 void project_type_queries(types::InstantiationTable& table, types::MethodId caller, ir::CheckedMethod& method,
@@ -216,7 +227,7 @@ ir::Fact maybe_array(types::InstantiationTable& table, ValueType value) {
     // A value-type vector cannot be covariant. Exclude primitive and enum
     // storage because signed/unsigned reduced-element compatibility permits
     // an actual array whose element identity differs from the declared one.
-    if (type.element || !type.definition.token) {
+    if ((type.element && type.element != 0x0eu) || !type.definition.token) {
         return {};
     }
     if (table.is_value_type(element)) {
@@ -526,8 +537,13 @@ ir::Fact fold_call(types::InstantiationTable& table, const ir::ManagedBinding& b
             return {FactKind::I32, vector_accelerated ? 1u : 0u};
         }
         if (service == Service::ContainsReferences && layouts && method.arguments.size() == 1) {
-            const auto layout = query_layout(table, *layouts, method.arguments.front());
-            return {FactKind::I32, layout.contains_references ? 1u : 0u};
+            const auto elem = method.arguments.front();
+            const auto layout = query_layout(table, *layouts, elem);
+            const bool guarded = caller != 0 &&
+                contains_function_guarded_caller(table.scope(), table.method(caller).definition);
+            const bool has_slots = layout.contains_references ||
+                (guarded && layouts->storage(elem).contains_functions());
+            return {FactKind::I32, has_slots ? 1u : 0u};
         }
         return {};
     }
@@ -691,7 +707,9 @@ ir::Fact fold_call(types::InstantiationTable& table, const ir::ManagedBinding& b
                 return {};
             }
             const auto layout = query_layout(table, *layouts, args->element_type);
-            return {FactKind::I32, layout.contains_references ? 1u : 0u};
+            const bool has_slots = layout.contains_references ||
+                                   layouts->storage(args->element_type).contains_functions();
+            return {FactKind::I32, has_slots ? 1u : 0u};
         }
         return {FactKind::I32, service == Service::ArrayIsVector ? 1u : 0u};
     }
@@ -712,11 +730,40 @@ ir::Fact fold_call(types::InstantiationTable& table, const ir::ManagedBinding& b
         return {FactKind::Type, args->bits};
     }
     if (args->kind == FactKind::Type && binding.owner == type && binding.parameters.empty() &&
-        binding.value == ValueType{Kind::I32, table.primitive(0x02)} &&
-        has_projection(table.scope(), method.definition, Service::TypeIsValue)) {
-        return {FactKind::I32, table.is_value_type(args->bits) ? 1u : 0u};
+        binding.value == ValueType{Kind::I32, table.primitive(0x02)}) {
+        if (has_projection(table.scope(), method.definition, Service::TypeIsValue)) {
+            return {FactKind::I32, table.is_value_type(args->bits) ? 1u : 0u};
+        }
+        if (has_projection(table.scope(), method.definition, Service::TypeIsPrimitive)) {
+            return {FactKind::I32, is_primitive_type(table.type(args->bits)) ? 1u : 0u};
+        }
     }
     return {};
+}
+
+bool contains_function_guarded_caller(const types::BindingScope& scope, types::Definition caller) {
+    if (!caller.token || scope.core_library() != caller.image || !scope.is_framework(caller.image)) {
+        return false;
+    }
+    const auto info = scope.image(caller.image).method(caller.token);
+    if (!info.rva || (info.impl_flags & 0x1007u)) {
+        return false;
+    }
+    const auto match_sig = [&](std::initializer_list<std::uint8_t> expected) {
+        return info.signature.size == expected.size() &&
+               std::equal(expected.begin(), expected.end(), info.signature.data);
+    };
+    if (info.name == "Memmove" && (info.flags & 0x10u) &&
+        info.owner == scope.find_type(caller.image, "System", "Buffer").token &&
+        match_sig({0x10, 0x01, 0x03, 0x01, 0x10, 0x1e, 0x00, 0x10, 0x1e, 0x00, 0x19})) {
+        return true;
+    }
+    if (info.name == "Clear" && !(info.flags & 0x10u) &&
+        info.owner == scope.find_type(caller.image, "System", "Span`1").token &&
+        match_sig({0x20, 0x00, 0x01})) {
+        return true;
+    }
+    return false;
 }
 
 LayoutQuery query_layout(types::InstantiationTable& table, types::LayoutTable& layouts, types::TypeId type) {

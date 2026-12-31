@@ -1038,6 +1038,91 @@ void check_synthetic_finalizers(const FrameworkInput& core, const FrameworkInput
     });
 }
 
+void check_target_4_8(const BindingScope& scope) {
+    InstantiationTable types(scope);
+    reject(Error::Unsupported, [&] { LayoutTable bad(types, {4, 4}); });
+    reject(Error::Unsupported, [&] { LayoutTable bad(types, {2, 8}); });
+    reject(Error::Unsupported, [&] { LayoutTable bad(types, {8, 4}); });
+    reject(Error::Unsupported, [&] { LayoutTable bad(types, {0, 0}); });
+
+    LayoutTable layouts(types, {4, 8});
+    const auto& cases = scope.image(0);
+    const auto token = cases.resolve_i32("Nova.Tests.KernelCases", "Interior", "i32(i32)");
+    const auto entry = types.entry({0, token});
+    const auto cell = types.bind_type(entry, operand(cases, token, 1, 0x8d));
+    const auto field = types.bind_field(entry, operand(cases, token, 0x19, 0x7d));
+    const auto id = types.bind_field(entry, operand(cases, token, 0x14, 0x7d));
+    const auto node = types.field(field).value;
+
+    const auto& value = layouts.storage(cell);
+    check(value.target().pointer_bytes == 4 && value.target().align64_bytes == 8, "32-bit target tag");
+    check(value.kind() == StorageKind::Value && value.size_bytes() == 4 && value.alignment_bytes() == 4 &&
+          value.reference_offsets() == Offsets{0} && value.array_bytes(2, 8) == 8 &&
+          layouts.field_offset(field) == 0, "32-bit Cell<Node> layout");
+    const auto& data = layouts.object_data(node);
+    check(layouts.storage(node).size_bytes() == 4 && data.size_bytes() == 4 &&
+          data.reference_offsets().empty() && layouts.field_offset(id) == 0, "32-bit Node layout");
+    const auto& string = layouts.object_data(types.primitive(0x0e));
+    check(string.size_bytes() == 6 && string.field_offsets() == Offsets{0, 4}, "32-bit String prefix");
+
+    const auto sr = types.core_type("SR");
+    for (Id n = 3; n <= 4; ++n) {
+        const auto buffer = types.locals(types.declared_method(sr, 0x06001f55 + n)).at(0);
+        const auto& layout = layouts.storage(buffer);
+        check(layouts.inline_count(buffer, types.primitive(0x1c)) == n && layout.size_bytes() == n * 4 &&
+              layout.reference_offsets().size() == n && layout.reference_offsets().back() == 4 * (n - 1),
+              "32-bit inline reference buffer");
+    }
+
+    const auto& overflow = layouts.object_data(types.core_type("OverflowException"));
+    check(overflow.reference_offsets() == Offsets{0, 4, 8, 12, 16, 20, 24, 28, 32, 36},
+          "32-bit inherited exception reference map");
+
+    const auto fill = cases.resolve_i32("Nova.Tests.KernelCases", "Fill", "i32(i32)");
+    const auto array_fill = types.bind_method(types.entry({0, fill}), operand(cases, fill, 0x28, 0x28));
+    const auto span = types.locals(array_fill).at(1);
+    const auto& span_stack = layouts.stack(span);
+    check(span_stack.layout.size_bytes() == 8 && span_stack.borrow_offsets == Offsets{0} &&
+          span_stack.layout.field_offsets() == Offsets{0, 4}, "32-bit Span<T> layout");
+
+    const auto& typed_ref = layouts.stack(types.primitive(0x16));
+    check(typed_ref.layout.size_bytes() == 8 && typed_ref.borrow_offsets == Offsets{0},
+          "32-bit TypedReference layout");
+
+    // Nullable<int> (max alignment 4) works on {4, 8}; Explicit/Sequential structs
+    // with 8-byte fields preserve 8-byte alignment on {4, 8}.
+    const auto core_index = scope.core_library().value();
+    const auto core_module = types.module_type(core_index);
+    const auto core_caller = types.declared_method(types.primitive(0x1c), 0x060006eeu);
+    const auto nullable_open = types.bind_type_token(
+        core_caller, scope.find_type(core_index, "System", "Nullable`1").token);
+    const auto nullable_i32 = types.construct_unary(nullable_open, types.primitive(0x08));
+    const auto nullable_i64 = types.construct_unary(nullable_open, types.primitive(0x0a));
+    const auto n32 = layouts.nullable(nullable_i32);
+    const auto n64 = layouts.nullable(nullable_i64);
+    check(n32.has_value() && n32->has_value_offset == 0 && n32->value_offset == 4 &&
+          layouts.storage(nullable_i32).size_bytes() == 8, "32-bit Nullable<int> layout");
+    check(n64.has_value() && n64->has_value_offset == 0 && n64->value_offset == 8 &&
+          layouts.storage(nullable_i64).size_bytes() == 16 &&
+          layouts.storage(nullable_i64).alignment_bytes() == 8, "32-bit Nullable<long> layout");
+
+    const auto dec = types.core_type("Decimal");
+    check(layouts.storage(dec).size_bytes() == 16 && layouts.storage(dec).alignment_bytes() == 8,
+          "32-bit Decimal explicit 8-byte alignment");
+    const auto guid = types.bind_type_in(core_module, scope.find_type(core_index, "System", "Guid").token);
+    check(layouts.storage(guid).size_bytes() == 16 && layouts.storage(guid).alignment_bytes() == 4,
+          "32-bit Guid sequential layout");
+
+    // Auto-layout aggregates containing 8-byte fields (e.g. DateTime) and SIMD
+    // fixed vectors stay unsupported on {4, 8} per managed_layout.cpp.
+    const auto dt = types.bind_type_in(core_module, scope.find_type(core_index, "System", "DateTime").token);
+    reject(Error::Unsupported, [&] { (void)layouts.storage(dt); });
+    const auto v128_open = types.bind_type_token(
+        core_caller, scope.find_type(core_index, "System.Runtime.Intrinsics", "Vector128`1").token);
+    const auto v128 = types.construct_unary(v128_open, types.primitive(0x08));
+    reject(Error::Unsupported, [&] { (void)layouts.storage(v128); });
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1051,6 +1136,7 @@ int main(int argc, char** argv) {
         const BindingScope scope({&cases, &core.image(), &runtime.image(), &collections.image()},
                                  {&core, &runtime, &collections});
         check_cases(scope);
+        check_target_4_8(scope);
         check_vectors(scope);
         check_corelib_finalizers(scope);
         check_synthetic_finalizers(core, runtime, collections);

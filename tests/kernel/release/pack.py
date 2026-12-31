@@ -1,7 +1,8 @@
 """Pack an unpublished Windows x64 development SDK from two MSVC installs.
 
-python -B tests/kernel/release/pack.py --stage R8 --debug D --release R --out NEW.zip
-python -B tests/kernel/release/pack.py --stage R8 --verify NEW.zip --sha256 HEX --extract NEW
+python -B tests/kernel/release/pack.py --stage R9 --debug D --release R --out NEW.zip
+python -B tests/kernel/release/pack.py --stage R9 --verify NEW.zip --sha256 HEX --extract NEW
+(--stage R8 remains supported for historical R8 package layouts.)
 For an R6+ extended SDK built with NOVACLR_BUILD_AOT_TOOL=ON append --aot-tool.
 
 Use the checker for the same source revision. Supply an independently recorded
@@ -176,6 +177,29 @@ R8_EXTRAS = {
     "vm": ("CloneCases.cs CloneReference.cs clone_test.cpp verify_clone.ps1 "
            "nullable_pressure_test.cpp"),
 }
+R9_DOCS = (
+    "docs/adr/0032-finalization.md",
+    "docs/contracts/ABI.md",
+    "docs/contracts/error-codes.md",
+)
+R9_EXTRAS = {
+    "compat": "r8_consumer.c r9_consumer.c",
+    "profile": "consumer.c",
+    "runtime": "CwtLifetimeCases.cs verify_cwt_lifetime.ps1",
+    "static": "borrows_mixed.cpp verify_borrows.ps1",
+    "targets": "profile_unsupported.c verify_profile_wasm.py",
+}
+# Wave 10 Stage 10.1B standalone Wasm32 verification fixtures included in R9+.
+WAVE10_EXTRAS = {
+    "targets": "values_unsupported.c verify_values_wasm.py verify_wasm_ctests.py",
+}
+# Wave 11 Stage 11.1B standalone cross-target benchmark matrix and Wasm32 SDK
+# consumer fixtures included in R9+.
+WAVE11_EXTRAS = {
+    "cost": ("matrix.py matrix_x64_aot.cpp matrix_x64_r9.c matrix_wasm.c "
+             "matrix_wasm_static.cpp matrix_wasm_runner.cjs test_matrix.py"),
+    "release": "wasm_consumer.c wasm_consumer.js",
+}
 COPIES = {
     "LICENSE": "LICENSE",
     "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
@@ -252,6 +276,11 @@ def source_names(aot_tool=False, stage=None):
             files.update(f"tests/kernel/{folder}/{name}" for name in names.split())
         for folder, names in R8_EXTRAS.items():
             files.update(f"tests/kernel/{folder}/{name}" for name in names.split())
+    if stage and int(stage[1:]) >= 9:
+        files.update(R9_DOCS)
+        for extras in (R9_EXTRAS, WAVE10_EXTRAS, WAVE11_EXTRAS):
+            for folder, names in extras.items():
+                files.update(f"tests/kernel/{folder}/{name}" for name in names.split())
     for tests in (rules.TESTS, rules.DLL_TESTS, rules.FRAMEWORK_TESTS, getattr(rules, "CALLS_TESTS", {})):
         files.update("tests/kernel/" + name for name in tests.values())
     for folder, names in EXTRAS.items():
@@ -355,6 +384,20 @@ foreach ($cfg in 'Debug','Release') {
     & ./sources/tests/kernel/host_values/run.ps1 -Prefix "$sdk/$cfg" -Configuration $cfg -Framework $fx -Reference "$work/values-ref" -OutDir "$work/values-$cfg"
 }
 """ if int(stage[1:]) >= 8 else ""
+    profile_note = """
+The R9 table tail adds NCR_ApiR9::seal_profile for explicitly profiled domains
+(Phase C1 RuntimeLifetime and Phase C2 controlled PlatformEventTracing). Default
+R0-R8 seal and R6 seal_static remain unchanged and closed. Verify the pure-C11
+profile consumer in sources/tests/kernel/profile/consumer.c, R8/R9 relink via
+sources/tests/kernel/compat/relink.py (--r8 / --r9), R6 borrow packages via
+sources/tests/kernel/static/verify_borrows.ps1, CWT lifetime via
+sources/tests/kernel/runtime/verify_cwt_lifetime.ps1, cross-target benchmark
+matrix via sources/tests/kernel/cost/matrix.py, Wasm32 release SDK consumer
+via sources/tests/kernel/release/wasm_consumer.{c,js}, and Wasm32 verification
+via sources/tests/kernel/targets/verify_profile_wasm.py,
+sources/tests/kernel/targets/verify_values_wasm.py, and
+sources/tests/kernel/targets/verify_wasm_ctests.py.
+""" if int(stage[1:]) >= 9 else ""
     return f"""# NovaCLR {stage} local development SDK for Windows x64 MSVC
 
 Unpublished local snapshot. Static .lib files may contain build-machine paths.
@@ -371,7 +414,7 @@ entries relative to the ZIP root except itself. Neither manifest authenticates t
 Run from the extracted root in a fresh x64 MSVC PowerShell 7 developer shell
 with Python 3.11+, Ninja, CMake 3.20+, .NET SDK 10.0.403 and win-x64 runtime
 10.0.14 on PATH. Stop on failure. Select matching Debug (/MDd) or Release (/MD).
-{runtime_note}{legacy_note}
+{runtime_note}{legacy_note}{profile_note}
 
 ```powershell
 $sdk = $PWD.Path
@@ -478,7 +521,7 @@ def validate(files, stage):
 
 
 def collect(stage, prefixes, aot_tool=False):
-    require(stage == "R8", "this checkout creates R8 packages only")
+    require(stage in ("R8", "R9"), "this checkout creates R8 or R9 packages only")
     names(stage, aot_tool=aot_tool)
     files = {"README.md": instructions(stage, aot_tool)}
     for source in source_names(aot_tool, stage):

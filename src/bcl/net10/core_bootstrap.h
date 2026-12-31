@@ -39,7 +39,9 @@ struct RuntimeTypeCacheIdentity {
     types::TypeId cache;
     types::FieldId runtime_type;
     types::FieldId name;
+    types::FieldId full_name;
     types::FieldId to_string;
+    types::FieldId name_space;
     types::FieldId is_global;
     types::FieldId intptr_zero;
 };

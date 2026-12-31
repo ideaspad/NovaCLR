@@ -1,8 +1,10 @@
 #include "aot/mixed_manifest.h"
 #include "aot/static_package.h"
 #include "gc/precise_heap.h"
+#include "loader/framework_input.h"
 #include "novaclr/api.h"
 #include "prepare/call_plan.h"
+#include "types/layout_table.h"
 #include "types/managed_layout.h"
 #include "vm/managed_move.h"
 #include "vm/managed_values.h"
@@ -11,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <vector>
 
@@ -381,15 +384,126 @@ void verify_clone_boundary(const Layouts& l) {
     std::printf("clone %u %u %u\n", count, batch / p - 1, p);
 }
 
+void verify_wide_array(const Layouts& l) {
+    const auto wide = ManagedLayout::primitive(target, StorageKind::Int64);
+    const auto wide_cell = ManagedLayout::explicit_value(target, {&wide, &l.ref}, {0, 8}, 0, 16);
+    CHECK(wide_cell.size_bytes() == 16 && wide_cell.alignment_bytes() == 8);
+    CHECK(PreciseHeap::array_prefix(l.cell) == p);
+    CHECK(PreciseHeap::array_prefix(wide) == 8);
+    CHECK(PreciseHeap::array_prefix(wide_cell) == 8);
+    const HeapType pairs{HeapShape::Array, wide_cell};
+    const HeapType boxes{HeapShape::Box, l.word};
+    PreciseHeap heap(8192, 16);
+    CallStack frames(2, 8);
+    ManagedValues values(frames, heap);
+    frames.enter({1, 0x06000001, 4, 0}, nullptr, 0);
+    values.push();
+    const auto src = heap.allocate(pairs, 2);
+    const auto dst = heap.allocate(pairs, 2);
+    CHECK(heap.data(src).size == 8 + 32);
+    CHECK(reinterpret_cast<std::uintptr_t>(heap.data(src).data + 8) % 8 == 0);
+    const auto elems = values.view(ManagedAccess::elements(heap, src, 0, 2));
+    const auto keep = heap.allocate(boxes);
+    elems.slice(0, 8).store_bits(UINT64_C(0x1020304050607080));
+    elems.slice(8, p).store_reference(keep);
+    elems.slice(16, 8).store_bits(UINT64_C(0x8877665544332211));
+    elems.slice(24, p).store_reference(keep);
+    const auto original = values.view(ManagedAccess::clone_array(heap, src, dst, true));
+    const auto copy = values.view(ManagedAccess::clone_array(heap, src, dst, false));
+    CHECK(original.size_bytes() == 40 && copy.size_bytes() == 40);
+    buffer_move(copy, original, 40, true);
+    const auto out = values.view(ManagedAccess::elements(heap, dst, 0, 2));
+    CHECK(out.slice(0, 8).load_bits() == UINT64_C(0x1020304050607080));
+    CHECK(out.slice(8, p).load_reference() == keep);
+    CHECK(out.slice(16, 8).load_bits() == UINT64_C(0x8877665544332211));
+    CHECK(out.slice(24, p).load_reference() == keep);
+    values.set_address(0, out);
+    const auto stats = collect(heap, values);
+    CHECK(stats.objects_marked == 2 && stats.objects_freed == 1 && !heap.alive(src) && heap.alive(keep));
+    values.clear(0);
+    CHECK(collect(heap, values).objects_freed == 2 && !heap.live_objects());
+}
+
+std::vector<std::uint8_t> read_binary(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary | std::ios::ate);
+    const auto length = static_cast<std::streamoff>(stream.tellg());
+    CHECK(length > 0 && length <= UINT32_MAX);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
+    stream.seekg(0);
+    stream.read(reinterpret_cast<char*>(bytes.data()), length);
+    CHECK(stream.good());
+    return bytes;
+}
+
+void verify_metadata_layouts(const std::filesystem::path& fx_dir) {
+    const auto fixture_bytes = read_binary("WidthFixture.dll");
+    const auto core_bytes = read_binary(fx_dir / "System.Private.CoreLib.dll");
+    const auto runtime_bytes = read_binary(fx_dir / "System.Runtime.dll");
+    const metadata::CliImage fixture({fixture_bytes.data(), static_cast<std::uint32_t>(fixture_bytes.size())});
+    const loader::FrameworkInput core({core_bytes.data(), static_cast<std::uint32_t>(core_bytes.size())},
+                                      "win-x64", loader::FrameworkRole::CoreLib);
+    const loader::FrameworkInput runtime({runtime_bytes.data(), static_cast<std::uint32_t>(runtime_bytes.size())},
+                                         "win-x64", loader::FrameworkRole::Runtime);
+    const BindingScope scope({&fixture, &core.image(), &runtime.image()}, {&core, &runtime});
+    InstantiationTable types(scope);
+    REJECT(Unsupported, LayoutTable(types, {4, 4}));
+    const auto mod0 = types.module_type(0);
+    const auto find = [&](const char* name) {
+        return types.bind_type_in(mod0, scope.find_type(0, "WidthFixture", name).token);
+    };
+    const auto cell_t = find("Cell");
+    const auto twin_t = find("Twin");
+    const auto pair_t = find("Pair");
+    const auto header_t = find("Header");
+    const auto leaf_t = find("Leaf");
+    const auto cell_f = types.instance_fields(cell_t);
+    const auto twin_f = types.instance_fields(twin_t);
+    const auto pair_f = types.instance_fields(pair_t);
+    const auto header_f = types.instance_fields(header_t);
+    const auto leaf_f = types.instance_fields(leaf_t);
+    CHECK(cell_f.size() == 2 && twin_f.size() == 2 && pair_f.size() == 3 &&
+          header_f.size() == 2 && leaf_f.size() == 5);
+    for (const auto& entry : {std::pair<const char*, LayoutTarget>{"meta-x64", {8, 8}},
+                              std::pair<const char*, LayoutTarget>{"meta-x86", {4, 8}}}) {
+        LayoutTable layouts(types, entry.second);
+        const auto& twin_layout = layouts.storage(twin_t);
+        const auto c_num = layouts.field_offset(cell_f[0]);
+        const auto c_item = layouts.field_offset(cell_f[1]);
+        const auto t_first = layouts.field_offset(twin_f[0]);
+        const auto t_second = layouts.field_offset(twin_f[1]);
+        std::printf("%s twin %u %u %u %u %u %u %u\n", entry.first, entry.second.pointer_bytes,
+                    twin_layout.size_bytes(), t_first + c_item, t_first + c_num,
+                    t_second + c_item, t_second + c_num, twin_layout.size_bytes());
+        const auto& leaf_layout = layouts.object_data(leaf_t);
+        CHECK(!leaf_layout.reference_offsets().empty());
+        const auto h0 = layouts.field_offset(header_f[0]);
+        const auto h1 = layouts.field_offset(header_f[1]);
+        const auto l0 = layouts.field_offset(leaf_f[0]);
+        const auto l1 = layouts.field_offset(leaf_f[1]);
+        const auto l2 = layouts.field_offset(leaf_f[2]);
+        const auto l3 = layouts.field_offset(leaf_f[3]);
+        const auto l4 = layouts.field_offset(leaf_f[4]);
+        const auto p0 = layouts.field_offset(pair_f[0]);
+        const auto p1 = layouts.field_offset(pair_f[1]);
+        const auto p2 = layouts.field_offset(pair_f[2]);
+        std::printf("%s leaf %u %u %u %u %u %u %u %u %u %u\n", entry.first,
+                    h0, h1, l0, l1, l2, l3, l4, l2 + p1, l2 + p2, l2 + p0);
+    }
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         verify_scalar_and_description();
         const Layouts layouts;
         verify_access(layouts);
         verify_inheritance(layouts);
         verify_clone_boundary(layouts);
+        verify_wide_array(layouts);
+        if (argc == 2) {
+            verify_metadata_layouts(argv[1]);
+        }
         std::puts("PASS scalar descriptor, partial roots, restricted moves and inherited slots");
         return 0;
     } catch (int line) {

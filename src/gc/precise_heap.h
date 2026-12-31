@@ -173,12 +173,17 @@ public:
     std::uint32_t length(ObjectRef array) const;
     std::uint32_t string_length(ObjectRef string) const;
 
-    // Offsets start at D = O + P. Array elements start at D + P. A borrowed
+    // Offsets start at D = O + P. Array elements start at D + array_prefix(layout)
+    // (length word plus any alignment padding up to block alignment). A borrowed
     // view is valid only while its owner remains rooted. The VM checks access,
     // assignment compatibility and source provenance before calling the heap.
+    static std::uint32_t array_prefix(const types::ManagedLayout& layout) noexcept;
     Bytes data(ObjectRef object) const;
     bool reference_slot(ObjectRef object, std::uint32_t offset) const;
     bool contains_reference(ObjectRef object, std::uint32_t offset, std::uint32_t count) const;
+    bool function_slot(ObjectRef object, std::uint32_t offset) const;
+    bool contains_function(ObjectRef object, std::uint32_t offset, std::uint32_t count) const;
+    bool complete_function_slots(ObjectRef object, std::uint32_t offset, std::uint32_t count) const;
     ObjectRef read_reference(ObjectRef object, std::uint32_t offset) const;
     void write_reference(ObjectRef object, std::uint32_t offset, ObjectRef value);
     void write_bytes(ObjectRef object, std::uint32_t offset, const void* source, std::uint32_t count);
@@ -289,6 +294,10 @@ private:
                   std::uint32_t method = 0) const;
     void require_mutable() const;
     const Block& require(ObjectRef object) const;
+    static bool overlaps_slots(const Block& block, std::uint32_t offset, std::uint32_t count,
+                               const std::vector<std::uint32_t>& slots);
+    static bool straddles_slot(const Block& block, std::uint32_t pos,
+                               const std::vector<std::uint32_t>& slots);
     static bool overlaps_reference(const Block& block, std::uint32_t offset, std::uint32_t count);
     static void check_reference(const Block& block, std::uint32_t offset);
 

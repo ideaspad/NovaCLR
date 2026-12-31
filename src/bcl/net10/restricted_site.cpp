@@ -1,6 +1,7 @@
 #include "service_catalog.h"
 #include "raw_data.h"
 
+#include "array_assignment.h"
 #include "array_identity.h"
 #include "delegate_view.h"
 #include "byte_clear.h"
@@ -11,6 +12,7 @@
 #include "zero_window.h"
 #include "il/decode.h"
 #include "ir/checked.h"
+#include "types/assignability.h"
 #include "types/instantiation.h"
 
 namespace novaclr::bcl::net10 {
@@ -86,6 +88,93 @@ bool move_write_site(const types::InstantiationTable& table, types::MethodId cal
                       code == 0x0d ? ir::Kind::F64 :
                       (code == 0x18 || code == 0x19) ? ir::Kind::NativeInt : ir::Kind::Void;
     return kind != ir::Kind::Void && value.kind == kind;
+}
+
+bool unsafe_address_op_site(const types::InstantiationTable& table, types::MethodId caller,
+                            const ir::ManagedSite& site, Service operation) {
+    const auto& binding = site.binding;
+    if (site.op != ir::ManagedOp::Call || !intrinsic_call::static_call(binding) ||
+        !(site.result == binding.value) || site.count != 2 || site.source != site.destination ||
+        binding.parameters.size() != 2) {
+        return false;
+    }
+    const auto& target = table.method(binding.symbol);
+    const auto& scope = table.scope();
+    const auto caller_def = table.method(caller).definition;
+    if (target.arguments.size() != 1 || target.parameters.size() != 2 || !target.result) {
+        return false;
+    }
+    const auto element = target.arguments.front();
+    if (!element) {
+        return false;
+    }
+    const auto& elem = table.type(element);
+    if (elem.open_definition || elem.element == 0x01 || elem.element == 0x16) {
+        return false;
+    }
+    const auto core = scope.core_library();
+    if (!elem.element && core && elem.definition.image == *core && scope.is_framework(*core)) {
+        if (elem.definition == scope.find_type(*core, "System", "RuntimeArgumentHandle") ||
+            elem.definition == scope.find_type(*core, "System", "ArgIterator")) {
+            return false;
+        }
+    }
+    const auto& p0 = table.type(target.parameters[0]);
+    if (p0.element != 0x10 || p0.arguments.size() != 1 || p0.arguments.front() != element) {
+        return false;
+    }
+    const ir::ValueType expected_ref{ir::Kind::ByRef, element};
+    if (classify_service_at(scope, caller_def, target.definition) != operation) {
+        return false;
+    }
+    if (operation == Service::AddressLessThan || operation == Service::AddressGreaterThan) {
+        if (target.parameters[1] != target.parameters[0] ||
+            table.type(target.result).element != 0x02 ||
+            !(binding.parameters[0] == expected_ref) ||
+            !(binding.parameters[1] == expected_ref) ||
+            !(site.result == ir::ValueType{ir::Kind::I32, target.result})) {
+            return false;
+        }
+        bool matched_left = false;
+        bool matched_right = false;
+        for (const auto& root : site.roots) {
+            if (root.slot == site.source) {
+                if (matched_left || !(root.value == expected_ref)) return false;
+                matched_left = true;
+            } else if (root.slot == site.source + 1) {
+                if (matched_right || !(root.value == expected_ref)) return false;
+                matched_right = true;
+            }
+        }
+        return matched_left && matched_right &&
+               intrinsic_call::call_operand(table, caller, site.il_offset, binding.symbol) != 0;
+    }
+    if (types::is_byref_like(table, element)) {
+        return false;
+    }
+    const std::uint8_t offset_elem = operation == Service::SubtractByRefInt32 ? 0x08
+        : (operation == Service::SubtractByRefNativeInt ? 0x18 : 0x19);
+    const ir::ValueType expected_offset{
+        operation == Service::SubtractByRefInt32 ? ir::Kind::I32 : ir::Kind::NativeInt,
+        target.parameters[1]};
+    if (target.result != target.parameters[0] || !target.parameters[1] ||
+        table.type(target.parameters[1]).element != offset_elem ||
+        !(binding.parameters[0] == expected_ref) ||
+        !(binding.parameters[1] == expected_offset) ||
+        !(site.result == expected_ref)) {
+        return false;
+    }
+    bool matched_ref = false;
+    for (const auto& root : site.roots) {
+        if (root.slot == site.source) {
+            if (matched_ref || !(root.value == expected_ref)) return false;
+            matched_ref = true;
+        } else if (root.slot == site.source + 1) {
+            return false;
+        }
+    }
+    return matched_ref &&
+           intrinsic_call::call_operand(table, caller, site.il_offset, binding.symbol) != 0;
 }
 
 bool direct_site(const types::InstantiationTable& table, types::MethodId caller,
@@ -179,12 +268,21 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::ByteDistance:
     case Service::AddBytesNativeInt:
     case Service::AddBytesNativeUInt:
+    case Service::SubtractByRefInt32:
+    case Service::SubtractByRefNativeInt:
+    case Service::SubtractByRefNativeUInt:
+    case Service::AddressLessThan:
+    case Service::AddressGreaterThan:
     case Service::ReinterpretByRef:
     case Service::ReinterpretValue:
     case Service::ArrayByteSlice:
     case Service::BitwiseEquatable:
     case Service::ReadonlyBytes:
+    case Service::IdentityByRef:
     case Service::ReadonlyByteWiden:
+    case Service::VolatileBorrow:
+    case Service::VolatileView:
+    case Service::VolatileResult:
         batches = 2;
         break;
     case Service::ReadUnaligned:
@@ -197,6 +295,7 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::BoxedPrimitiveData:
     case Service::BoxedPrimitiveView:
     case Service::ArrayElementReinterpret:
+    case Service::ArrayAssignmentQuery:
     case Service::ArrayPrimitiveAssignmentQuery:
     case Service::ArrayGetValueQuery:
     case Service::BoxArrayElement:
@@ -267,6 +366,9 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::ArrayElementReinterpret:
         if (supports_service(operation) && valid_array_element_reinterpret_site(table, caller, site)) return;
         break;
+    case Service::ArrayAssignmentQuery:
+        if (supports_service(operation) && valid_assignment_site(table, caller, site)) return;
+        break;
     case Service::ArrayPrimitiveAssignmentQuery:
         if (supports_service(operation) && valid_primitive_assignment_site(table, caller, site)) return;
         break;
@@ -290,7 +392,10 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         if (supports_service(operation) && valid_byte_clear_site(table, caller, site)) return;
         [[fallthrough]];
     case Service::ReinterpretByRef:
-        if (supports_service(operation) && valid_read_view(table, caller, site)) return;
+        if (supports_service(operation) &&
+            (valid_span_cast_site(table, caller, site) ||
+             (!span_cast_caller(table, caller, false) && !span_cast_caller(table, caller, true) &&
+              valid_read_view(table, caller, site)))) return;
         break;
     case Service::ReinterpretValue:
         if (supports_service(operation) && valid_value_reinterpret_site(table, caller, site)) return;
@@ -316,12 +421,24 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         if (supports_service(operation) &&
             readonly_bytes::valid_probabilistic_char_search_site(table, caller, site)) return;
         break;
+    case Service::IdentityByRef:
+        if (supports_service(operation) &&
+            !span_cast_caller(table, caller, false) && !span_cast_caller(table, caller, true) &&
+            valid_identity_byref_view(table, caller, site)) return;
+        break;
+    case Service::VolatileBorrow:
+    case Service::VolatileView:
+    case Service::VolatileResult:
+        if (supports_service(operation) && valid_volatile_site(table, caller, site)) return;
+        break;
     case Service::ReadonlyBytes:
         if (supports_service(operation) &&
-            (readonly_bytes::valid_site(table, caller, site) ||
-             (!readonly_bytes::pair(table, caller) && !readonly_bytes::span_search(table, caller) &&
-              !readonly_bytes::reader(table, caller) && !readonly_bytes::as_bytes(table, caller) &&
-              valid_readonly_byref_view(table, caller, site)))) return;
+            (valid_span_cast_site(table, caller, site) ||
+             (!span_cast_caller(table, caller, true) &&
+              (readonly_bytes::valid_site(table, caller, site) ||
+               (!readonly_bytes::pair(table, caller) && !readonly_bytes::span_search(table, caller) &&
+                !readonly_bytes::reader(table, caller) && !readonly_bytes::as_bytes(table, caller) &&
+                valid_readonly_byref_view(table, caller, site)))))) return;
         break;
     case Service::ReadonlyByteWiden:
         if (supports_service(operation) &&
@@ -334,6 +451,13 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::NullLocation:
     case Service::IsNullLocation:
         if (supports_service(operation) && borrow_query_site(table, caller, site, operation)) return;
+        break;
+    case Service::SubtractByRefInt32:
+    case Service::SubtractByRefNativeInt:
+    case Service::SubtractByRefNativeUInt:
+    case Service::AddressLessThan:
+    case Service::AddressGreaterThan:
+        if (supports_service(operation) && unsafe_address_op_site(table, caller, site, operation)) return;
         break;
     case Service::ExactArrayIdentity:
         if (supports_service(operation) && valid_array_identity_site(table, caller, site)) return;

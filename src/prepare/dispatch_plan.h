@@ -44,6 +44,13 @@ public:
     bool has_delegate(types::TypeId owner, types::MethodId target) const noexcept;
     void include_delegate(types::TypeId owner, types::MethodId target);
     bool supports_delegates(const types::DelegateTargets& known) const noexcept;
+    // Closed static managed function-pointer targets keyed by interned 0x1b signature TypeId.
+    const auto& invoked_functions() const noexcept { return function_invocations_; }
+    const auto& function_targets() const noexcept { return function_targets_; }
+    bool has_function(types::TypeId signature, types::MethodId target) const noexcept;
+    void include_function(types::TypeId signature, types::MethodId target);
+    void invoke_function(types::TypeId signature);
+    bool supports_functions(const types::DelegateTargets& known) const noexcept;
     // False if a newly instantiated type in this scope can enter through an
     // external storage or parameter bound and reach an open virtual site
     // without a prepared target. Returns true immediately when no open
@@ -74,6 +81,8 @@ private:
     std::map<types::MethodId, types::Definition> callers_;
     types::DelegateTargets delegate_targets_;
     std::set<types::TypeId> delegate_invocations_;
+    types::DelegateTargets function_targets_;
+    std::set<types::TypeId> function_invocations_;
     std::set<types::TypeId> external_bounds_;
     std::vector<OpenSite> open_sites_;
     std::set<types::TypeId> observed_known_;

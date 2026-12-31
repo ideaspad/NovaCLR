@@ -20,6 +20,8 @@ struct RvaSpanSite {
     types::MethodId constructor = 0;
     types::TypeId element = 0;
     std::uint32_t count = 0;
+    bool in_place = false;
+    std::uint32_t local_index = 0;
 };
 
 struct RvaSpanPlan {
@@ -39,6 +41,8 @@ bool is_rva_span_constructor(const types::InstantiationTable& table, types::Meth
 ir::CheckedMethod project_initialize_array(types::InstantiationTable& table, types::MethodId caller,
                                            types::MethodId& next);
 RvaSpanPlan prove_rva_spans(types::InstantiationTable& table, types::MethodId caller);
+RvaSpanPlan prove_rva_spans(types::InstantiationTable& table, types::MethodId caller,
+                            const std::vector<types::TypeId>& locals);
 bool field_span_service(const types::InstantiationTable& table, types::MethodId caller,
                         const ir::ManagedSite& site);
 bool valid_rva_span_site(const types::InstantiationTable& table, types::MethodId caller,

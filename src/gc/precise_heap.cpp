@@ -47,19 +47,23 @@ std::uint32_t payload_size(const HeapType& type, std::uint32_t length, std::uint
     }
     using types::StorageKind;
     switch (type.shape) {
-    case HeapShape::Array:
+    case HeapShape::Array: {
         if (length > INT32_MAX) {
             throw Failure{Error::BadArgument, "invalid array length"};
         }
-        // B is 8-aligned and the first element is at B + 3P. Do not
-        // silently shift elements relative to the verified array prefix.
-        if ((3 * word_bytes) % layout.alignment_bytes() != 0) {
+        // B is 8-aligned and D = B + 2P is 8-aligned. Array elements begin at
+        // D + array_prefix(layout), preserving alignment up to block_alignment.
+        const auto align = layout.alignment_bytes();
+        const auto prefix = PreciseHeap::array_prefix(layout);
+        if (!align || align > block_alignment || (align & (align - 1u)) != 0 ||
+            (header_bytes + prefix) % align != 0) {
             throw Failure{Error::Unsupported, "array header cannot guarantee element alignment"};
         }
         if (layout.kind() != StorageKind::ObjectData) {
-            return word_bytes + layout.array_bytes(length, UINT32_MAX - word_bytes);
+            return prefix + layout.array_bytes(length, UINT32_MAX - prefix);
         }
         break;
+    }
     case HeapShape::String:
         // data = int32 length, UTF-16 units and one additional zero unit.
         if (layout.kind() == StorageKind::ObjectData && layout.size_bytes() == 6 &&
@@ -244,7 +248,7 @@ ObjectRef PreciseHeap::allocate_block(const HeapType& type, std::uint32_t length
     auto storage = std::make_unique<std::uint8_t[]>(block_bytes);
     auto* const object = storage.get() + word_bytes;
     auto* const data = storage.get() + header_bytes;
-    const auto prefix = type.shape == HeapShape::Array ? word_bytes : 0;
+    const auto prefix = type.shape == HeapShape::Array ? array_prefix(type.layout) : 0;
     if (reinterpret_cast<std::uintptr_t>(storage.get()) % block_alignment != 0 ||
         reinterpret_cast<std::uintptr_t>(data + prefix) % type.layout.alignment_bytes() != 0) {
         throw Failure{Error::Unsupported, "unaligned heap storage"};
@@ -414,35 +418,90 @@ std::uint32_t PreciseHeap::string_length(ObjectRef string) const {
     return block.length;
 }
 
+std::uint32_t PreciseHeap::array_prefix(const types::ManagedLayout& layout) noexcept {
+    const auto align = layout.alignment_bytes();
+    const auto step = align > word_bytes ? align : word_bytes;
+    return (word_bytes + step - 1u) & ~(step - 1u);
+}
+
 Bytes PreciseHeap::data(ObjectRef object) const {
     const auto& block = require(object);
     return {block.storage.get() + header_bytes, block.data_bytes};
 }
 
-bool PreciseHeap::overlaps_reference(const Block& block, std::uint32_t offset, std::uint32_t count) {
+bool PreciseHeap::overlaps_slots(const Block& block, std::uint32_t offset, std::uint32_t count,
+                                 const std::vector<std::uint32_t>& slots) {
     if (offset > block.data_bytes || count > block.data_bytes - offset) {
         throw Failure{Error::BadArgument, "heap payload range out of bounds"};
     }
     const auto& layout = block.type->layout;
-    const auto& refs = layout.reference_offsets();
-    const auto prefix = block.type->shape == HeapShape::Array ? word_bytes : 0;
+    const auto prefix = block.type->shape == HeapShape::Array ? array_prefix(layout) : 0;
     const auto end = offset + count;
-    if (count == 0 || refs.empty() || end <= prefix) {
+    if (count == 0 || slots.empty() || end <= prefix) {
         return false;
     }
     // Look for the first candidate in this element or its successor. Rounding
-    // down includes a reference straddling the left edge of the byte range.
+    // down includes a slot straddling the left edge of the byte range.
     const auto start = (std::max)(offset, prefix) - prefix;
     const auto stride = layout.size_bytes();
     const auto local = start % stride;
-    const auto position = std::lower_bound(refs.begin(), refs.end(), local - local % word_bytes);
+    const auto position = std::lower_bound(slots.begin(), slots.end(), local - local % word_bytes);
     const std::uint64_t base = prefix + start - local;
-    const auto next = position == refs.end() ? base + stride + refs.front() : base + *position;
+    const auto next = position == slots.end() ? base + stride + slots.front() : base + *position;
     return next < end;
+}
+
+bool PreciseHeap::straddles_slot(const Block& block, std::uint32_t pos,
+                                 const std::vector<std::uint32_t>& slots) {
+    const auto prefix = block.type->shape == HeapShape::Array ? array_prefix(block.type->layout) : 0;
+    if (slots.empty() || pos <= prefix || pos >= block.data_bytes) {
+        return false;
+    }
+    const auto stride = block.type->layout.size_bytes();
+    const auto local = (pos - prefix) % stride;
+    if (!local) {
+        return false;
+    }
+    const auto it = std::lower_bound(slots.begin(), slots.end(), local);
+    return it != slots.begin() && (*(it - 1) + word_bytes > local);
+}
+
+bool PreciseHeap::overlaps_reference(const Block& block, std::uint32_t offset, std::uint32_t count) {
+    return overlaps_slots(block, offset, count, block.type->layout.reference_offsets());
 }
 
 bool PreciseHeap::contains_reference(ObjectRef object, std::uint32_t offset, std::uint32_t count) const {
     return overlaps_reference(require(object), offset, count);
+}
+
+bool PreciseHeap::function_slot(ObjectRef object, std::uint32_t offset) const {
+    const auto& block = require(object);
+    const auto& slots = block.type->layout.function_offsets();
+    const auto prefix = block.type->shape == HeapShape::Array ? array_prefix(block.type->layout) : 0;
+    if (slots.empty() || offset < prefix || offset % word_bytes != 0 ||
+        offset > block.data_bytes || word_bytes > block.data_bytes - offset) {
+        return false;
+    }
+    const auto local = (offset - prefix) % block.type->layout.size_bytes();
+    return std::binary_search(slots.begin(), slots.end(), local);
+}
+
+bool PreciseHeap::contains_function(ObjectRef object, std::uint32_t offset, std::uint32_t count) const {
+    const auto& block = require(object);
+    return overlaps_slots(block, offset, count, block.type->layout.function_offsets());
+}
+
+bool PreciseHeap::complete_function_slots(ObjectRef object, std::uint32_t offset,
+                                          std::uint32_t count) const {
+    const auto& block = require(object);
+    if (offset > block.data_bytes || count > block.data_bytes - offset) {
+        throw Failure{Error::BadArgument, "heap payload range out of bounds"};
+    }
+    const auto& slots = block.type->layout.function_offsets();
+    if (!count || slots.empty()) {
+        return true;
+    }
+    return !straddles_slot(block, offset, slots) && !straddles_slot(block, offset + count, slots);
 }
 
 bool PreciseHeap::reference_slot(ObjectRef object, std::uint32_t offset) const {
@@ -496,7 +555,7 @@ void PreciseHeap::write_bytes(ObjectRef object, std::uint32_t offset, const void
     if (block.type->shape == HeapShape::String) {
         throw Failure{Error::Unsupported, "published strings are immutable"};
     }
-    if (!source || (block.type->shape == HeapShape::Array && offset < word_bytes)) {
+    if (!source || (block.type->shape == HeapShape::Array && offset < array_prefix(block.type->layout))) {
         throw Failure{Error::BadArgument, "invalid byte store or array length mutation"};
     }
     std::memmove(block.storage.get() + header_bytes + offset, source, count);
@@ -832,7 +891,7 @@ void PreciseHeap::drain(std::uint64_t budget) {
             --pending_;
             continue;
         }
-        const auto start = header_bytes + (array ? word_bytes : 0) + work.element * layout.size_bytes();
+        const auto start = header_bytes + (array ? array_prefix(layout) : 0) + work.element * layout.size_bytes();
         const auto address = read_address(block.storage.get() + start + refs[work.field]);
         ++cycle_.references_scanned;
         // Retire the task before discovering the child. A single-slot queue
@@ -1036,7 +1095,7 @@ CollectionStats PreciseHeap::full_mark(const void* source, RootSource enumerate)
             }
             const bool array = block.type->shape == HeapShape::Array;
             const auto repeats = array ? block.length : 1u;
-            auto* element = block.storage.get() + header_bytes + (array ? word_bytes : 0);
+            auto* element = block.storage.get() + header_bytes + (array ? array_prefix(layout) : 0);
             for (std::uint32_t i = 0; i < repeats; ++i) {
                 for (const auto offset : refs) {
                     mark(read_address(element + offset), 0, false);

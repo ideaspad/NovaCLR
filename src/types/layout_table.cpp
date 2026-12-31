@@ -26,7 +26,7 @@ StorageKind storage_leaf(const TypeInstance& type) {
         case 0x03: case 0x06: case 0x07: return StorageKind::Int16;
         case 0x08: case 0x09: case 0x0c: return StorageKind::Int32;
         case 0x0a: case 0x0b: case 0x0d: return StorageKind::Int64;
-        case 0x18: case 0x19: return StorageKind::NativeInt;
+        case 0x18: case 0x19: case 0x1b: return StorageKind::NativeInt;
         case 0x0e: case 0x1c: case 0x1d: return StorageKind::Reference;
         default: reject(Error::Unsupported, "No managed storage for this element type", type.definition.token);
     }
@@ -242,8 +242,8 @@ struct LayoutTable::State {
     MethodId object_finalize_method = 0;
 
     State(InstantiationTable& owner, LayoutTarget model) : table(owner), target(model) {
-        if (target.pointer_bytes != 8 || target.align64_bytes != 8) {
-            throw Failure{Error::Unsupported, "Metadata layout requires the x64 target"};
+        if ((target.pointer_bytes != 4 && target.pointer_bytes != 8) || target.align64_bytes != 8) {
+            throw Failure{Error::Unsupported, "Metadata layout requires a supported 32-bit or 64-bit target"};
         }
     }
 
@@ -496,6 +496,10 @@ struct LayoutTable::State {
         }
         if (type.element == 0 && table.is_value_type(id)) {
             return aggregate(id, false);
+        }
+        if (type.element == 0x1b) {
+            return slots.try_emplace(id, ManagedLayout::function_pointer(target),
+                                     std::vector<FieldId>{}, false, std::vector<Id>{}).first->second;
         }
         const bool byref = type.element == 0x10;
         const auto kind = byref ? StorageKind::NativeInt :
@@ -900,7 +904,7 @@ MethodId LayoutTable::finalizer_method(TypeId type) {
             return state_->finalizer_slot(type).override_method;
         }
         if ((info.element >= 0x02 && info.element <= 0x0d) || info.element == 0x18 ||
-            info.element == 0x19 || info.element == 0x1d) {
+            info.element == 0x19 || info.element == 0x1b || info.element == 0x1d) {
             return 0;
         }
         reject(Error::Unsupported, "No finalizer identity for this element type", info.definition.token);

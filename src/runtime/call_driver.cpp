@@ -16,6 +16,7 @@
 #include "bcl/net10/managed_services.h"
 #include "bcl/net10/object_hash.h"
 #include "bcl/net10/service_catalog.h"
+#include "bcl/net10/array_assignment.h"
 #include "bcl/net10/span_return.h"
 #include "bcl/net10/read_view.h"
 #include "bcl/net10/readonly_bytes.h"
@@ -28,9 +29,11 @@
 #include "interp/slot_machine.h"
 #include "prepare/call_plan.h"
 #include "prepare/local_alloc.h"
+#include "prepare/managed_calli.h"
 #include "prepare/managed_plan.h"
 #include "prepare/obligations.h"
 #include "prepare/pinned_string.h"
+#include "prepare/stack_struct_view.h"
 #include "prepare/runtime_type.h"
 #include "types/assignability.h"
 #include "types/dispatch_map.h"
@@ -176,17 +179,44 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
                id == Service::AddBytesNativeUInt || id == Service::AddBytesNativeInt ||
                id == Service::ArrayByteSlice || id == Service::ReadonlyByteWiden ||
                id == Service::BoxedPrimitiveData || id == Service::BoxedPrimitiveView ||
-               id == Service::ArrayElementReinterpret || id == Service::ArrayPrimitiveAssignmentQuery ||
+               id == Service::ArrayElementReinterpret || id == Service::ArrayAssignmentQuery ||
+               id == Service::ArrayPrimitiveAssignmentQuery || id == Service::ReinterpretByRef ||
                id == Service::ArrayGetValueQuery || id == Service::BoxArrayElement ||
                id == Service::MathIntrinsic ||
-               id == Service::ReinterpretValue || id == Service::SkipInit) {
+               id == Service::ReinterpretValue || id == Service::IdentityByRef ||
+               id == Service::VolatileBorrow || id == Service::VolatileView ||
+               id == Service::VolatileResult ||
+               id == Service::SkipInit ||
+               id == Service::SubtractByRefInt32 ||
+               id == Service::SubtractByRefNativeInt ||
+               id == Service::SubtractByRefNativeUInt ||
+               id == Service::AddressLessThan ||
+               id == Service::AddressGreaterThan) {
         return false;
     }
     if (bcl::net10::delegate_service(id)) {
         return table && table->method(caller.id).definition == caller.definition;
     }
+    if (id == Service::ReadonlyBytes && table && bcl::net10::span_cast_caller(*table, caller.id, true)) {
+        return bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_span_cast_site(*table, caller.id, site, &caller.checked);
+    }
+    if (id == Service::ReinterpretByRef && table && bcl::net10::span_cast_caller(*table, caller.id, false)) {
+        return bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_span_cast_site(*table, caller.id, site, &caller.checked);
+    }
+    if (id == Service::IdentityByRef) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               !bcl::net10::span_cast_caller(*table, caller.id, false) &&
+               !bcl::net10::span_cast_caller(*table, caller.id, true) &&
+               bcl::net10::valid_identity_byref_view(*table, caller.id, site);
+    }
     if (id == Service::MetadataView || id == Service::MetadataFlags || id == Service::TypeEquivalent ||
-        id == Service::ReadonlyBytes || id == Service::ReinterpretValue ||
+        id == Service::ReadonlyBytes ||
+        id == Service::ReinterpretValue ||
         id == Service::BitwiseEquatable ||
         id == Service::ExactArrayIdentity || id == Service::AtomicReferenceView ||
         id == Service::AtomicIntegerView) {
@@ -221,6 +251,10 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
     if (id == Service::StringTerminatedView || id == Service::PinnedArrayView) {
         return table && prepare::valid_pinned_string_site(*table, caller.id, site);
     }
+    if (id == Service::StructFieldTailView) {
+        return table && prepare::valid_stack_struct_view_site(
+            *table, caller.id, caller.definition, caller.checked, site);
+    }
     if (id == Service::StringFill) {
         if (site.op == ManagedOp::Call) {
             return table && prepare::valid_pinned_string_site(*table, caller.id, site);
@@ -254,6 +288,11 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
         return table && bcl::net10::supports_service(id) &&
                caller.definition == table->method(caller.id).definition &&
                bcl::net10::valid_array_element_reinterpret_site(*table, caller.id, site, &caller.checked);
+    }
+    if (id == Service::ArrayAssignmentQuery) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_assignment_site(*table, caller.id, site, &caller.checked);
     }
     if (id == Service::ArrayPrimitiveAssignmentQuery) {
         return table && bcl::net10::supports_service(id) &&
@@ -342,17 +381,46 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
     case Service::AtomicExchange:
     case Service::AtomicCompareExchange:
     case Service::AtomicExchangeAdd:
-    case Service::AtomicBarrier:
     case Service::ExchangeObject:
-    case Service::CompareExchangeObject:
+    case Service::CompareExchangeObject: {
+        if (!table || !site.binding.symbol || site.binding.owner.kind != Kind::Void ||
+            site.binding.constrained_type || site.binding.transfer != ir::CallTransfer::Normal ||
+            site.result.readonly_byref || !(site.result == site.binding.value)) {
+            return false;
+        }
+        const bool ref = id == Service::ExchangeObject || id == Service::CompareExchangeObject;
+        const bool cas = id == Service::AtomicCompareExchange || id == Service::CompareExchangeObject;
+        const auto& target = table->method(site.binding.symbol);
+        const auto expected_type = target.result;
+        if (!expected_type || site.count != (cas ? 3u : 2u) ||
+            site.binding.parameters.size() != site.count ||
+            site.result.type != expected_type ||
+            !(site.binding.parameters[0] == ir::ValueType{Kind::ByRef, expected_type}) ||
+            !(site.binding.parameters[1] == site.result) ||
+            (cas && !(site.binding.parameters[2] == site.result))) {
+            return false;
+        }
+        const auto elem = table->type(expected_type).element;
+        const bool valid_shape = ref
+            ? (site.result.kind == Kind::Ref && elem == 0x1cu)
+            : ((elem == 0x0au && site.result.kind == Kind::I64) ||
+               (site.result.kind == Kind::I32 &&
+                (elem == 0x08u || (id != Service::AtomicExchangeAdd && (elem == 0x05u || elem == 0x07u)))));
+        return valid_shape &&
+               bcl::net10::classify_service_at(table->scope(), caller.definition, target.definition) == id;
+    }
+    case Service::AtomicBarrier:
     case Service::IsNullLocation:
-    case Service::VolatileBorrow:
-    case Service::VolatileView:
-    case Service::VolatileResult:
         return table && site.binding.owner.kind == Kind::Void &&
                site.count == site.binding.parameters.size() &&
                bcl::net10::classify_service_at(table->scope(), caller.definition,
                    table->method(site.binding.symbol).definition) == id;
+    case Service::VolatileBorrow:
+    case Service::VolatileView:
+    case Service::VolatileResult:
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_volatile_site(*table, caller.id, site);
     default:
         break;
     }
@@ -427,6 +495,12 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
             matched = true;
         }
         return matched;
+    }
+    if (id == Service::SubtractByRefInt32 || id == Service::SubtractByRefNativeInt ||
+        id == Service::SubtractByRefNativeUInt || id == Service::AddressLessThan ||
+        id == Service::AddressGreaterThan) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition;
     }
     if (id == Service::RefuseFailFast) {
         const auto& parameters = site.binding.parameters;
@@ -755,7 +829,9 @@ void validate_transfer(const CallProgram& program, const prepare::PlannedMethod&
 
 void validate_native_static(const prepare::CallPlan& plan, const prepare::PlannedMethod& method,
                             const ir::ManagedSite& site, Index owner) {
-    const bool native = site.binding.value.kind == Kind::NativeInt;
+    const bool native_kind = site.binding.value.kind == Kind::NativeInt;
+    const bool function_kind = site.binding.value.kind == Kind::Function;
+    const bool native = native_kind || function_kind;
     if (!plan.instances) {
         if (native) {
             throw Failure{Error::Unsupported, "Native static field requires a closed type table"};
@@ -764,7 +840,7 @@ void validate_native_static(const prepare::CallPlan& plan, const prepare::Planne
     }
     const auto& field = plan.instances->field(site.binding.symbol);
     const auto code = plan.instances->type(field.value).element;
-    if (native != (code == 0x18 || code == 0x19)) {
+    if (native_kind != (code == 0x18 || code == 0x19) || function_kind != (code == 0x1b)) {
         throw Failure{Error::Unsupported, "Static native integer type mismatch"};
     }
     if (!native) return;
@@ -782,8 +858,49 @@ void validate_native_static(const prepare::CallPlan& plan, const prepare::Planne
     }
 }
 
+bool verify_promoted_function_producer_body(const prepare::PlannedMethod& pm,
+                                            Index& target_fn,
+                                            ir::ValueType& result_type) {
+    const auto& c = pm.checked;
+    if (c.argument_count != 0 || c.local_count != 0 || !c.returns_value ||
+        !c.regions.empty() || c.blocks.size() != 1 || c.sites.size() != 2) {
+        return false;
+    }
+    const auto& load = c.sites[0];
+    const auto& ret = c.sites[1];
+    if (load.op != ManagedOp::LoadFunction || load.count != 0 || load.binding.service ||
+        !load.binding.symbol || !(load.result == load.binding.value) ||
+        load.result.kind != Kind::Function || !load.result.type || load.result.readonly_byref ||
+        load.destination >= c.slot_count) {
+        return false;
+    }
+    if (ret.op != ManagedOp::Return || ret.count != 1 || ret.binding.service ||
+        ret.source != load.destination || ret.result.kind != Kind::Void) {
+        return false;
+    }
+    int stage = 0;
+    for (const auto& ins : c.instructions) {
+        if (ins.op == ir::Op::Nop) continue;
+        if (ins.op != ir::Op::Managed) return false;
+        if (stage == 0 && ins.y == 0) {
+            stage = 1;
+        } else if (stage == 1 && ins.y == 1) {
+            stage = 2;
+        } else {
+            return false;
+        }
+    }
+    if (stage != 2) {
+        return false;
+    }
+    target_fn = load.binding.symbol;
+    result_type = load.result;
+    return true;
+}
+
 void validate_edges(const CallProgram& program, const prepare::PlannedMethod& method,
-                    const prepare::CallPlan& plan, bool allow_lifetime, bool allow_tracing) {
+                    const prepare::CallPlan& plan, bool allow_lifetime, bool allow_tracing,
+                    const std::map<Index, ir::ValueType>& promoted_producers) {
     const bool entry = method.id == program.entry().id;
     const bool can_replace = replaceable(method.checked);
     for (const auto& ins : method.checked.instructions) {
@@ -854,6 +971,18 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                          !(element == 3 && bcl::net10::windows_locale_allocation(
                              *plan.instances, method.id, site.il_offset)))) {
                         throw Failure{Error::Unsupported, "unverified stack allocation site"};
+                    }
+                }
+                if (site.op == ManagedOp::AddressNull || site.op == ManagedOp::AddressCast ||
+                    site.op == ManagedOp::AddressScale || site.op == ManagedOp::AddressAdd ||
+                    site.op == ManagedOp::AddressSub || site.op == ManagedOp::AddressLoad) {
+                    if (!plan.instances) {
+                        throw Failure{Error::Unsupported, "Checked address operation requires a closed type table"};
+                    }
+                    if (site.op == ManagedOp::AddressCast &&
+                        !prepare::valid_address_cast_site(
+                            *plan.instances, method.id, method.definition, method.checked, site, entry)) {
+                        throw Failure{Error::Unsupported, "Checked address cast site is not verified"};
                     }
                 }
                 if (site.binding.readonly_field &&
@@ -973,7 +1102,7 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                         const auto* proof = plan.dispatch.factory(method.id);
                         bool has_active = false;
                         for (const auto& item : proof->targets) {
-                            if (!item.constructor) {
+                            if (!proof->site_matches_constructor(*plan.instances, site.il_offset, item.constructor)) {
                                 continue;
                             }
                             has_active = true;
@@ -1021,21 +1150,97 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                                types::is_finalizer_method(*plan.instances, site.binding.symbol)) {
                         throw Failure{Error::Unsupported, "Finalizer invocation requires lifetime runtime"};
                     }
+                    if (const auto pit = promoted_producers.find(site.binding.symbol);
+                        pit != promoted_producers.end()) {
+                        if (site.op != ManagedOp::Call || site.binding.service ||
+                            !(site.result == pit->second) || !(site.binding.value == pit->second)) {
+                            throw Failure{Error::BadImage,
+                                          "Promoted function producer called with non-function return type"};
+                        }
+                    }
+                    if (site.op == ManagedOp::Call && site.result.kind == Kind::Function) {
+                        if (!plan.instances) {
+                            throw Failure{Error::Unsupported,
+                                          "Function-returning call requires a closed type table"};
+                        }
+                        const auto res_type = plan.instances->method(site.binding.symbol).result;
+                        const auto res_elem = plan.instances->type(res_type).element;
+                        if (res_elem == 0x1bu) {
+                            if (res_type != site.result.type) {
+                                throw Failure{Error::BadImage, "Mismatched function return signature"};
+                            }
+                        } else if (res_elem == 0x18u) {
+                            const auto pit = promoted_producers.find(site.binding.symbol);
+                            if (pit == promoted_producers.end() || !(site.result == pit->second)) {
+                                throw Failure{Error::BadImage,
+                                              "Unproven native-int function producer"};
+                            }
+                        } else {
+                            throw Failure{Error::BadImage, "Invalid function return declaration"};
+                        }
+                    }
                     validate_target(program, site, site.binding.symbol);
                 } else if (site.op == ManagedOp::CallIndirect) {
-                    const auto& target = program.method(site.binding.symbol).code;
-                    if (target.argument_count + 1 != site.count ||
-                        target.returns_value != (site.result.kind != Kind::Void)) {
-                        throw Failure{Error::InternalError, "Invalid indirect call shape"};
+                    if (site.binding.owner.kind == Kind::Function && site.binding.owner.type != 0) {
+                        if (site.binding.symbol != 0) {
+                            throw Failure{Error::InternalError, "Ambiguous indirect call binding"};
+                        }
+                        const auto sig = site.binding.owner.type;
+                        if (plan.instances && plan.instances->type(sig).element != 0x1bu) {
+                            throw Failure{Error::InternalError, "Indirect call requires function signature type"};
+                        }
+                        const auto& known = program.dispatch().function_targets();
+                        const auto group = known.find(sig);
+                        if (group != known.end()) {
+                            for (const auto target_id : group->second) {
+                                if (!allow_lifetime && plan.instances &&
+                                    plan.instances->scope().core_library().has_value() &&
+                                    types::is_finalizer_method(*plan.instances, target_id)) {
+                                    throw Failure{Error::Unsupported,
+                                                  "Finalizer indirect call requires lifetime runtime"};
+                                }
+                                const auto& target = program.method(target_id).code;
+                                if (target.argument_count + 1 != site.count ||
+                                    target.returns_value != (site.result.kind != Kind::Void)) {
+                                    throw Failure{Error::InternalError, "Invalid indirect call shape"};
+                                }
+                            }
+                        }
+                    } else {
+                        if (promoted_producers.count(site.binding.symbol) ||
+                            (plan.instances && prepare::is_function_producer_candidate(
+                                                   *plan.instances, site.binding.symbol))) {
+                            throw Failure{Error::BadImage,
+                                          "Promoted function producer cannot be an indirect target"};
+                        }
+                        const auto& target = program.method(site.binding.symbol).code;
+                        if (target.argument_count + 1 != site.count ||
+                            target.returns_value != (site.result.kind != Kind::Void)) {
+                            throw Failure{Error::InternalError, "Invalid indirect call shape"};
+                        }
                     }
                 } else if (site.op == ManagedOp::CallVirt) {
                     validate_virtual(program, plan.instances, method.id, site, allow_lifetime);
-                } else if ((site.op == ManagedOp::LoadFunction ||
-                            site.op == ManagedOp::LoadVirtualFunction) &&
-                           !allow_lifetime && plan.instances &&
-                           plan.instances->scope().core_library().has_value() &&
-                           types::is_finalizer_method(*plan.instances, site.binding.symbol)) {
-                    throw Failure{Error::Unsupported, "Finalizer function pointer requires lifetime runtime"};
+                } else if (site.op == ManagedOp::LoadFunction ||
+                           site.op == ManagedOp::LoadVirtualFunction) {
+                    if (promoted_producers.count(site.binding.symbol) ||
+                        (plan.instances && prepare::is_function_producer_candidate(
+                                               *plan.instances, site.binding.symbol))) {
+                        throw Failure{Error::BadImage,
+                                      "Function producer cannot be captured as a function pointer"};
+                    }
+                    if (!allow_lifetime && plan.instances &&
+                        plan.instances->scope().core_library().has_value() &&
+                        types::is_finalizer_method(*plan.instances, site.binding.symbol)) {
+                        throw Failure{Error::Unsupported, "Finalizer function pointer requires lifetime runtime"};
+                    }
+                } else if (site.op == ManagedOp::NewDelegate) {
+                    if (promoted_producers.count(site.binding.function) ||
+                        (plan.instances && prepare::is_function_producer_candidate(
+                                               *plan.instances, site.binding.function))) {
+                        throw Failure{Error::BadImage,
+                                      "Function producer cannot be captured as a delegate"};
+                    }
                 } else if (site.op == ManagedOp::LoadStatic || site.op == ManagedOp::StoreStatic ||
                            site.op == ManagedOp::StaticAddress) {
                     const auto owner = program.field_owner(site.binding.symbol);
@@ -1070,6 +1275,9 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                     }
                 }
             } else if (ins.op == ir::Op::Call) {
+                if (promoted_producers.count(ins.y)) {
+                    throw Failure{Error::BadImage, "Promoted function producer cannot be called as scalar"};
+                }
                 const auto& target = program.method(ins.y).code;
                 if (target.argument_count != ins.z ||
                     (target.returns_value && ins.x >= method.checked.slot_count)) {
@@ -1485,6 +1693,26 @@ void Invocation::returned(Index source) {
             values_->reference(source) != fresh || active_[active_.size() - 2].filling_string.address)) {
             throw Failure{Error::Unsupported, "Invalid string allocation transfer"};
         }
+        if (source == vm::no_slot && services_ && current.method->code.argument_count >= 1u &&
+            bcl::net10::read_only_span(services_->types, current.method->owner)) {
+            const auto& img = services_->types.scope().image(current.method->image);
+            const auto info = img.method(current.method->token);
+            if ((info.flags & 0x1810u) == 0x1800u && info.name == ".ctor" &&
+                !values_->is_null_byref(0)) {
+                const auto self = values_->address(0);
+                const auto& stack_layout = services_->layouts.stack(current.method->owner);
+                if (self.writable_storage() && self.size_bytes() == stack_layout.layout.size_bytes()) {
+                    const auto ptr_bytes = stack_layout.layout.target().pointer_bytes;
+                    for (const auto offset : stack_layout.borrow_offsets) {
+                        const auto field = self.slice(offset, ptr_bytes);
+                        const auto stored = field.load_address_or_null();
+                        if (!stored.is_null() && stored.writable_storage()) {
+                            field.store_address(stored.read_only());
+                        }
+                    }
+                }
+            }
+        }
         if (current.method->returns_read_only_address) {
             // Narrow only the outgoing copy, leaving caller aliases intact.
             values_->set_address(source, values_->address(source).read_only());
@@ -1677,9 +1905,10 @@ void Invocation::clone_operation(Service service, Index input, Index output) {
     }
     case Service::CloneBaseSize:
         // CoreLib subtracts two header words. On arrays, its move still
-        // counts the initialized length word. The clone projection checks
-        // that prefix without exposing its bytes to an ordinary store.
-        values.set_bits(output, 2u * sizeof(std::uintptr_t) + (array ? sizeof(std::uintptr_t) : size));
+        // counts the initialized length prefix (plus any alignment padding).
+        // The clone projection checks that prefix without exposing its bytes to an ordinary store.
+        values.set_bits(output, 2u * sizeof(std::uintptr_t) +
+                                    (array ? gc::PreciseHeap::array_prefix(layout) : size));
         break;
     case Service::CloneArray:
         values.set_bits(output, array ? 1u : 0u);
@@ -1785,6 +2014,43 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
         break;
     }
     case ManagedOp::FieldAddress:
+        if (site.binding.service == static_cast<Index>(Service::StructFieldTailView)) {
+            if (values.is_null(first) || values.is_null_byref(first)) {
+                throw vm::ObjectFault{vm::FaultKind::NullReference};
+            }
+            const auto addr = values.address(first);
+            if (addr.is_null() || addr.only_zero() || addr.staged_zero_window() ||
+                addr.contains_reference() || addr.contains_function()) {
+                throw Failure{Error::Unsupported, "Struct tail view requires plain storage"};
+            }
+            const auto& field = services_->types.field(site.binding.symbol);
+            if (site.binding.owner.kind != Kind::Value || field.owner != site.binding.owner.type) {
+                throw Failure{Error::InternalError, "Invalid struct tail view owner"};
+            }
+            const auto& owner_stack = services_->layouts.stack(field.owner);
+            if (owner_stack.layout.kind() != types::StorageKind::Value ||
+                !owner_stack.layout.reference_offsets().empty() ||
+                owner_stack.layout.contains_functions() || !owner_stack.borrow_offsets.empty()) {
+                throw Failure{Error::Unsupported, "Struct tail view requires plain value layout"};
+            }
+            const auto owner_active = prepare::plain_unmanaged_active_span(
+                services_->types, services_->layouts, field.owner);
+            if (!owner_active) {
+                throw Failure{Error::Unsupported, "Struct tail view requires plain active layout"};
+            }
+            const auto owner_size = owner_stack.layout.size_bytes();
+            const auto offset = services_->layouts.field_offset(site.binding.symbol);
+            const auto size = services_->layouts.stack(field.value).layout.size_bytes();
+            const auto limit = (owner_active < owner_size && addr.size_bytes() <= owner_size)
+                ? std::min(addr.size_bytes(), owner_active)
+                : addr.size_bytes();
+            if (offset > limit || size > limit - offset) {
+                throw Failure{Error::BadArgument, "Struct tail view range exceeded"};
+            }
+            const auto tail = addr.slice(offset, limit - offset);
+            values.set_address(result, site.result.readonly_byref ? tail.read_only() : tail);
+            break;
+        }
         if (site.binding.service == static_cast<Index>(Service::StringTerminatedView)) {
             const auto owner = values.reference(first);
             if (!owner.address) {
@@ -1886,6 +2152,10 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
         break;
     }
     case ManagedOp::LoadFunction:
+        if (site.result.kind == Kind::Function && site.result.type != 0 &&
+            program_.dispatch().has_function(site.result.type, symbol)) {
+            heap.record_function(site.result.type, symbol);
+        }
         values.set_bits(result, symbol);
         break;
     case ManagedOp::LoadVirtualFunction: {
@@ -1966,10 +2236,29 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
         return;
     }
     case ManagedOp::CallIndirect: {
-        if (values.load_bits(first + site.count - 1) != symbol) {
-            throw Failure{Error::BadImage, "Invalid managed function pointer"};
+        const auto raw_target = values.load_bits(first + site.count - 1);
+        Index target_id = 0;
+        if (site.binding.owner.kind == Kind::Function && site.binding.owner.type != 0) {
+            if (raw_target == 0) {
+                throw vm::ObjectFault{vm::FaultKind::NullReference};
+            }
+            if (raw_target > UINT32_MAX ||
+                !program_.dispatch().has_function(site.binding.owner.type,
+                                                  static_cast<Index>(raw_target))) {
+                throw Failure{Error::BadImage, "Invalid managed function pointer"};
+            }
+            target_id = static_cast<Index>(raw_target);
+        } else {
+            if (raw_target != symbol) {
+                throw Failure{Error::BadImage, "Invalid managed function pointer"};
+            }
+            target_id = symbol;
         }
-        const auto& target = program_.method(symbol);
+        const auto& target = program_.method(target_id);
+        if (target.code.argument_count + 1 != site.count ||
+            target.code.returns_value != (result != vm::no_slot)) {
+            throw Failure{Error::InternalError, "Invalid indirect call shape"};
+        }
         if (initializing(target.owner, vm::StaticTrigger::Method)) {
             return;
         }
@@ -2320,11 +2609,11 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                 } else if (service == Service::TypeAssignable) {
                     const auto& selected = select(values.reference(proof->reverse ? first : first + 1));
                     require_type(values.reference(proof->reverse ? first + 1 : first), selected.interface_type);
-                    values.set_bits(result, selected.constructor ? 1 : 0);
+                    values.set_bits(result, proof->is_primary_constructor(services_->types, selected.constructor) ? 1 : 0);
                 } else {
-                    require_type(values.reference(first), proof->prototype);
+                    require_type(values.reference(first), proof->expected_prototype(services_->types, site.il_offset));
                     const auto& selected = select(values.reference(first + 1));
-                    if (!selected.constructor) {
+                    if (!proof->site_matches_constructor(services_->types, site.il_offset, selected.constructor)) {
                         throw Failure{Error::Unsupported, "Unprepared generic constructor"};
                     }
                     const auto& target = program_.method(selected.constructor);
@@ -2628,6 +2917,89 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                     throw Failure{Error::InternalError, "Invalid Enum TypeHandle borrow"};
                 }
                 values.set_bits(result, 1u);
+            } else if (service == Service::RuntimeTypeHasInstantiation) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_has_instantiation(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeIsGenericTypeDefinition) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_generic_type_definition(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeFullNameRoundtripCompatible) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_full_name_roundtrip_compatible(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeRootView) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                (void)heap.represented_type(rt);
+                values.set_reference(result, rt);
+            } else if (service == Service::RuntimeTypeIsFunctionPointer) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                const auto root = prepare::runtime_type_root_element(services_->types, heap.represented_type(rt));
+                values.set_bits(result, prepare::runtime_type_is_function_pointer(
+                    services_->types, root) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeNamespaceSkipNested) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                (void)heap.represented_type(rt);
+                values.set_bits(result, 0u);
+            } else if (service == Service::RuntimeTypeMetadataToken) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_outer_metadata_token(
+                    services_->types, heap.represented_type(rt)));
+            } else if (service == Service::RuntimeTypeNamespace) {
+                const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != 8 ||
+                    !values.local(3, services_->layouts.storage(rt_type)).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid MetadataImport borrow"};
+                }
+                const auto rt = addr.load_reference();
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                const auto rep = heap.represented_type(rt);
+                const auto ns = prepare::format_runtime_type_namespace(services_->types, rep);
+                const auto units = ns ? static_cast<Index>(ns->size()) : 0u;
+                if (!services_->collect_at_stops &&
+                    (units ? heap.string_pressure(units) : heap.literal_pressure(0, 0))) {
+                    collect(Collection::Pressure);
+                }
+                const auto str_type = services_->types.primitive(0x0e);
+                const auto str = units
+                    ? heap.allocate_string(str_type, Bytes{reinterpret_cast<const std::uint8_t*>(ns->data()), units * 2u})
+                    : heap.empty_string();
+                values.set_reference(result, str);
+            } else if (service == Service::RuntimeTypeNamespaceString) {
+                const auto str_type = services_->types.primitive(0x0e);
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != 8 ||
+                    !values.local(4, services_->layouts.storage(str_type)).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid MdUtf8String borrow"};
+                }
+                const auto str = addr.load_reference();
+                if (str.address && heap.type_id(str) != str_type) {
+                    throw Failure{Error::InternalError, "Invalid cached namespace string"};
+                }
+                values.set_reference(result, str);
+            } else if (service == Service::RuntimeTypeHandleChecked) {
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != 8 ||
+                    !values.address(0).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeTypeHandle borrow"};
+                }
+                const auto rt = addr.load_reference();
+                if (!rt.address) {
+                    throw Failure{Error::Unsupported, "Invalid null RuntimeTypeHandle"};
+                }
+                (void)heap.represented_type(rt);
+                const auto& layout = services_->layouts.storage(site.result.type);
+                values.set_value(result, layout);
+                values.local(result, layout).store_reference(rt);
             } else if (service == Service::RuntimeTypeIsInterface) {
                 const auto rt = values.reference(first);
                 if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
@@ -2662,6 +3034,113 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                     values.set_bits(result, prepare::runtime_type_is_subclass_of(
                         services_->types, heap.represented_type(sub), heap.represented_type(base)) ? 1u : 0u);
                 }
+            } else if (service == Service::RuntimeTypeAttributes) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_attributes(
+                    services_->types, heap.represented_type(rt)));
+            } else if (service == Service::RuntimeTypeIsValueType) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_value_type(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeIsGenericVariable) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_generic_variable(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeCanCastTo) {
+                const auto from = values.reference(first);
+                const auto to = values.reference(first + 1);
+                if (!from.address || !to.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_can_cast_to(
+                    services_->types, heap.represented_type(from), heap.represented_type(to)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeRefBorrow) {
+                const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto addr = values.address(first);
+                const Index arg_slot = site.il_offset == 0x02u ? 0u : 1u;
+                if (addr.is_null() || addr.size_bytes() != 8 ||
+                    !values.local(arg_slot, services_->layouts.storage(rt_type)).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeType QCall borrow"};
+                }
+            } else if (service == Service::RuntimeTypeIsEquivalentTo) {
+                const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto& rt_storage = services_->layouts.storage(rt_type);
+                const auto addr0 = values.address(first);
+                const auto addr1 = values.address(first + 1);
+                if (addr0.is_null() || addr0.size_bytes() != 8 ||
+                    !values.local(0, rt_storage).are_same(addr0) ||
+                    addr1.is_null() || addr1.size_bytes() != 8 ||
+                    !values.local(1, rt_storage).are_same(addr1)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeType equivalence borrow"};
+                }
+                const auto rt0 = addr0.load_reference();
+                const auto rt1 = addr1.load_reference();
+                if (!rt0.address || !rt1.address) {
+                    values.set_bits(result, 0u);
+                } else {
+                    values.set_bits(result, heap.represented_type(rt0) == heap.represented_type(rt1) ? 1u : 0u);
+                }
+            } else if (service == Service::RuntimeTypeIsConstructedGenericType) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_constructed_generic_type(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeIsByRefLike) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_byref_like(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeParentTypeId) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_parent_type_id(
+                    services_->types, heap.represented_type(rt)));
+            } else if (service == Service::RuntimeTypeFromParentId) {
+                const auto raw_pid = values.load_bits(first);
+                const auto self_rt = values.reference(0);
+                if (!self_rt.address || !raw_pid || raw_pid > UINT32_MAX ||
+                    prepare::runtime_type_parent_type_id(services_->types, heap.represented_type(self_rt)) !=
+                        static_cast<Index>(raw_pid)) {
+                    throw Failure{Error::InternalError, "Invalid parent RuntimeType id"};
+                }
+                values.set_reference(result, runtime_type(static_cast<Index>(raw_pid)));
+            } else if (service == Service::RuntimeTypeIsUnmanagedFunctionPointer) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_unmanaged_function_pointer(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeHandleToType) {
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != 8 ||
+                    !values.address(0).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeTypeHandle borrow"};
+                }
+                const auto rt = addr.load_reference();
+                if (!rt.address) {
+                    throw Failure{Error::Unsupported, "Invalid null RuntimeTypeHandle"};
+                }
+                (void)heap.represented_type(rt);
+                values.set_reference(result, rt);
+            } else if (service == Service::RuntimeTypeContainsGenericVariables) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_contains_generic_parameters(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeElementTypeId) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_element_type_id(
+                    services_->types, heap.represented_type(rt)));
+            } else if (service == Service::RuntimeTypeFromElementId) {
+                const auto raw_eid = values.load_bits(first);
+                const auto self_rt = values.reference(0);
+                if (!self_rt.address || !raw_eid || raw_eid > UINT32_MAX ||
+                    prepare::runtime_type_element_type_id(services_->types, heap.represented_type(self_rt)) !=
+                        static_cast<Index>(raw_eid)) {
+                    throw Failure{Error::InternalError, "Invalid element RuntimeType id"};
+                }
+                values.set_reference(result, runtime_type(static_cast<Index>(raw_eid)));
             } else if (service == Service::ArrayElementCorType) {
                 const auto arr = values.reference(first);
                 if (!arr.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
@@ -2703,13 +3182,14 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                 if (rep_type.open_definition || !services_->types.is_value_type(rep) ||
                     rep_type.element == 0x01u || rep_type.element == 0x0fu ||
                     rep_type.element == 0x10u || rep_type.element == 0x16u ||
+                    rep_type.element == 0x1bu ||
                     types::is_byref_like(services_->types, rep) ||
                     services_->layouts.nullable(rep).has_value()) {
                     throw Failure{Error::Unsupported, "BoxValue requires a closed non-nullable value type"};
                 }
                 const auto& layout = services_->layouts.storage(rep);
                 const auto size = layout.size_bytes();
-                if (!size || !layout.reference_offsets().empty() || !layout.fully_covered() ||
+                if (!size || !layout.reference_offsets().empty() || layout.contains_functions() || !layout.fully_covered() ||
                     !services_->layouts.stack(rep).borrow_offsets.empty()) {
                     throw Failure{Error::Unsupported, "BoxValue requires a fully-covered unmanaged value type"};
                 }
@@ -2721,7 +3201,7 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                     throw vm::ObjectFault{vm::FaultKind::NullReference};
                 }
                 const auto preview = values.address(first + 1).slice(0, size);
-                if (preview.contains_reference()) {
+                if (preview.contains_reference() || preview.contains_function()) {
                     throw Failure{Error::Unsupported, "BoxValue source overlaps a managed reference"};
                 }
                 before_allocation(rep);
@@ -2742,9 +3222,25 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                 }
                 const auto elem = arr_type.arguments.front();
                 const auto& elem_type = services_->types.type(elem);
+                if (site.il_offset == 0x3du) {
+                    const auto dst_arr = values.reference(2);
+                    if (!dst_arr.address || heap.heap().type(dst_arr).shape != gc::HeapShape::Array) {
+                        throw Failure{Error::Unsupported, "BoxArrayElement copy target must be an array"};
+                    }
+                    const auto& dst_type = services_->types.type(heap.type_id(dst_arr));
+                    if (dst_type.element != 0x1du || dst_type.arguments.size() != 1u || dst_type.open_definition) {
+                        throw Failure{Error::Unsupported, "BoxArrayElement copy target must be a closed SZ array"};
+                    }
+                    const auto dst_elem = dst_type.arguments.front();
+                    if (services_->types.is_value_type(dst_elem) ||
+                        !bcl::net10::array_element_can_cast(services_->types, elem, dst_elem)) {
+                        throw Failure{Error::Unsupported, "BoxArrayElement copy target is not assignable"};
+                    }
+                }
                 if (elem_type.open_definition || !services_->types.is_value_type(elem) ||
                     elem_type.element == 0x01u || elem_type.element == 0x0fu ||
                     elem_type.element == 0x10u || elem_type.element == 0x16u ||
+                    elem_type.element == 0x1bu ||
                     types::is_byref_like(services_->types, elem)) {
                     throw Failure{Error::Unsupported, "BoxArrayElement requires a closed value-type element"};
                 }
@@ -2838,7 +3334,8 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                 if (count) {
                     const auto dst_slice = dst.slice(0, count);
                     const auto src_slice = src.slice(0, count);
-                    if (dst_slice.contains_reference() || src_slice.contains_reference()) {
+                    if (dst_slice.contains_reference() || src_slice.contains_reference() ||
+                        dst_slice.contains_function() || src_slice.contains_function()) {
                         throw Failure{Error::Unsupported, "Unaligned block copy cannot span references"};
                     }
                     dst_slice.copy_from(src_slice);
@@ -2983,6 +3480,43 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
             if (initializing(target.owner, vm::StaticTrigger::Method)) return;
             selected = 0;
         }
+        if (site.binding.constructor && site.binding.owner.kind == Kind::Value && site.count == 3 &&
+            !site.binding.service && site.binding.parameters.size() == 2 &&
+            site.binding.parameters[0].kind == Kind::ByRef) {
+            types::TypeId span_elem = 0;
+            const auto span_kind = prepare::classify_span_pointer_ctor(services_->types, method, &span_elem);
+            if (span_kind != prepare::SpanPtrCtorKind::None) {
+                std::uint32_t elem_size = 0;
+                if (!prepare::is_admissible_local_alloc_layout(services_->types, services_->layouts,
+                                                               span_elem, elem_size)) {
+                    throw Failure{Error::Unsupported, "unverified span pointer element"};
+                }
+                const auto len = signed_bits(static_cast<Index>(values.load_bits(first + 2)));
+                if (len >= 0) {
+                    const auto ulen = static_cast<std::uint64_t>(len);
+                    if (ulen > UINT32_MAX / elem_size) {
+                        throw Failure{Error::BadArgument, "span pointer length overflow"};
+                    }
+                    if (values.is_null_byref(first + 1)) {
+                        if (ulen != 0) {
+                            throw Failure{Error::BadArgument, "null span pointer requires zero length"};
+                        }
+                        if (span_kind == prepare::SpanPtrCtorKind::ReadOnly) {
+                            values.set_address(first + 1, values.address(first + 1).read_only());
+                        }
+                    } else {
+                        auto addr = values.address(first + 1).slice(0, static_cast<Index>(ulen * elem_size));
+                        if (span_kind == prepare::SpanPtrCtorKind::Mutable && !addr.writable_storage()) {
+                            throw Failure{Error::Unsupported, "mutable span requires writable storage"};
+                        }
+                        if (span_kind == prepare::SpanPtrCtorKind::ReadOnly) {
+                            addr = addr.read_only();
+                        }
+                        values.set_address(first + 1, addr);
+                    }
+                }
+            }
+        }
         bcl::net10::materialize_zero_window(site, values);
         call(target, first, next, result, false,
              site.binding.vararg_start == UINT32_MAX ? UINT32_MAX : site.count - fixed);
@@ -2997,7 +3531,7 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
         }
         const auto kind = site.binding.value.kind;
         const bool raw_scalar = kind == Kind::I64 || kind == Kind::F32 || kind == Kind::F64 ||
-                                kind == Kind::NativeInt;
+                                kind == Kind::NativeInt || kind == Kind::Function;
         if (site.op == ManagedOp::StaticAddress || kind == Kind::Value) {
             if (!raw_scalar && kind != Kind::Ref && kind != Kind::I32 && kind != Kind::Value) {
                 throw Failure{Error::Unsupported, "Unsupported static storage type"};
@@ -3018,7 +3552,7 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
             }
         } else if (raw_scalar) {
             // Use the target width, independent of the size of the host register.
-            const auto mask = kind == Kind::NativeInt
+            const auto mask = (kind == Kind::NativeInt || kind == Kind::Function)
                 ? vm::StaticState::native_mask(services_->layouts.storage(site.binding.value.type))
                 : kind == Kind::F32 ? static_cast<std::uint64_t>(UINT32_MAX) : UINT64_MAX;
             if (site.op == ManagedOp::LoadStatic) {
@@ -3342,12 +3876,23 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
     }
     if (plan.instances) {
         std::vector<bcl::net10::StringMethod> methods;
+        std::vector<bcl::net10::readonly_bytes::CheckedEntry> ro_methods;
+        methods.reserve(plan.methods.size());
+        ro_methods.reserve(plan.methods.size());
         for (const auto& method : plan.methods) {
-            bcl::net10::readonly_bytes::verify(*plan.instances, method.id, method.checked);
             methods.push_back({method.id, &method.checked});
+            ro_methods.push_back({method.id, &method.checked});
         }
-        bcl::net10::validate_string_construction(*plan.instances, methods);
         std::uint32_t remaining = 1u << 24;
+        bcl::net10::readonly_bytes::verify_plan(
+            *plan.instances, ro_methods,
+            [&](std::uint32_t caller, std::uint32_t il_offset,
+                std::uint32_t slot, std::uint32_t receiver, std::uint32_t) -> std::uint32_t {
+                const auto d = plan.dispatch.select(caller, il_offset, slot, receiver);
+                return d.receiver == types::ReceiverAction::BorrowValue ? d.method : 0u;
+            },
+            &remaining);
+        bcl::net10::validate_string_construction(*plan.instances, methods);
         prepare::validate_null_borrows(*plan.instances, plan, remaining);
     }
     CallProgram program(plan.entry, state);
@@ -3488,13 +4033,76 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
         program.fields_.push_back({field.id, field.owner});
     }
     index_records(program.fields_);
+    std::map<Index, ir::ValueType> promoted_producers;
+    if (plan.instances) {
+        std::set<Index> candidate_producers;
+        for (const auto& pm : plan.methods) {
+            const auto res_type = plan.instances->method(pm.id).result;
+            if (plan.instances->type(res_type).element == 0x18u) {
+                Index dummy_fn = 0;
+                ir::ValueType dummy_res{};
+                if (prepare::is_function_producer_candidate(*plan.instances, pm.id) ||
+                    verify_promoted_function_producer_body(pm, dummy_fn, dummy_res)) {
+                    candidate_producers.insert(pm.id);
+                }
+            }
+            for (const auto& s : pm.checked.sites) {
+                if (s.op == ManagedOp::Call && s.result.kind == Kind::Function) {
+                    const auto call_res = plan.instances->method(s.binding.symbol).result;
+                    if (plan.instances->type(call_res).element == 0x18u) {
+                        candidate_producers.insert(s.binding.symbol);
+                    }
+                }
+            }
+        }
+        for (const auto prod_id : candidate_producers) {
+            if (prod_id == plan.entry) {
+                throw Failure{Error::BadImage, "Entry method cannot be a promoted function producer"};
+            }
+            const prepare::PlannedMethod* pm_ptr = nullptr;
+            for (const auto& pm : plan.methods) {
+                if (pm.id == prod_id) {
+                    pm_ptr = &pm;
+                    break;
+                }
+            }
+            Index target_fn = 0;
+            ir::ValueType result_type{};
+            if (!pm_ptr ||
+                !verify_promoted_function_producer_body(*pm_ptr, target_fn, result_type) ||
+                !prepare::valid_function_producer(*plan.instances, prod_id, target_fn, result_type.type)) {
+                throw Failure{Error::BadImage, "Unproven native-int function producer"};
+            }
+            promoted_producers.emplace(prod_id, result_type);
+        }
+        for (const auto& [sig, targets] : program.dispatch().function_targets()) {
+            (void)sig;
+            for (const auto tid : targets) {
+                if (promoted_producers.count(tid) ||
+                    prepare::is_function_producer_candidate(*plan.instances, tid)) {
+                    throw Failure{Error::BadImage,
+                                  "Promoted function producer cannot be an indirect target"};
+                }
+            }
+        }
+        for (const auto& [del_type, targets] : program.dispatch().delegate_targets()) {
+            (void)del_type;
+            for (const auto tid : targets) {
+                if (promoted_producers.count(tid) ||
+                    prepare::is_function_producer_candidate(*plan.instances, tid)) {
+                    throw Failure{Error::BadImage,
+                                  "Promoted function producer cannot be a delegate target"};
+                }
+            }
+        }
+    }
     for (const auto& method : plan.methods) {
         try {
             if (plan.instances) {
                 bcl::net10::validate_atomic_views(*plan.instances, method.id, method.checked);
                 bcl::net10::validate_delegate_views(*plan.instances, method.id, method.checked);
             }
-            validate_edges(program, method, plan, allow_lifetime, allow_tracing);
+            validate_edges(program, method, plan, allow_lifetime, allow_tracing, promoted_producers);
         } catch (Failure& failure) {
             if (failure.image_index == unknown_offset) failure.image_index = method.definition.image;
             if (!failure.token) failure.token = method.definition.token;
@@ -3653,6 +4261,9 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     }
     if (services && !program.dispatch().supports_delegates(services->heap.delegate_targets())) {
         throw Failure{Error::Unsupported, "Delegate target set changed since preparation"};
+    }
+    if (services && !program.dispatch().supports_functions(services->heap.function_targets())) {
+        throw Failure{Error::Unsupported, "Function pointer target set changed since preparation"};
     }
     if (services && !program.dispatch().supports_receivers(services->types, services->heap.known_receivers())) {
         throw Failure{Error::Unsupported, "Virtual receiver set changed since preparation"};

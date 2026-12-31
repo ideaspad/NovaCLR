@@ -190,26 +190,159 @@ bool prove(const types::InstantiationTable& table, types::MethodId caller,
 
 constexpr Id integer_view = static_cast<Id>(Service::AtomicIntegerView);
 
-// Only the signedness changes. Validate the consumer independently of the
-// wrapper's name. Every intervening input must be an ordinary scalar, so
-// the borrowed address cannot escape or be used twice.
+struct AtomicScalar {
+    std::uint8_t element = 0;
+    Id width = 0;
+    Kind kind = Kind::Void;
+};
+
+bool interlocked_caller(const types::InstantiationTable& table, types::MethodId caller) {
+    if (!caller) return false;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || !scope.is_framework(*core)) return false;
+    const auto& method = table.method(caller);
+    if (method.definition.image != *core || !(method.flags & 0x10u)) return false;
+    const auto& owner = table.type(method.owner);
+    return !owner.open_definition && owner.arguments.empty() &&
+           owner.definition == scope.find_type(*core, "System.Threading", "Interlocked");
+}
+
+std::uint8_t enum_backing_element(const types::InstantiationTable& table, types::TypeId id) {
+    const auto& type = table.type(id);
+    if (type.element != 0u || type.open_definition || !type.arguments.empty() || !type.definition.token) {
+        return 0u;
+    }
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core) return 0u;
+    const auto enum_def = scope.find_type(*core, "System", "Enum");
+    if (type.definition == enum_def) return 0u;
+    const auto& tables = scope.image(type.definition.image).tables();
+    const auto token = type.definition.token;
+    const auto flags = tables.column(token, 0);
+    if (!(flags & 0x100u) || (flags & 0x18u) != 0u) return 0u;
+    const auto coded = tables.column(token, 3);
+    if (!coded || (coded & 3u) >= 2u) return 0u;
+    const Id tag = (coded & 3u) ? 0x01000000u : 0x02000000u;
+    if (!(scope.type(type.definition.image, tag | (coded >> 2)) == enum_def)) return 0u;
+
+    const Id row = token & 0x00ffffffu;
+    const Id start = tables.column(token, 4);
+    const Id end = row == tables.rows(2) ? tables.rows(4) + 1u : tables.column(token + 1u, 4);
+    if (!start || start > end || end > tables.rows(4) + 1u) return 0u;
+    std::uint8_t backing = 0u;
+    for (Id field_row = start; field_row < end; ++field_row) {
+        const Id field_tok = 0x04000000u | field_row;
+        const auto field_flags = tables.column(field_tok, 0);
+        if (field_flags & 0x10u) continue;
+        if (backing || (field_flags & 0x750u) != 0x600u) return 0u;
+        const auto sig = tables.blob(tables.column(field_tok, 2));
+        if (sig.size != 2u || sig.data[0] != 0x06u || sig.data[1] < 0x04u || sig.data[1] > 0x0bu) {
+            return 0u;
+        }
+        backing = sig.data[1];
+    }
+    return backing;
+}
+
+AtomicScalar atomic_scalar(const types::InstantiationTable& table, types::TypeId id, Id pointer_bytes) {
+    if (!id) return {};
+    const auto& type = table.type(id);
+    if (type.open_definition || !type.arguments.empty()) return {};
+    std::uint8_t element = type.element;
+    if (!element) {
+        element = enum_backing_element(table, id);
+    }
+    switch (element) {
+    case 0x02: case 0x04: case 0x05: return {element, 1u, Kind::I32};
+    case 0x03: case 0x06: case 0x07: return {element, 2u, Kind::I32};
+    case 0x08: case 0x09:            return {element, 4u, Kind::I32};
+    case 0x0c:                       return {element, 4u, Kind::F32};
+    case 0x0a: case 0x0b:            return {element, 8u, Kind::I64};
+    case 0x0d:                       return {element, 8u, Kind::F64};
+    case 0x18: case 0x19:
+        return (pointer_bytes == 4u || pointer_bytes == 8u)
+            ? AtomicScalar{element, pointer_bytes, Kind::NativeInt} : AtomicScalar{};
+    default:
+        return {};
+    }
+}
+
+Id atomic_target_width(std::uint8_t element) {
+    switch (element) {
+    case 0x05: return 1u;
+    case 0x07: return 2u;
+    case 0x08: return 4u;
+    case 0x0a: return 8u;
+    default:   return 0u;
+    }
+}
+
+ir::Op ldarg_i32_op(std::uint8_t element) {
+    switch (element) {
+    case 0x04: return ir::Op::ConvI1;
+    case 0x02: case 0x05: return ir::Op::ConvU1;
+    case 0x06: return ir::Op::ConvI2;
+    case 0x03: case 0x07: return ir::Op::ConvU2;
+    default: return ir::Op::Move;
+    }
+}
+
+bool bit_cast_call(const types::InstantiationTable& table, types::MethodId caller,
+                   const il::Decoded& ins, const ManagedSite* call, Id slot,
+                   ValueType target_ref, Id position, ValueType expected_in, ValueType expected_out) {
+    if (!call || call->op != ManagedOp::Call || call->binding.service ||
+        !intrinsic_call::static_call(call->binding) || call->count != 1u ||
+        call->source != position || call->destination != position ||
+        call->binding.parameters.size() != 1u ||
+        !(call->binding.parameters.front() == expected_in) ||
+        !(call->binding.value == expected_out) || !(call->result == expected_out) ||
+        !rooted(*call, slot, target_ref) ||
+        !intrinsic_call::method_spec(table, caller, ins, call->binding.symbol)) {
+        return false;
+    }
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    const auto& callee = table.method(call->binding.symbol);
+    if (!core || callee.definition.image != *core || !scope.is_framework(*core) ||
+        callee.arguments.size() != 2u || callee.arguments[0] != expected_in.type ||
+        callee.arguments[1] != expected_out.type || callee.parameters.size() != 1u ||
+        callee.parameters.front() != expected_in.type || callee.result != expected_out.type) {
+        return false;
+    }
+    const auto info = scope.image(*core).method(callee.definition.token);
+    constexpr std::uint8_t sig[]{0x10u, 2u, 1u, 0x1eu, 1u, 0x1eu, 0u};
+    return info.name == "BitCast" && info.flags == 0x96u && info.impl_flags == 0x100u &&
+           info.owner == scope.find_type(*core, "System.Runtime.CompilerServices", "Unsafe").token &&
+           info.signature.size == sizeof(sig) &&
+           std::equal(sig, sig + sizeof(sig), info.signature.data);
+}
+
+// Reinterpret a same-width reference-free primitive or enum byref exclusively
+// for an immediately following certified atomic call in System.Threading.Interlocked.
+// Every intervening input must be an ordinary scalar (optionally narrowed/widened
+// or passed through by-value Unsafe.BitCast), so the borrowed address cannot
+// escape or be consumed twice.
 bool prove_integer(const types::InstantiationTable& table, types::MethodId caller,
-                   const ir::CheckedMethod& checked, Id first) {
+                   const ir::CheckedMethod& checked, Id first, Id pointer_bytes) {
     using il::Code;
     using ir::Op;
     const auto& method = table.method(caller);
     const auto* cast = query_detail::site_at(checked, first);
-    if (!cast || !first || !atomic_integer_view(table, cast->binding) ||
-        method.definition.image != table.scope().core_library() || !(method.flags & 0x10) ||
+    if (!cast || !first || !atomic_integer_view(table, caller, cast->binding, pointer_bytes) ||
         !checked.regions.empty() || checked.argument_count != method.parameters.size() ||
         cast->op != ManagedOp::Call || cast->count != 1 || cast->source != cast->destination ||
         !(cast->result == cast->binding.value)) return false;
     const auto source = cast->binding.parameters.front();
     const auto target = cast->result;
     const auto slot = cast->source;
-    const bool wide = table.type(target.type).element == 0x0a;
+    const auto src = atomic_scalar(table, source.type, pointer_bytes);
+    const auto target_el = table.type(target.type).element;
+    const bool wide = target_el == 0x0a;
     const auto kind = wide ? Kind::I64 : Kind::I32;
-    if (slot > UINT32_MAX - 2 || slot < checked.argument_count ||
+    if (!src.width || src.width != atomic_target_width(target_el) ||
+        slot > UINT32_MAX - 2 || slot < checked.argument_count ||
         slot - checked.argument_count < checked.local_count || !rooted(*cast, slot, source)) return false;
     const auto* owner = query_detail::site_at(checked, first - 1);
     if (!owner || owner->op != ManagedOp::Copy || owner->count != 1 || owner->destination != slot ||
@@ -263,13 +396,48 @@ bool prove_integer(const types::InstantiationTable& table, types::MethodId calle
         const auto position = slot + count++;
         if (it->code == Code::Ldarg) {
             if (it->operand >= method.parameters.size() || method.parameters[it->operand] != source.type) return false;
-            if (wide) {
+            if (src.kind == Kind::I64 || src.kind == Kind::NativeInt) {
                 const auto* copy = query_detail::site_at(checked, i);
                 if (!copy || copy->op != ManagedOp::Copy || copy->source != it->operand || copy->count != 1 ||
-                    copy->destination != position || !(copy->result == ValueType{kind, source.type}) ||
+                    copy->destination != position || !(copy->result == ValueType{src.kind, source.type}) ||
                     !rooted(*copy, slot, target)) return false;
-            } else if (ins.op != Op::Move || ins.x != position || ins.y != it->operand) {
+            } else if (src.kind == Kind::F32 || src.kind == Kind::F64) {
+                if (ins.op != Op::Move64 || ins.x != position || ins.y != it->operand) return false;
+            } else if (ins.op != ldarg_i32_op(src.element) || ins.x != position || ins.y != it->operand) {
                 return false;
+            }
+            // Optional pure scalar conversion or by-value Unsafe.BitCast on
+            // the argument slot (strictly disjoint from the borrowed address).
+            const auto next_i = i + 1;
+            const auto next_it = std::next(it);
+            if (next_i < checked.instructions.size() && next_it != code.end() &&
+                next_it->prefixes.empty() && next_it->il_offset == checked.instructions[next_i].il_offset) {
+                const auto& next_ins = checked.instructions[next_i];
+                if (next_it->code == Code::Call &&
+                    bit_cast_call(table, caller, *next_it, query_detail::site_at(checked, next_i),
+                                  slot, target, position, ValueType{src.kind, source.type},
+                                  ValueType{kind, target.type})) {
+                    i = next_i;
+                    it = next_it;
+                } else if (next_it->code == Code::ConvU1 && src.element == 0x04u && target_el == 0x05u &&
+                           next_ins.op == Op::ConvU1 && next_ins.x == position && next_ins.y == position) {
+                    i = next_i;
+                    it = next_it;
+                } else if (next_it->code == Code::ConvU2 && src.element == 0x06u && target_el == 0x07u &&
+                           next_ins.op == Op::ConvU2 && next_ins.x == position && next_ins.y == position) {
+                    i = next_i;
+                    it = next_it;
+                } else if (next_it->code == Code::ConvI8 && src.element == 0x18u && target_el == 0x0au &&
+                           (next_ins.op == Op::Nop ||
+                            (next_ins.op == Op::ConvI && next_ins.x == position && next_ins.y == position))) {
+                    i = next_i;
+                    it = next_it;
+                } else if (next_it->code == Code::ConvU8 && src.element == 0x19u && target_el == 0x0au &&
+                           (next_ins.op == Op::Nop ||
+                            (next_ins.op == Op::ConvU && next_ins.x == position && next_ins.y == position))) {
+                    i = next_i;
+                    it = next_it;
+                }
             }
         } else if (it->code == Code::LdcI4 && ins.op == Op::ConstI32 && ins.x == position && ins.y == it->operand) {
             if (!wide) continue;
@@ -296,25 +464,34 @@ bool atomic_reference_view(types::InstantiationTable& table, const ir::ManagedBi
     return reference(binding.parameters[0].type) && reference(binding.value.type);
 }
 
-bool atomic_integer_view(const types::InstantiationTable& table, const ir::ManagedBinding& binding) {
-    if (!intrinsic_call::static_call(binding) || binding.parameters.size() != 1 ||
-        binding.value.kind != Kind::ByRef || binding.parameters[0].kind != Kind::ByRef) {
+bool atomic_integer_view(const types::InstantiationTable& table, types::MethodId caller,
+                         const ir::ManagedBinding& binding, Id pointer_bytes) {
+    if (!interlocked_caller(table, caller) || !intrinsic_call::static_call(binding) ||
+        binding.parameters.size() != 1 || binding.value.kind != Kind::ByRef ||
+        binding.parameters[0].kind != Kind::ByRef) {
         return false;
     }
     const auto& target = table.method(binding.symbol);
     if (target.arguments.size() != 2 || target.definition.image != table.scope().core_library()) return false;
     const auto from = target.arguments[0];
     const auto to = target.arguments[1];
-    const auto a = table.type(from).element;
-    const auto b = table.type(to).element;
+    const auto& to_type = table.type(to);
+    if (to_type.open_definition || !to_type.arguments.empty()) return false;
+    const auto target_width = atomic_target_width(to_type.element);
+    const auto source = atomic_scalar(table, from, pointer_bytes);
     return binding.parameters[0] == ValueType{Kind::ByRef, from} &&
            binding.value == ValueType{Kind::ByRef, to} &&
-           ((a == 0x09 && b == 0x08) || (a == 0x0b && b == 0x0a)) &&
+           target_width != 0u && source.width == target_width &&
            query_detail::has_projection(table.scope(), target.definition, Service::ReinterpretByRef);
 }
 
 void validate_atomic_views(const types::InstantiationTable& table, types::MethodId caller,
                            const ir::CheckedMethod& checked) {
+    validate_atomic_views(table, caller, checked, static_cast<Id>(sizeof(std::uintptr_t)));
+}
+
+void validate_atomic_views(const types::InstantiationTable& table, types::MethodId caller,
+                           const ir::CheckedMethod& checked, Id pointer_bytes) {
     const ManagedSite* first = nullptr;
     Id count = 0;
     for (const auto& site : checked.sites) {
@@ -339,7 +516,8 @@ void validate_atomic_views(const types::InstantiationTable& table, types::Method
             ++uses;
         }
         if (uses == count && index != UINT32_MAX &&
-            (integer ? prove_integer(table, caller, checked, index) : prove(table, caller, checked, index))) {
+            (integer ? prove_integer(table, caller, checked, index, pointer_bytes)
+                     : prove(table, caller, checked, index))) {
             return;
         }
     }

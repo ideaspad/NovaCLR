@@ -75,7 +75,7 @@ def compile_clients(work, source, install, config):
             save(work / "private.json", {str(p.relative_to(source)): digest(p) for p in private})
 
 
-def host_rows(path, offset):
+def host_rows(path, offset, expected_images=None):
     sessions, rows = [], []
     active = None
     with path.open(encoding="utf-8") as stream:
@@ -84,9 +84,13 @@ def host_rows(path, offset):
         for line in stream:
             tag, *fields = line.rstrip("\r\n").split("\t")
             if tag == "open":
-                require(active is None, "nested catalog")
-                context, app, core, runtime, collections, create, load, seal = map(int, fields)
-                active = dict(context=context, images=[app, core, runtime, collections],
+                require(active is None and len(fields) >= 8, "nested catalog")
+                nums = list(map(int, fields))
+                context, images = nums[0], nums[1:-3]
+                if expected_images is not None:
+                    require(len(images) == expected_images, "unexpected framework image count")
+                create, load, seal = nums[-3:]
+                active = dict(context=context, images=images,
                               create_ticks=create, read_and_load_ticks=load, seal_ticks=seal,
                               first_row=offset + len(rows))
                 sessions.append(active)
@@ -150,13 +154,14 @@ def traces(path):
     require(not events, "unterminated trace")
 
 
-def process_shard(work, offset, rows):
+def process_shard(work, offset, rows, extra_fx=()):
     stem = f"{offset:06d}"
     requests = f"{stem}.tsv"
     (work / requests).write_text("".join(f"{name}\t{arg}\n" for name, arg in rows), encoding="utf-8")
-    times = {kind: invoke(work, f"{stem}-{kind}", [work / f"{kind}.exe", requests])
+    times = {kind: invoke(work, f"{stem}-{kind}", [work / f"{kind}.exe", requests, *extra_fx])
              for kind in ("host", "trace")}
-    calls, costs = host_rows(work / f"{stem}-host.log", offset)
+    calls, costs = host_rows(work / f"{stem}-host.log", offset,
+                             expected_images=1 + len(FX) + len(extra_fx))
     timings = []
     for i, (call, expected, event) in enumerate(zip(calls, rows, traces(work / f"{stem}-trace.log"),
                                                     strict=True), offset):
@@ -172,7 +177,7 @@ def process_shard(work, offset, rows):
 
 
 def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, output: Path,
-        config: str, *, jobs=4, batch_size=128):
+        config: str, *, jobs=4, batch_size=128, extra_fx=()):
     """Return request-ordered rows. A trace is from a separate replay, never the C11 process."""
     require(config in ("Debug", "Release") and jobs > 0 and batch_size > 0, "bad settings")
     source, install, runtime, app, requests, output = (
@@ -187,7 +192,9 @@ def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, o
         require(-(1 << 31) <= value < 1 << 31, "argument out of range")
         rows.append((name, value))
     require(rows, "no requests")
-    paths = {"Surface.dll": app, "requests.tsv": requests, **{file: runtime / file for file in FX}}
+    fx_list = tuple(FX) + tuple(extra_fx)
+    require(len(set(fx_list)) == len(fx_list), "duplicate framework assembly")
+    paths = {"Surface.dll": app, "requests.tsv": requests, **{file: runtime / file for file in fx_list}}
     for name, original in paths.items():
         shutil.copyfile(original, output / name)
     library = install / "lib/novaclr.lib"
@@ -196,12 +203,15 @@ def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, o
     original = {name: digest(path) for name, path in inputs.items()}
     compile_clients(output, source, install, config)
     binaries = {file: digest(output / file) for file in ("host.exe", "trace.exe", "host.c", "trace.cpp")}
-    save(output / "inputs.json", dict(sha256=original, clients=binaries, count=len(rows), jobs=jobs,
-                                      batch_size=batch_size, config=config, source=str(source),
-                                      install=str(install)))
+    meta = dict(sha256=original, clients=binaries, count=len(rows), jobs=jobs,
+                batch_size=batch_size, config=config, source=str(source),
+                install=str(install))
+    if extra_fx:
+        meta["framework"] = list(fx_list)
+    save(output / "inputs.json", meta)
     started = time.perf_counter_ns()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(process_shard, output, i, rows[i:i + batch_size])
+        futures = [pool.submit(process_shard, output, i, rows[i:i + batch_size], extra_fx)
                    for i in range(0, len(rows), batch_size)]
         result = [row for future in futures for row in future.result()]
     require(original == {name: digest(path) for name, path in inputs.items()}, "input changed")

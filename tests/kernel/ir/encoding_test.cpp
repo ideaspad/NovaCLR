@@ -968,6 +968,84 @@ void test_call_roots() {
         }
     }
 
+    // First-class 0x1b CallIndirect carries owner={Function, sig_id}, symbol=0,
+    // clean call flags, and never allows the target slot or Function parameter to be a root.
+    for (const auto first : {2u, 65536u}) {
+        for (const bool returns_fn : {false, true}) {
+            const ValueType fn_sig{Kind::Function, 91};
+            CheckedMethod method;
+            method.local_count = 2;
+            method.locals = {fn_sig, cell};
+            method.slot_count = first + 5;
+            ManagedSite site{};
+            site.op = ManagedOp::CallIndirect;
+            site.il_offset = 8;
+            site.source = site.destination = first;
+            site.count = 4;
+            site.binding.owner = fn_sig;
+            site.binding.symbol = 0;
+            site.binding.parameters = {i32, fn_sig, address};
+            site.result = site.binding.value = returns_fn ? fn_sig : i32;
+            site.roots = {{1, cell}, {first + 2, address}};
+            method.instructions = {{Op::Managed, first, 0, site.count, 8},
+                                   {Op::Ret, first, 0, 0, 13}};
+            method.sites = {site};
+            const auto code = encode(method);
+            require(code.sites.front() == site, "typed 0x1b CallIndirect round trip");
+
+            auto& bad = method.sites[0];
+            const auto reject = [&] {
+                expect_rejection([&] { encode(method); }, 8);
+                bad = site;
+            };
+            bad.binding.symbol = 9;
+            reject();
+            bad.binding.owner = {Kind::Function, 0};
+            reject();
+            bad.binding.owner = {Kind::Function, 91, true};
+            reject();
+            bad.binding.owner = {Kind::Ref, 91};
+            reject();
+            bad.binding.owner = {Kind::Void, 91};
+            bad.binding.symbol = 9;
+            reject();
+            bad.binding.constructor = true;
+            reject();
+            bad.binding.constrained_type = 13;
+            reject();
+            bad.binding.delegate = true;
+            reject();
+            bad.binding.function = 5;
+            reject();
+            bad.binding.host_callback = true;
+            reject();
+            bad.binding.argument_frame = true;
+            reject();
+            bad.binding.returns_typed_reference = true;
+            reject();
+            bad.binding.writes_last_argument = true;
+            reject();
+            bad.binding.writes_receiver = true;
+            reject();
+            bad.binding.readonly_receiver = true;
+            reject();
+            bad.binding.unaligned = 1;
+            reject();
+            bad.binding.readonly_element = true;
+            reject();
+            bad.binding.readonly_field = true;
+            reject();
+            bad.binding.transfer = CallTransfer::Tail;
+            reject();
+            bad.binding.vararg_start = 0;
+            reject();
+            bad.roots.push_back({first + 3, address}); // Target fnptr slot cannot be a root.
+            reject();
+            bad.roots.insert(bad.roots.begin() + 1, {first + 1, {Kind::Ref, 14}}); // Fn param cannot be a root.
+            reject();
+        }
+    }
+
     // Read-only value-type call receiver requires exact value owner and clean normal Call flags.
     for (const auto owner : {ValueType{Kind::Value, 13}, ValueType{Kind::I32, 8},
                              ValueType{Kind::F64, 15}}) {

@@ -157,11 +157,20 @@ void verify_storage() {
     reject({2, 3, 0x57, 0x16, 0x2a}, {address, i64}, 2);
 }
 
-void run(const Body& body, std::uint32_t expected, std::vector<V> locals = {}) {
-    const auto method = verify(body, {}, locals);
-    check(method.proofs.empty(), "unexpected floating constant fold");
+void run(const Body& body, std::uint32_t expected, std::vector<V> locals = {},
+         bool expect_fold = false, std::vector<V> arguments = {},
+         std::vector<Word> input_words = {}) {
+    const auto method = verify(body, arguments, locals);
+    if (expect_fold) {
+        check(method.proofs.size() == 1, "expected single floating constant fold");
+    } else {
+        check(method.proofs.empty(), "unexpected floating constant fold");
+    }
     const auto code = novaclr::interp::encode(method);
     std::vector<Word> slots(code.slot_count);
+    for (std::size_t i = 0; i < input_words.size(); ++i) {
+        slots.at(i) = input_words[i];
+    }
     std::uint32_t pc = 0;
     novaclr::interp::Execution execution{64};
     const auto instruction = novaclr::interp::resume(code, slots.data(), pc, execution);
@@ -176,10 +185,22 @@ void verify_execution() {
     run({0x22, 0, 0, 0x80, 0x3f, 0x23, 0, 0, 0, 0, 0, 0, 0, 0x40, 0x59, 0x69, 0x2a},
         UINT32_MAX);
     // An unordered branch must be taken for NaN. An ordered one must not.
+    // Constant ldc.r4 operands fold statically; verify both the proof and the
+    // un-folded dynamic slot-machine execution via ldarg.0/ldarg.1.
     Body branch{0x22, 0, 0, 0xc0, 0x7f, 0x22, 0, 0, 0, 0, 0x36, 2, 0x16, 0x2a, 0x17, 0x2a};
-    run(branch, 1);
+    const auto folded_un = verify(branch);
+    check(folded_un.proofs.size() == 1 && folded_un.proofs[0].op == Op::BleUnF32 &&
+          folded_un.proofs[0].taken, "expected constant BleUnF32 taken fold");
+    run(branch, 1, {}, true);
     branch[10] = 0x31;
-    run(branch, 0);
+    const auto folded_ord = verify(branch);
+    check(folded_ord.proofs.size() == 1 && folded_ord.proofs[0].op == Op::BleF32 &&
+          !folded_ord.proofs[0].taken, "expected constant BleF32 not-taken fold");
+    run(branch, 0, {}, true);
+    Body dyn_branch{0x02, 0x03, 0x36, 2, 0x16, 0x2a, 0x17, 0x2a};
+    run(dyn_branch, 1, {}, false, {f32, f32}, {0x7fc00000u, 0u});
+    dyn_branch[2] = 0x31;
+    run(dyn_branch, 0, {}, false, {f32, f32}, {0x7fc00000u, 0u});
     // ldc.i8 2^32, conv.r.un, ldc.r8 2^32, ceq
     run({0x21, 0, 0, 0, 0, 1, 0, 0, 0, 0x76, 0x23, 0, 0, 0, 0, 0, 0, 0xf0, 0x41,
          0xfe, 1, 0x2a}, 1);

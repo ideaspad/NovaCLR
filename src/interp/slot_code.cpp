@@ -105,6 +105,21 @@ void check_call_roots(const ir::ManagedSite& site) {
         return;
     }
     const bool indirect = site.op == M::CallIndirect;
+    if (indirect) {
+        const bool typed_sig = binding.owner.kind == K::Function && binding.owner.type != 0 &&
+                               !binding.owner.readonly_byref && !binding.symbol;
+        const bool legacy_id = binding.owner.kind == K::Void && !binding.owner.type &&
+                               !binding.owner.readonly_byref && binding.symbol != 0;
+        if (!(typed_sig || legacy_id) || binding.constructor || binding.constrained_type ||
+            binding.delegate || binding.function || binding.host_callback ||
+            binding.argument_frame || binding.returns_typed_reference ||
+            binding.writes_last_argument || binding.writes_receiver ||
+            binding.readonly_receiver || binding.unaligned || binding.readonly_element ||
+            binding.readonly_field || binding.transfer != ir::CallTransfer::Normal ||
+            binding.vararg_start != UINT32_MAX) {
+            reject("invalid indirect call binding", site.il_offset);
+        }
+    }
     const bool receiver = !indirect && site.op != M::NewObject && binding.owner.kind != K::Void;
     const uint32_t extra = receiver || indirect ? 1u : 0u;
     if (site.count < extra || binding.parameters.size() != site.count - extra) {
@@ -1017,9 +1032,14 @@ void verify_encoding(const ir::CheckedMethod& method, const SlotCode& code) {
         const auto& site = code.sites[i];
         check_local_roots(code, site, local_roots);
         if (site.op == ir::ManagedOp::AddressCast && site.destination != site.source) {
-            if (site.destination < code.argument_count ||
-                site.destination - code.argument_count >= code.local_count ||
-                !(code.locals[site.destination - code.argument_count] == site.result)) {
+            const uint32_t frame = code.argument_count + code.local_count;
+            const bool store_local = site.source >= frame &&
+                site.destination >= code.argument_count && site.destination < frame &&
+                code.locals[site.destination - code.argument_count] == site.result;
+            const bool load_var = site.source < frame && site.destination >= frame &&
+                (site.source < code.argument_count ||
+                 code.locals[site.source - code.argument_count].kind == ir::Kind::ByRef);
+            if (!store_local && !load_var) {
                 reject("invalid checked address cast destination", site.il_offset);
             }
         }

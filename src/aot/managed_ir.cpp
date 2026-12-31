@@ -160,18 +160,24 @@ std::vector<Word> describe_managed_ir(const ir::CheckedMethod& method) {
     // Version 5 has no symbolic lengths. Version 6 retains one key for
     // each fact in this method, including zeros, in the exact traversal
     // order below. Keys never identify a region across method boundaries.
+    // Version 8 appends high 32-bit IEEE-754 payloads whenever an F64 fact
+    // or nonzero high_bits field is present, preserving v5/v6/v7 hashes.
     std::vector<Word> keys;
     std::vector<Word> order;
+    std::vector<Word> high_bits;
     bool ordered = false;
     bool extended = false;
+    bool wide_float = false;
     const auto fact = [&](const ir::Fact& value) {
-        const auto& [kind, bits, element_type, object_type, length_key, order_key] = value;
+        const auto& [kind, bits, element_type, object_type, length_key, order_key, high] = value;
         put({static_cast<Word>(kind), bits, element_type, object_type});
         keys.push_back(length_key);
         order.push_back(order_key);
+        high_bits.push_back(high);
         ordered |= order_key != 0;
         extended |= length_key != 0 || kind == ir::FactKind::NativeLength ||
                     kind == ir::FactKind::BelowUnsigned;
+        wide_float |= high != 0 || kind == ir::FactKind::F64;
     };
     put({5u, method.argument_count, method.local_count, method.slot_count,
          method.init_locals, method.returns_value, count(method.instructions.size())});
@@ -235,15 +241,20 @@ std::vector<Word> describe_managed_ir(const ir::CheckedMethod& method) {
             type(root.value);
         }
     }
-    if (extended || ordered) {
+    if (extended || ordered || wide_float) {
         words.front() = 6;
         put({0x4e434c31u, count(keys.size())});
         words.insert(words.end(), keys.begin(), keys.end());
     }
-    if (ordered) {
+    if (ordered || wide_float) {
         words.front() = 7;
         put({0x4e434f31u, count(order.size())});
         words.insert(words.end(), order.begin(), order.end());
+    }
+    if (wide_float) {
+        words.front() = 8;
+        put({0x4e434631u, count(high_bits.size())});
+        words.insert(words.end(), high_bits.begin(), high_bits.end());
     }
     return words;
 }

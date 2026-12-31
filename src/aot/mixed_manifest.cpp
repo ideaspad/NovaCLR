@@ -1,6 +1,7 @@
 #include "mixed_manifest.h"
 
 #include "managed_ir.h"
+#include "bcl/net10/readonly_bytes.h"
 #include "loader/framework_input.h"
 #include "prepare/call_plan.h"
 #include "types/assignability.h"
@@ -47,6 +48,7 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
     MixedProof proof;
     std::vector<Word> activations;
     std::vector<Word> borrow_proof;
+    std::vector<Word> function_proof;
     std::map<Word, std::map<Word, const ir::ManagedSite*>> sites_by_method;
     std::set<Word> instance_fields;
     std::size_t borrowed_callers = 0;
@@ -77,17 +79,56 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
             include(value);
         }
     };
+    const auto include_method = [&](Word target) {
+        if (!target) {
+            return;
+        }
+        const auto& method = types.method(target);
+        put({target, method.owner, method.definition.image, method.definition.token, method.result,
+             method.read_only_index, method.vararg});
+        include(method.owner);
+        include(method.result);
+        arguments(method.arguments);
+        arguments(method.parameters);
+    };
+    const auto include_function_method = [&](Word target) {
+        if (!target) {
+            return;
+        }
+        const auto& method = types.method(target);
+        function_proof.insert(function_proof.end(),
+                              {target, method.owner, method.definition.image, method.definition.token,
+                               method.result, method.read_only_index, method.vararg});
+        include(method.owner);
+        include(method.result);
+        function_proof.push_back(count(method.arguments));
+        for (const auto value : method.arguments) {
+            function_proof.push_back(value);
+            include(value);
+        }
+        function_proof.push_back(count(method.parameters));
+        for (const auto value : method.parameters) {
+            function_proof.push_back(value);
+            include(value);
+        }
+    };
+    bool legacy_method_fnptr = false;
     const auto include_value = [&](ir::ValueType value) {
-        // Function carries a MethodId, not a TypeId. Include the declaration
-        // as well as the verified body for a dispatched implementation.
+        // First-class 0x1b function pointers carry an interned signature TypeId;
+        // delegate-only loads carry 0 (their MethodId is bound at the site symbol).
+        // Legacy singleton calli sites retain MethodId compatibility until removed.
         if (value.kind == ir::Kind::Function) {
-            const auto& method = types.method(value.type);
-            put({value.type, method.owner, method.definition.image, method.definition.token, method.result,
-                 method.read_only_index, method.vararg});
-            include(method.owner);
-            include(method.result);
-            arguments(method.arguments);
-            arguments(method.parameters);
+            if (!value.type) {
+                return;
+            }
+            if (legacy_method_fnptr) {
+                include_method(value.type);
+                return;
+            }
+            if (types.type(value.type).element != 0x1bu) {
+                throw Failure{Error::BadImage, "Invalid managed function pointer type"};
+            }
+            include(value.type);
         } else {
             include(value.type);
         }
@@ -144,6 +185,15 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
             }
         }
         const auto& body = row.checked;
+        legacy_method_fnptr = false;
+        for (const auto& site : body.sites) {
+            if ((site.op == ir::ManagedOp::LoadFunction && site.binding.value.kind != ir::Kind::Function &&
+                 site.result.type != 0) ||
+                (site.op == ir::ManagedOp::CallIndirect && site.binding.owner.kind != ir::Kind::Function)) {
+                legacy_method_fnptr = true;
+                break;
+            }
+        }
         include(row.owner);
         include(method.result);
         put({row.id, row.owner, row.definition.image, row.definition.token, method.result,
@@ -216,7 +266,18 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
             include_value(site.binding.value);
             include(site.binding.constrained_type);
             include(site.binding.receiver_type);
-            include_value(site.result);
+            if (!site.binding.service && site.op == ir::ManagedOp::LoadVirtualFunction) {
+                include_method(site.binding.symbol);
+            } else if (!site.binding.service && site.op == ir::ManagedOp::LoadFunction) {
+                if (site.binding.value.kind == ir::Kind::Function) {
+                    include_value(site.result);
+                    include_method(site.binding.symbol);
+                } else {
+                    include_method(site.result.type ? site.result.type : site.binding.symbol);
+                }
+            } else {
+                include_value(site.result);
+            }
             for (const auto& input : site.input_facts) {
                 include_fact(input);
             }
@@ -282,7 +343,33 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
         put({owner, count(targets)});
         for (const auto target : targets) {
             reject_finalizer(target);
-            include_value({ir::Kind::Function, target});
+            include_method(target);
+        }
+    }
+    if (!plan.dispatch.function_targets().empty() || !plan.dispatch.invoked_functions().empty()) {
+        function_proof.push_back(count(plan.dispatch.invoked_functions()));
+        for (const auto sig : plan.dispatch.invoked_functions()) {
+            if (types.type(sig).element != 0x1bu) {
+                throw Failure{Error::BadImage, "Invalid invoked function signature"};
+            }
+            include(sig);
+            function_proof.push_back(sig);
+        }
+        function_proof.push_back(count(plan.dispatch.function_targets()));
+        for (const auto& [sig, targets] : plan.dispatch.function_targets()) {
+            if (types.type(sig).element != 0x1bu) {
+                throw Failure{Error::BadImage, "Invalid function target signature"};
+            }
+            include(sig);
+            function_proof.push_back(sig);
+            function_proof.push_back(count(targets));
+            for (const auto target : targets) {
+                if (!target) {
+                    throw Failure{Error::BadImage, "Invalid function target"};
+                }
+                reject_finalizer(target);
+                include_function_method(target);
+            }
         }
     }
     put({count(plan.type_tokens)});
@@ -290,6 +377,23 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
         put({site.first, site.second, token.represented, token.handle});
         include(token.represented);
         include(token.handle);
+    }
+
+    if (managed_scope) {
+        std::vector<bcl::net10::readonly_bytes::CheckedEntry> ro_methods;
+        ro_methods.reserve(plan.methods.size());
+        for (const auto& row : plan.methods) {
+            ro_methods.push_back({row.id, &row.checked});
+        }
+        std::uint32_t remaining = 1u << 24;
+        bcl::net10::readonly_bytes::verify_plan(
+            types, ro_methods,
+            [&](std::uint32_t caller, std::uint32_t il_offset,
+                std::uint32_t slot, std::uint32_t receiver, std::uint32_t) -> std::uint32_t {
+                const auto d = plan.dispatch.select(caller, il_offset, slot, receiver);
+                return d.receiver == types::ReceiverAction::BorrowValue ? d.method : 0u;
+            },
+            &remaining);
     }
 
     // Bind instance field declarations, value-type field references, and
@@ -443,6 +547,11 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
     if (!activations.empty()) {
         put({0x4e434131u, count(activations)});
         words.insert(words.end(), activations.begin(), activations.end());
+    }
+    // No extension means no closed 0x1b function-target grant ("NCP1").
+    if (!function_proof.empty()) {
+        put({0x4e435031u, count(function_proof)});
+        words.insert(words.end(), function_proof.begin(), function_proof.end());
     }
     return proof;
 }

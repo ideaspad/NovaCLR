@@ -49,8 +49,33 @@ bool is_frame_handle(types::InstantiationTable& table, TypeId id) {
            id == table.core_type("ArgIterator");
 }
 
-bool ordinary(types::InstantiationTable& table, MethodId caller, MethodId target,
-              std::uint32_t offset, std::uint32_t& remaining) {
+bool is_plain_unmanaged_pointer_param(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                      TypeId id) {
+    const auto& param = table.type(id);
+    if (param.element != 0x0f || param.arguments.size() != 1) return false;
+    const auto inner_id = param.arguments.front();
+    const auto& inner = table.type(inner_id);
+    if (inner.open_definition || inner.element == 0x01 || inner.element == 0x0e ||
+        inner.element == 0x0f || inner.element == 0x10 || inner.element == 0x16 ||
+        inner.element == 0x1b || inner.element == 0x1c || inner.element == 0x1d ||
+        types::is_byref_like(table, inner_id)) {
+        return false;
+    }
+    const bool fixed_prim = inner.element >= 2 && inner.element <= 13;
+    const bool closed_val = !inner.element && table.is_value_type(inner_id);
+    if (!fixed_prim && !closed_val) return false;
+    try {
+        const auto& sk = layouts.stack(inner_id);
+        return sk.layout.size_bytes() > 0 && sk.layout.reference_offsets().empty() &&
+               !sk.layout.contains_functions() && sk.borrow_offsets.empty();
+    } catch (const Failure& failure) {
+        if (failure.code == Error::LimitExceeded || failure.code == Error::InternalError) throw;
+        return false;
+    }
+}
+
+bool ordinary(types::InstantiationTable& table, types::LayoutTable& layouts, MethodId caller,
+              MethodId target, std::uint32_t offset, std::uint32_t& remaining) {
     const auto& method = table.method(target);
     const auto& scope = table.scope();
     const auto info = scope.image(method.definition.image).method(method.definition.token);
@@ -71,9 +96,17 @@ bool ordinary(types::InstantiationTable& table, MethodId caller, MethodId target
             return false;
         }
     }
+    bool has_ptr_param = false;
     for (const auto id : method.parameters) {
         const auto& param = table.type(id);
-        if (param.open_definition || param.element == 0x0f || param.element == 0x16 || param.element == 0x1b) {
+        if (param.element == 0x0f) {
+            if (!(method.flags & 0x10u) || !is_plain_unmanaged_pointer_param(table, layouts, id)) {
+                return false;
+            }
+            has_ptr_param = true;
+            continue;
+        }
+        if (param.open_definition || param.element == 0x16 || param.element == 0x1b) {
             return false;
         }
         if (param.element == 0x10) {
@@ -84,6 +117,9 @@ bool ordinary(types::InstantiationTable& table, MethodId caller, MethodId target
                 return false;
             }
         }
+    }
+    if (has_ptr_param && scope.image(method.definition.image).body(method.definition.token).has_eh) {
+        return false;
     }
     return bcl::net10::classify_planned_service(scope, table.method(caller).definition, method.definition,
                                                 offset, remaining) ==
@@ -200,7 +236,7 @@ struct Request {
                     return &self.completed.try_emplace(key, std::move(dep)).first->second;
                 }
             }
-            if (!ordinary(self.table, self.method, id, offset, self.remaining)) return nullptr;
+            if (!ordinary(self.table, self.layouts, self.method, id, offset, self.remaining)) return nullptr;
             if (virt) {
                 if (!self.table.fixed_reference_method(id)) return nullptr;
                 self.fixed.emplace(self.method, offset, id);
@@ -253,7 +289,27 @@ struct Request {
                 else if (!input.arguments[i].referent) return {};
             }
         }
-        return il::summarize_writes(input, remaining);
+        auto summary = il::summarize_writes(input, remaining);
+        if (summary.complete) {
+            const std::size_t base = (target.flags & 0x10u) ? 0u : 1u;
+            for (std::size_t i = 0; i < target.parameters.size(); ++i) {
+                const auto& param = table.type(target.parameters[i]);
+                if (param.element == 0x0f && param.arguments.size() == 1 &&
+                    base + i < summary.arguments.size()) {
+                    // Unmanaged pointer parameters are never satisfied by an
+                    // uninitialized local or treated as read-only; retain the
+                    // conservative referent so sibling out-parameters can prove.
+                    il::WriteEffect conservative{};
+                    conservative.read_before_write = true;
+                    conservative.must_write_normal = false;
+                    conservative.may_write = true;
+                    conservative.may_escape = true;
+                    conservative.referent = param.arguments.front();
+                    summary.arguments[base + i] = conservative;
+                }
+            }
+        }
+        return summary;
     }
 };
 }  // namespace
@@ -263,7 +319,7 @@ const il::WriteSummary* WriteAnalysis::query(types::InstantiationTable& table, t
                                              WriteTarget mode, bool allow_lifetime) {
     try {
         charge(remaining);
-        if (!ordinary(table, caller, target, offset, remaining)) return nullptr;
+        if (!ordinary(table, layouts, caller, target, offset, remaining)) return nullptr;
     } catch (Failure& failure) {
         locate(failure, table.method(caller).definition, offset);
         throw;

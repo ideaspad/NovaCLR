@@ -39,12 +39,20 @@ void buffer_move(const ManagedAddress& destination, const ManagedAddress& source
         if ((input.alignment_bits() | target.alignment_bits()) & mask) {
             throw Failure{Error::Unsupported, "Barrier move requires aligned regions"};
         }
+        if ((input.contains_function() || target.contains_function()) &&
+            !target.same_typed_function_elements(input, count)) {
+            throw Failure{Error::Unsupported, "Barrier move overlaps a managed function pointer"};
+        }
         target.copy_from(input);
         return;
     }
 
     if (input.contains_reference() || target.contains_reference()) {
         throw Failure{Error::Unsupported, "Raw buffer move overlaps a managed slot"};
+    }
+    if ((input.contains_function() || target.contains_function()) &&
+        !target.same_typed_function_elements(input, count)) {
+        throw Failure{Error::Unsupported, "Raw buffer move overlaps a managed function pointer"};
     }
     // Unsigned displacement is used only to select direction. It cannot
     // grant access outside either borrow. A destination inside the source
@@ -70,6 +78,9 @@ void buffer_clear(const ManagedAddress& destination, std::uint64_t byte_count) {
     const auto target = destination.slice(0, count);
     if (target.contains_reference()) {
         throw Failure{Error::Unsupported, "Raw buffer clear overlaps a managed slot"};
+    }
+    if (target.contains_function() && !target.complete_function_slots()) {
+        throw Failure{Error::Unsupported, "Raw buffer clear partially overlaps a managed function pointer"};
     }
     for (std::uint32_t start = 0; start < count;) {
         const auto length = std::min(count - start, ManagedAccess::max_batch_bytes);

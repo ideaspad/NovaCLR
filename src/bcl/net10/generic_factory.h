@@ -23,6 +23,41 @@ struct GenericFactory {
     bool sort_helper = false; // ArraySortHelper<T>::CreateArraySortHelper (no MakeGenericType).
     std::vector<Activation> targets;
 
+    bool fallback_site(std::uint32_t offset) const noexcept {
+        return !sort_helper && offset == (reverse ? 0xd2u : 0xbau);
+    }
+
+    bool is_primary_constructor(const types::InstantiationTable& table,
+                                types::MethodId ctor) const noexcept {
+        if (!ctor) return false;
+        if (sort_helper) return true;
+        const auto def = table.method(ctor).definition;
+        return def.image == table.scope().core_library() &&
+               def.token == (reverse ? 0x0600a2d1u : 0x0600a306u);
+    }
+
+    bool is_fallback_constructor(const types::InstantiationTable& table,
+                                 types::MethodId ctor) const noexcept {
+        if (!ctor || sort_helper) return false;
+        const auto def = table.method(ctor).definition;
+        return def.image == table.scope().core_library() &&
+               def.token == (reverse ? 0x0600a2e1u : 0x0600a310u);
+    }
+
+    bool site_matches_constructor(const types::InstantiationTable& table,
+                                  std::uint32_t offset, types::MethodId ctor) const noexcept {
+        return fallback_site(offset)
+            ? is_fallback_constructor(table, ctor)
+            : is_primary_constructor(table, ctor);
+    }
+
+    types::TypeId expected_prototype(types::InstantiationTable& table,
+                                     std::uint32_t offset) const {
+        return fallback_site(offset)
+            ? table.bind_type_token(caller, reverse ? 0x1b00089du : 0x1b00089bu)
+            : prototype;
+    }
+
     Service service(const types::InstantiationTable& table, types::MethodId target,
                     ir::ManagedOp op, std::uint32_t offset) const {
         const auto method = table.method(target).definition;
@@ -45,7 +80,8 @@ struct GenericFactory {
                 return Service::TypeAssignable;
             }
         }
-        return op == ir::ManagedOp::Call && offset == (reverse ? 0x52u : 0x3au) &&
+        return op == ir::ManagedOp::Call &&
+               (offset == (reverse ? 0x52u : 0x3au) || offset == (reverse ? 0xd2u : 0xbau)) &&
                method.token == 0x06000712 ? Service::ActivateGeneric : Service::Managed;
     }
 };
@@ -112,12 +148,28 @@ inline GenericFactory prove_factory(types::InstantiationTable& table, types::Met
     }
     const auto interface_type = table.construct_unary(definition, arg);
     types::validate_constraints(table, interface_type);
-    if (!types::can_cast(table, arg, interface_type)) {
-        throw Failure{Error::Unsupported, "No proven assignable generic interface"};
+    const bool assignable = types::can_cast(table, arg, interface_type);
+    types::TypeId active_prototype = prototype;
+    std::uint32_t ctor_token = reverse ? 0x0600a2d1u : 0x0600a306u;
+    if (!assignable) {
+        const auto& arg_info = table.type(arg);
+        if (!arg_info.arguments.empty()) {
+            throw Failure{Error::Unsupported, "Generic type fallback comparer activation is not supported"};
+        }
+        if (table.is_value_type(arg) && table.base_type(arg) == table.core_type("Enum")) {
+            throw Failure{Error::Unsupported, "Enum comparer activation is not supported"};
+        }
+        if (!arg_info.definition.token || arg_info.element == 0x01u || arg_info.element == 0x0fu ||
+            arg_info.element == 0x10u || arg_info.element == 0x16u || arg_info.element == 0x1bu ||
+            arg_info.element == 0x1du) {
+            throw Failure{Error::Unsupported, "No proven fallback generic activation"};
+        }
+        active_prototype = table.bind_type_token(caller, reverse ? 0x1b00089du : 0x1b00089bu);
+        ctor_token = reverse ? 0x0600a2e1u : 0x0600a310u;
     }
-    const auto instance = table.construct_unary(prototype, arg);
+    const auto instance = table.construct_unary(active_prototype, arg);
     types::validate_constraints(table, instance);
-    const auto ctor = table.declared_method(instance, reverse ? 0x0600a2d1 : 0x0600a306);
+    const auto ctor = table.declared_method(instance, ctor_token);
     const auto& target = table.method(ctor);
     if (target.owner != instance || target.flags != 0x1886 || !target.parameters.empty() ||
         table.type(target.result).element != 1 || !target.arguments.empty() ||

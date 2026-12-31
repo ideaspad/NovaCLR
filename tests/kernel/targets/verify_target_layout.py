@@ -70,7 +70,7 @@ def reference(out, env, dotnet, x86):
     return expected
 
 
-def verify_target(out, env, name, configuration, expected, toolchain=None):
+def verify_target(out, env, name, configuration, expected, all_expected=None, fx_dir=None, toolchain=None):
     wasm = toolchain is not None
     folder = out / name
     flags = []
@@ -94,7 +94,7 @@ def verify_target(out, env, name, configuration, expected, toolchain=None):
     else:
         library = folder / "novaclr.lib"
         outputs = [out / "target_layout.exe"]
-        command = outputs
+        command = [*outputs, str(fx_dir)] if fx_dir else outputs
         options = (["/MD", "/O2"] if configuration == "Release"
                    else ["/MDd", "/Od", "/D_ITERATOR_DEBUG_LEVEL=0"])
         run(out, env, name + "-link", "cl", "/nologo", "/std:c++17", "/EHsc", "/W4", "/WX",
@@ -106,8 +106,19 @@ def verify_target(out, env, name, configuration, expected, toolchain=None):
         raise ValueError(f"{name} missing scalar description")
     proof = [int(word) for word in rows.pop(0).split()[1:]]
     boundary = "clone 2048 4095 4" if wasm else "clone 1024 2047 8"
-    if rows != expected + [boundary, "PASS scalar descriptor, partial roots, restricted moves and inherited slots"]:
-        raise ValueError(f"{name} mismatch: {rows}, reference {expected}")
+    meta_rows = []
+    if not wasm and fx_dir and all_expected:
+        meta_rows = [
+            f"meta-x64 {all_expected['x64'][1]}",
+            f"meta-x64 {all_expected['x64'][2]}",
+            f"meta-x86 {all_expected['x86'][1]}",
+            f"meta-x86 {all_expected['x86'][2]}",
+        ]
+    expected_rows = expected + [boundary] + meta_rows + [
+        "PASS scalar descriptor, partial roots, restricted moves and inherited slots"
+    ]
+    if rows != expected_rows:
+        raise ValueError(f"{name} mismatch: {rows}, reference {expected_rows}")
     metadata = {}
     for line in (folder / "CMakeFiles").glob("*/CMakeCXXCompiler.cmake"):
         for key in ("CMAKE_CXX_COMPILER_ID", "CMAKE_CXX_COMPILER_VERSION"):
@@ -139,7 +150,9 @@ def main():
     node = executable(args.node)
     wasm_env, em, python = configure(args.packs.resolve(), args.pack_version, node, out)
     before = source_hash()
-    expected = reference(out, env, executable(args.dotnet), executable(args.dotnet_x86))
+    dotnet_exe = executable(args.dotnet)
+    fx_dir = dotnet_exe.parent / "shared/Microsoft.NETCore.App/10.0.14"
+    expected = reference(out, env, dotnet_exe, executable(args.dotnet_x86))
     report = dict(source_sha256=before, fixture_sha256=digest((out / "WidthFixture.dll").read_bytes()),
                   configuration=args.configuration, reference=expected,
                   node=run(out, env, "node-version", node, "--version"),
@@ -147,12 +160,12 @@ def main():
                                  "--version").splitlines()[0], targets={})
     failures = []
     proofs = {}
-    for name, environment, oracle, tools in (("win-x64", env, "x64", None),
-                                             ("wasm32", wasm_env, "x86", (em, python, node))):
+    for name, environment, oracle, fx, tools in (("win-x64", env, "x64", fx_dir, None),
+                                                 ("wasm32", wasm_env, "x86", None, (em, python, node))):
         try:
             print("Building", name, args.configuration, flush=True)
             proofs[name], evidence = verify_target(out, environment, name, args.configuration,
-                                                    expected[oracle], tools)
+                                                    expected[oracle], expected, fx, tools)
             report["targets"][name] = dict(status="pass", oracle=oracle, **evidence)
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
             print(error, file=sys.stderr, flush=True)

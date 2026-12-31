@@ -1,6 +1,6 @@
 # R8 Windows x64 开发包与执行差分
 
-**最新同源复验索引。** 本页保留历史 `preview-01`/`preview-02` 快照记录（当时 TEST-050 为 `944/1,436`）；当前工作树 `final11`（`source-{Debug,Release}.json` 377 文件 `5e389cda...`、`api.h` `af03ea36...`、`novaclr.lib` Debug `6ee4f020...` / Release `490586b3...`）同源双配置 R8/R9（114/114 CTest D+R、TEST-050 `1,042/1,436`、`surface` `3,438/5,322 MATCH` / `1,122` `direct_all_match` 零回退、全部 R8 回归与 R9 `seal_profile` Phase C1/C2、`pack --stage R8 --aot-tool` 935 文件 / 912 源 `5248b8bb...` 17/17 含独立解包 `NullableBorrows` 40/40 D+R、`product` 6/6 与 `release_sdk` `a7b5aed6...` 9/9）实测见 [R5–R9 同源基线（final11）](kernel-r5.md)。
+**最新同源复验索引。** 本页保留历史 `preview-01`/`preview-02` 快照记录（当时 TEST-050 为 `944/1,436`）；当前工作树 `final15b`（基于本地提交 `8685876`，`source-{Debug,Release}.json` 395 文件 `7ef19324...`、`api.h` `af03ea36...`、`novaclr.lib` Debug `354d5b66...` / Release `5028ad9d...`）同源双配置 R8/R9（128/128 CTest D+R = 256/256、TEST-050 `1,042/1,436`、`surface` 两批 `3,450/5,322 MATCH` / `1,126` `direct_all_match` 与三批含 `--core` **`4,348/8,170 MATCH`（较 `final14` `+160`，较 `final13` `+226`） / `1,480` `direct_all_match`（`+67` / `+92`） / `code=7 == 0` 零回退**、`pack.py` R8 949/926 `60e4635d...` + R9 973/950 `7bc63e6c...` 23/23、`product.py --stage R9 --performance` 11/11 诚实退出 3 / `release=False` / 11 项未闭合 [`053.{performance,symbols,rollback}=PARTIAL`]、宽字符 `symbolize` `源文件 tree` 与双目标 `release_sdk` Win-x64 `d01ffdc0...` + Wasm32 `2ba55142...` 10/10）实测见 [R5–R9 同源基线（final15b）](kernel-r5.md)。
 
 ## 1. 适用范围
 

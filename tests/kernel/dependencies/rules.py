@@ -116,6 +116,7 @@ DELEGATE_OBJECT = "src/vm/delegate_object.h"
 MANAGED_CALLI = "src/prepare/managed_calli.h"
 LOCAL_ALLOC = "src/prepare/local_alloc.h"
 PINNED_STRING = "src/prepare/pinned_string.h"
+STACK_STRUCT_VIEW = "src/prepare/stack_struct_view.h"
 RUNTIME_TYPE = "src/prepare/runtime_type.h"
 ACTIVATION = "src/runtime/core_activation.h"
 FLOW = "src/vm/exception_flow.h"
@@ -169,7 +170,7 @@ UNITS = {
     "src/types/delegate_target.cpp": LAYOUTS | {DELEGATE_TARGET, ASSIGN, RELATIONS},
     "src/types/managed_layout.cpp": {BASE, LAYOUT},
     "src/types/layout_table.cpp": LAYOUTS | {ASSIGN, RELATIONS},
-    "src/il/facts.cpp": {BASE, DECODE, IR, FACTS},
+    "src/il/facts.cpp": {BASE, FLOATING, DECODE, IR, FACTS},
     "src/il/borrow.cpp": {BASE, DECODE, IR, VERIFY, BORROW},
     "src/bcl/net10/atomic_view.cpp": INSTANTIATION | {
         ATOMIC_VIEW, INTRINSIC_CALL, SERVICE, QUERY_INTERNAL, IR, DECODE,
@@ -181,7 +182,7 @@ UNITS = {
     "src/bcl/net10/restricted_site.cpp": LAYOUTS | {
         READONLY_BYTES, QUERY_INTERNAL,
         "src/bcl/net10/raw_data.h",
-        DELEGATE_VIEW,
+        DELEGATE_VIEW, ARRAY_ASSIGNMENT,
         SERVICE, IR, DECODE, ASSIGN, ARRAY_IDENTITY, INTRINSIC_CALL, ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW,
         BIT_CAST, READ_VIEW, STRING_CTOR, SPAN_RETURN, "src/bcl/net10/inline_element.h",
     },
@@ -195,6 +196,9 @@ UNITS = {
     "src/prepare/local_alloc.cpp": LAYOUTS | {IR, DECODE, ASSIGN, LOCAL_ALLOC},
     "src/prepare/pinned_string.cpp": INSTANTIATION | {
         IR, BOOT, SERVICE, STRING_CTOR, DECODE, MODIFIERS, ASSIGN, SPAN_RETURN, "src/types/pinned_local.h", PINNED_STRING,
+    },
+    "src/prepare/stack_struct_view.cpp": LAYOUTS | {
+        IR, SERVICE, DECODE, MODIFIERS, ASSIGN, "src/types/pinned_local.h", STACK_STRUCT_VIEW,
     },
     "src/prepare/managed_calli.cpp": INSTANTIATION | {MANAGED_CALLI, DECODE, ASSIGN, MODIFIERS},
     "src/prepare/runtime_type.cpp": PLAN | LAYOUTS | {RUNTIME_TYPE, BOOT},
@@ -218,7 +222,7 @@ UNITS = {
         SPAN_RETURN, RELATIONS, "src/bcl/net10/inline_element.h",
         DECODE, FAIL_FAST, STACK_SPAN, LIFETIME_SERVICES, TRACING_SERVICES,
         ARG_ITERATOR, ARGUMENT_FRAMES, BIT_CAST, CLONE, OBJECT_HASH,
-        MANAGED_CALLI, DELEGATE_TARGET, LOCAL_ALLOC, PINNED_STRING, RUNTIME_TYPE, ASSEMBLY_QUERY,
+        MANAGED_CALLI, DELEGATE_TARGET, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
         LOCALE_SITE, ENUMERATION, RESOURCE_READER,
     },
     "src/interp/float_ops.cpp": {BASE, IR, ENCODING, FLOATING, FLOAT_OPS},
@@ -271,7 +275,7 @@ UNITS = {
     "src/bcl/net10/class_constructor.cpp": INSTANTIATION | {IR, SERVICE, CLASS_CTOR, QUERY_INTERNAL},
     "src/bcl/net10/configuration_facts.cpp": INSTANTIATION | {CONFIGURATION},
     "src/bcl/net10/string_constructor.cpp": INSTANTIATION | {IR, SERVICE, BOOT, VERIFY, STRING_CTOR, DECODE, INTRINSIC_CALL},
-    "src/bcl/net10/span_return.cpp": INSTANTIATION | {SPAN_RETURN, SERVICE, QUERY_INTERNAL, IR, ASSIGN},
+    "src/bcl/net10/span_return.cpp": LAYOUTS | {SPAN_RETURN, SERVICE, QUERY_INTERNAL, IR, ASSIGN},
     "src/bcl/net10/clone_view.cpp": INSTANTIATION | {IR, SERVICE, CLONE},
     "src/bcl/net10/arg_iterator.cpp": INSTANTIATION | {IR, SERVICE, ARG_ITERATOR, ARGUMENT_FRAMES},
     "src/bcl/net10/argument_frames.cpp": INSTANTIATION | {IR, ARGUMENT_FRAMES},
@@ -283,17 +287,20 @@ UNITS = {
     "src/bcl/net10/fail_fast.cpp": INSTANTIATION | {IR, SERVICE, VERIFY, FAIL_FAST},
     "src/bcl/net10/stack_span.cpp": INSTANTIATION | {IR, STACK_SPAN, DECODE, "src/il/element_coverage.h"},
     "src/bcl/net10/array_assignment.cpp": HEAP | VALUES | {
-        IR, SERVICE, ARRAY_ASSIGNMENT, DECODE, OBJECTS, ASSIGN,
+        IR, SERVICE, ARRAY_ASSIGNMENT, DECODE, OBJECTS, ASSIGN, FLOATING,
     },
     "src/bcl/net10/managed_services.cpp": HEAP | VALUES | {
         "src/bcl/net10/enum_service.h", "src/bcl/net10/raw_data.h",
         TYPE_IDENTITY,
         ARRAY_IDENTITY, ARRAY_IDENTITY_SERVICE, INTRINSIC_CALL, DECODE, ATOMIC_VIEW, WINDOWS_THREAD_ID,
         ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW, ZERO_SERVICE,
-        IR, SERVICE, QUERIES, IMPLEMENTATION, BIT_CAST, MATH_SERVICES, MATH_EVAL, OBJECTS, MOVE, ARRAY_ASSIGNMENT, FIELD_SPAN, FLOATING, ATOMIC, ASSIGN,
+        IR, SERVICE, QUERIES, IMPLEMENTATION, BIT_CAST, MATH_SERVICES, MATH_EVAL, OBJECTS, MOVE, ARRAY_ASSIGNMENT, SPAN_RETURN, FIELD_SPAN, FLOATING, ATOMIC, ASSIGN,
     },
     "src/aot/managed_ir.cpp": {BASE, IR, MANAGED_IR},
-    "src/aot/mixed_manifest.cpp": PLAN | {MANAGED_IR, MIXED, MANIFEST, FRAMEWORK},
+    "src/aot/mixed_manifest.cpp": PLAN | {
+        MANAGED_IR, MIXED, MANIFEST, FRAMEWORK,
+        READONLY_BYTES, INTRINSIC_CALL, SPAN_RETURN, QUERY_INTERNAL, DECODE,
+    },
     "src/runtime/static_package.cpp": {MIXED, PACKAGE},
     "src/runtime/static_binding.cpp": DRIVER | PLAN | {
         STATIC_BINDING, MIXED, MANIFEST, PACKAGE, MIXED_CALLS, MANAGED_PLAN,
@@ -329,8 +336,9 @@ UNITS = {
         SERVICE, IMPLEMENTATION, MACHINE, OBJECTS, STATICS, ACTIVATION, BOOT, MODIFIERS, ATOMIC_VIEW,
         DECODE, INTRINSIC_CALL, ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW, ZERO_SERVICE,
         ARG_ITERATOR, BIT_CAST, ASSIGN, HOST_VALUES, MANAGED_PLAN, CLONE, OBJECT_HASH,
-        STRING_CTOR, CLASS_CTOR, SPAN_RETURN, FIELD_SPAN, STACK_SPAN, DELEGATE_OBJECT, LOCAL_ALLOC, PINNED_STRING, RUNTIME_TYPE, ASSEMBLY_QUERY,
+        STRING_CTOR, CLASS_CTOR, SPAN_RETURN, ARRAY_ASSIGNMENT, FIELD_SPAN, STACK_SPAN, DELEGATE_OBJECT, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
         LOCALE_SERVICE, LOCALE_SITE, LIFETIME_SERVICES, TRACING_SERVICES,
+        MANAGED_CALLI,
     },
 }
 
@@ -382,12 +390,16 @@ TESTS = {
     "local_alloc": "vm/local_alloc_test.cpp",
     "windows_locale": "pal/windows_locale_test.cpp",
     "managed_verify": "ir/managed_verify_test.cpp",
+    "fnptr_aot": "ir/fnptr_aot_test.cpp",
     "write_summary": "il/write_summary_test.cpp",
     "borrow": "ir/borrow_test.cpp",
     "transfer": "ir/transfer_test.cpp",
     "facts": "il/facts_test.cpp",
+    "float_facts": "il/float_facts_test.cpp",
     "pressure": "gc/pressure_test.cpp",
     "managed_move": "vm/managed_move_test.cpp",
+    "frame_borrow": "typed/frame_borrow_test.cpp",
+    "batch": "batch/batch_test.cpp",
     "gate": "threading/gate_test.cpp",
     "gate_heap": "threading/gate_heap_test.cpp",
     "completion": "threading/completion_test.cpp",
@@ -442,12 +454,21 @@ FRAMEWORK_TESTS = {
     "pinned_move": "bcl/pinned_move_test.cpp",
     "pinned_string": "ir/pinned_string_test.cpp",
     "local_alloc_plan": "ir/local_alloc_plan_test.cpp",
+    "local_alloc_rva": "bcl/local_alloc_rva_test.cpp",
+    "stack_struct_view": "bcl/stack_struct_view_test.cpp",
     "dict_comparer": "bcl/dict_comparer_test.cpp",
+    "runtime_type_namespace": "bcl/runtime_type_namespace_test.cpp",
+    "runtime_type_queries": "bcl/runtime_type_queries_test.cpp",
     "span_search": "bcl/span_search_test.cpp",
     "index_of_any_except": "bcl/index_of_any_except_test.cpp",
+    "readonly_span_search": "bcl/readonly_span_search_test.cpp",
     "math_bitconverter": "bcl/math_bitconverter_test.cpp",
+    "interlocked_generic": "bcl/interlocked_generic_test.cpp",
+    "identity_volatile": "bcl/identity_volatile_test.cpp",
+    "unsafe_address_ops": "bcl/unsafe_address_ops_test.cpp",
     "bit_cast_identity": "bcl/bit_cast_identity_test.cpp",
     "array_get_value": "bcl/array_get_value_test.cpp",
+    "array_assign_cast": "bcl/array_assign_cast_test.cpp",
     "lifetime_services": "bcl/lifetime_services_test.cpp",
     "tracing_services": "bcl/tracing_services_test.cpp",
     "finalizer_oracle": "runtime/finalizer_oracle_test.cpp",
@@ -462,6 +483,7 @@ FRAMEWORK_TESTS = {
     "callback_controls": "host_values/callback_controls_test.cpp",
     "borrow_stack_growth": "ir/borrow_stack_growth_test.cpp",
     "finalizer_override": "vm/finalizer_override_test.cpp",
+    "arg_iterator": "typed/arg_iterator_test.cpp",
 }
 FRAMEWORK_FILES = ("System.Private.CoreLib.dll", "System.Runtime.dll",
                    "System.Collections.dll", "System.Console.dll")

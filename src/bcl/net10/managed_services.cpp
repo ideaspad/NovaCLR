@@ -6,6 +6,7 @@
 #include "field_span.h"
 
 #include "array_assignment.h"
+#include "span_return.h"
 #include "array_identity_service.h"
 #include "atomic_view.h"
 #include "pal/windows_thread_id.h"
@@ -73,16 +74,22 @@ void require(bool valid) {
 // values. Reject before multiplication if the result cannot denote any
 // position in a single bounded managed range.
 std::int64_t displacement(Service operation, std::uint64_t bits, std::uint32_t stride) {
-    const bool narrow = operation == Service::AddInt32;
+    const bool subtract = operation == Service::SubtractByRefInt32 ||
+                          operation == Service::SubtractByRefNativeInt ||
+                          operation == Service::SubtractByRefNativeUInt;
+    const bool narrow = operation == Service::AddInt32 || operation == Service::SubtractByRefInt32;
+    const bool unsigned_offset = operation == Service::AddNativeUInt ||
+                                 operation == Service::AddBytesNativeUInt ||
+                                 operation == Service::SubtractByRefNativeUInt;
     const std::uint64_t mask = narrow ? UINT32_MAX : UINT64_MAX;
-    const bool negative = operation != Service::AddNativeUInt && operation != Service::AddBytesNativeUInt &&
+    const bool negative = !unsigned_offset &&
                           (bits & (std::uint64_t{1} << (narrow ? 31 : 63))) != 0;
     const auto magnitude = (negative ? std::uint64_t{0} - bits : bits) & mask;
     if (!stride || magnitude > UINT32_MAX / stride) {
         throw Failure{Error::Unsupported, "Managed address displacement exceeds range"};
     }
     const auto bytes = static_cast<std::int64_t>(magnitude * stride);
-    return negative ? -bytes : bytes;
+    return (negative != subtract) ? -bytes : bytes;
 }
 
 gc::ObjectRef require_array(vm::ManagedHeap& heap, const vm::ManagedValues& values, std::uint32_t slot) {
@@ -150,9 +157,11 @@ void project_array(Service service, const ir::ManagedSite& site, vm::ManagedValu
         // System.Array.Rank wrapper converts it to the public value 1.
         values.set_bits(dst, 0);
         return;
-    case Service::ArrayContainsReferences:
-        values.set_bits(dst, heap.heap().layout(array).reference_offsets().empty() ? 0 : 1);
+    case Service::ArrayContainsReferences: {
+        const auto& layout = heap.heap().layout(array);
+        values.set_bits(dst, (!layout.reference_offsets().empty() || layout.contains_functions()) ? 1 : 0);
         return;
+    }
     case Service::ArrayComponentSize: {
         const auto size = heap.heap().layout(array).size_bytes();
         if (!size || size > UINT16_MAX) {
@@ -200,8 +209,9 @@ void unaligned(Service service, const ir::ManagedSite& site, vm::ManagedValues& 
     const auto& layout = layouts.storage(element);
     const auto width = layout.size_bytes();
     const auto address = values.address(site.source).slice(0, width);
-    if (address.contains_reference() || !layout.reference_offsets().empty()) {
-        throw Failure{Error::Unsupported, "Unaligned operation overlaps a managed reference"};
+    if (address.contains_reference() || !layout.reference_offsets().empty() ||
+        address.contains_function() || layout.contains_functions()) {
+        throw Failure{Error::Unsupported, "Unaligned operation overlaps a managed reference or function pointer"};
     }
     const auto kind = read ? site.result.kind : site.binding.parameters[1].kind;
     if (kind == ir::Kind::Value) {
@@ -289,7 +299,8 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         return;
     case Service::AtomicIntegerView:
         require(site.source == site.destination && site.count == 1 && site.result == site.binding.value &&
-                atomic_integer_view(heap.instances(), site.binding));
+                atomic_integer_view(heap.instances(), caller, site.binding,
+                                    layouts.storage(heap.instances().primitive(0x18)).size_bytes()));
         return;
     case Service::AtomicReferenceView:
         require(site.source == site.destination && site.count == 1 && site.result == site.binding.value &&
@@ -328,23 +339,48 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         require(!site.count && site.result.kind == ir::Kind::Void);
         vm::atomic_barrier();
         return;
-    case Service::VolatileResult:
-        require(site.count == 1 && site.binding.parameters.front().kind == ir::Kind::Ref &&
-                site.result.kind == ir::Kind::Ref);
+    case Service::VolatileResult: {
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 1 && site.source == site.destination &&
+                site.binding.parameters.size() == 1 && site.result == site.binding.value);
+        const auto& target = types.method(site.binding.symbol);
+        require(target.arguments.size() == 1 && target.parameters.size() == 1 &&
+                target.result != 0 && target.result == target.arguments[0] &&
+                !types.is_value_type(target.result) && !types.type(target.result).open_definition &&
+                target.parameters[0] != 0 && types.type(target.parameters[0]).element == 0x1cu &&
+                site.binding.parameters[0] == ir::ValueType{ir::Kind::Ref, target.parameters[0]} &&
+                site.result == ir::ValueType{ir::Kind::Ref, target.result});
         values.set_reference(site.destination, values.reference(site.source));
         return;
+    }
     case Service::VolatileBorrow:
     case Service::VolatileView: {
-        require(site.count == 1 && site.binding.parameters.front().kind == ir::Kind::ByRef &&
-                site.result.kind == ir::Kind::ByRef);
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 1 && site.source == site.destination &&
+                site.binding.parameters.size() == 1 && site.result == site.binding.value &&
+                site.binding.parameters.front().kind == ir::Kind::ByRef &&
+                site.result.kind == ir::Kind::ByRef && !site.result.readonly_byref);
+        const auto& target = types.method(site.binding.symbol);
         const auto source = site.binding.parameters.front().type;
+        const auto dest = site.result.type;
+        if (service == Service::VolatileBorrow) {
+            require(target.arguments.size() == 1 && source != 0 &&
+                    target.arguments[0] == source && source == dest);
+        } else {
+            require(target.arguments.size() == 2 && source != 0 && dest != 0 &&
+                    target.arguments[0] == source && target.arguments[1] == dest &&
+                    !site.binding.parameters.front().readonly_byref);
+        }
         const auto& original = layouts.storage(source);
-        const auto& view = layouts.storage(site.result.type);
+        const auto& view = layouts.storage(dest);
         const auto width = original.size_bytes();
-        require((width == 4 || width == 8) && view.size_bytes() == width &&
-                original.reference_offsets() == view.reference_offsets());
+        require((width == 1 || width == 2 || width == 4 || width == 8) &&
+                view.size_bytes() == width &&
+                original.reference_offsets() == view.reference_offsets() &&
+                original.function_offsets() == view.function_offsets());
         const auto address = values.address(site.source).slice(0, width);
         if (address.contains_reference() != !original.reference_offsets().empty() ||
+            address.contains_function() != original.contains_functions() ||
             (address.alignment_bits() & (width - 1))) {
             throw Failure{Error::Unsupported, "Invalid volatile view"};
         }
@@ -370,13 +406,24 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         const bool ref = service == Service::ExchangeObject || service == Service::CompareExchangeObject;
         const bool cas = service == Service::AtomicCompareExchange || service == Service::CompareExchangeObject;
         const auto kind = site.result.kind;
-        require((ref ? kind == ir::Kind::Ref : kind == ir::Kind::I32 || kind == ir::Kind::I64) &&
-                site.count == (cas ? 3u : 2u) && site.binding.parameters[0].kind == ir::Kind::ByRef &&
-                site.binding.parameters[1].kind == kind && (!cas || site.binding.parameters[2].kind == kind));
+        require(site.binding.symbol != 0 && site.count == (cas ? 3u : 2u) &&
+                site.result == site.binding.value && !site.result.readonly_byref);
+        const auto& target = heap.instances().method(site.binding.symbol);
+        const auto expected_type = target.result;
+        require(expected_type != 0 && site.result.type == expected_type &&
+                site.binding.parameters[0] == ir::ValueType{ir::Kind::ByRef, expected_type} &&
+                site.binding.parameters[1] == site.result &&
+                (!cas || site.binding.parameters[2] == site.result));
+        const auto width = ref ? static_cast<std::uint32_t>(sizeof(std::uintptr_t))
+                               : layouts.storage(expected_type).size_bytes();
+        require(ref ? (kind == ir::Kind::Ref && heap.instances().type(expected_type).element == 0x1cu)
+                    : ((width == 1 || width == 2 || width == 4 || width == 8) &&
+                       (service != Service::AtomicExchangeAdd || width == 4 || width == 8) &&
+                       kind == (width == 8 ? ir::Kind::I64 : ir::Kind::I32)));
         const auto op = cas ? vm::AtomicOp::CompareExchange : service == Service::AtomicExchangeAdd
             ? vm::AtomicOp::ExchangeAdd : vm::AtomicOp::Exchange;
         const bool committed = ref ? vm::atomic_reference(op, values, site.source, site.destination)
-            : vm::atomic_bits(op, values, site.source, site.destination, kind == ir::Kind::I32 ? 4 : 8);
+            : vm::atomic_bits(op, values, site.source, site.destination, width);
         if (atomic_store) *atomic_store = committed;
         return;
     }
@@ -399,7 +446,7 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
     case Service::ArrayAssignmentQuery:
     case Service::ArrayPrimitiveAssignmentQuery:
     case Service::ArrayGetValueQuery:
-        execute_assignment_query(site, values, heap, layouts);
+        execute_assignment_query(site, values, heap, layouts, atomic_store);
         return;
     case Service::ArrayTypeMismatch:
     case Service::ArrayDifferentType:
@@ -461,6 +508,45 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
             ? first.byte_distance(second) : (first.are_same(second) ? 1u : 0u));
         return;
     }
+    case Service::AddressLessThan:
+    case Service::AddressGreaterThan: {
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 2 && site.binding.parameters.size() == 2 &&
+                site.result == site.binding.value);
+        const auto& target = types.method(site.binding.symbol);
+        require(target.arguments.size() == 1 && target.parameters.size() == 2);
+        const auto element = target.arguments.front();
+        require(element != 0);
+        const auto& elem = types.type(element);
+        require(!elem.open_definition && elem.element != 0x01 && elem.element != 0x16);
+        const auto core = types.scope().core_library();
+        if (!elem.element && core && elem.definition.image == *core &&
+            types.scope().is_framework(*core)) {
+            require(elem.definition != types.scope().find_type(*core, "System", "RuntimeArgumentHandle") &&
+                    elem.definition != types.scope().find_type(*core, "System", "ArgIterator"));
+        }
+        const ir::ValueType expected_ref{ir::Kind::ByRef, element};
+        require(site.binding.parameters[0] == expected_ref &&
+                site.binding.parameters[1] == expected_ref &&
+                target.result != 0 && types.type(target.result).element == 0x02 &&
+                site.result == ir::ValueType{ir::Kind::I32, target.result});
+        const auto first = values.address(site.source);
+        const auto second = values.address(site.source + 1);
+        if (first.staged_zero_window() || second.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Managed address ordering requires ordinary addresses"};
+        }
+        // byte_distance delegates to ManagedAddress::same_root_distance(second, delta),
+        // rejecting zero_only_, null, and expired borrows, and returning (1ULL << 63) iff
+        // the two addresses do not share a common root. Never expose raw host pointer order.
+        const auto raw = first.byte_distance(second);
+        if (raw == (std::uint64_t{1} << 63)) {
+            throw Failure{Error::Unsupported, "Managed address ordering requires a common root"};
+        }
+        const bool negative = (raw & (std::uint64_t{1} << 63)) != 0;
+        const bool ordered = service == Service::AddressLessThan ? (!negative && raw != 0) : negative;
+        values.set_bits(site.destination, ordered ? 1u : 0u);
+        return;
+    }
     case Service::AddressAlignment: {
         require(site.count == 1 && site.result.kind == ir::Kind::NativeInt &&
                 site.binding.parameters[0].kind == ir::Kind::ByRef);
@@ -509,7 +595,8 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         }
         const auto search = values.address(site.source).slice(0, search_len * 2u);
         const auto needles = values.address(site.source + 2).slice(0, values_len * 2u);
-        if (search.contains_reference() || needles.contains_reference()) {
+        if (search.contains_reference() || needles.contains_reference() ||
+            search.contains_function() || needles.contains_function()) {
             throw Failure{Error::Unsupported, "Char search span overlaps a managed reference"};
         }
         constexpr std::uint32_t max_steps = 1u << 24;
@@ -646,12 +733,46 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         values.set_address(dst, values.address(site.source).slice(0, size));
         return;
     }
+    if (service == Service::IdentityByRef) {
+        require(method.arguments.size() == 2 && method.arguments[0] == method.arguments[1] &&
+                site.count == 1 && site.source == dst && site.binding.parameters.size() == 1);
+        const auto element = method.arguments.front();
+        const auto& elem = types.type(element);
+        const auto core = types.scope().core_library();
+        require(!elem.open_definition && elem.element != 0x01 && elem.element != 0x16 &&
+                site.binding.parameters[0] == ir::ValueType{ir::Kind::ByRef, element} &&
+                site.result == site.binding.parameters[0] &&
+                site.result == site.binding.value);
+        if (!elem.element && core && elem.definition.image == *core &&
+            types.scope().is_framework(*core)) {
+            require(elem.definition != types.scope().find_type(*core, "System", "RuntimeArgumentHandle") &&
+                    elem.definition != types.scope().find_type(*core, "System", "ArgIterator"));
+        }
+        // Verify slot holds a real managed address (valid or null_address());
+        // rejects scalar, object-ref, or cleared slots while retaining exact rights.
+        (void)values.address(site.source);
+        return;
+    }
     if (service == Service::SpanCovariance || service == Service::ReadonlyBytes) {
         require(method.arguments.size() == 2 && site.count == 1 && site.binding.parameters.size() == 1);
         const auto source = method.arguments.front(), target = method.arguments.back();
         require(site.binding.parameters[0] == ir::ValueType{ir::Kind::ByRef, source} &&
                 site.result == ir::ValueType{ir::Kind::ByRef, target});
         if (service == Service::ReadonlyBytes) {
+            if (caller && span_cast_caller(types, caller, true)) {
+                require(valid_span_cast_layouts(types, layouts, source, target));
+                if (values.is_null(site.source) || values.is_null_byref(site.source)) {
+                    values.copy(dst, site.source);
+                } else {
+                    const auto address = values.address(site.source);
+                    if (address.contains_reference() || address.contains_function() ||
+                        address.only_zero() || address.staged_zero_window()) {
+                        throw Failure{Error::Unsupported, "Readonly span cast requires plain non-reference storage"};
+                    }
+                    values.set_address(dst, address.read_only());
+                }
+                return;
+            }
             if (!intrinsic_call::readonly_byref_view_types(types, source, target)) {
                 const auto& src_type = types.type(source);
                 const auto core = types.scope().core_library();
@@ -668,12 +789,12 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                         storage.size_bytes() >= dst_width &&
                         (storage.size_bytes() % dst_width) == 0 &&
                         storage.fully_covered() && storage.reference_offsets().empty() &&
-                        stack.borrow_offsets.empty());
+                        !storage.contains_functions() && stack.borrow_offsets.empty());
                 if (values.is_null(site.source) || values.is_null_byref(site.source)) {
                     values.copy(dst, site.source);
                 } else {
                     const auto window = values.address(site.source).slice(0, storage.size_bytes());
-                    if (window.contains_reference()) {
+                    if (window.contains_reference() || window.contains_function()) {
                         throw Failure{Error::Unsupported, "Readonly struct view overlaps a managed reference"};
                     }
                     values.set_address(dst, window.read_only());
@@ -703,7 +824,8 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
             values.copy(dst, site.source);
         } else {
             const auto address = values.address(site.source);
-            if (address.contains_reference() || address.only_zero() || address.staged_zero_window()) {
+            if (address.contains_reference() || address.contains_function() ||
+                address.only_zero() || address.staged_zero_window()) {
                 throw Failure{Error::Unsupported, "Readonly byte widen requires plain non-reference storage"};
             }
             values.set_address(dst, address.read_only());
@@ -725,7 +847,7 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                 site.result == ir::ValueType{ir::Kind::ByRef, to});
         const auto address = values.address(site.source);
         if (address.is_null() || address.only_zero() || address.staged_zero_window() ||
-            address.contains_reference()) {
+            address.contains_reference() || address.contains_function()) {
             throw Failure{Error::Unsupported, "Array element reinterpret requires plain non-null array payload"};
         }
         const auto owner = address.owner();
@@ -779,14 +901,28 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         return;
     }
     if (service == Service::ReinterpretByRef) {
-        // Buffer.Memmove<T> and String.GetRawStringDataAsUInt{8,16} change only
-        // the static view. The original borrow retains its owner, write rights and GC map.
+        // Buffer.Memmove<T>, String.GetRawStringDataAsUInt{8,16}, and
+        // MemoryMarshal.Cast<TFrom, TTo>(Span<TFrom>) preserve owner, rights and GC map.
         require(method.arguments.size() == 2 && site.count == 1 &&
                 site.binding.parameters[0] == ir::ValueType{ir::Kind::ByRef, method.arguments[0]} &&
-                site.result == ir::ValueType{ir::Kind::ByRef, method.arguments[1]} &&
-                (types.type(method.arguments[1]).element == 5 ||
-                 (types.type(method.arguments[0]).element == 3 &&
-                  types.type(method.arguments[1]).element == 7)));
+                site.result == ir::ValueType{ir::Kind::ByRef, method.arguments[1]});
+        if (caller && span_cast_caller(types, caller, false)) {
+            require(valid_span_cast_layouts(types, layouts, method.arguments[0], method.arguments[1]));
+            if (values.is_null(site.source) || values.is_null_byref(site.source)) {
+                values.copy(dst, site.source);
+            } else {
+                const auto address = values.address(site.source);
+                if (address.contains_reference() || address.contains_function() ||
+                    address.only_zero() || address.staged_zero_window()) {
+                    throw Failure{Error::Unsupported, "Span cast requires plain non-reference storage"};
+                }
+                values.copy(dst, site.source);
+            }
+            return;
+        }
+        require(types.type(method.arguments[1]).element == 5 ||
+                (types.type(method.arguments[0]).element == 3 &&
+                 types.type(method.arguments[1]).element == 7));
         values.copy(dst, site.source);
         return;
     }
@@ -858,8 +994,8 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                 storage.kind() != types::StorageKind::Value ||
                 storage.rule() == types::LayoutRule::Auto ||
                 !storage.size_bytes() || storage.size_bytes() != stack.layout.size_bytes() ||
-                !storage.reference_offsets().empty() || !stack.borrow_offsets.empty() ||
-                !storage.fully_covered()) {
+                !storage.reference_offsets().empty() || storage.contains_functions() ||
+                !stack.borrow_offsets.empty() || !storage.fully_covered()) {
                 return nullptr;
             }
             return &storage;
@@ -873,7 +1009,7 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
             throw vm::ObjectFault{vm::FaultKind::NullReference};
         }
         const auto window = values.address(site.source).slice(0, dst_layout->size_bytes());
-        require(!window.contains_reference());
+        require(!window.contains_reference() && !window.contains_function());
         values.set_address(dst, window);
         return;
     }
@@ -909,7 +1045,11 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
     }
     if (service == Service::ContainsReferences) {
         require(!site.count && site.result.kind == ir::Kind::I32);
-        values.set_bits(dst, query_layout(types, layouts, element).contains_references ? 1 : 0);
+        const bool guarded = caller != 0 &&
+            contains_function_guarded_caller(types.scope(), types.method(caller).definition);
+        const bool has_slots = query_layout(types, layouts, element).contains_references ||
+            (guarded && layouts.storage(element).contains_functions());
+        values.set_bits(dst, has_slots ? 1 : 0);
         return;
     }
     require(site.result.kind == ir::Kind::ByRef && site.result.type == element);
@@ -929,18 +1069,42 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         values.set_address(dst, address);
         return;
     }
-    require(site.count == 2 && site.binding.parameters[0] == site.result &&
-            site.binding.parameters[1].kind ==
-                (service == Service::AddInt32 ? ir::Kind::I32 : ir::Kind::NativeInt));
+    const bool is_bytes_offset = service == Service::AddBytesNativeUInt ||
+                                 service == Service::AddBytesNativeInt;
+    const bool is_int32_offset = service == Service::AddInt32 || service == Service::SubtractByRefInt32;
+    const bool is_subtract = service == Service::SubtractByRefInt32 ||
+                             service == Service::SubtractByRefNativeInt ||
+                             service == Service::SubtractByRefNativeUInt;
+    require(site.count == 2 && site.result == site.binding.value &&
+            site.binding.parameters[0] == site.result &&
+            site.binding.parameters[1].kind == (is_int32_offset ? ir::Kind::I32 : ir::Kind::NativeInt) &&
+            !site.binding.parameters[1].readonly_byref);
+    if (!is_bytes_offset) {
+        const auto& elem = types.type(element);
+        const auto core = types.scope().core_library();
+        require(!elem.open_definition && elem.element != 0x01 && elem.element != 0x16 &&
+                !types::is_byref_like(types, element));
+        if (!elem.element && core && elem.definition.image == *core &&
+            types.scope().is_framework(*core)) {
+            require(elem.definition != types.scope().find_type(*core, "System", "RuntimeArgumentHandle") &&
+                    elem.definition != types.scope().find_type(*core, "System", "ArgIterator"));
+        }
+        if (is_subtract) {
+            const std::uint8_t expected = service == Service::SubtractByRefInt32 ? 0x08
+                : (service == Service::SubtractByRefNativeInt ? 0x18 : 0x19);
+            require(site.binding.parameters[1].type != 0 &&
+                    types.type(site.binding.parameters[1].type).element == expected);
+        }
+    }
     const auto source = values.address(site.source);
     const auto bits = values.load_bits(site.source + 1);
-    if (service == Service::AddBytesNativeUInt || service == Service::AddBytesNativeInt) {
+    if (is_bytes_offset) {
         const std::uint8_t expected = service == Service::AddBytesNativeUInt ? 0x19 : 0x18;
         require(types.type(element).element == 5 &&
+                site.binding.parameters[1].type != 0 &&
                 types.type(site.binding.parameters[1].type).element == expected);
     }
-    const auto stride = (service == Service::AddBytesNativeUInt || service == Service::AddBytesNativeInt)
-        ? 1u : query_layout(types, layouts, element).size_bytes;
+    const auto stride = is_bytes_offset ? 1u : query_layout(types, layouts, element).size_bytes;
     const auto offset = displacement(service, bits, stride);
     // The full borrow, including its owner and read-only status, survives.
     // Exactly one past the end is a valid position, not a readable element.

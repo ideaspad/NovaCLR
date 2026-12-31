@@ -21,6 +21,10 @@ struct LayoutTarget {
 class ManagedLayout {
 public:
     static ManagedLayout primitive(LayoutTarget target, StorageKind kind);
+    // Managed function pointer (0x1b): pointer-width native storage tracked in
+    // function_offsets() so unions, bit-casts, and raw-byte ops cannot forge or
+    // leak internal VM method identities.
+    static ManagedLayout function_pointer(LayoutTarget target);
     // The binder must exclude inherited data, declared class size, byref-like
     // fields and platform-special types before requesting this subset.
     static ManagedLayout aggregate(LayoutTarget target, const std::vector<const ManagedLayout*>& fields,
@@ -62,6 +66,8 @@ public:
     // at O + pointer_bytes. Fields in declaration order, roots in address order.
     const std::vector<std::uint32_t>& field_offsets() const noexcept { return fields_; }
     const std::vector<std::uint32_t>& reference_offsets() const noexcept { return references_; }
+    const std::vector<std::uint32_t>& function_offsets() const noexcept { return functions_; }
+    bool contains_functions() const noexcept { return !functions_.empty(); }
 
     // Element area only. Repeat the reference map at size_bytes() intervals.
     // The allocator checks actual alignment, array prefix, and final rounding.
@@ -74,7 +80,8 @@ private:
 
     ManagedLayout(LayoutTarget target, StorageKind kind, LayoutRule rule, std::uint32_t size_bytes,
                   std::uint32_t alignment_bytes, std::vector<std::uint32_t> fields,
-                  std::vector<std::uint32_t> references, bool fully_covered);
+                  std::vector<std::uint32_t> references, std::vector<std::uint32_t> functions,
+                  bool fully_covered);
 
     LayoutTarget target_;
     StorageKind kind_;
@@ -83,6 +90,7 @@ private:
     std::uint32_t alignment_bytes_;
     std::vector<std::uint32_t> fields_;
     std::vector<std::uint32_t> references_;
+    std::vector<std::uint32_t> functions_;
     bool fully_covered_;
 };
 

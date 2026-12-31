@@ -13,9 +13,10 @@ ManagedAddress check(AtomicOp op, ManagedValues& values, Id source, Id destinati
     if (values.collecting()) {
         throw Failure{Error::InternalError, "Atomic access during collection"};
     }
-    if (source > UINT32_MAX - 2 || (width != 4 && width != 8) ||
+    if (source > UINT32_MAX - 2 || (width != 1 && width != 2 && width != 4 && width != 8) ||
         (op != AtomicOp::Read && op != AtomicOp::Write && op != AtomicOp::Exchange &&
-         op != AtomicOp::CompareExchange && op != AtomicOp::ExchangeAdd)) {
+         op != AtomicOp::CompareExchange && op != AtomicOp::ExchangeAdd) ||
+        (op == AtomicOp::ExchangeAdd && width != 4 && width != 8)) {
         throw Failure{Error::Unsupported, "Unsupported atomic operation"};
     }
     if (op != AtomicOp::Write) {
@@ -77,10 +78,13 @@ bool atomic_reference(AtomicOp op, ManagedValues& values, Id source, Id destinat
 
 bool atomic_bits(AtomicOp op, ManagedValues& values, Id source, Id destination, Id width) {
     const auto target = check(op, values, source, destination, width);
-    if (target.contains_reference()) {
+    if (target.contains_reference() || target.contains_function()) {
         throw Failure{Error::Unsupported, "Atomic integer overlaps a reference"};
     }
-    const auto mask = width == 4 ? std::uint64_t{UINT32_MAX} : UINT64_MAX;
+    const auto mask = width == 1 ? std::uint64_t{0xffu}
+                    : width == 2 ? std::uint64_t{0xffffu}
+                    : width == 4 ? std::uint64_t{UINT32_MAX}
+                                 : UINT64_MAX;
     const auto replacement = op == AtomicOp::Read ? 0 : values.load_bits(source + 1) & mask;
     const auto comparand = op == AtomicOp::CompareExchange ? values.load_bits(source + 2) & mask : 0;
     before(op);

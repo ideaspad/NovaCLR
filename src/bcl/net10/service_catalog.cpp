@@ -59,6 +59,11 @@ constexpr Rule unsafe(std::string_view name, std::string_view signature, Service
 constexpr auto add_int = unsafe("Add", "100102101e00101e0008", Service::AddInt32);
 constexpr auto add_native = unsafe("Add", "100102101e00101e0018", Service::AddNativeInt);
 constexpr auto add_unsigned = unsafe("Add", "100102101e00101e0019", Service::AddNativeUInt);
+constexpr auto subtract_int = unsafe("Subtract", "100102101e00101e0008", Service::SubtractByRefInt32);
+constexpr auto subtract_native = unsafe("Subtract", "100102101e00101e0018", Service::SubtractByRefNativeInt);
+constexpr auto subtract_unsigned = unsafe("Subtract", "100102101e00101e0019", Service::SubtractByRefNativeUInt);
+constexpr auto address_less_than = unsafe("IsAddressLessThan", "10010202101e00101e00", Service::AddressLessThan);
+constexpr auto address_greater_than = unsafe("IsAddressGreaterThan", "10010202101e00101e00", Service::AddressGreaterThan);
 constexpr auto reinterpret_ref = unsafe("As", "100201101e01101e00", Service::ReinterpretByRef);
 constexpr auto inline_borrow = unsafe("AsRef", "100101101e00101e00", Service::InlineBorrow);
 constexpr auto add_bytes = unsafe("AddByteOffset", "100102101e00101e0018", Service::AddBytesNativeInt);
@@ -77,7 +82,8 @@ constexpr auto skip_init = unsafe("SkipInit", "10010101101e00", Service::SkipIni
 constexpr Rule required_intrinsics[] = {
     acceleration("Vector128"), acceleration("Vector256"), acceleration("Vector512"),
     array_data, contains_references, vector_acceleration, method_table, poll_gc, bitwise_equatable,
-    add_int, add_native, add_unsigned, reinterpret_ref, inline_borrow, add_bytes, add_bytes_unsigned,
+    add_int, add_native, add_unsigned, subtract_int, subtract_native, subtract_unsigned,
+    address_less_than, address_greater_than, reinterpret_ref, inline_borrow, add_bytes, add_bytes_unsigned,
     same_address, byte_distance, borrow_slot, read_unaligned, write_unaligned, cast_object,
     null_location, is_null_location, skip_init
 };
@@ -124,8 +130,14 @@ constexpr Rule rules[] = {
     // no managed body. MathF and user-defined names do not match.
     {"System", "Math", "Tanh", "00010d0d", 0x96, 0x1000, Service::MathTanh},
     {"System", "Math", "Sqrt", "00010d0d", 0x96, 0x1000, Service::MathSqrt},
+    {"System.Threading", "Interlocked", "Exchange", "000205100505", 0x96, 0x100, Service::AtomicExchange},
+    {"System.Threading", "Interlocked", "Exchange", "000207100707", 0x96, 0x100, Service::AtomicExchange},
     {"System.Threading", "Interlocked", "Exchange", "000208100808", 0x96, 0x100, Service::AtomicExchange},
     {"System.Threading", "Interlocked", "Exchange", "00020a100a0a", 0x96, 0x100, Service::AtomicExchange},
+    {"System.Threading", "Interlocked", "CompareExchange", "00030510050505", 0x96, 0x100,
+     Service::AtomicCompareExchange},
+    {"System.Threading", "Interlocked", "CompareExchange", "00030710070707", 0x96, 0x100,
+     Service::AtomicCompareExchange},
     {"System.Threading", "Interlocked", "CompareExchange", "00030810080808", 0x96, 0x100,
      Service::AtomicCompareExchange},
     {"System.Threading", "Interlocked", "CompareExchange", "00030a100a0a0a", 0x96, 0x100,
@@ -139,7 +151,8 @@ constexpr Rule rules[] = {
     null_location, is_null_location, skip_init,
     cast_object,
     array_data, contains_references, vector_acceleration, method_table, poll_gc, bitwise_equatable,
-    add_int, add_native, add_unsigned, reinterpret_ref, inline_borrow, add_bytes, add_bytes_unsigned,
+    add_int, add_native, add_unsigned, subtract_int, subtract_native, subtract_unsigned,
+    address_less_than, address_greater_than, reinterpret_ref, inline_borrow, add_bytes, add_bytes_unsigned,
     same_address, byte_distance, borrow_slot, read_unaligned, write_unaligned,
     {compiler_services, "RuntimeHelpers", "TryGetHashCode", "0001081c", 0x93, 0x1000,
      Service::TryIdentityHash},
@@ -178,7 +191,8 @@ constexpr Rule type_projections[] = {
     {"System", "Type", "op_Inequality", "00020212832c12832c", 0x896, 0, Service::TypeInequality},
     {"System", "Type", "op_Equality", "00020212832c12832c", 0x896, 0, Service::TypeEquality},
     {"System", "Type", "GetTypeFromHandle", "000112832c11829c", 0x96, 0, Service::TypeFromHandle},
-    {"System", "Type", "get_IsValueType", "200002", 0x886, 0, Service::TypeIsValue}
+    {"System", "Type", "get_IsValueType", "200002", 0x886, 0, Service::TypeIsValue},
+    {"System", "Type", "get_IsPrimitive", "200002", 0x886, 0, Service::TypeIsPrimitive}
 };
 
 constexpr Rule array_projections[] = {
@@ -404,6 +418,61 @@ bool forwards_to_self(const metadata::CliImage& image, const MethodInfo& method)
     return il[0] == 0x28 && il[5] == 0x2a;  // call <this MethodDef>; ret
 }
 
+bool identity_self_method_spec(const CliTables& tables, const MethodInfo& method, std::uint32_t token) {
+    if ((token >> 24) != 0x2bu) return false;
+    const auto rid = token & 0x00ffffffu;
+    if (!rid || rid > tables.rows(0x2b)) return false;
+    const auto coded = tables.column(token, 0);
+    if ((coded & 1u) || (0x06000000u | (coded >> 1)) != method.token) return false;
+    if (method.signature.size < 2u || method.signature.data[0] != 0x10u) return false;
+    const auto arity = method.signature.data[1];
+    if (!arity || arity > 16u) return false;
+    const auto blob = tables.blob(tables.column(token, 1));
+    if (blob.size != 2u + 2u * arity || blob.data[0] != 0x0au || blob.data[1] != arity) {
+        return false;
+    }
+    for (std::uint32_t i = 0; i < arity; ++i) {
+        if (blob.data[2u + 2u * i] != 0x1eu || blob.data[3u + 2u * i] != i) return false;
+    }
+    return true;
+}
+
+// A CoreLib static branch that reloads all formal arguments unchanged and
+// tail-calls itself (directly or via an identity generic MethodSpec) is an
+// unbound JIT intrinsic placeholder (e.g. Double/Single::ConvertToIntegerNative<T>
+// when T is primitive). Executing it would infinitely recurse at runtime.
+bool forwards_branch_to_self(const metadata::CliImage& image, const MethodInfo& method,
+                             std::uint32_t offset, std::uint32_t* remaining,
+                             types::Definition caller) {
+    if (offset == unknown_offset || !method.rva || !(method.flags & 0x10u) ||
+        method.parameter_count > 8u) {
+        return false;
+    }
+    const auto body = image.body(method.token);
+    if (remaining) intrinsic_call::reserve_scans(caller, offset, body.il.size, *remaining);
+    const auto code = il::decode(body.il);
+    const auto count = method.parameter_count;
+    for (std::size_t i = count; i + 1 < code.size(); ++i) {
+        if (code[i].il_offset != offset) continue;
+        if (code[i].code != il::Code::Call || !code[i].prefixes.empty() ||
+            code[i + 1].code != il::Code::Ret || !code[i + 1].prefixes.empty()) {
+            return false;
+        }
+        const auto op = code[i].operand;
+        if (op != method.token && !identity_self_method_spec(image.tables(), method, op)) {
+            return false;
+        }
+        for (std::uint32_t k = 0; k < count; ++k) {
+            const auto& arg = code[i - count + k];
+            if (arg.code != il::Code::Ldarg || arg.operand != k || !arg.prefixes.empty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 // Grant only a candidate when a MethodSpec for this exact operation exists.
 // The closed arguments, call boundary and uses are checked at publication.
 bool references_query(const types::BindingScope& scope, types::Definition caller,
@@ -443,6 +512,11 @@ bool ordinary_service(Service service) {
     case Service::AddInt32:
     case Service::AddNativeInt:
     case Service::AddNativeUInt:
+    case Service::SubtractByRefInt32:
+    case Service::SubtractByRefNativeInt:
+    case Service::SubtractByRefNativeUInt:
+    case Service::AddressLessThan:
+    case Service::AddressGreaterThan:
     case Service::ContainsReferences:
     case Service::VectorAcceleration:
     case Service::SkipInit:
@@ -469,10 +543,10 @@ bool permitted_caller(const CliTables& tables, const MethodInfo& caller, Service
     // MethodDef identities below apply only to target_build's authenticated
     // image. A user method or another CoreLib cannot inherit these grants.
     case Service::VolatileBorrow:
-        return caller.token == 0x060042c9 || caller.token == 0x060042cb || caller.token == 0x060042db;
+        return caller.token >= 0x060042c1 && caller.token <= 0x060042db &&
+               (caller.token & 1u) != 0;
     case Service::VolatileView:
-        return (caller.token >= 0x060042c9 && caller.token <= 0x060042cc) ||
-               caller.token == 0x060042db || caller.token == 0x060042dc;
+        return caller.token >= 0x060042c1 && caller.token <= 0x060042dc;
     case Service::VolatileResult:
         return caller.token == 0x060042db;
     case Service::ExchangeObject:
@@ -688,12 +762,12 @@ Service classify(const types::BindingScope& scope, types::Definition definition,
             }
             return Service::MathIntrinsic;
         }
-        // The seven integer exchange and barrier overloads in this pinned
-        // image call their own MethodDef. Never execute such a placeholder
-        // after removing its rule. The real object wrappers retain their IL.
-        if (tables.string(tables.column(method.owner, 1)) == "Interlocked" &&
-            tables.string(tables.column(method.owner, 2)) == "System.Threading" &&
-            forwards_to_self(image, method)) {
+        // Any unbound CoreLib static method whose body (or live self-call branch)
+        // simply reloads its parameters and tail-calls itself is an unbound JIT
+        // intrinsic stub. Refuse it cleanly at Stage 8 rather than recursing.
+        if (forwards_to_self(image, method) ||
+            (caller == definition &&
+             forwards_branch_to_self(image, method, offset, remaining, caller))) {
             throw Failure{Error::Unsupported, "Required CoreLib intrinsic is not bound",
                           tables.file_offset(token), unknown_offset, token};
         }
@@ -822,6 +896,7 @@ bool supports_service(Service operation) noexcept {
     case Service::ReinterpretValue:
     case Service::SpanCovariance:
     case Service::ReadonlyBytes:
+    case Service::IdentityByRef:
     case Service::AtomicReferenceView:
     case Service::ReadUnaligned:
     case Service::WriteUnaligned:

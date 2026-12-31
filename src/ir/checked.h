@@ -109,7 +109,10 @@ enum class FactKind : std::uint8_t {
     NativeLength, // Symbolic ldlen with a method-local relation key.
     BelowUnsigned, // Unsigned value strictly below bits, which must be positive.
     MaybeReference, // Exact class if non-null. No identity or truth value.
-    MaybeReducedArray // May be null; if non-null, SZArray of integral/enum in reduced class bits.
+    MaybeReducedArray, // May be null; if non-null, SZArray of integral/enum in reduced class bits.
+    F32, // Exact IEEE-754 binary32 pattern in bits (high_bits == 0). Never an integer predicate.
+    F64, // Exact IEEE-754 binary64 pattern in bits (low) and high_bits (high). Never an integer predicate.
+    MaybeType // Possibly-null RuntimeType instance with unknown represented type.
 };
 
 struct Fact {
@@ -121,11 +124,13 @@ struct Fact {
     // Positive keys form one chain of nonnegative mathematical integers
     // within this method invocation. Keys on vectors denote their lengths.
     std::uint32_t order_key = 0;
+    std::uint32_t high_bits = 0; // High 32 bits for FactKind::F64; zero for all other kinds.
 };
 
 inline bool operator==(Fact a, Fact b) {
     return a.kind == b.kind && a.bits == b.bits && a.element_type == b.element_type &&
-           a.object_type == b.object_type && a.length_key == b.length_key && a.order_key == b.order_key;
+           a.object_type == b.object_type && a.length_key == b.length_key &&
+           a.order_key == b.order_key && a.high_bits == b.high_bits;
 }
 
 // Length and element identity are independent of non-nullness.
@@ -141,6 +146,16 @@ inline Fact meet_fact(Fact a, Fact b) {
     }
     if (a == b) {
         return a;
+    }
+    if (a.kind == FactKind::Type && b.kind == FactKind::Type) {
+        return {FactKind::Type, 0};
+    }
+    if ((a.kind == FactKind::Type || a.kind == FactKind::MaybeType) &&
+        (b.kind == FactKind::Type || b.kind == FactKind::MaybeType || b.kind == FactKind::Null)) {
+        return {FactKind::MaybeType};
+    }
+    if (a.kind == FactKind::Null && (b.kind == FactKind::Type || b.kind == FactKind::MaybeType)) {
+        return {FactKind::MaybeType};
     }
     // A lazy initializer can join a field load and a new instance. Keep
     // only the one possible non-null class, never a particular object.

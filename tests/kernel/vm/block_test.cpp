@@ -28,13 +28,14 @@ void reject(Error expected, Operation operation) {
 }
 
 struct Fixture {
-    const LayoutTarget target{8, 8};
+    static constexpr std::uint32_t p = sizeof(std::uintptr_t);
+    const LayoutTarget target{p, 8};
     const ManagedLayout byte = ManagedLayout::primitive(target, StorageKind::Byte);
     const ManagedLayout i32 = ManagedLayout::primitive(target, StorageKind::Int32);
     const ManagedLayout i64 = ManagedLayout::primitive(target, StorageKind::Int64);
     const ManagedLayout ref = ManagedLayout::primitive(target, StorageKind::Reference);
     const ManagedLayout pair = ManagedLayout::explicit_value(target, {&i64, &ref}, {0, 8}, 0, 16);
-    const ManagedLayout nested = ManagedLayout::aggregate(target, {&pair, &pair});
+    const ManagedLayout nested = ManagedLayout::explicit_value(target, {&pair, &pair}, {0, 16}, 0, 32);
     const HeapType box{HeapShape::Box, i32};
     const HeapType array{HeapShape::Array, byte};
     const HeapType objects{HeapShape::Array, nested};
@@ -49,8 +50,8 @@ struct Fixture {
 
     CollectionStats collect() {
         std::vector<ObjectRef> roots;
-        values.visit_roots([&](std::uintptr_t p, std::uint64_t generation) {
-            roots.push_back({p, generation});
+        values.visit_roots([&](std::uintptr_t address, std::uint64_t generation) {
+            roots.push_back({address, generation});
         });
         return heap.collect(roots.data(), roots.size());
     }
@@ -99,6 +100,7 @@ void raw_intervals() {
 
 void typed_transfer() {
     Fixture f;
+    constexpr auto p = Fixture::p;
     auto& values = f.values;
     const auto outer = f.heap.allocate(f.objects, 2);
     const auto child = f.heap.allocate(f.box);
@@ -107,24 +109,24 @@ void typed_transfer() {
     values.set_value(1, f.nested);
     const auto input = values.local(1, f.nested);
     input.slice(0, 8).store_bits(0x1234);
-    input.slice(24, 8).store_reference(child);
-    output.slice(8, 8).store_reference(child);
+    input.slice(24, p).store_reference(child);
+    output.slice(8, p).store_reference(child);
     reject(Error::Unsupported, [&] { copy_block(output, input, 9, 0); });
     reject(Error::Unsupported, [&] { init_block(output, 0xff, 25, 0); });
-    CHECK(output.slice(0, 8).load_bits() == 0 && output.slice(8, 8).load_reference() == child);
+    CHECK(output.slice(0, 8).load_bits() == 0 && output.slice(8, p).load_reference() == child);
     // Neither two integer positions nor two reference positions are proof
     // of a different token's projection. Reject before touching the target.
     reject(Error::Unsupported, [&] { copy_object(output, input, f.ref); });
     reject(Error::Unsupported, [&] { copy_object(output.advance(8), input.advance(8), f.i64); });
     reject(Error::Unsupported, [&] { copy_object(output.read_only(), input, f.nested); });
     reject(Error::Unsupported, [&] { copy_object(output.advance(16), output, f.nested); });
-    CHECK(output.slice(0, 8).load_bits() == 0 && output.slice(8, 8).load_reference() == child);
+    CHECK(output.slice(0, 8).load_bits() == 0 && output.slice(8, p).load_reference() == child);
     copy_object(output, input.read_only(), f.nested);
     copy_object(output.advance(32), output, f.nested);
     copy_object(output, output, f.nested);
-    CHECK(output.slice(8, 8).load_reference() == ObjectRef{});
+    CHECK(output.slice(8, p).load_reference() == ObjectRef{});
     CHECK(output.slice(32, 8).load_bits() == 0x1234);
-    CHECK(output.slice(56, 8).load_reference() == child);
+    CHECK(output.slice(56, p).load_reference() == child);
     values.clear(1);
     CHECK(f.collect().objects_marked == 2);
     output.slice(0, 32).clear();
@@ -134,17 +136,19 @@ void typed_transfer() {
     const StackLayout stack_only{f.pair, {0}};
     values.set_value(2, stack_only);
     const auto stack = values.local(2, f.pair);
-    stack.slice(0, 8).store_address(output);
+    stack.slice(0, p).store_address(output);
     reject(Error::Unsupported, [&] { init_block(stack, 0, 1, 1); });
     reject(Error::Unsupported, [&] { copy_block(output, stack, 1, 1); });
     reject(Error::Unsupported, [&] { copy_object(output, stack, f.i64); });
-    CHECK(stack.slice(0, 8).load_address().owner() == outer);
+    CHECK(stack.slice(0, p).load_address().owner() == outer);
 }
 
 void zero_permissions(std::uint32_t words) {
     Fixture f;
+    constexpr auto p = Fixture::p;
+    constexpr auto words_per_pair = 16u / p;
     const HeapType cells{HeapShape::Array, f.pair};
-    const auto count = words / 2;
+    const auto count = words / words_per_pair;
     const auto array = f.heap.allocate(cells, count + 2);
     const auto data = f.values.view(ManagedAccess::elements(f.heap, array, 0, count + 2));
     const auto edge = f.heap.allocate(f.box);
@@ -152,7 +156,7 @@ void zero_permissions(std::uint32_t words) {
     const auto number = f.heap.allocate(f.box);
     for (std::uint32_t i = 0; i < count + 2; ++i) {
         data.slice(16 * i, 8).store_bits(number.address);
-        data.slice(16 * i + 8, 8).store_reference(!i || i > count ? edge : interior);
+        data.slice(16 * i + 8, p).store_reference(!i || i > count ? edge : interior);
     }
     const auto first = data.advance(16);
     reject(Error::Unsupported, [&] { first.read_only().stage_zero_window(f.pair); });
@@ -163,27 +167,27 @@ void zero_permissions(std::uint32_t words) {
     const auto staged = first.stage_zero_window(f.pair);
     CHECK(staged.staged_zero_window() && !staged.writable_storage());
     reject(Error::Unsupported, [&] { staged.advance(0); });
-    reject(Error::Unsupported, [&] { staged.slice(0, 8); });
+    reject(Error::Unsupported, [&] { staged.slice(0, p); });
     reject(Error::Unsupported, [&] { staged.materialize_zero_window(1); });
     reject(Error::Unsupported, [&] { staged.materialize_zero_window(UINT64_MAX); });
     const auto window = staged.materialize_zero_window(words);
     CHECK(!window.staged_zero_window() && window.only_zero() && !window.writable_storage());
-    CHECK(window.size_bytes() == words * 8);
-    reject(Error::BadArgument, [&] { window.advance(-8); });
-    reject(Error::BadArgument, [&] { window.slice(words * 8, 8); });
-    reject(Error::Unsupported, [&] { window.advance(1).slice(0, 8).store_zero_word(0); });
-    reject(Error::Unsupported, [&] { window.slice(0, 4).store_zero_word(0); });
-    reject(Error::Unsupported, [&] { window.slice(0, 8).store_bits(0); });
-    reject(Error::Unsupported, [&] { window.slice(0, 8).load_bits(); });
-    reject(Error::Unsupported, [&] { window.slice(8, 8).load_reference(); });
-    reject(Error::Unsupported, [&] { window.slice(8, 8).store_reference({}); });
-    reject(Error::Unsupported, [&] { window.slice(8, 8).store_zero_word(1); });
-    reject(Error::Unsupported, [&] { window.slice(0, 8).read_only().store_zero_word(0); });
+    CHECK(window.size_bytes() == words * p);
+    reject(Error::BadArgument, [&] { window.advance(-static_cast<std::int64_t>(p)); });
+    reject(Error::BadArgument, [&] { window.slice(words * p, p); });
+    reject(Error::Unsupported, [&] { window.advance(1).slice(0, p).store_zero_word(0); });
+    reject(Error::Unsupported, [&] { window.slice(0, p / 2).store_zero_word(0); });
+    reject(Error::Unsupported, [&] { window.slice(0, p).store_bits(0); });
+    reject(Error::Unsupported, [&] { window.slice(0, p).load_bits(); });
+    reject(Error::Unsupported, [&] { window.slice(8, p).load_reference(); });
+    reject(Error::Unsupported, [&] { window.slice(8, p).store_reference({}); });
+    reject(Error::Unsupported, [&] { window.slice(8, p).store_zero_word(1); });
+    reject(Error::Unsupported, [&] { window.slice(0, p).read_only().store_zero_word(0); });
     reject(Error::Unsupported, [&] { window.clear(); });
     reject(Error::Unsupported, [&] { data.slice(0, 16).copy_from(window.slice(0, 16)); });
-    reject(Error::Unsupported, [&] { init_block(window, 0, 8, 0); });
+    reject(Error::Unsupported, [&] { init_block(window, 0, p, 0); });
     CHECK(first.slice(0, 8).load_bits() == number.address);
-    CHECK(first.slice(8, 8).load_reference() == interior);
+    CHECK(first.slice(8, p).load_reference() == interior);
 
     f.values.set_address(0, window);
     f.stack.call({2, 0x06000002, 2, 1}, 0, 1, no_slot);
@@ -193,33 +197,34 @@ void zero_permissions(std::uint32_t words) {
     // The only owner is now the callee's restricted byref. A numeric
     // payload equal to an object address must not keep that object alive.
     CHECK(f.collect().objects_freed == 1 && !f.heap.alive(number));
-    const auto end = f.values.address(0).advance(words * 8);
+    const auto end = f.values.address(0).advance(words * p);
     for (std::uint32_t i = words; i; --i) {
-        end.advance(-static_cast<std::int64_t>(i * 8)).slice(0, 8).store_zero_word(0);
+        end.advance(-static_cast<std::int64_t>(i * p)).slice(0, p).store_zero_word(0);
     }
     // The upstream loop may rewrite the same word in an overlapping tail.
-    end.advance(-8).slice(0, 8).store_zero_word(0);
+    end.advance(-static_cast<std::int64_t>(p)).slice(0, p).store_zero_word(0);
     CHECK(f.collect().objects_freed == 1 && !f.heap.alive(interior));
     for (std::uint32_t i = 0; i < count + 2; ++i) {
         const bool guard = !i || i > count;
         CHECK(data.slice(i * 16, 8).load_bits() == (guard ? number.address : 0));
-        CHECK(data.slice(i * 16 + 8, 8).load_reference() == (guard ? edge : ObjectRef{}));
+        CHECK(data.slice(i * 16 + 8, p).load_reference() == (guard ? edge : ObjectRef{}));
     }
     f.stack.ret(no_slot, f.values, false);
     CHECK(f.collect().objects_freed == 2);
-    reject(Error::StaleHandle, [&] { window.slice(0, 8).store_zero_word(0); });
+    reject(Error::StaleHandle, [&] { window.slice(0, p).store_zero_word(0); });
 }
 
 void empty_byref_zero() {
     Fixture f;
+    constexpr auto p = Fixture::p;
     auto& values = f.values;
     const auto pointer = ManagedLayout::primitive(f.target, StorageKind::NativeInt);
     const auto span = ManagedLayout::aggregate(f.target, {&pointer, &f.i32});
     values.set_value(0, StackLayout{span, {0}});
-    const auto field = values.borrow(0, 0, 8);
+    const auto field = values.borrow(0, 0, p);
     reject(Error::Unsupported, [&] { field.load_address(); });
-    reject(Error::Unsupported, [&] { field.slice(0, 4).load_address_or_null(); });
-    reject(Error::Unsupported, [&] { values.borrow(0, 8, 8).load_address_or_null(); });
+    reject(Error::Unsupported, [&] { field.slice(0, p / 2).load_address_or_null(); });
+    reject(Error::Unsupported, [&] { values.borrow(0, p, p).load_address_or_null(); });
     const auto empty = field.load_address_or_null();
     CHECK(empty.is_null() && !empty.writable_storage());
     const auto staged = empty.stage_zero_window(f.pair);
@@ -276,14 +281,15 @@ void byte_windows() {
     const auto mixed = f.heap.allocate(f.objects, 1);
     const auto view = values.view(ManagedAccess::elements(f.heap, mixed, 0, 1));
     const auto target = f.heap.allocate(f.box);
-    view.slice(8, 8).store_reference(target);
+    constexpr auto p = Fixture::p;
+    view.slice(8, p).store_reference(target);
     reject(Error::Unsupported, [&] { view.stage_byte_window(f.i32).materialize_zero_window(12); });
-    CHECK(view.slice(8, 8).load_reference() == target);
+    CHECK(view.slice(8, p).load_reference() == target);
     const auto pointer = ManagedLayout::primitive(f.target, StorageKind::NativeInt);
     const auto span = ManagedLayout::aggregate(f.target, {&pointer, &f.i32});
     values.set_value(1, StackLayout{span, {0}});
-    const auto field = values.borrow(1, 0, 8);
-    reject(Error::Unsupported, [&] { field.stage_byte_window(f.i32).materialize_zero_window(8); });
+    const auto field = values.borrow(1, 0, p);
+    reject(Error::Unsupported, [&] { field.stage_byte_window(f.i32).materialize_zero_window(p); });
     const auto empty = values.null_address().stage_byte_window(f.i32);
     reject(Error::Unsupported, [&] { empty.materialize_zero_window(4); });
     const auto zero = empty.materialize_zero_window(0);
@@ -344,7 +350,7 @@ int main() {
     try {
         raw_intervals();
         typed_transfer();
-        for (auto words : {4u, 8u, 10u}) zero_permissions(words);
+        for (auto pairs : {2u, 4u, 5u}) zero_permissions(pairs * (16u / Fixture::p));
         empty_byref_zero();
         byte_windows();
         stack_output();

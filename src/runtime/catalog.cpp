@@ -333,7 +333,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
         const auto fplan = prepare::plan_managed_lifetime(
             domain.types, stale_method, {},
             managed.heap.delegate_targets(), staged_receivers,
-            prepare::LifetimePlanOptions{false, false}, allow_tracing);
+            prepare::LifetimePlanOptions{false, false}, allow_tracing,
+            managed.heap.function_targets());
         auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
         charge_bytes(retained_bytes(fprog));
         collect_from_plan(fplan);
@@ -355,7 +356,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
             const auto fplan = prepare::plan_managed_lifetime(
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
-                prepare::LifetimePlanOptions{false, false}, allow_tracing);
+                prepare::LifetimePlanOptions{false, false}, allow_tracing,
+                managed.heap.function_targets());
             auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
             charge_bytes(retained_bytes(fprog));
             collect_from_plan(fplan);
@@ -371,7 +373,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
             const auto fplan = prepare::plan_managed_lifetime(
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
-                prepare::LifetimePlanOptions{false, false}, allow_tracing);
+                prepare::LifetimePlanOptions{false, false}, allow_tracing,
+                managed.heap.function_targets());
             auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
@@ -388,7 +391,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
             const auto fplan = prepare::plan_managed_lifetime(
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
-                prepare::LifetimePlanOptions{false, false}, allow_tracing);
+                prepare::LifetimePlanOptions{false, false}, allow_tracing,
+                managed.heap.function_targets());
             auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
@@ -593,10 +597,11 @@ Program prepare_program(Domain& domain, const Method& method, bool require_calls
     if (domain.profile_caps != 0 && domain.managed) {
         const auto& known = domain.managed->heap.delegate_targets();
         const auto& receivers = domain.managed->heap.known_receivers();
+        const auto& functions = domain.managed->heap.function_targets();
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
         const auto plan = prepare::plan_managed_lifetime(
             domain.types, id, {}, known, receivers,
-            prepare::LifetimePlanOptions{false, false}, allow_tracing);
+            prepare::LifetimePlanOptions{false, false}, allow_tracing, functions);
         auto program = compile_lifetime(plan, domain.statics, allow_tracing);
         const auto entry_bytes = sizeof(Program) + retained_bytes(program);
         const auto base_retained = catalog.cache.retained_bytes - replaced_bytes;
@@ -612,7 +617,9 @@ Program prepare_program(Domain& domain, const Method& method, bool require_calls
     if (domain.managed) {
         const auto& known = domain.managed->heap.delegate_targets();
         const auto& receivers = domain.managed->heap.known_receivers();
-        return compile_calls(prepare::plan_managed(domain.types, id, {}, known, receivers), domain.statics);
+        const auto& functions = domain.managed->heap.function_targets();
+        return compile_calls(prepare::plan_managed(domain.types, id, {}, known, receivers, functions),
+                             domain.statics);
     }
     const auto plan = prepare::plan_calls(domain.types, id);
     if (!require_calls && isolated_leaf(plan)) {
@@ -632,6 +639,9 @@ const Program& lookup_program(Domain& domain, Method& method, bool require_calls
             if (domain.managed && !program.dispatch().supports_delegates(domain.managed->heap.delegate_targets())) {
                 throw Failure{Error::Unsupported, "Static package lacks a live delegate target"};
             }
+            if (domain.managed && !program.dispatch().supports_functions(domain.managed->heap.function_targets())) {
+                throw Failure{Error::Unsupported, "Static package lacks a live function target"};
+            }
             if (domain.managed && !program.dispatch().supports_receivers(
                     domain.types, domain.managed->heap.known_receivers())) {
                 throw Failure{Error::Unsupported, "Static package lacks a live virtual receiver"};
@@ -646,6 +656,7 @@ const Program& lookup_program(Domain& domain, Method& method, bool require_calls
         const bool reusable = program
             ? !domain.managed ||
               (program->dispatch().supports_delegates(domain.managed->heap.delegate_targets()) &&
+               program->dispatch().supports_functions(domain.managed->heap.function_targets()) &&
                program->dispatch().supports_receivers(domain.types, domain.managed->heap.known_receivers()))
             : !require_calls;
         if (reusable) {
@@ -807,9 +818,9 @@ void invoke_typed(Operation& op) {
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
         const auto plan = profiled
             ? prepare::plan_host_lifetime(domain.types, entry, grant, heap.delegate_targets(), {},
-                                          heap.known_receivers(), allow_tracing)
+                                          heap.known_receivers(), allow_tracing, heap.function_targets())
             : prepare::plan_host(domain.types, entry, grant, heap.delegate_targets(), {},
-                                 heap.known_receivers());
+                                 heap.known_receivers(), heap.function_targets());
         const auto program = profiled
             ? compile_lifetime(plan, domain.statics, allow_tracing)
             : compile_calls(plan, domain.statics);

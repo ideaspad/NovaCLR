@@ -107,10 +107,17 @@ public:
     // Only for sizing the write analysis. This never publishes local
     // identities or grants permission to use a pinned value.
     std::uint32_t write_local_count(MethodId method);
-    // Only the indirect-call planner accepts function locals. A zero entry
+    // Only the indirect-call planner accepts legacy function locals. A zero entry
     // has its declared signature in functions, never a native-int TypeId.
     std::vector<TypeId> locals(MethodId method, std::map<std::uint32_t, IndirectSignature>& functions);
+    // Closes all locals for execution, returning interned 0x1b TypeIds for
+    // unmodified default static managed function-pointer locals directly.
+    std::vector<TypeId> executable_locals(MethodId method);
     IndirectSignature indirect_signature(MethodId caller, std::uint32_t signature_token);
+    // Intern an unmodified default static managed function pointer (0x1b).
+    // Arguments hold {result, param_0, ...}; rejects unmanaged pointers (0x0f) and typedrefs (0x16).
+    TypeId function_pointer(TypeId result, const std::vector<TypeId>& parameters);
+    TypeId indirect_signature_type(MethodId caller, std::uint32_t signature_token);
     TypeId primitive(std::uint8_t element);
     TypeId core_type(std::string_view name);  // System.<name> in authenticated CoreLib
     TypeId byref(TypeId element);
@@ -152,7 +159,7 @@ private:
     std::unique_ptr<State> state_;
     enum class LocalUse { Execution, WriteAnalysis };
     std::vector<TypeId> close_locals(MethodId method, LocalUse use,
-                                     std::map<std::uint32_t, IndirectSignature>& functions);
+                                     std::map<std::uint32_t, IndirectSignature>* functions);
 
     // An open proof must never publish a MethodId or allocate runtime
     // storage. Only the bounded metadata lookup can enter this scope.

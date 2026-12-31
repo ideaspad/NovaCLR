@@ -123,8 +123,19 @@ prepare::PlannedMethod method(std::uint32_t id, std::uint32_t owner, bool result
     return row;
 }
 
+prepare::CallPlan make_plan(types::MethodId entry, std::vector<prepare::PlannedType> types,
+                            std::vector<prepare::PlannedField> fields,
+                            std::vector<prepare::PlannedMethod> methods) {
+    prepare::CallPlan plan{};
+    plan.entry = entry;
+    plan.types = std::move(types);
+    plan.fields = std::move(fields);
+    plan.methods = std::move(methods);
+    return plan;
+}
+
 prepare::CallPlan initializers() {
-    return {10,
+    return make_plan(10,
             {{1, 0, 55, false}, {2, 1, 80, false}, {3, 1, 77, true}},
             {{6, 2}, {8, 3}, {2, 1}},
             {
@@ -139,13 +150,13 @@ prepare::CallPlan initializers() {
                 method(9, 3, true, 1, {{Op::LoadStatic, 0, 8, 0, 0}, {Op::Ret, 0, 0, 0, 5}}),
                 method(77, 3, false, 1, {{Op::ConstI32, 0, 40, 0, 0}, {Op::StoreStatic, 0, 8, 0, 2},
                                          {Op::RetVoid, 0, 0, 0, 7}}),
-            }};
+            });
 }
 
 void test_closed_frame_width() {
-    const prepare::CallPlan plan{20, {{1, 0, 0, false}}, {},
+    const auto plan = make_plan(20, {{1, 0, 0, false}}, {},
         {method(20, 1, true, 1, {{Op::Call, 0, 21, 0, 0}, {Op::Ret, 0, 0, 0, 5}}),
-         method(21, 1, true, 4, {{Op::ConstI32, 3, 42, 0, 0}, {Op::Ret, 3, 0, 0, 2}})}};
+         method(21, 1, true, 4, {{Op::ConstI32, 3, 42, 0, 0}, {Op::Ret, 3, 0, 0, 2}})});
     vm::StaticState state;
     const auto program = compile_calls(plan, state);
     CHECK(program.max_frame_slots() == 4);
@@ -234,8 +245,8 @@ void test_preflight_and_pure_recursion() {
     CHECK(state.retained_bytes() == 0);
 
     // Unused BeforeFieldInit initializer 82 has no executable body here.
-    const prepare::CallPlan loop{9, {{1, 0, 82, true}}, {},
-        {method(9, 1, true, 1, {{Op::Call, 0, 9, 0, 17}, {Op::Ret, 0, 0, 0, 22}})}};
+    const auto loop = make_plan(9, {{1, 0, 82, true}}, {},
+        {method(9, 1, true, 1, {{Op::Call, 0, 9, 0, 17}, {Op::Ret, 0, 0, 0, 22}})});
     const auto program = compile_calls(loop, state);
     runtime::CallStatus report;
     interp::Execution bounded{128};
@@ -251,10 +262,10 @@ void test_preflight_and_pure_recursion() {
 
 void test_write_before_exhaustion() {
     // Two different images deliberately use the same MethodDef token.
-    prepare::CallPlan plan{1, {{1, 0, 0, false}, {2, 0, 0, false}}, {{1, 2}},
+    auto plan = make_plan(1, {{1, 0, 0, false}, {2, 0, 0, false}}, {{1, 2}},
         {method(1, 1, true, 2, {{Op::Move, 1, 0, 0, 0}, {Op::Call, 1, 2, 1, 1},
                                 {Op::Ret, 1, 0, 0, 6}}),
-         method(2, 2, true, 1, {{Op::StoreStatic, 0, 1, 0, 3}, {Op::Br, 0, 0, 1, 8}})}};
+         method(2, 2, true, 1, {{Op::StoreStatic, 0, 1, 0, 3}, {Op::Br, 0, 0, 1, 8}})});
     plan.methods[0].checked.argument_count = 1;
     plan.methods[1].checked.argument_count = 1;
     plan.methods[1].definition = {1, plan.methods[0].definition.token};

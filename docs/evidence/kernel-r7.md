@@ -2,7 +2,7 @@
 
 2026-12-30（UTC+8） · [REQ-073](../product/PRD.md) · [TASK-073](../tasks/TASKS.md) · [TEST-073](../development/acceptance.md) · [执行权与协作回收](../design/029-cooperative-gc.md) · [K12、G5 与 H 组](../development/kernel-validation.md)
 
-**最新同源复验索引。** 本页保留历史 `stage15`/`stage16` 快照记录；当前工作树 `final11`（`source-{Debug,Release}.json` 377 文件 `5e389cda...`、`novaclr.lib` Debug `6ee4f020...` / Release `490586b3...`）同源双配置 R7（14/14 x64 套件含 R6 `-LegacyPrefix` 重链与 `seal_static(7011)` 6/6、`verify_deferred` 16×3、82/82 R7/GC/终结/统一/追踪 CTest 含 `kernel.finalizer_unified` 8/8 × 3 及 Wasm32 `verify_timer_wasm` `93af247a...` + `verify_profile_wasm` `ef7f5669...` Node+Chrome）实测见 [R5–R9 同源基线（final11）](kernel-r5.md)。
+**最新同源复验索引。** 本页保留历史 `stage15`/`stage16` 快照记录；当前工作树 `final15b`（基于本地提交 `8685876`，`source-{Debug,Release}.json` 395 文件 `7ef19324...`、`novaclr.lib` Debug `354d5b66...` / Release `5028ad9d...`）同源双配置 R7/R9（全量 256/256 CTest D+R、54/54 R7/R9 专项 CTest、`drain/verify`、`verify_cooperative_aot`、`sdk/verify_consumer`、`verify_deferred` 96/96 [16×3 D+R]、`verify_cwt_lifetime` 22/22、`kernel.finalizer_unified` 16/16、`kernel.tracing_win32_etw` 14/14、新目录纯 C11 复跑 51/51 `.NET 10.0.14` 参照 + 38/38 R0..R8 零步拒检及 Wasm32 11/11 含 `verify_timer_wasm` `6c0a06b5...` + `verify_profile_wasm` `daed2a4d...` + `verify_values_wasm` `9f308b83...` Node+Chrome）实测见 [R5–R9 同源基线（final15b）](kernel-r5.md)。
 
 **结论。** Windows x64 的所有者线程可以提交一次性定时请求、推进回调结果、执行预解析的 `i32(i32)` 入口并排空关闭。对同一方法，纯解释和三种混调组合均执行 39 步，外部暂停和内部回收观察到相同的存活对象。Wasm32 另有真实调用的拒绝证据。仅覆盖单一执行所有者，未验证多线程并行执行托管代码、通用 Task 调度或暂停时延上限。
 

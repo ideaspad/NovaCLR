@@ -2,7 +2,7 @@
 
 2026-12-30（UTC+8） · [REQ-072](../product/PRD.md) · [TASK-072](../tasks/TASKS.md) · [TEST-072](../development/acceptance.md) · [R6.1、R6.2](../tasks/055-single-kernel.md) · [K11 和跨帧见证](../development/kernel-validation.md)
 
-**最新同源复验索引。** 本页保留历史 `r16` 快照记录；当前工作树 `final11`（`source-{Debug,Release}.json` 377 文件 `5e389cda...`、`ncr_aot.exe` Debug `bc6c95b7...` / Release `36a87666...`）同源双配置 R6（含 R6 子方案 B-1 `0x80000201u..218u`/`plan.tracing_enabled` 拒检与 `ncr_aot.exe` 2/2 正例 + 26/26 负控、76 项静态证明变异、`static/shapes` 36/36、`compat` 42/42 R0..R9 双向重链、`cost` `report.json` `5daeaf7c...` 14 项拒检、`coverage/il` 218/219 及 Wasm32 8/8 `libnovaclr.a` `3b9f5612...` 含 `verify_profile_wasm` `ef7f5669...`）实测见 [R5–R9 同源基线（final11）](kernel-r5.md)。
+**最新同源复验索引。** 本页保留历史 `r16` 快照记录；当前工作树 `final15b`（基于本地提交 `8685876`，`source-{Debug,Release}.json` 395 文件 `7ef19324...`、`ncr_aot.exe` Debug `f08b9d34...` / Release `5bf5f53e...`）同源双配置 R6（含 R6 子方案 B-1 `ncr_aot.exe` 2/2 正例 + 26/26 负控、W12-1..4 全部 `SOUND`、76 项静态证明变异、`static/shapes` 36/36、`compat` 42/42 Win-x64 R0..R9 + 12/12 实测 Wasm32 `.o` 重链、`cost` `report.json` `8562e70a...` 14 项拒检与跨目标 `matrix.json` `7da65bce...` 16 项拒检、`TEST-051` `coverage/il` 218/219 且 `alternatives 5/5 RETURNED` [`M29Indirect = RETURNED`]、`tail` 40/40 及 Wasm32 11/11 `libnovaclr.a` `d972d97e...` 106 对象含 46/46 核心 CTest 与 `NovaCLR-wasm32-Release.zip` `2ba55142...`）实测见 [R5–R9 同源基线（final15b）](kernel-r5.md)。
 
 **结论。** Windows x64 的 r16 候选能将指定方法的生成代码静态链接进独立宿主。7 个入口各自打包、链接、运行，全部与 11 行微软参照相符。私有驱动对 17 组托管输入和另 8 组集合输入交换编译与解释方向，实测入口及逐指令轨迹。逐预算截点仅测了标量。没有同时固定 7 个根的证据。
 

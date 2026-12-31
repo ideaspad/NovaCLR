@@ -659,7 +659,6 @@ void step_managed(Graph& graph, Rule& rule, const Decoded& ins, Stack& stack,
     }
     if (rule.managed == ManagedOp::NewDelegate) {
         auto& binding = graph.bindings[rule.symbol];
-        binding.function = stack.back().type;
         binding.receiver_type = stack[stack.size() - rule.pop].type;
     }
     if ((ins.code == Code::Callvirt || ins.code == Code::Ldvirtftn) && rule.pop && rule.bound) {
@@ -797,8 +796,12 @@ public:
         current_.resize(frame_);
         bool exposed_object = false;
         for (Index i = 0; i < arguments.size(); ++i) {
+            const auto slot = input.managed->arguments[i];
+            const bool float_arg = float_slot(slot);
+            const bool float_fact = arguments[i].kind == FactKind::F32 ||
+                                    arguments[i].kind == FactKind::F64;
             if (!exposed_[i] && arguments[i].kind != FactKind::InitialByte &&
-                !float_slot(input.managed->arguments[i])) {
+                (float_arg ? float_fact_matches(slot, arguments[i]) : !float_fact)) {
                 current_[i] = arguments[i];
             } else if (arguments[i].kind == FactKind::Fresh) {
                 exposed_object = true;
@@ -897,6 +900,11 @@ public:
             if (rule.result.kind == Kind::ByRef) output = {FactKind::NonNull};
             break;
         case Code::LdcI4: output = {FactKind::I32, ins.operand}; break;
+        case Code::LdcR4: output = {FactKind::F32, ins.operand}; break;
+        case Code::LdcR8:
+            output = {FactKind::F64, ins.operand};
+            output.high_bits = ins.high;
+            break;
         case Code::Ldnull: output = {FactKind::Null}; break;
         case Code::Box: {
             const auto& type = graph.bindings[rule.symbol];
@@ -1049,9 +1057,15 @@ public:
         }
         current_.resize(rule.clear_stack ? frame_ : first);
         if (rule.push) {
-            // Facts have no IEEE representation. Even a zero bit pattern is
-            // not evidence that an integer predicate on these bits is legal.
-            current_.push_back(float_slot(rule.result) ? Fact{} : output);
+            // Keep IEEE-754 constant facts strictly partitioned from integer
+            // and reference domains so float bits never satisfy integer tests.
+            if (float_slot(rule.result)) {
+                current_.push_back(float_fact_matches(rule.result, output) ? output : Fact{});
+            } else if (output.kind == FactKind::F32 || output.kind == FactKind::F64) {
+                current_.push_back({});
+            } else {
+                current_.push_back(output);
+            }
         }
     }
 
@@ -1067,6 +1081,11 @@ public:
     }
 
 private:
+    static bool float_fact_matches(ValueType slot, const Fact& fact) noexcept {
+        return (slot.kind == Kind::F32 && fact.kind == FactKind::F32 && fact.high_bits == 0) ||
+               (slot.kind == Kind::F64 && fact.kind == FactKind::F64);
+    }
+
     // Method-local identities are not meaningful in a different frame.
     static void drop_relation(Fact& fact) {
         if (fact.kind == FactKind::NativeLength) {
@@ -1676,6 +1695,111 @@ Index analyze(Graph& graph, const std::vector<Decoded>& code, Assignments& facts
                 const auto* next = (code[i].code == Code::Box ? i + 1 < block.end : i + 1 < code.size())
                     ? &code[i + 1] : nullptr;
                 step_managed(graph, rule, code[i], stack, input, next);
+                if (code[i].code == Code::ConvU && code[i].prefixes.empty() &&
+                    rule.op == Op::ConvU && rule.result.kind == Kind::NativeInt &&
+                    i > block.begin && code[i - 1].code == Code::LdcI4 &&
+                    code[i - 1].operand == 0 && code[i - 1].prefixes.empty() &&
+                    i + 1 < block.end && code[i + 1].prefixes.empty()) {
+                    const auto& succ = code[i + 1];
+                    ValueType zero_fn{};
+                    if (succ.code == Code::Stloc && succ.operand < input.local_count) {
+                        zero_fn = input.managed->locals[succ.operand];
+                    } else if (succ.code == Code::Starg && succ.operand < input.argument_count) {
+                        zero_fn = input.managed->arguments[succ.operand];
+                    } else if (succ.code == Code::Ret) {
+                        zero_fn = input.managed->result;
+                    } else if ((succ.code == Code::Ceq || succ.code == Code::Beq ||
+                                succ.code == Code::BneUn) && stack.size() >= 2) {
+                        zero_fn = stack[stack.size() - 2];
+                    } else if (succ.code == Code::StelemI && stack.size() >= 3 &&
+                               stack[stack.size() - 3].kind == Kind::Ref &&
+                               stack[stack.size() - 3].type != 0 && input.managed->element) {
+                        zero_fn = input.managed->element(input.context, stack[stack.size() - 3].type);
+                    } else if (succ.code == Code::StindI && stack.size() >= 2 &&
+                               stack[stack.size() - 2].kind == Kind::ByRef &&
+                               stack[stack.size() - 2].type != 0 && input.managed->describe) {
+                        zero_fn = input.managed->describe(input.context, stack[stack.size() - 2].type);
+                    } else if (succ.code == Code::Dup && i + 2 < block.end &&
+                               code[i + 2].prefixes.empty()) {
+                        const auto& after = code[i + 2];
+                        if (after.code == Code::Stloc && after.operand < input.local_count) {
+                            zero_fn = input.managed->locals[after.operand];
+                        } else if (after.code == Code::Starg && after.operand < input.argument_count) {
+                            zero_fn = input.managed->arguments[after.operand];
+                        } else if ((after.code == Code::Stfld || after.code == Code::Stsfld) &&
+                                   input.managed->bind) {
+                            if (const auto op = binding_for(after)) {
+                                auto& after_rule = graph.rules[i + 2];
+                                if (!after_rule.bound) {
+                                    try {
+                                        after_rule.symbol = static_cast<Index>(graph.bindings.size());
+                                        graph.bindings.push_back(input.managed->bind(
+                                            input.context, *op, after.operand, after.il_offset));
+                                        after_rule.bound = true;
+                                    } catch (Failure& failure) {
+                                        if (failure.il_offset == unknown_offset) {
+                                            failure.il_offset = after.il_offset;
+                                        }
+                                        throw;
+                                    }
+                                }
+                                zero_fn = graph.bindings[after_rule.symbol].value;
+                            }
+                        }
+                    } else if ((succ.code == Code::Ldloc || succ.code == Code::Ldarg) &&
+                               i + 2 < block.end && code[i + 2].prefixes.empty() &&
+                               (code[i + 2].code == Code::Ceq || code[i + 2].code == Code::Beq ||
+                                code[i + 2].code == Code::BneUn)) {
+                        if (succ.code == Code::Ldloc && succ.operand < input.local_count) {
+                            zero_fn = input.managed->locals[succ.operand];
+                        } else if (succ.code == Code::Ldarg && succ.operand < input.argument_count) {
+                            zero_fn = input.managed->arguments[succ.operand];
+                        }
+                    } else if ((succ.code == Code::Stfld || succ.code == Code::Stsfld ||
+                                succ.code == Code::Calli || succ.code == Code::Call ||
+                                succ.code == Code::Callvirt || succ.code == Code::Newobj) &&
+                               input.managed->bind) {
+                        if (const auto op = binding_for(succ)) {
+                            auto& next_rule = graph.rules[i + 1];
+                            if (!next_rule.bound) {
+                                try {
+                                    next_rule.symbol = static_cast<Index>(graph.bindings.size());
+                                    graph.bindings.push_back(input.managed->bind(
+                                        input.context, *op, succ.operand, succ.il_offset));
+                                    next_rule.bound = true;
+                                } catch (Failure& failure) {
+                                    if (failure.il_offset == unknown_offset) {
+                                        failure.il_offset = succ.il_offset;
+                                    }
+                                    throw;
+                                }
+                            }
+                            const auto& next_binding = graph.bindings[next_rule.symbol];
+                            if (succ.code == Code::Calli) {
+                                zero_fn = next_binding.owner;
+                            } else if (succ.code == Code::Stfld || succ.code == Code::Stsfld) {
+                                zero_fn = next_binding.value;
+                            } else if (!next_binding.delegate && !next_binding.service &&
+                                       !next_binding.parameters.empty()) {
+                                zero_fn = next_binding.parameters.back();
+                            }
+                        }
+                    }
+                    if (zero_fn.kind == Kind::Function && zero_fn.type != 0 && !zero_fn.readonly_byref) {
+                        rule.result = zero_fn;
+                        stack.back() = zero_fn;
+                    }
+                }
+                if (rule.managed == ManagedOp::NewDelegate) {
+                    if (i == block.begin ||
+                        (code[i - 1].code != Code::Ldftn && code[i - 1].code != Code::Ldvirtftn) ||
+                        !graph.rules[i - 1].bound) {
+                        reject(Error::BadImage, "Delegate creation must follow the method load",
+                               code[i].il_offset);
+                    }
+                    graph.bindings[rule.symbol].function =
+                        graph.bindings[graph.rules[i - 1].symbol].symbol;
+                }
                 if (code[i].code == Code::Localloc) {
                     const Index width = input.managed->local_allocation_width
                         ? input.managed->local_allocation_width(input.context, code[i].il_offset)
@@ -1754,13 +1878,35 @@ Index analyze(Graph& graph, const std::vector<Decoded>& code, Assignments& facts
                             code[i + 1].code == code[i - 4].code &&
                             code[i + 1].operand == code[i - 4].operand &&
                             code[i + 2].code == Code::Newobj;
-                        if (!shape1 && !shape2 && !shape3 && !shape4) {
+                        const Index scoped_n = input.managed->scoped_local_elements
+                            ? input.managed->scoped_local_elements(input.context, code[i].il_offset) : 0u;
+                        if (scoped_n != 0) {
+                            const bool shape5a = i >= block.begin + 2 && i + 1 < block.end &&
+                                clean_range(i - 2, i + 1) &&
+                                code[i - 2].code == Code::LdcI4 && code[i - 1].code == Code::ConvU &&
+                                code[i + 1].code == Code::Stloc &&
+                                scoped_n <= static_cast<Index>(INT32_MAX) / width &&
+                                scoped_n * width == code[i - 2].operand;
+                            const bool shape5b = i >= block.begin + 4 && i + 1 < block.end &&
+                                clean_range(i - 4, i + 1) &&
+                                code[i - 4].code == Code::LdcI4 && code[i - 3].code == Code::ConvU &&
+                                matches_width(i - 2) && code[i - 1].code == Code::MulOvfUn &&
+                                code[i + 1].code == Code::Stloc &&
+                                code[i - 4].operand == scoped_n &&
+                                scoped_n <= static_cast<Index>(INT32_MAX) / width;
+                            if ((!shape5a && !shape5b) || code[i + 1].operand >= input.local_count ||
+                                !(rule.result == input.managed->locals[code[i + 1].operand])) {
+                                reject(Error::Unsupported, "Unproven stack allocation use", code[i].il_offset);
+                            }
+                        } else if (!shape1 && !shape2 && !shape3 && !shape4) {
                             reject(Error::Unsupported, "Unproven stack allocation use", code[i].il_offset);
                         }
                     }
                 }
                 if (!input.managed->local_buffer_elements &&
                     i >= block.begin + 2 && code[i - 2].code == Code::Localloc &&
+                    !(input.managed->scoped_local_elements &&
+                      input.managed->scoped_local_elements(input.context, code[i - 2].il_offset) != 0) &&
                     (rule.pop != 2 || !rule.bound || rule.result.kind != Kind::Value ||
                      graph.bindings[rule.symbol].parameters.front().kind != Kind::ByRef ||
                      graph.bindings[rule.symbol].parameters.front().type != graph.rules[i - 2].result.type ||
@@ -2248,6 +2394,7 @@ ir::CheckedMethod verify(VerifyInput input, BorrowReview* review) {
                 reject(Error::BadImage, "Invalid virtual delegate sequence", code[i].il_offset);
             }
             if (rule.managed == ManagedOp::LoadFunction &&
+                !(rule.result.kind == Kind::Function && rule.result.type != 0) &&
                 (i + 1 == block.end || (graph.rules[i + 1].managed != ManagedOp::NewDelegate &&
                  code[i + 1].code != Code::Stloc && code[i + 1].code != Code::Calli))) {
                 reject(Error::Unsupported, "Unsupported function pointer consumer", code[i].il_offset);

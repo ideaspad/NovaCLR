@@ -383,10 +383,10 @@ void cfg_length_refinement() {
     {
         // arg0 = index (slot 0), loc0 = text (slot 1), stack = slots 2, 3
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Callvirt, 2, get_len_sym, 7},
-            {Code::BltUn, 7, 11, 9}, {Code::LdcI4, 9, UINT32_MAX, 10}, {Code::Ret, 10, 0, 11},
-            {Code::Ldloc, 11, 0, 12}, {Code::Ldarg, 12, 0, 13}, {Code::Callvirt, 13, get_chars_sym, 18},
-            {Code::Ret, 18, 0, 19}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Callvirt, 2, get_len_sym, 7, 0, {}, {}},
+            {Code::BltUn, 7, 11, 9, 0, {}, {}}, {Code::LdcI4, 9, UINT32_MAX, 10, 0, {}, {}}, {Code::Ret, 10, 0, 11, 0, {}, {}},
+            {Code::Ldloc, 11, 0, 12, 0, {}, {}}, {Code::Ldarg, 12, 0, 13, 0, {}, {}}, {Code::Callvirt, 13, get_chars_sym, 18, 0, {}, {}},
+            {Code::Ret, 18, 0, 19, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -410,12 +410,12 @@ void cfg_length_refinement() {
     {
         // arg0=0, loc0(text)=1, loc1(flag)=2, stack=3,4
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Callvirt, 2, get_len_sym, 7},
-            {Code::CltUn, 7, 0, 9}, {Code::LdcI4, 9, 0, 10}, {Code::Ceq, 10, 0, 12},
-            {Code::Stloc, 12, 1, 13}, {Code::Ldloc, 13, 1, 14}, {Code::Brfalse, 14, 18, 16},
-            {Code::LdcI4, 16, UINT32_MAX, 17}, {Code::Ret, 17, 0, 18},
-            {Code::Ldloc, 18, 0, 19}, {Code::Ldarg, 19, 0, 20}, {Code::Callvirt, 20, get_chars_sym, 25},
-            {Code::Ret, 25, 0, 26}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Callvirt, 2, get_len_sym, 7, 0, {}, {}},
+            {Code::CltUn, 7, 0, 9, 0, {}, {}}, {Code::LdcI4, 9, 0, 10, 0, {}, {}}, {Code::Ceq, 10, 0, 12, 0, {}, {}},
+            {Code::Stloc, 12, 1, 13, 0, {}, {}}, {Code::Ldloc, 13, 1, 14, 0, {}, {}}, {Code::Brfalse, 14, 18, 16, 0, {}, {}},
+            {Code::LdcI4, 16, UINT32_MAX, 17, 0, {}, {}}, {Code::Ret, 17, 0, 18, 0, {}, {}},
+            {Code::Ldloc, 18, 0, 19, 0, {}, {}}, {Code::Ldarg, 19, 0, 20, 0, {}, {}}, {Code::Callvirt, 20, get_chars_sym, 25, 0, {}, {}},
+            {Code::Ret, 25, 0, 26, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 2; m.slot_count = 5;
@@ -439,11 +439,11 @@ void cfg_length_refinement() {
     // 3. Negative: rebinding index via starg after check MUST invalidate!
     {
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Callvirt, 2, get_len_sym, 7},
-            {Code::BltUn, 7, 11, 9}, {Code::LdcI4, 9, UINT32_MAX, 10}, {Code::Ret, 10, 0, 11},
-            {Code::LdcI4, 11, 99, 12}, {Code::Starg, 12, 0, 13},
-            {Code::Ldloc, 13, 0, 14}, {Code::Ldarg, 14, 0, 15}, {Code::Callvirt, 15, get_chars_sym, 20},
-            {Code::Ret, 20, 0, 21}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Callvirt, 2, get_len_sym, 7, 0, {}, {}},
+            {Code::BltUn, 7, 11, 9, 0, {}, {}}, {Code::LdcI4, 9, UINT32_MAX, 10, 0, {}, {}}, {Code::Ret, 10, 0, 11, 0, {}, {}},
+            {Code::LdcI4, 11, 99, 12, 0, {}, {}}, {Code::Starg, 12, 0, 13, 0, {}, {}},
+            {Code::Ldloc, 13, 0, 14, 0, {}, {}}, {Code::Ldarg, 14, 0, 15, 0, {}, {}}, {Code::Callvirt, 15, get_chars_sym, 20, 0, {}, {}},
+            {Code::Ret, 20, 0, 21, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -471,11 +471,11 @@ void cfg_length_refinement() {
         side.count = 0;
         side.binding.symbol = side_effect_sym;
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Callvirt, 2, mut_get_len_sym, 7},
-            {Code::BltUn, 7, 11, 9}, {Code::LdcI4, 9, UINT32_MAX, 10}, {Code::Ret, 10, 0, 11},
-            {Code::Call, 11, side_effect_sym, 16},
-            {Code::Ldloc, 16, 0, 17}, {Code::Ldarg, 17, 0, 18}, {Code::Callvirt, 18, get_chars_sym, 23},
-            {Code::Ret, 23, 0, 24}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Callvirt, 2, mut_get_len_sym, 7, 0, {}, {}},
+            {Code::BltUn, 7, 11, 9, 0, {}, {}}, {Code::LdcI4, 9, UINT32_MAX, 10, 0, {}, {}}, {Code::Ret, 10, 0, 11, 0, {}, {}},
+            {Code::Call, 11, side_effect_sym, 16, 0, {}, {}},
+            {Code::Ldloc, 16, 0, 17, 0, {}, {}}, {Code::Ldarg, 17, 0, 18, 0, {}, {}}, {Code::Callvirt, 18, get_chars_sym, 23, 0, {}, {}},
+            {Code::Ret, 23, 0, 24, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -498,14 +498,14 @@ void cfg_length_refinement() {
     // 5. Negative: wrong comparison (<=u instead of <u via bgt.un fallthrough) MUST NOT prove below!
     {
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Callvirt, 2, get_len_sym, 7},
-            {Code::BgtUn, 7, 15, 9},
-            {Code::Ldloc, 9, 0, 10}, {Code::Ldarg, 10, 0, 11}, {Code::Callvirt, 11, get_chars_sym, 16},
-            {Code::Ret, 16, 0, 17}, {Code::LdcI4, 15, UINT32_MAX, 16}, {Code::Ret, 16, 0, 17}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Callvirt, 2, get_len_sym, 7, 0, {}, {}},
+            {Code::BgtUn, 7, 15, 9, 0, {}, {}},
+            {Code::Ldloc, 9, 0, 10, 0, {}, {}}, {Code::Ldarg, 10, 0, 11, 0, {}, {}}, {Code::Callvirt, 11, get_chars_sym, 16, 0, {}, {}},
+            {Code::Ret, 16, 0, 17, 0, {}, {}}, {Code::LdcI4, 15, UINT32_MAX, 16, 0, {}, {}}, {Code::Ret, 16, 0, 17, 0, {}, {}}
         };
         // Keep il_offsets strictly increasing in code:
-        code[8] = {Code::LdcI4, 17, UINT32_MAX, 18};
-        code[9] = {Code::Ret, 18, 0, 19};
+        code[8] = {Code::LdcI4, 17, UINT32_MAX, 18, 0, {}, {}};
+        code[9] = {Code::Ret, 18, 0, 19, 0, {}, {}};
         code[3].operand = 17;
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -527,11 +527,11 @@ void cfg_length_refinement() {
     {
         // arg0=index(0), arg1=skip(1), loc0=text(2), stack=3,4
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 1, 1}, {Code::Brtrue, 1, 14, 3},
-            {Code::Ldarg, 3, 0, 4}, {Code::Ldloc, 4, 0, 5}, {Code::Callvirt, 5, get_len_sym, 10},
-            {Code::BltUn, 10, 14, 12}, {Code::LdcI4, 12, UINT32_MAX, 13}, {Code::Ret, 13, 0, 14},
-            {Code::Ldloc, 14, 0, 15}, {Code::Ldarg, 15, 0, 16}, {Code::Callvirt, 16, get_chars_sym, 21},
-            {Code::Ret, 21, 0, 22}
+            {Code::Ldarg, 0, 1, 1, 0, {}, {}}, {Code::Brtrue, 1, 14, 3, 0, {}, {}},
+            {Code::Ldarg, 3, 0, 4, 0, {}, {}}, {Code::Ldloc, 4, 0, 5, 0, {}, {}}, {Code::Callvirt, 5, get_len_sym, 10, 0, {}, {}},
+            {Code::BltUn, 10, 14, 12, 0, {}, {}}, {Code::LdcI4, 12, UINT32_MAX, 13, 0, {}, {}}, {Code::Ret, 13, 0, 14, 0, {}, {}},
+            {Code::Ldloc, 14, 0, 15, 0, {}, {}}, {Code::Ldarg, 15, 0, 16, 0, {}, {}}, {Code::Callvirt, 16, get_chars_sym, 21, 0, {}, {}},
+            {Code::Ret, 21, 0, 22, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 2; m.local_count = 1; m.slot_count = 5;
@@ -560,10 +560,10 @@ void cfg_length_refinement() {
         ldlen.destination = 3;
         ldlen.result = {Kind::NativeInt, 24};
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldloc, 1, 0, 2}, {Code::Ldlen, 2, 0, 3},
-            {Code::ConvI4, 3, 0, 4}, {Code::BgeUn, 4, 15, 6},
-            {Code::Ldloc, 6, 0, 7}, {Code::Ldarg, 7, 0, 8}, {Code::Callvirt, 8, get_chars_sym, 13},
-            {Code::Ret, 13, 0, 14}, {Code::LdcI4, 15, UINT32_MAX, 16}, {Code::Ret, 16, 0, 17}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldloc, 1, 0, 2, 0, {}, {}}, {Code::Ldlen, 2, 0, 3, 0, {}, {}},
+            {Code::ConvI4, 3, 0, 4, 0, {}, {}}, {Code::BgeUn, 4, 15, 6, 0, {}, {}},
+            {Code::Ldloc, 6, 0, 7, 0, {}, {}}, {Code::Ldarg, 7, 0, 8, 0, {}, {}}, {Code::Callvirt, 8, get_chars_sym, 13, 0, {}, {}},
+            {Code::Ret, 13, 0, 14, 0, {}, {}}, {Code::LdcI4, 15, UINT32_MAX, 16, 0, {}, {}}, {Code::Ret, 16, 0, 17, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -586,11 +586,11 @@ void cfg_length_refinement() {
     // 8. Positive: signed two-step guard (index >= 0 && index < text.Length) + negative without index >= 0.
     {
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::LdcI4, 1, 0, 2}, {Code::Blt, 2, 18, 4},
-            {Code::Ldarg, 4, 0, 5}, {Code::Ldloc, 5, 0, 6}, {Code::Callvirt, 6, get_len_sym, 11},
-            {Code::Bge, 11, 18, 13},
-            {Code::Ldloc, 13, 0, 14}, {Code::Ldarg, 14, 0, 15}, {Code::Callvirt, 15, get_chars_sym, 20},
-            {Code::Ret, 20, 0, 21}, {Code::LdcI4, 21, UINT32_MAX, 22}, {Code::Ret, 22, 0, 23}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::LdcI4, 1, 0, 2, 0, {}, {}}, {Code::Blt, 2, 18, 4, 0, {}, {}},
+            {Code::Ldarg, 4, 0, 5, 0, {}, {}}, {Code::Ldloc, 5, 0, 6, 0, {}, {}}, {Code::Callvirt, 6, get_len_sym, 11, 0, {}, {}},
+            {Code::Bge, 11, 18, 13, 0, {}, {}},
+            {Code::Ldloc, 13, 0, 14, 0, {}, {}}, {Code::Ldarg, 14, 0, 15, 0, {}, {}}, {Code::Callvirt, 15, get_chars_sym, 20, 0, {}, {}},
+            {Code::Ret, 20, 0, 21, 0, {}, {}}, {Code::LdcI4, 21, UINT32_MAX, 22, 0, {}, {}}, {Code::Ret, 22, 0, 23, 0, {}, {}}
         };
         code[2].operand = 21;
         code[6].operand = 21;
@@ -633,8 +633,8 @@ void cfg_length_refinement() {
     {
         // arg0=text(0), arg1=index(1), stack=2,3
         std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldarg, 1, 1, 2},
-            {Code::Callvirt, 2, get_chars_sym, 7}, {Code::Ret, 7, 0, 8}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldarg, 1, 1, 2, 0, {}, {}},
+            {Code::Callvirt, 2, get_chars_sym, 7, 0, {}, {}}, {Code::Ret, 7, 0, 8, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 2; m.local_count = 0; m.slot_count = 4;
@@ -654,7 +654,7 @@ void cfg_length_refinement() {
               "wrapper forwards entry length relation");
 
         // If arg1 has ldarga anywhere in the method, it must not be tracked!
-        code.push_back({Code::Ldarga, 8, 1, 10});
+        code.push_back({Code::Ldarga, 8, 1, 10, 0, {}, {}});
         m.sites[1].input_facts = {{}, {}};
         refine_field_arguments(code, m, true, nullptr, query, &entry);
         check(!m.sites[1].input_facts[0].order_key && !m.sites[1].input_facts[1].order_key,
@@ -672,14 +672,14 @@ void cfg_length_refinement() {
         // B4: ldc.i4.m1; ret
         // B5: ldloc.0; ldarg.0; callvirt get_Chars; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::LdcI4, 1, 0, 2}, {Code::Blt, 2, 16, 4},
-            {Code::Ldarg, 4, 0, 5}, {Code::Ldloc, 5, 0, 6}, {Code::Callvirt, 6, get_len_sym, 11},
-            {Code::Clt, 11, 0, 13}, {Code::LdcI4, 13, 0, 14}, {Code::Ceq, 14, 0, 15}, {Code::Br, 15, 17, 16},
-            {Code::LdcI4, 16, 1, 17},
-            {Code::Stloc, 17, 1, 18}, {Code::Ldloc, 18, 1, 19}, {Code::Brfalse, 19, 23, 21},
-            {Code::LdcI4, 21, UINT32_MAX, 22}, {Code::Ret, 22, 0, 23},
-            {Code::Ldloc, 23, 0, 24}, {Code::Ldarg, 24, 0, 25}, {Code::Callvirt, 25, get_chars_sym, 30},
-            {Code::Ret, 30, 0, 31}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::LdcI4, 1, 0, 2, 0, {}, {}}, {Code::Blt, 2, 16, 4, 0, {}, {}},
+            {Code::Ldarg, 4, 0, 5, 0, {}, {}}, {Code::Ldloc, 5, 0, 6, 0, {}, {}}, {Code::Callvirt, 6, get_len_sym, 11, 0, {}, {}},
+            {Code::Clt, 11, 0, 13, 0, {}, {}}, {Code::LdcI4, 13, 0, 14, 0, {}, {}}, {Code::Ceq, 14, 0, 15, 0, {}, {}}, {Code::Br, 15, 17, 16, 0, {}, {}},
+            {Code::LdcI4, 16, 1, 17, 0, {}, {}},
+            {Code::Stloc, 17, 1, 18, 0, {}, {}}, {Code::Ldloc, 18, 1, 19, 0, {}, {}}, {Code::Brfalse, 19, 23, 21, 0, {}, {}},
+            {Code::LdcI4, 21, UINT32_MAX, 22, 0, {}, {}}, {Code::Ret, 22, 0, 23, 0, {}, {}},
+            {Code::Ldloc, 23, 0, 24, 0, {}, {}}, {Code::Ldarg, 24, 0, 25, 0, {}, {}}, {Code::Callvirt, 25, get_chars_sym, 30, 0, {}, {}},
+            {Code::Ret, 30, 0, 31, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 2; m.slot_count = 5;
@@ -730,14 +730,14 @@ void cfg_length_refinement() {
         // B1: ldarg.0; ldfld _neg; ldc.i4.0; callvirt get_Chars; ret
         // B2: ldc.i4.0; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldfld, 1, neg_sign_field, 6},
-            {Code::Callvirt, 6, get_len_sym, 11}, {Code::LdcI4, 11, 1, 12},
-            {Code::Ceq, 12, 0, 14}, {Code::Stloc, 14, 0, 15},
-            {Code::Ldloc, 15, 0, 16}, {Code::Brfalse, 16, 30, 18},
-            {Code::Ldarg, 18, 0, 19}, {Code::Ldfld, 19, neg_sign_field, 24},
-            {Code::LdcI4, 24, 0, 25}, {Code::Callvirt, 25, get_chars_sym, 30},
-            {Code::Ret, 30, 0, 31},
-            {Code::LdcI4, 31, 0, 32}, {Code::Ret, 32, 0, 33}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldfld, 1, neg_sign_field, 6, 0, {}, {}},
+            {Code::Callvirt, 6, get_len_sym, 11, 0, {}, {}}, {Code::LdcI4, 11, 1, 12, 0, {}, {}},
+            {Code::Ceq, 12, 0, 14, 0, {}, {}}, {Code::Stloc, 14, 0, 15, 0, {}, {}},
+            {Code::Ldloc, 15, 0, 16, 0, {}, {}}, {Code::Brfalse, 16, 30, 18, 0, {}, {}},
+            {Code::Ldarg, 18, 0, 19, 0, {}, {}}, {Code::Ldfld, 19, neg_sign_field, 24, 0, {}, {}},
+            {Code::LdcI4, 24, 0, 25, 0, {}, {}}, {Code::Callvirt, 25, get_chars_sym, 30, 0, {}, {}},
+            {Code::Ret, 30, 0, 31, 0, {}, {}},
+            {Code::LdcI4, 31, 0, 32, 0, {}, {}}, {Code::Ret, 32, 0, 33, 0, {}, {}}
         };
         auto base_code = code;
         base_code[7].operand = 31;
@@ -798,17 +798,17 @@ void cfg_length_refinement() {
         effect.binding.symbol = side_effect_sym;
         auto bad_call_code = base_code;
         bad_call_code[7].operand = 36;
-        bad_call_code.insert(bad_call_code.begin() + 8, {Code::Call, 17, side_effect_sym, 18});
+        bad_call_code.insert(bad_call_code.begin() + 8, {Code::Call, 17, side_effect_sym, 18, 0, {}, {}});
         // Adjust trailing offsets cleanly: use separate clean sequence.
         const std::vector<Decoded> call_code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Ldfld, 1, neg_sign_field, 6},
-            {Code::Callvirt, 6, get_len_sym, 11}, {Code::LdcI4, 11, 1, 12},
-            {Code::Ceq, 12, 0, 14}, {Code::Brfalse, 14, 34, 16},
-            {Code::Call, 16, side_effect_sym, 21},
-            {Code::Ldarg, 21, 0, 22}, {Code::Ldfld, 22, neg_sign_field, 27},
-            {Code::LdcI4, 27, 0, 28}, {Code::Callvirt, 28, get_chars_sym, 33},
-            {Code::Ret, 33, 0, 34},
-            {Code::LdcI4, 34, 0, 35}, {Code::Ret, 35, 0, 36}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Ldfld, 1, neg_sign_field, 6, 0, {}, {}},
+            {Code::Callvirt, 6, get_len_sym, 11, 0, {}, {}}, {Code::LdcI4, 11, 1, 12, 0, {}, {}},
+            {Code::Ceq, 12, 0, 14, 0, {}, {}}, {Code::Brfalse, 14, 34, 16, 0, {}, {}},
+            {Code::Call, 16, side_effect_sym, 21, 0, {}, {}},
+            {Code::Ldarg, 21, 0, 22, 0, {}, {}}, {Code::Ldfld, 22, neg_sign_field, 27, 0, {}, {}},
+            {Code::LdcI4, 27, 0, 28, 0, {}, {}}, {Code::Callvirt, 28, get_chars_sym, 33, 0, {}, {}},
+            {Code::Ret, 33, 0, 34, 0, {}, {}},
+            {Code::LdcI4, 34, 0, 35, 0, {}, {}}, {Code::Ret, 35, 0, 36, 0, {}, {}}
         };
         effect.il_offset = 16;
         CheckedMethod bad_call{};
@@ -858,13 +858,13 @@ void cfg_length_refinement() {
         // B2: ldloc.0; ldc.i4.0; bge B1
         // B3: ldc.i4.0; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Callvirt, 1, get_len_sym, 6}, {Code::LdcI4, 6, 1, 7},
-            {Code::Sub, 7, 0, 8}, {Code::Stloc, 8, 0, 9}, {Code::Br, 9, 24, 11},
-            {Code::Ldarg, 11, 0, 12}, {Code::Ldloc, 12, 0, 13}, {Code::Callvirt, 13, get_chars_sym, 18},
-            {Code::Pop, 18, 0, 19}, {Code::Ldloc, 19, 0, 20}, {Code::LdcI4, 20, 1, 21},
-            {Code::Sub, 21, 0, 22}, {Code::Stloc, 22, 0, 24},
-            {Code::Ldloc, 24, 0, 25}, {Code::LdcI4, 25, 0, 26}, {Code::Bge, 26, 11, 28},
-            {Code::LdcI4, 28, 0, 29}, {Code::Ret, 29, 0, 30}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Callvirt, 1, get_len_sym, 6, 0, {}, {}}, {Code::LdcI4, 6, 1, 7, 0, {}, {}},
+            {Code::Sub, 7, 0, 8, 0, {}, {}}, {Code::Stloc, 8, 0, 9, 0, {}, {}}, {Code::Br, 9, 24, 11, 0, {}, {}},
+            {Code::Ldarg, 11, 0, 12, 0, {}, {}}, {Code::Ldloc, 12, 0, 13, 0, {}, {}}, {Code::Callvirt, 13, get_chars_sym, 18, 0, {}, {}},
+            {Code::Pop, 18, 0, 19, 0, {}, {}}, {Code::Ldloc, 19, 0, 20, 0, {}, {}}, {Code::LdcI4, 20, 1, 21, 0, {}, {}},
+            {Code::Sub, 21, 0, 22, 0, {}, {}}, {Code::Stloc, 22, 0, 24, 0, {}, {}},
+            {Code::Ldloc, 24, 0, 25, 0, {}, {}}, {Code::LdcI4, 25, 0, 26, 0, {}, {}}, {Code::Bge, 26, 11, 28, 0, {}, {}},
+            {Code::LdcI4, 28, 0, 29, 0, {}, {}}, {Code::Ret, 29, 0, 30, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -915,13 +915,13 @@ void cfg_length_refinement() {
         // B2: ldloc.0; ldarg.0; callvirt get_Length; blt B1
         // B3: ldc.i4.0; ret
         const std::vector<Decoded> code = {
-            {Code::LdcI4, 0, 0, 1}, {Code::Stloc, 1, 0, 2}, {Code::Br, 2, 17, 4},
-            {Code::Ldarg, 4, 0, 5}, {Code::Ldloc, 5, 0, 6}, {Code::Callvirt, 6, get_chars_sym, 11},
-            {Code::Pop, 11, 0, 12}, {Code::Ldloc, 12, 0, 13}, {Code::LdcI4, 13, 2, 14},
-            {Code::Add, 14, 0, 15}, {Code::Stloc, 15, 0, 17},
-            {Code::Ldloc, 17, 0, 18}, {Code::Ldarg, 18, 0, 19}, {Code::Callvirt, 19, get_len_sym, 24},
-            {Code::Blt, 24, 4, 26},
-            {Code::LdcI4, 26, 0, 27}, {Code::Ret, 27, 0, 28}
+            {Code::LdcI4, 0, 0, 1, 0, {}, {}}, {Code::Stloc, 1, 0, 2, 0, {}, {}}, {Code::Br, 2, 17, 4, 0, {}, {}},
+            {Code::Ldarg, 4, 0, 5, 0, {}, {}}, {Code::Ldloc, 5, 0, 6, 0, {}, {}}, {Code::Callvirt, 6, get_chars_sym, 11, 0, {}, {}},
+            {Code::Pop, 11, 0, 12, 0, {}, {}}, {Code::Ldloc, 12, 0, 13, 0, {}, {}}, {Code::LdcI4, 13, 2, 14, 0, {}, {}},
+            {Code::Add, 14, 0, 15, 0, {}, {}}, {Code::Stloc, 15, 0, 17, 0, {}, {}},
+            {Code::Ldloc, 17, 0, 18, 0, {}, {}}, {Code::Ldarg, 18, 0, 19, 0, {}, {}}, {Code::Callvirt, 19, get_len_sym, 24, 0, {}, {}},
+            {Code::Blt, 24, 4, 26, 0, {}, {}},
+            {Code::LdcI4, 26, 0, 27, 0, {}, {}}, {Code::Ret, 27, 0, 28, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 1; m.slot_count = 4;
@@ -965,9 +965,9 @@ void cfg_length_refinement() {
         // arg0 = box (0), arg1 = i (1), loc0 = j (2), stack = 3, 4
         // ldarg.1; ldc.i4.1; add; stloc.0; ldarg.0; ldloc.0; callvirt get_Chars; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 1, 1}, {Code::LdcI4, 1, 1, 2}, {Code::Add, 2, 0, 3},
-            {Code::Stloc, 3, 0, 4}, {Code::Ldarg, 4, 0, 5}, {Code::Ldloc, 5, 0, 6},
-            {Code::Callvirt, 6, get_chars_sym, 11}, {Code::Ret, 11, 0, 12}
+            {Code::Ldarg, 0, 1, 1, 0, {}, {}}, {Code::LdcI4, 1, 1, 2, 0, {}, {}}, {Code::Add, 2, 0, 3, 0, {}, {}},
+            {Code::Stloc, 3, 0, 4, 0, {}, {}}, {Code::Ldarg, 4, 0, 5, 0, {}, {}}, {Code::Ldloc, 5, 0, 6, 0, {}, {}},
+            {Code::Callvirt, 6, get_chars_sym, 11, 0, {}, {}}, {Code::Ret, 11, 0, 12, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 2; m.local_count = 1; m.slot_count = 5;
@@ -1019,10 +1019,10 @@ void cfg_length_refinement() {
         ctor.binding.value = {Kind::Value, 90};
         ctor.input_facts = {{}, {}};
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 1, 1}, {Code::LdcI4, 1, 0, 2}, {Code::Blt, 2, 14, 4},
-            {Code::Ldarg, 4, 0, 5}, {Code::Ldarg, 5, 1, 6}, {Code::Newobj, 6, 900, 11},
-            {Code::Pop, 11, 0, 12}, {Code::LdcI4, 12, 1, 13}, {Code::Ret, 13, 0, 14},
-            {Code::LdcI4, 14, 0, 15}, {Code::Ret, 15, 0, 16}
+            {Code::Ldarg, 0, 1, 1, 0, {}, {}}, {Code::LdcI4, 1, 0, 2, 0, {}, {}}, {Code::Blt, 2, 14, 4, 0, {}, {}},
+            {Code::Ldarg, 4, 0, 5, 0, {}, {}}, {Code::Ldarg, 5, 1, 6, 0, {}, {}}, {Code::Newobj, 6, 900, 11, 0, {}, {}},
+            {Code::Pop, 11, 0, 12, 0, {}, {}}, {Code::LdcI4, 12, 1, 13, 0, {}, {}}, {Code::Ret, 13, 0, 14, 0, {}, {}},
+            {Code::LdcI4, 14, 0, 15, 0, {}, {}}, {Code::Ret, 15, 0, 16, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 2; m.local_count = 0; m.slot_count = 4;
@@ -1054,11 +1054,11 @@ void cfg_length_refinement() {
         // B1: ldarg.0; dup; callvirt get_Length; ldc.i4.1; sub; callvirt get_Chars; ret
         // B2: ldc.i4.0; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Callvirt, 1, get_len_sym, 6}, {Code::Brfalse, 6, 20, 8},
-            {Code::Ldarg, 8, 0, 9}, {Code::Dup, 9, 0, 10}, {Code::Callvirt, 10, get_len_sym, 15},
-            {Code::LdcI4, 15, 1, 16}, {Code::Sub, 16, 0, 17}, {Code::Callvirt, 17, get_chars_sym, 22},
-            {Code::Ret, 22, 0, 23},
-            {Code::LdcI4, 23, 0, 24}, {Code::Ret, 24, 0, 25}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Callvirt, 1, get_len_sym, 6, 0, {}, {}}, {Code::Brfalse, 6, 20, 8, 0, {}, {}},
+            {Code::Ldarg, 8, 0, 9, 0, {}, {}}, {Code::Dup, 9, 0, 10, 0, {}, {}}, {Code::Callvirt, 10, get_len_sym, 15, 0, {}, {}},
+            {Code::LdcI4, 15, 1, 16, 0, {}, {}}, {Code::Sub, 16, 0, 17, 0, {}, {}}, {Code::Callvirt, 17, get_chars_sym, 22, 0, {}, {}},
+            {Code::Ret, 22, 0, 23, 0, {}, {}},
+            {Code::LdcI4, 23, 0, 24, 0, {}, {}}, {Code::Ret, 24, 0, 25, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 1; m.local_count = 0; m.slot_count = 4;
@@ -1116,13 +1116,13 @@ void cfg_length_refinement() {
         // B2: ldloc.0; ldarg.1; bge B1
         // B3: ldc.i4.0; ret
         const std::vector<Decoded> code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Callvirt, 1, get_len_sym, 6}, {Code::LdcI4, 6, 1, 7},
-            {Code::Sub, 7, 0, 8}, {Code::Stloc, 8, 0, 9}, {Code::Br, 9, 24, 11},
-            {Code::Ldarg, 11, 0, 12}, {Code::Ldloc, 12, 0, 13}, {Code::Callvirt, 13, get_chars_sym, 18},
-            {Code::Pop, 18, 0, 19}, {Code::Ldloc, 19, 0, 20}, {Code::LdcI4, 20, 1, 21},
-            {Code::Sub, 21, 0, 22}, {Code::Stloc, 22, 0, 24},
-            {Code::Ldloc, 24, 0, 25}, {Code::Ldarg, 25, 1, 26}, {Code::Bge, 26, 11, 28},
-            {Code::LdcI4, 28, 0, 29}, {Code::Ret, 29, 0, 30}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Callvirt, 1, get_len_sym, 6, 0, {}, {}}, {Code::LdcI4, 6, 1, 7, 0, {}, {}},
+            {Code::Sub, 7, 0, 8, 0, {}, {}}, {Code::Stloc, 8, 0, 9, 0, {}, {}}, {Code::Br, 9, 24, 11, 0, {}, {}},
+            {Code::Ldarg, 11, 0, 12, 0, {}, {}}, {Code::Ldloc, 12, 0, 13, 0, {}, {}}, {Code::Callvirt, 13, get_chars_sym, 18, 0, {}, {}},
+            {Code::Pop, 18, 0, 19, 0, {}, {}}, {Code::Ldloc, 19, 0, 20, 0, {}, {}}, {Code::LdcI4, 20, 1, 21, 0, {}, {}},
+            {Code::Sub, 21, 0, 22, 0, {}, {}}, {Code::Stloc, 22, 0, 24, 0, {}, {}},
+            {Code::Ldloc, 24, 0, 25, 0, {}, {}}, {Code::Ldarg, 25, 1, 26, 0, {}, {}}, {Code::Bge, 26, 11, 28, 0, {}, {}},
+            {Code::LdcI4, 28, 0, 29, 0, {}, {}}, {Code::Ret, 29, 0, 30, 0, {}, {}}
         };
         CheckedMethod m{};
         m.argument_count = 2; m.local_count = 1; m.slot_count = 5;
@@ -1161,14 +1161,14 @@ void cfg_length_refinement() {
 
         // Positive (Debug materialized `clt; ldc.i4.0; ceq; brtrue` for `end >= start`):
         const std::vector<Decoded> dbg_code = {
-            {Code::Ldarg, 0, 0, 1}, {Code::Callvirt, 1, get_len_sym, 6}, {Code::LdcI4, 6, 1, 7},
-            {Code::Sub, 7, 0, 8}, {Code::Stloc, 8, 0, 9}, {Code::Br, 9, 24, 11},
-            {Code::Ldarg, 11, 0, 12}, {Code::Ldloc, 12, 0, 13}, {Code::Callvirt, 13, get_chars_sym, 18},
-            {Code::Pop, 18, 0, 19}, {Code::Ldloc, 19, 0, 20}, {Code::LdcI4, 20, 1, 21},
-            {Code::Sub, 21, 0, 22}, {Code::Stloc, 22, 0, 24},
-            {Code::Ldloc, 24, 0, 25}, {Code::Ldarg, 25, 1, 26}, {Code::Clt, 26, 0, 28},
-            {Code::LdcI4, 28, 0, 29}, {Code::Ceq, 29, 0, 31}, {Code::Brtrue, 31, 11, 33},
-            {Code::LdcI4, 33, 0, 34}, {Code::Ret, 34, 0, 35}
+            {Code::Ldarg, 0, 0, 1, 0, {}, {}}, {Code::Callvirt, 1, get_len_sym, 6, 0, {}, {}}, {Code::LdcI4, 6, 1, 7, 0, {}, {}},
+            {Code::Sub, 7, 0, 8, 0, {}, {}}, {Code::Stloc, 8, 0, 9, 0, {}, {}}, {Code::Br, 9, 24, 11, 0, {}, {}},
+            {Code::Ldarg, 11, 0, 12, 0, {}, {}}, {Code::Ldloc, 12, 0, 13, 0, {}, {}}, {Code::Callvirt, 13, get_chars_sym, 18, 0, {}, {}},
+            {Code::Pop, 18, 0, 19, 0, {}, {}}, {Code::Ldloc, 19, 0, 20, 0, {}, {}}, {Code::LdcI4, 20, 1, 21, 0, {}, {}},
+            {Code::Sub, 21, 0, 22, 0, {}, {}}, {Code::Stloc, 22, 0, 24, 0, {}, {}},
+            {Code::Ldloc, 24, 0, 25, 0, {}, {}}, {Code::Ldarg, 25, 1, 26, 0, {}, {}}, {Code::Clt, 26, 0, 28, 0, {}, {}},
+            {Code::LdcI4, 28, 0, 29, 0, {}, {}}, {Code::Ceq, 29, 0, 31, 0, {}, {}}, {Code::Brtrue, 31, 11, 33, 0, {}, {}},
+            {Code::LdcI4, 33, 0, 34, 0, {}, {}}, {Code::Ret, 34, 0, 35, 0, {}, {}}
         };
         CheckedMethod dbg{};
         dbg.argument_count = 2; dbg.local_count = 1; dbg.slot_count = 5;

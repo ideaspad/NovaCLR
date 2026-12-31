@@ -34,7 +34,10 @@ void expect(Numeric op, Kind source, uint64_t left, uint64_t right, uint64_t res
 
 void integer_cases() {
     for (const auto source : {Kind::I32, Kind::I64, Kind::NativeInt}) {
-        const uint64_t max = source == Kind::I32 ? UINT32_MAX : UINT64_MAX;
+        const uint64_t max =
+            (source == Kind::I32 || (source == Kind::NativeInt && sizeof(std::uintptr_t) == 4))
+                ? UINT32_MAX
+                : UINT64_MAX;
         const uint64_t min = (max >> 1) + 1;
         expect(Numeric::Div, source, max - 6, 3, max - 1);
         expect(Numeric::Div, source, 7, max - 2, max - 1);

@@ -8,7 +8,10 @@
 #include "types/assignability.h"
 #include "types/layout_table.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace novaclr::vm {
 
@@ -81,6 +84,7 @@ void load(ManagedValues& values, ManagedHeap& heap, std::uint32_t dst,
     case Kind::F32:
     case Kind::F64:
     case Kind::NativeInt:
+    case Kind::Function:
     case Kind::I64:
         values.set_bits(dst, source.load_bits());
         return;
@@ -104,6 +108,7 @@ void store(ManagedValues& values, std::uint32_t src, const ManagedAddress& targe
     case Kind::F32:
     case Kind::F64:
     case Kind::NativeInt:
+    case Kind::Function:
     case Kind::I64:
         target.store_bits(values.load_bits(src));
         return;
@@ -113,6 +118,70 @@ void store(ManagedValues& values, std::uint32_t src, const ManagedAddress& targe
     default:
         throw Failure{Error::Unsupported, "Unsupported managed store"};
     }
+}
+
+bool is_frame_handle(const types::InstantiationTable& table, types::TypeId id) {
+    const auto core = table.scope().core_library();
+    if (!core) return false;
+    const auto& t = table.type(id);
+    if (t.element || !t.arguments.empty() || !t.definition.token || t.definition.image != *core) {
+        return false;
+    }
+    const auto& rows = table.scope().image(*core).tables();
+    const auto ns = rows.string(rows.column(t.definition.token, 2));
+    const auto name = rows.string(rows.column(t.definition.token, 1));
+    return ns == "System" && (name == "RuntimeArgumentHandle" || name == "ArgIterator");
+}
+
+std::uint32_t plain_active_span(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                types::TypeId type, unsigned depth = 0) {
+    if (!type || depth > 32u) return 0;
+    const auto& t = table.type(type);
+    if (t.open_definition) return 0;
+    if (t.element) {
+        if (t.element < 2u || t.element > 13u) return 0;
+        return layouts.stack(type).layout.size_bytes();
+    }
+    if (!t.arguments.empty() || !t.definition.token || !table.is_value_type(type) ||
+        types::is_byref_like(table, type) || is_frame_handle(table, type)) {
+        return 0;
+    }
+    if (const auto under = types::enum_underlying_element(table, type)) {
+        if (under < 2u || under > 11u) return 0;
+        return layouts.stack(type).layout.size_bytes();
+    }
+    if (!types::core_type_attributes(table, type, "System.Runtime.CompilerServices",
+                                     "InlineArrayAttribute").empty()) {
+        return 0;
+    }
+    const auto& sk = layouts.stack(type);
+    const auto total = sk.layout.size_bytes();
+    if (sk.layout.kind() != types::StorageKind::Value || !total ||
+        sk.layout.rule() == types::LayoutRule::Auto ||
+        !sk.layout.reference_offsets().empty() || sk.layout.contains_functions() ||
+        !sk.borrow_offsets.empty()) {
+        return 0;
+    }
+    const auto fields = table.instance_fields(type);
+    if (fields.empty()) return 0;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
+    ranges.reserve(fields.size());
+    for (const auto fid : fields) {
+        const auto& fl = table.field(fid);
+        const auto child_active = plain_active_span(table, layouts, fl.value, depth + 1u);
+        if (!child_active) return 0;
+        const auto off = layouts.field_offset(fid);
+        const auto fsz = layouts.stack(fl.value).layout.size_bytes();
+        if (!fsz || child_active > fsz || off > total || fsz > total - off) return 0;
+        ranges.emplace_back(off, off + child_active);
+    }
+    std::sort(ranges.begin(), ranges.end());
+    std::uint32_t cursor = 0;
+    for (const auto& [start, stop] : ranges) {
+        if (start > cursor) return 0;
+        if (stop > cursor) cursor = stop;
+    }
+    return (cursor > 0 && cursor <= total) ? cursor : 0;
 }
 
 void field_op(const ManagedSite& site, ManagedValues& values, ManagedHeap& heap,
@@ -473,16 +542,38 @@ void execute_object(const ManagedSite& site, ManagedValues& values, ManagedHeap&
         values.set_address(dst, values.null_address());
         return;
     case ManagedOp::AddressCast: {
+        auto& table = heap.instances();
+        if (!plain_active_span(table, layouts, site.result.type)) {
+            throw Failure{Error::Unsupported, "Checked address cast requires plain target storage"};
+        }
         const auto addr = values.address(src);
         if (addr.ordinary_null()) {
             values.set_address(dst, site.result.readonly_byref
                 ? values.null_address().read_only() : values.null_address());
             return;
         }
-        if (addr.is_null() || addr.only_zero() || addr.staged_zero_window() || addr.contains_reference()) {
+        if (addr.is_null() || addr.only_zero() || addr.staged_zero_window() ||
+            addr.contains_reference() || addr.contains_function()) {
             throw Failure{Error::Unsupported, "Checked address cast requires plain storage"};
         }
-        values.set_address(dst, site.result.readonly_byref ? addr.read_only() : addr);
+        auto out = addr;
+        for (const auto& root : site.roots) {
+            if (root.slot != site.source) continue;
+            if (root.value.kind != Kind::ByRef || !root.value.type) {
+                throw Failure{Error::Unsupported, "Checked address cast requires byref source"};
+            }
+            const auto src_active = plain_active_span(table, layouts, root.value.type);
+            if (!src_active) {
+                throw Failure{Error::Unsupported, "Checked address cast requires plain source storage"};
+            }
+            const auto src_size = layouts.stack(root.value.type).layout.size_bytes();
+            if (src_active < src_size && out.size_bytes() <= src_size &&
+                out.size_bytes() > src_active) {
+                out = out.slice(0, src_active);
+            }
+            break;
+        }
+        values.set_address(dst, site.result.readonly_byref ? out.read_only() : out);
         return;
     }
     case ManagedOp::AddressScale: {
@@ -540,7 +631,7 @@ void execute_object(const ManagedSite& site, ManagedValues& values, ManagedHeap&
         }
         const auto size = layouts.stack(site.result.type).layout.size_bytes();
         const auto input = addr.slice(0, size);
-        if (input.contains_reference()) {
+        if (input.contains_reference() || input.contains_function()) {
             throw Failure{Error::Unsupported, "Checked address load overlaps a managed reference"};
         }
         load(values, heap, dst, input, site.result);

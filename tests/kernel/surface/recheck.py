@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clients
 from clients import digest, host_rows, require, traces
 from compare import classification, compare, entry
 
@@ -15,20 +16,20 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def controls(group, row, reference):
+def controls(group, row, reference, fx=clients.FX):
     trace = row["trace"]
-    call = entry(group, trace)
+    call = entry(group, trace, fx)
     for offset, field in ((0, "operand"), (0, "target_token"), (0, "target_image"),
                           (1, "icount"), (1, "id"), (1, "entry"), (1, "il"), (1, "token")):
         changed = copy.deepcopy(trace)
         changed[call["step"] - 1 + offset][field] += 1
-        require(entry(group, changed) is None, "spurious entry after mutating " + field)
-    require(entry(group, trace[:call["step"]]) is None, "missing callee credited")
+        require(entry(group, changed, fx) is None, "spurious entry after mutating " + field)
+    require(entry(group, trace[:call["step"]], fx) is None, "missing callee credited")
     x = row["argument"]
     changed = {**row, "result": row["result"] ^ 1}
-    require(compare(group, x, reference, changed)[0]["status"] == "DIFFER", "wrong result credited")
+    require(compare(group, x, reference, changed, fx)[0]["status"] == "DIFFER", "wrong result credited")
     try:
-        compare(group, x, reference, {**row, "parity": False})
+        compare(group, x, reference, {**row, "parity": False}, fx)
     except ValueError:
         pass
     else:
@@ -38,13 +39,14 @@ def controls(group, row, reference):
 
 
 def replay(folder):
-    work, clients = folder / "oracle", folder / "clients"
-    config = read(clients / "inputs.json")
+    work, clients_dir = folder / "oracle", folder / "clients"
+    config = read(clients_dir / "inputs.json")
+    fx = tuple(config.get("framework", clients.FX))
     pins = read(work / "pins.json")
     for name in ("Surface.dll", "requests.tsv", "calls.jsonl", "expected.tsv"):
         require(pins[name] == digest(work / name), "oracle drift")
     for name in ("Surface.dll", "requests.tsv"):
-        require(pins[name] == digest(clients / name) == config["sha256"][name], "client input drift")
+        require(pins[name] == digest(clients_dir / name) == config["sha256"][name], "client input drift")
     groups = read(work / "signatures.json")
     references = (work / "expected.tsv").read_text(encoding="utf-8").splitlines()
     planned = [(g, x) for g in groups for x in g["values"]]
@@ -55,8 +57,8 @@ def replay(folder):
     checked = bodies = probes = 0
     for offset in range(0, len(planned), config["batch_size"]):
         stem = f"{offset:06d}"
-        host, _ = host_rows(clients / (stem + "-host.log"), offset)
-        trace_rows = traces(clients / (stem + "-trace.log"))
+        host, _ = host_rows(clients_dir / (stem + "-host.log"), offset, expected_images=1 + len(fx))
+        trace_rows = traces(clients_dir / (stem + "-trace.log"))
         require(len(host) == min(config["batch_size"], len(planned) - offset), "incomplete shard")
         for row, observed in zip(host, trace_rows, strict=True):
             name, x, status, result, session, trace = observed
@@ -64,7 +66,7 @@ def replay(folder):
             require((row["method"], row["argument"], row["status"], row["session"]) ==
                     (name, x, status, session) and (status or row["result"] == result), "observer drift")
             row.update(trace=trace, parity=True)
-            actual, call = compare(group, argument, references[checked], row)
+            actual, call = compare(group, argument, references[checked], row, fx)
             actual["row"] = checked
             require(actual == recorded[checked], "changed run")
             if call:
@@ -76,7 +78,7 @@ def replay(folder):
                 require(receipt["trace"] == trace and receipt["run"] == actual, "changed trace")
                 bodies += 1
                 if probes == 0:
-                    controls(group, row, references[checked])
+                    controls(group, row, references[checked], fx)
                     probes = 12
             checked += 1
     require(probes and bodies == len(events), "missing or extra body rows")

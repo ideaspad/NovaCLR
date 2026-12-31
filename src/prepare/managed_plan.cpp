@@ -45,6 +45,7 @@
 #include "virtual_writer.h"
 #include "prepare/local_alloc.h"
 #include "prepare/pinned_string.h"
+#include "prepare/stack_struct_view.h"
 #include "prepare/runtime_type.h"
 #include "types/assignability.h"
 #include "types/stack_reference.h"
@@ -171,8 +172,9 @@ public:
     ManagedPlanner(types::InstantiationTable& table, PlanLimits limits, const types::DelegateTargets& known,
                    const std::set<types::TypeId>& receivers, MethodId entry,
                    bool allow_lifetime = false, LifetimePlanOptions lifetime_options = {},
-                   bool allow_tracing = false)
+                   bool allow_tracing = false, const types::DelegateTargets& known_functions = {})
         : PlanGraph(table, limits), layouts_(table), field_facts_(table), delegates_(known),
+          functions_known_(known_functions),
           allow_lifetime_(allow_lifetime),
           allow_tracing_(allow_lifetime && allow_tracing),
           lifetime_options_{allow_lifetime && lifetime_options.resource_key_experiment,
@@ -183,7 +185,8 @@ public:
                          const std::set<types::TypeId>& receivers, MethodId entry,
                          bool host = false, Definition callback = {},
                          bool allow_lifetime = false, LifetimePlanOptions lifetime_options = {},
-                         bool allow_tracing = false) {
+                         bool allow_tracing = false,
+                         const types::DelegateTargets& known_functions = {}) {
         // The provisional plan owns publication capacity only while alive.
         // A second pass gets the same capacity but spends the balance of the
         // first pass's analysis budgets. No caller facts survive the retry.
@@ -193,7 +196,7 @@ public:
         DispatchClosure::Budget dispatch;
         {
             ManagedPlanner first(table, limits, known, receivers, entry,
-                                 allow_lifetime, lifetime_options, allow_tracing);
+                                 allow_lifetime, lifetime_options, allow_tracing, known_functions);
             if (first.attempt(entry, host, callback)) return std::move(first.plan_);
             work = first.remaining_work_;
             substitutions = first.substitutions_.remaining_work();
@@ -201,7 +204,7 @@ public:
             dispatch = first.virtuals_.remaining();
         }
         ManagedPlanner retry(table, limits, known, receivers, entry,
-                             allow_lifetime, lifetime_options, allow_tracing);
+                             allow_lifetime, lifetime_options, allow_tracing, known_functions);
         retry.remaining_work_ = work;
         retry.substitutions_.limit_work(substitutions);
         retry.field_facts_.restrict_budget(fields);
@@ -309,6 +312,8 @@ private:
     EnumerationProof enumeration_;
     const types::DelegateTargets& delegates_;
     std::set<TypeId> admitted_delegates_;
+    const types::DelegateTargets& functions_known_;
+    std::set<TypeId> admitted_functions_;
     // Capturing an address is not a call. Keep the lexical method and token
     // for generic substitution checks when an Invoke edge is later found.
     using Capture = std::tuple<MethodId, MethodId, Index>;
@@ -317,6 +322,7 @@ private:
     bcl::net10::StorageViews views_;
     RuntimeTypeView runtime_type_;
     PinnedStringView pinned_string_;
+    StackStructView stack_struct_view_;
     bcl::net10::InlineProjection inline_;
     std::optional<bcl::net10::PinnedMoveProof> pinned_;
     std::optional<bcl::net10::CloneView> clone_;
@@ -358,6 +364,7 @@ private:
     std::set<TypeId> forbid_raw_bytes_;
     std::map<Index, Declaration> calls_;
     bool bit_cast_ = false;
+    std::map<MethodId, FunctionProducer> function_producers_;
     std::set<std::pair<MethodId, Index>> charged_edges_;
 
     // Return provenance is checked before value folding, so it must be
@@ -499,6 +506,7 @@ private:
         switch (type.element) {
         case 0x01: return {};
         case 0x16: return {Kind::TypedRef, id};
+        case 0x1b: return {Kind::Function, id};
         case 0x10:
             if (type.arguments.size() != 1 || table_.type(type.arguments[0]).element == 1) {
                 reject(Error::BadImage, "Invalid managed reference type");
@@ -546,6 +554,9 @@ private:
                 types::can_cast(static_cast<ManagedPlanner*>(context)->table_,
                                 actual.type, expected.type));
         }
+        if (actual.kind == Kind::Function) {
+            return actual.type != 0 && actual.type == expected.type;
+        }
         // Constants and intermediate numeric results can have no nominal
         // TypeId. Precision is still part of the checked stack kind.
         if (actual.kind == Kind::F32 || actual.kind == Kind::F64) {
@@ -586,6 +597,7 @@ private:
         constrained_readonly_.restart(current_);
         rva_spans_ = {};
         pinned_string_ = {};
+        stack_struct_view_ = {};
         lifetime_wrapper_.reset();
         tracing_wrapper_.reset();
         bcl::net10::validate_feature_probe(table_, current_);
@@ -836,6 +848,11 @@ private:
         pinned_string_ = (pinned_ || language_ || size_query || tracing_wrapper_)
             ? PinnedStringView{}
             : PinnedStringView::prove(table_, current_, current_ == plan_.entry, remaining_work_);
+        stack_struct_view_ = (pinned_ || language_ || size_query || tracing_wrapper_ ||
+                              pinned_string_.active())
+            ? StackStructView{}
+            : StackStructView::prove(table_, layouts_, current_, current_ == plan_.entry,
+                                     remaining_work_);
         if (!(method.flags & 0x10)) {
             if (const auto arg = views_.parameter(0)) {
                 input.arguments.push_back(*arg);
@@ -847,6 +864,10 @@ private:
         for (Index i = 0; i < method.parameters.size(); ++i) {
             if (const auto ps = pinned_string_.parameter(static_cast<Index>(input.arguments.size()))) {
                 input.arguments.push_back(*ps);
+                continue;
+            }
+            if (const auto sv = stack_struct_view_.parameter(static_cast<Index>(input.arguments.size()))) {
+                input.arguments.push_back(*sv);
                 continue;
             }
             if (const auto arg = views_.parameter(static_cast<Index>(input.arguments.size()))) {
@@ -862,6 +883,8 @@ private:
         }
         if (const auto ps_res = pinned_string_.result()) {
             input.result = *ps_res;
+        } else if (current_ != plan_.entry && function_producers_.count(current_)) {
+            input.result = {Kind::Function, function_producers_.at(current_).signature};
         } else {
             input.result = describe(method.result);
             input.result.readonly_byref = method.read_only_index;
@@ -901,8 +924,12 @@ private:
         }
         resource_index_ = bcl::net10::ResourceIndex::prove(table_, current_);
         const bool custom_locals = pinned_ || language_ || size_query || pinned_string_.has_locals() ||
+            stack_struct_view_.has_locals() ||
             (tracing_wrapper_ && tracing_wrapper_->has_locals());
-        functions_ = custom_locals ? FunctionSites{} : managed_function_sites(table_, current_);
+        functions_ = {};
+        if (!custom_locals) {
+            functions_.locals = table_.executable_locals(current_);
+        }
         if (language_) {
             functions_.locals = language_->locals;
             input.guarded_stack_span = true;
@@ -910,6 +937,8 @@ private:
             functions_.locals = tracing_wrapper_->locals;
         } else if (pinned_string_.has_locals()) {
             functions_.locals = pinned_string_.ordinary_locals();
+        } else if (stack_struct_view_.has_locals()) {
+            functions_.locals = stack_struct_view_.ordinary_locals();
         }
         const auto& locals = functions_.locals;
         stack_window_ = bcl::net10::prove_stack_window(table_, current_, locals);
@@ -917,12 +946,16 @@ private:
                         !stack_window_.element)
             ? LocalAllocPlan::prove(table_, layouts_, current_, locals, remaining_work_)
             : LocalAllocPlan{};
-        rva_spans_ = bcl::net10::prove_rva_spans(table_, current_);
+        rva_spans_ = bcl::net10::prove_rva_spans(table_, current_, locals);
         views_.complete(table_, current_, locals, inputs_.at(current_), custom_locals,
                         remaining_work_);
         for (Index i = 0; i < locals.size(); ++i) {
             if (i < functions_.functions.size() && functions_.functions[i]) {
                 input.locals.push_back({Kind::Function, functions_.functions[i]});
+                continue;
+            }
+            if (const auto alloc_loc = local_alloc_.projected_local(i)) {
+                input.locals.push_back(*alloc_loc);
                 continue;
             }
             if (const auto view = views_.local(i)) {
@@ -931,6 +964,10 @@ private:
             }
             if (const auto ps = pinned_string_.projected_local(i)) {
                 input.locals.push_back(*ps);
+                continue;
+            }
+            if (const auto sv = stack_struct_view_.projected_local(i)) {
+                input.locals.push_back(*sv);
                 continue;
             }
             if (const auto rt = runtime_type_.local(i)) {
@@ -968,10 +1005,15 @@ private:
             return types::is_byref_like(static_cast<ManagedPlanner*>(context)->table_, id);
         };
         input.checked_pointer_arithmetic = [](void* context, Index offset, bool scale) {
-            return static_cast<ManagedPlanner*>(context)->pinned_string_.allows_pointer_arithmetic(offset, scale);
+            auto& self = *static_cast<ManagedPlanner*>(context);
+            return self.pinned_string_.allows_pointer_arithmetic(offset, scale) ||
+                   self.stack_struct_view_.allows_pointer_arithmetic(offset, scale) ||
+                   self.local_alloc_.allows_pointer_arithmetic(offset, scale);
         };
         input.checked_pointer_convert = [](void* context, Index offset, ValueType source) {
-            return static_cast<ManagedPlanner*>(context)->pinned_string_.convert(offset, source);
+            auto& self = *static_cast<ManagedPlanner*>(context);
+            const auto ps = self.pinned_string_.convert(offset, source);
+            return ps.kind != Kind::Void ? ps : self.stack_struct_view_.convert(offset, source);
         };
         input.checked_pointer_load = [](void* context, Index offset, ValueType source, std::uint8_t element) {
             return static_cast<ManagedPlanner*>(context)->pinned_string_.load(offset, source, element);
@@ -984,7 +1026,13 @@ private:
             return self.views_.preserves_root(binding, offset) ||
                    bcl::net10::is_string_byte_view(self.table_, self.current_, binding, offset) ||
                    bcl::net10::is_value_reinterpret(self.table_, self.layouts_, self.current_,
-                                                    binding, offset, &self.remaining_work_);
+                                                    binding, offset, &self.remaining_work_) ||
+                   bcl::net10::span_cast_site(self.table_, self.current_, binding, offset) ||
+                   (!self.bit_cast_ &&
+                    !bcl::net10::span_cast_caller(self.table_, self.current_, false) &&
+                    !bcl::net10::span_cast_caller(self.table_, self.current_, true) &&
+                    bcl::net10::identity_byref_view(self.table_, self.current_, binding, offset,
+                                                    &self.remaining_work_));
         };
         input.readonly_static_field = [](void* context, const ManagedBinding& binding, Index offset) {
             auto& self = *static_cast<ManagedPlanner*>(context);
@@ -1025,6 +1073,54 @@ private:
                         offset, self.remaining_work_, WriteTarget::Fixed, self.allow_lifetime_);
                     if (summary && summary->is_readonly(0)) {
                         return il::BorrowOperation::ReadonlyValueReceiver;
+                    }
+                }
+            }
+            if (bcl::net10::intrinsic_call::static_call(binding) && binding.parameters.size() == 2 &&
+                binding.parameters[0].kind == Kind::ByRef && binding.parameters[0].type &&
+                !binding.parameters[0].readonly_byref && binding.value == binding.parameters[0] &&
+                !binding.parameters[1].readonly_byref && binding.parameters[1].type) {
+                const auto& target = self.table_.method(binding.symbol);
+                const auto& scope = self.scope_;
+                if (target.definition.image == scope.core_library() &&
+                    scope.is_framework(target.definition.image) &&
+                    (target.flags & 0x10u) && !target.vararg &&
+                    target.arguments.size() == 1 && target.arguments[0] == binding.parameters[0].type &&
+                    target.parameters.size() == 2 && target.result == target.parameters[0]) {
+                    const auto elem_id = target.arguments[0];
+                    const auto& elem = self.table_.type(elem_id);
+                    const auto& p0 = self.table_.type(target.parameters[0]);
+                    const auto offset_elem = self.table_.type(target.parameters[1]).element;
+                    if (!elem.open_definition && elem.element != 0x01 && elem.element != 0x16 &&
+                        elem_id != self.argument_handle_ && elem_id != self.argument_iterator_ &&
+                        !types::is_byref_like(self.table_, elem_id) &&
+                        p0.element == 0x10 && p0.arguments.size() == 1 &&
+                        p0.arguments[0] == elem_id) {
+                        const auto svc = bcl::net10::classify_service(scope, target.definition);
+                        const bool is_i32_off =
+                            (svc == bcl::net10::Service::AddInt32 ||
+                             svc == bcl::net10::Service::SubtractByRefInt32) &&
+                            binding.parameters[1].kind == Kind::I32 && offset_elem == 0x08;
+                        const bool is_nint_off =
+                            (svc == bcl::net10::Service::AddNativeInt ||
+                             svc == bcl::net10::Service::SubtractByRefNativeInt) &&
+                            binding.parameters[1].kind == Kind::NativeInt && offset_elem == 0x18;
+                        const bool is_nuint_off =
+                            (svc == bcl::net10::Service::AddNativeUInt ||
+                             svc == bcl::net10::Service::SubtractByRefNativeUInt) &&
+                            binding.parameters[1].kind == Kind::NativeInt && offset_elem == 0x19;
+                        if ((is_i32_off || is_nint_off || is_nuint_off) &&
+                            (!binding.service || binding.service == static_cast<Index>(svc))) {
+                            const auto source_def = self.table_.method(self.current_).definition;
+                            const auto body_size =
+                                scope.image(source_def.image).body(source_def.token).il.size;
+                            bcl::net10::intrinsic_call::reserve_scans(
+                                source_def, offset, body_size, self.remaining_work_);
+                            if (bcl::net10::intrinsic_call::call_operand(
+                                    self.table_, self.current_, offset, binding.symbol) != 0) {
+                                return il::BorrowOperation::Offset;
+                            }
+                        }
                     }
                 }
             }
@@ -1105,6 +1201,9 @@ private:
             }
             return 0u;
         };
+        input.scoped_local_elements = [](void* context, Index offset) -> Index {
+            return static_cast<ManagedPlanner*>(context)->local_alloc_.scoped_elements(offset);
+        };
         input.project_local_field = [](void* context, Index field, Index owner) {
             auto& self = *static_cast<ManagedPlanner*>(context);
             WriteFields layout{self.table_, self.layouts_, self.current_, self.remaining_work_};
@@ -1150,30 +1249,61 @@ private:
             if (self.class_wrapper_) {
                 return bcl::net10::fold_class_constructor(self.table_, binding);
             }
-            if (const auto proof = self.plan_.dispatch.factory(self.current_); proof && count == 2) {
+            if (const auto proof = self.plan_.dispatch.factory(self.current_)) {
                 using bcl::net10::Service;
-                switch (static_cast<Service>(binding.service)) {
-                case Service::MakeUnaryType:
-                    return proof->targets.size() == 1
-                        ? ir::Fact{ir::FactKind::Type, proof->targets.front().interface_type}
-                        : ir::Fact{ir::FactKind::NonNull};
-                case Service::TypeAssignable: {
-                    if (proof->targets.empty()) return ir::Fact{};
-                    const bool first = proof->targets.front().constructor != 0;
-                    for (const auto& t : proof->targets) {
-                        if ((t.constructor != 0) != first) return ir::Fact{};
+                if (count == 2) {
+                    switch (static_cast<Service>(binding.service)) {
+                    case Service::MakeUnaryType:
+                        return proof->targets.size() == 1
+                            ? ir::Fact{ir::FactKind::Type, proof->targets.front().interface_type}
+                            : ir::Fact{ir::FactKind::NonNull};
+                    case Service::TypeAssignable: {
+                        if (proof->targets.empty()) return ir::Fact{};
+                        const bool first = proof->is_primary_constructor(
+                            self.table_, proof->targets.front().constructor);
+                        for (const auto& t : proof->targets) {
+                            if (proof->is_primary_constructor(self.table_, t.constructor) != first) {
+                                return ir::Fact{};
+                            }
+                        }
+                        return ir::Fact{ir::FactKind::I32, first ? 1u : 0u};
                     }
-                    return ir::Fact{ir::FactKind::I32, first ? 1u : 0u};
-                }
-                case Service::ActivateGeneric:
-                    return ir::Fact{ir::FactKind::NonNull};
-                default: break;
-                }
-                if (!binding.service && binding.symbol && args &&
-                    args[0].kind == ir::FactKind::Type && args[1].kind == ir::FactKind::Type &&
-                    bcl::net10::classify_service(self.scope_, self.table_.method(binding.symbol).definition,
-                                                  {Service::TypeEquality}) == Service::TypeEquality) {
-                    return ir::Fact{ir::FactKind::I32, args[0].bits == args[1].bits ? 1u : 0u};
+                    case Service::ActivateGeneric:
+                        return ir::Fact{ir::FactKind::NonNull};
+                    default: break;
+                    }
+                    if (!binding.service && binding.symbol && args &&
+                        args[0].kind == ir::FactKind::Type && args[1].kind == ir::FactKind::Type &&
+                        args[0].bits != 0 && args[1].bits != 0 &&
+                        bcl::net10::classify_service(self.scope_, self.table_.method(binding.symbol).definition,
+                                                      {Service::TypeEquality}) == Service::TypeEquality) {
+                        return ir::Fact{ir::FactKind::I32, args[0].bits == args[1].bits ? 1u : 0u};
+                    }
+                } else if (count == 1 && !proof->sort_helper && !binding.service && binding.symbol &&
+                           !binding.constrained_type && binding.transfer == ir::CallTransfer::Normal &&
+                           binding.owner.kind == Kind::Ref && binding.parameters.empty() &&
+                           binding.value == ir::ValueType{Kind::I32, self.table_.primitive(0x02)} &&
+                           args && (args[0].kind == ir::FactKind::Unknown || args[0].kind == ir::FactKind::NonNull ||
+                                    (args[0].kind == ir::FactKind::Type && args[0].bits == 0)) &&
+                           !proof->targets.empty()) {
+                    bool all_same = true;
+                    std::optional<std::uint32_t> uniform;
+                    for (const auto& t : proof->targets) {
+                        const ir::Fact arg{ir::FactKind::Type, t.argument};
+                        const auto folded = RuntimeTypeView::fold(self.table_, self.current_, binding, 1u, &arg);
+                        if (folded.kind != ir::FactKind::I32 || (folded.bits != 0u && folded.bits != 1u)) {
+                            all_same = false;
+                            break;
+                        }
+                        if (uniform && *uniform != folded.bits) {
+                            all_same = false;
+                            break;
+                        }
+                        uniform = folded.bits;
+                    }
+                    if (all_same && uniform) {
+                        return ir::Fact{ir::FactKind::I32, *uniform};
+                    }
                 }
             }
             if (binding.service == static_cast<Index>(bcl::net10::Service::GetAssemblyIfExists)) {
@@ -1218,6 +1348,9 @@ private:
         };
         input.constrained = [](void* context, Index token, Index offset) {
             auto& self = *static_cast<ManagedPlanner*>(context);
+            if (const auto rt = self.runtime_type_.constrained(token, offset)) {
+                return *rt;
+            }
             const auto id = self.table_.bind_type(self.current_, token);
             types::validate_constraints(self.table_, id);
             const auto call = self.calls_.find(offset);
@@ -1252,12 +1385,14 @@ private:
         bcl::net10::validate_read_only_indices(table_, checked);
         bcl::net10::readonly_bytes::verify(table_, current_, checked, &remaining_work_);
         bcl::net10::project_array_byte_reads(table_, current_, checked, remaining_work_);
-        bcl::net10::validate_atomic_views(table_, current_, checked);
+        bcl::net10::validate_atomic_views(table_, current_, checked,
+                                          layouts_.storage(table_.primitive(0x18)).size_bytes());
         bcl::net10::validate_delegate_views(table_, current_, checked);
         if (pinned_) {
             pinned_->validate(checked);
         }
         bcl::net10::project_stack_window(stack_window_, checked);
+        local_alloc_.lower(table_, current_, checked);
         bcl::net10::project_span_argument(table_, current_, checked, inputs_.at(current_));
         bcl::net10::project_field_spans(table_, current_, checked, inputs_.at(current_), &rva_spans_);
         if (bcl::net10::is_field_span(table_, current_)) {
@@ -1342,6 +1477,12 @@ private:
                         if (capture && !admitted_delegates_.count(next->binding.owner.type)) {
                             pending_captures_[next->binding.owner.type].emplace(current_, binding.symbol, token);
                         } else {
+                            if (!capture) {
+                                if (binding.value.kind != Kind::Function || !binding.value.type) {
+                                    reject(Error::Unsupported, "Unsupported managed function pointer target");
+                                }
+                                plan_.dispatch.include_function(binding.value.type, binding.symbol);
+                            }
                             // Calls through function locals and invoked delegates
                             // must never inherit facts from their creation site.
                             add_call(binding.symbol, token);
@@ -1379,6 +1520,23 @@ private:
                 bcl::net10::reserve_restricted_site(table_, current_, site, remaining_work_);
                 continue;
             }
+            if (site.op == ManagedOp::CallIndirect) {
+                if (site.binding.owner.kind == Kind::Function && site.binding.owner.type != 0) {
+                    const auto sig = site.binding.owner.type;
+                    plan_.dispatch.invoke_function(sig);
+                    if (admitted_functions_.insert(sig).second) {
+                        const auto known = functions_known_.find(sig);
+                        if (known != functions_known_.end()) {
+                            for (const auto id : known->second) {
+                                consume(left_.edges, "Function plan edge limit exceeded");
+                                enqueue(id);
+                                plan_.dispatch.include_function(sig, id);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             if (site.op != ManagedOp::Call && site.op != ManagedOp::CallVirt &&
                 site.op != ManagedOp::NewObject) {
                 continue;
@@ -1407,6 +1565,21 @@ private:
                                   unknown_offset, site.il_offset, method.definition.token, 0,
                                   method.definition.image};
                 }
+                if (binding.service == static_cast<Index>(bcl::net10::Service::ArrayAssignmentQuery) &&
+                    !bcl::net10::valid_assignment_site(table_, current_, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven array assignment service consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                if (((binding.service == static_cast<Index>(bcl::net10::Service::ReinterpretByRef) &&
+                      bcl::net10::span_cast_caller(table_, current_, false)) ||
+                     (binding.service == static_cast<Index>(bcl::net10::Service::ReadonlyBytes) &&
+                      bcl::net10::span_cast_caller(table_, current_, true))) &&
+                    !bcl::net10::valid_span_cast_site(table_, current_, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven span cast service consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
                 if ((binding.service == static_cast<Index>(bcl::net10::Service::ArrayGetValueQuery) ||
                      binding.service == static_cast<Index>(bcl::net10::Service::BoxArrayElement)) &&
                     !bcl::net10::valid_array_get_value_site(table_, current_, site, &checked)) {
@@ -1419,7 +1592,9 @@ private:
                     if (!factory) reject(Error::Unsupported, "Missing activation proof");
                     bool any_target = false;
                     for (const auto& target : factory->targets) {
-                        if (!target.constructor) continue;
+                        if (!factory->site_matches_constructor(table_, site.il_offset, target.constructor)) {
+                            continue;
+                        }
                         any_target = true;
                         layouts_.object_data(table_.method(target.constructor).owner);
                         enqueue(target.constructor);
@@ -1627,6 +1802,23 @@ private:
                     self.layouts_.storage(ps->symbol);
                 }
                 return *ps;
+            }
+            if (const auto sv = self.stack_struct_view_.binding(op, token, offset)) {
+                if (op == ManagedOp::Call) {
+                    self.calls_.emplace(offset, Declaration{token, sv->owner.type});
+                    if (executable) {
+                        const auto& sv_target = self.table_.method(sv->symbol);
+                        self.access(sv_target.owner, sv_target.flags);
+                        types::validate_method_constraints(self.table_, sv->symbol);
+                        self.include_type(sv_target.owner);
+                    }
+                } else if (op == ManagedOp::FieldAddress && executable) {
+                    const auto& f = self.table_.field(sv->symbol);
+                    self.access(f.owner, f.flags);
+                    self.layouts_.field_offset(sv->symbol);
+                    self.layouts_.stack(f.value);
+                }
+                return *sv;
             }
             if (const auto query = self.views_.binding(op, token, offset)) {
                 if (op == ManagedOp::Call) {
@@ -1845,10 +2037,21 @@ private:
     }
 
     ManagedBinding bind_function(ManagedOp op, Index token, Index offset, bool executable) {
-        const bool indirect = op == ManagedOp::CallIndirect;
         ManagedBinding binding;
-        binding.symbol = indirect ? functions_.target(table_, current_, token, offset)
-                                  : table_.bind_method(current_, token);
+        if (op == ManagedOp::CallIndirect) {
+            const auto sig = validate_managed_calli_signature(table_, current_, token);
+            const auto& args = table_.type(sig).arguments;
+            binding.symbol = 0;
+            binding.owner = {Kind::Function, sig};
+            types::validate_constraints(table_, args[0]);
+            binding.value = describe(args[0], executable);
+            for (std::size_t i = 1; i < args.size(); ++i) {
+                types::validate_constraints(table_, args[i]);
+                binding.parameters.push_back(describe(args[i], executable));
+            }
+            return binding;
+        }
+        binding.symbol = table_.bind_method(current_, token);
         const auto& target = table_.method(binding.symbol);
         views_.check_consumer(scope_, target.definition, offset);
         const auto receiver = access(target.owner, target.flags);
@@ -1868,19 +2071,29 @@ private:
             }
         }
         if ((target.flags & 0x2000) || (op == ManagedOp::LoadFunction && (target.flags & 0x60) == 0x40) ||
-            (indirect && instance) || (instance && table_.is_value_type(target.owner)) ||
+            (instance && table_.is_value_type(target.owner)) ||
             !types::core_method_attributes(table_, binding.symbol, "System.Runtime.InteropServices",
                                             "UnmanagedCallersOnlyAttribute").empty()) {
             reject(Error::Unsupported, "Unsupported managed method pointer shape");
         }
+        if (is_function_producer_candidate(table_, binding.symbol)) {
+            reject(Error::Unsupported, "Function producer cannot be captured as a function pointer or delegate");
+        }
         if (instance) {
             binding.owner = describe(receiver, executable);
-        }
-        if (indirect) {
-            for (const auto id : target.parameters) {
-                binding.parameters.push_back(describe(id, executable));
+            if (op == ManagedOp::LoadFunction) {
+                binding.value = {Kind::Function, 0};
             }
-            binding.value = describe(target.result, executable);
+        } else if (op == ManagedOp::LoadFunction) {
+            try {
+                const auto sig = validate_managed_function_target(table_, binding.symbol, token);
+                binding.value = {Kind::Function, sig};
+            } catch (const Failure& failure) {
+                if (failure.code != Error::Unsupported) {
+                    throw;
+                }
+                binding.value = {Kind::Function, 0};
+            }
         }
         return binding;
     }
@@ -1946,6 +2159,11 @@ private:
                 }
                 return binding;
             }
+            if (const auto wu_elem = local_alloc_.write_unaligned_element(binding.symbol, offset)) {
+                binding.parameters = {ValueType{Kind::ByRef, wu_elem}, describe(wu_elem, executable)};
+                binding.value = {};
+                return binding;
+            }
         }
         const bool resource_read = op == ManagedOp::Call && resource_index_ &&
             resource_index_->read(binding.symbol, offset);
@@ -1954,13 +2172,15 @@ private:
         }
         const bool resource_span = op == ManagedOp::NewObject && current_ == resource_read_ &&
             bcl::net10::resource_span_call(table_, current_, binding.symbol, offset);
-        const bool typed_stack = op == ManagedOp::NewObject && !target.parameters.empty() &&
+        const bool typed_stack = !target.parameters.empty() &&
             table_.type(target.parameters.front()).element == 0x0f &&
-            ((language_ && offset == 0x35 && language_->span_constructor == binding.symbol) ||
-             (stack_window_.creation == offset && stack_window_.constructor == binding.symbol) ||
-             local_alloc_.matches_constructor(binding.symbol, offset) ||
-             rva_spans_.matches_constructor(binding.symbol, offset) ||
-             bcl::net10::stack_span_call(table_, current_, binding.symbol, offset));
+            ((op == ManagedOp::NewObject &&
+              ((language_ && offset == 0x35 && language_->span_constructor == binding.symbol) ||
+               (stack_window_.creation == offset && stack_window_.constructor == binding.symbol) ||
+               bcl::net10::stack_span_call(table_, current_, binding.symbol, offset))) ||
+             ((op == ManagedOp::NewObject || op == ManagedOp::Call) &&
+              (local_alloc_.matches_constructor(binding.symbol, offset) ||
+               rva_spans_.matches_constructor(binding.symbol, offset))));
         const auto stack_element = typed_stack || resource_span ? table_.type(target.owner).arguments.at(0) : 0u;
         if ((typed_stack || resource_span) && executable) {
             stack_span_elements_.emplace(binding.symbol, stack_element);
@@ -1994,6 +2214,20 @@ private:
             return binding;
         }
         binding.value = describe(target.result, executable);
+        if (op == ManagedOp::Call && !instance && !binding.service && !binding.host_callback &&
+            !binding.constrained_type && binding.symbol != plan_.entry &&
+            binding.value.kind == Kind::NativeInt &&
+            table_.type(target.result).element == 0x18u) {
+            if (const auto prod = proven_function_producer(table_, binding.symbol)) {
+                binding.value = {Kind::Function, prod->signature};
+                if (executable) {
+                    function_producers_.emplace(binding.symbol, *prod);
+                }
+            }
+        }
+        if (function_producers_.count(binding.symbol) && binding.value.kind != Kind::Function) {
+            reject(Error::BadImage, "Promoted function producer cannot be called as native int");
+        }
         // An indexed borrow already requires an immediate single-block
         // load. Preserve that stronger consumer check and its diagnostic.
         binding.value.readonly_byref = target.read_only_index &&
@@ -2012,8 +2246,9 @@ private:
         binding.constructor = instance && info.name == ".ctor" &&
             (target.flags & 0x1800) == 0x1800 && binding.value.kind == Kind::Void;
         if (binding.constructor && op == ManagedOp::Call && binding.owner.kind == Kind::Value) {
-            binding.writes_receiver = target.owner == argument_iterator_ &&
-                target.parameters.size() == 1 && target.parameters.front() == argument_handle_;
+            binding.writes_receiver = (target.owner == argument_iterator_ &&
+                target.parameters.size() == 1 && target.parameters.front() == argument_handle_) ||
+                typed_stack;
         }
         if (op == ManagedOp::NewObject) {
             const auto def = table_.type(target.owner).definition;
@@ -2169,6 +2404,19 @@ private:
             binding.service = static_cast<Index>(bcl::net10::Service::SpanCovariance);
             return binding;
         }
+        if (op == ManagedOp::Call && (offset == 0x64u || offset == 0x65u) &&
+            bcl::net10::span_cast_site(table_, current_, binding, offset)) {
+            const auto from = table_.method(current_).arguments[0];
+            const auto to = table_.method(current_).arguments[1];
+            if (!bcl::net10::valid_span_cast_layouts(table_, layouts_, from, to)) {
+                reject(Error::Unsupported, "Span cast requires unmanaged fixed layout value types");
+            }
+            include_type(target.owner);
+            binding.service = static_cast<Index>(
+                offset == 0x64u ? bcl::net10::Service::ReadonlyBytes
+                                : bcl::net10::Service::ReinterpretByRef);
+            return binding;
+        }
         if (op == ManagedOp::Call &&
             (inline_.bind(binding, offset) ||
              bcl::net10::bind_enum_read(table_, current_, binding, offset, remaining_work_) ||
@@ -2202,9 +2450,18 @@ private:
             return binding;
         }
         if (op == ManagedOp::Call && table_.method(current_).definition.image == scope_.core_library() &&
-            bcl::net10::atomic_integer_view(table_, binding)) {
+            bcl::net10::atomic_integer_view(table_, current_, binding,
+                                            layouts_.storage(table_.primitive(0x18)).size_bytes())) {
             include_type(target.owner);
             binding.service = static_cast<Index>(bcl::net10::Service::AtomicIntegerView);
+            return binding;
+        }
+        if (op == ManagedOp::Call && !bit_cast_ &&
+            !bcl::net10::span_cast_caller(table_, current_, false) &&
+            !bcl::net10::span_cast_caller(table_, current_, true) &&
+            bcl::net10::identity_byref_view(table_, current_, binding, offset, &remaining_work_)) {
+            include_type(target.owner);
+            binding.service = static_cast<Index>(bcl::net10::Service::IdentityByRef);
             return binding;
         }
         if (op == ManagedOp::Call && !bit_cast_ &&
@@ -2239,6 +2496,28 @@ private:
                 reject(Error::Unsupported, "Invalid SkipInit call");
             }
             (void)layouts_.storage(target.arguments[0]);
+        }
+        if (service == bcl::net10::Service::SubtractByRefInt32 ||
+            service == bcl::net10::Service::SubtractByRefNativeInt ||
+            service == bcl::net10::Service::SubtractByRefNativeUInt ||
+            service == bcl::net10::Service::AddInt32 ||
+            service == bcl::net10::Service::AddNativeInt ||
+            service == bcl::net10::Service::AddNativeUInt) {
+            if (op != ManagedOp::Call || instance || target.arguments.size() != 1 ||
+                binding.parameters.size() != 2 || binding.parameters[0].kind != Kind::ByRef ||
+                binding.parameters[0].readonly_byref || !(binding.value == binding.parameters[0]) ||
+                binding.parameters[1].readonly_byref || !binding.parameters[1].type ||
+                target.arguments[0] != binding.parameters[0].type) {
+                reject(Error::Unsupported, "Invalid Unsafe element offset call");
+            }
+            const auto elem_id = target.arguments[0];
+            const auto& elem = table_.type(elem_id);
+            if (elem.open_definition || elem.element == 0x01 || elem.element == 0x16 ||
+                elem_id == argument_handle_ || elem_id == argument_iterator_ ||
+                types::is_byref_like(table_, elem_id)) {
+                reject(Error::Unsupported, "Unsafe element offset requires a non-byref-like storage type");
+            }
+            (void)layouts_.storage(elem_id);
         }
         if (service != bcl::net10::Service::Managed) {
             include_type(target.owner);
@@ -2323,10 +2602,12 @@ private:
             include_type(field.owner, true, token);
             const bool aggregate = binding.value.kind == Kind::Value;
             const auto kind = binding.value.kind;
-            if (kind == Kind::NativeInt) {
+            if (kind == Kind::NativeInt || kind == Kind::Function) {
                 const auto code = table_.type(field.value).element;
                 const auto& layout = layouts_.storage(field.value);
-                if ((code != 0x18 && code != 0x19) || binding.value.type != field.value ||
+                const bool ok_code = kind == Kind::Function ? (code == 0x1bu)
+                                                            : (code == 0x18u || code == 0x19u);
+                if (!ok_code || binding.value.type != field.value ||
                     layout.kind() != types::StorageKind::NativeInt ||
                     layout.size_bytes() != layout.target().pointer_bytes) {
                     reject(Error::Unsupported, "Unverified native integer field");
@@ -2428,7 +2709,7 @@ private:
         }
         if (op == ManagedOp::MkRefAny || op == ManagedOp::RefAnyVal) {
             const auto& type = table_.type(binding.symbol);
-            if (type.element == 1 || type.element == 0x10 || type.element == 0x0f ||
+            if (type.element == 1 || type.element == 0x10 || type.element == 0x0f || type.element == 0x1b ||
                 types::is_byref_like(table_, binding.symbol)) {
                 reject(Error::BadImage, "Invalid typed reference target");
             }
@@ -2449,7 +2730,7 @@ private:
         }
         if ((op == ManagedOp::Box || op == ManagedOp::UnboxAny || op == ManagedOp::Unbox ||
              op == ManagedOp::CastClass || op == ManagedOp::IsInstance) &&
-            table_.type(binding.symbol).element == 0x0f) {
+            (table_.type(binding.symbol).element == 0x0f || table_.type(binding.symbol).element == 0x1b)) {
             reject(Error::BadImage, "Invalid pointer type operation");
         }
         if (op == ManagedOp::Box || op == ManagedOp::UnboxAny || op == ManagedOp::Unbox) {
@@ -2500,7 +2781,107 @@ private:
         return binding;
     }
 
+    void validate_forbid_function_raw_bytes() {
+        std::map<TypeId, bool> cache;
+        const auto contains_fn = [&](TypeId root) -> bool {
+            if (!root) return false;
+            if (const auto it = cache.find(root); it != cache.end()) return it->second;
+            std::set<TypeId> visited;
+            auto walk = [&](auto& self, TypeId id, Index depth) -> bool {
+                if (!id) return false;
+                if (depth > 64) return true;
+                if (!visited.insert(id).second) return false;
+                charge_review(remaining_work_);
+                const auto& type = table_.type(id);
+                if (type.element == 0x1b) return true;
+                if (type.element == 0x10 || type.element == 0x1d || type.element == 0x0f) {
+                    for (const auto arg : type.arguments) {
+                        if (self(self, arg, depth + 1)) return true;
+                    }
+                    return false;
+                }
+                if (type.element || type.open_definition || !type.definition.token) return false;
+                const auto flags = scope_.image(type.definition.image).tables().column(
+                    type.definition.token, 0);
+                if ((flags & 0x20u) != 0) return false;
+                for (const auto f : table_.instance_fields(id)) {
+                    if (self(self, table_.field(f).value, depth + 1)) return true;
+                }
+                if (!table_.is_value_type(id)) {
+                    if (const auto base = table_.base_type(id)) {
+                        if (self(self, base, depth + 1)) return true;
+                    }
+                }
+                return false;
+            };
+            const bool found = walk(walk, root, 0);
+            cache.emplace(root, found);
+            return found;
+        };
+        for (const auto& method : plan_.methods) {
+            for (const auto& site : method.checked.sites) {
+                charge_review(remaining_work_);
+                const auto reject_fn = [&]() {
+                    throw Failure{Error::Unsupported, "Function pointer cannot enter raw byte operation",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                };
+                if (site.op == ManagedOp::CopyBlock || site.op == ManagedOp::InitBlock) {
+                    const Index dst_slot = site.source;
+                    const Index src_slot = site.source + 1;
+                    for (const auto& root : site.roots) {
+                        if ((root.slot == dst_slot ||
+                             (site.op == ManagedOp::CopyBlock && root.slot == src_slot)) &&
+                            contains_fn(root.value.type)) {
+                            reject_fn();
+                        }
+                    }
+                    continue;
+                }
+                if (site.op == ManagedOp::AddressCast) {
+                    if (contains_fn(site.result.type)) reject_fn();
+                    for (const auto& root : site.roots) {
+                        if (root.slot == site.source && contains_fn(root.value.type)) reject_fn();
+                    }
+                    continue;
+                }
+                if (!site.binding.service) continue;
+                const auto svc = static_cast<bcl::net10::Service>(site.binding.service);
+                switch (svc) {
+                case bcl::net10::Service::StructFieldTailView:
+                    if (contains_fn(site.binding.owner.type)) reject_fn();
+                    for (const auto& root : site.roots) {
+                        if (root.slot == site.source && contains_fn(root.value.type)) reject_fn();
+                    }
+                    break;
+                case bcl::net10::Service::ReinterpretValue:
+                case bcl::net10::Service::InlineElement:
+                case bcl::net10::Service::InlineBorrow:
+                case bcl::net10::Service::RawObjectData:
+                case bcl::net10::Service::RawObjectView:
+                case bcl::net10::Service::BoxedPrimitiveData:
+                case bcl::net10::Service::BoxedPrimitiveView:
+                case bcl::net10::Service::ArrayElementReinterpret:
+                case bcl::net10::Service::ReadUnaligned:
+                case bcl::net10::Service::WriteUnaligned:
+                case bcl::net10::Service::CopyBlockUnaligned:
+                case bcl::net10::Service::ReadonlyByteWiden:
+                case bcl::net10::Service::ReadonlyBytes:
+                case bcl::net10::Service::BoxValue:
+                    for (const auto& param : site.binding.parameters) {
+                        if (contains_fn(param.type)) reject_fn();
+                    }
+                    if (contains_fn(site.result.type)) reject_fn();
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+    }
+
     void validate_forbid_raw_bytes() {
+        validate_forbid_function_raw_bytes();
         if (forbid_raw_bytes_.empty()) return;
         std::map<TypeId, bool> cache;
         const auto contains = [&](TypeId root) -> bool {
@@ -2553,9 +2934,22 @@ private:
                     }
                     continue;
                 }
+                if (site.op == ManagedOp::AddressCast) {
+                    if (contains(site.result.type)) reject_raw();
+                    for (const auto& root : site.roots) {
+                        if (root.slot == site.source && contains(root.value.type)) reject_raw();
+                    }
+                    continue;
+                }
                 if (!site.binding.service) continue;
                 const auto svc = static_cast<bcl::net10::Service>(site.binding.service);
                 switch (svc) {
+                case bcl::net10::Service::StructFieldTailView:
+                    if (contains(site.binding.owner.type)) reject_raw();
+                    for (const auto& root : site.roots) {
+                        if (root.slot == site.source && contains(root.value.type)) reject_raw();
+                    }
+                    break;
                 case bcl::net10::Service::ReinterpretByRef:
                 case bcl::net10::Service::ReinterpretValue:
                 case bcl::net10::Service::InlineElement:
@@ -2598,38 +2992,45 @@ private:
 
 CallPlan plan_managed(types::InstantiationTable& table, types::MethodId entry,
                       PlanLimits limits, const types::DelegateTargets& known,
-                      const std::set<types::TypeId>& receivers) {
-    return ManagedPlanner::plan(table, limits, known, receivers, entry);
+                      const std::set<types::TypeId>& receivers,
+                      const types::DelegateTargets& known_functions) {
+    return ManagedPlanner::plan(table, limits, known, receivers, entry, false, {}, false, {}, false,
+                                known_functions);
 }
 
 CallPlan plan_host(types::InstantiationTable& table, types::MethodId entry,
                    types::Definition callback, const types::DelegateTargets& known,
-                   PlanLimits limits, const std::set<types::TypeId>& receivers) {
+                   PlanLimits limits, const std::set<types::TypeId>& receivers,
+                   const types::DelegateTargets& known_functions) {
     const auto def = table.method(entry).definition;
     if (table.scope().is_framework(def.image) || table.entry_values(def) != entry) {
         reject(Error::Unsupported, "Host entry requires an ordinary closed user method");
     }
-    return ManagedPlanner::plan(table, limits, known, receivers, entry, true, callback);
+    return ManagedPlanner::plan(table, limits, known, receivers, entry, true, callback, false, {}, false,
+                                known_functions);
 }
 
 CallPlan plan_managed_lifetime(types::InstantiationTable& table, types::MethodId entry,
                                PlanLimits limits, const types::DelegateTargets& known,
                                const std::set<types::TypeId>& receivers,
-                               LifetimePlanOptions options, bool allow_tracing) {
+                               LifetimePlanOptions options, bool allow_tracing,
+                               const types::DelegateTargets& known_functions) {
     return ManagedPlanner::plan(table, limits, known, receivers, entry, false, {},
-                                true, options, allow_tracing);
+                                true, options, allow_tracing, known_functions);
 }
 
 CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId entry,
                             types::Definition callback, const types::DelegateTargets& known,
                             PlanLimits limits, const std::set<types::TypeId>& receivers,
-                            bool allow_tracing) {
+                            bool allow_tracing,
+                            const types::DelegateTargets& known_functions) {
     const auto def = table.method(entry).definition;
     if (table.scope().is_framework(def.image) || table.entry_values(def) != entry) {
         reject(Error::Unsupported, "Host entry requires an ordinary closed user method");
     }
     return ManagedPlanner::plan(table, limits, known, receivers, entry, true, callback,
-                                true, LifetimePlanOptions{false, false}, allow_tracing);
+                                true, LifetimePlanOptions{false, false}, allow_tracing,
+                                known_functions);
 }
 
 bool valid_host_callback(const CallPlan& plan, const ir::ManagedSite& site) {

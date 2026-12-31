@@ -119,8 +119,9 @@ inline bool is_valid_static_storage_type(const types::InstantiationTable& table,
                                          types::TypeId value, bool reference) {
     const auto& type = table.type(value);
     if (type.open_definition) return false;
+    if (type.element == 0x1bu) return !reference;
     switch (type.element) {
-    case 0x01: case 0x0f: case 0x10: case 0x16: case 0x1b: case 0x1e:
+    case 0x01: case 0x0f: case 0x10: case 0x16: case 0x1e:
         return false;
     default:
         break;
@@ -352,7 +353,9 @@ void collect_obligations_ordered(const types::InstantiationTable& table, const C
                         std::vector<bcl::net10::GenericFactory::Activation> targets;
                         targets.reserve(factory->targets.size());
                         for (const auto& target : factory->targets) {
-                            if (target.constructor) targets.push_back(target);
+                            if (factory->site_matches_constructor(table, offset, target.constructor)) {
+                                targets.push_back(target);
+                            }
                         }
                         if (targets.empty()) {
                             unresolved(table, caller, offset, "Missing generic activation constructor");
@@ -422,6 +425,25 @@ void collect_obligations_ordered(const types::InstantiationTable& table, const C
                     for (const auto& [target, receiver] : ordered) {
                         if (!target) unresolved(table, caller, offset, "Missing virtual target");
                         emit({Kind::Virtual, caller, offset, symbol, target, owner(target), receiver});
+                    }
+                } else if (site.op == Op::CallIndirect &&
+                           binding.owner.kind == ir::Kind::Function &&
+                           binding.owner.type != 0 && !symbol) {
+                    const auto sig = binding.owner.type;
+                    const auto& known = plan.dispatch.function_targets();
+                    const auto group = known.find(sig);
+                    if (group != known.end()) {
+                        std::vector<types::MethodId> targets(group->second.begin(), group->second.end());
+                        if (targets.size() > 1) {
+                            std::stable_sort(targets.begin(), targets.end(),
+                                [&](types::MethodId a, types::MethodId b) {
+                                    return compare_methods(table, ranks, plan.entry, a, b, work) < 0;
+                                });
+                        }
+                        for (const auto target : targets) {
+                            if (!target) unresolved(table, caller, offset, "Missing function target");
+                            emit({Kind::Indirect, caller, offset, sig, target, owner(target), sig});
+                        }
                     }
                 } else if (site.op == Op::Call || site.op == Op::NewObject ||
                            site.op == Op::CallIndirect || site.op == Op::CallVirt) {

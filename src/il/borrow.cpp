@@ -720,9 +720,13 @@ ReturnOrigins verify_borrow_return(const VerifyInput& input, const std::vector<D
         case Code::LdcI4: case Code::LdcI8: case Code::Ldnull:
             state.push_back({});
             break;
+        case Code::Sizeof:
+            if (!ins.prefixes.empty()) reject(ins, "Prefixed sizeof requires a separate proof");
+            state.push_back({});
+            break;
         case Code::ConvI1: case Code::ConvI2: case Code::ConvI4: case Code::ConvI8:
         case Code::ConvU1: case Code::ConvU2: case Code::ConvU4: case Code::ConvU8:
-        case Code::ConvI: case Code::ConvU: {
+        case Code::ConvI: case Code::ConvU: case Code::ConvOvfI4Un: {
             const auto input_value = pop();
             if (input_value.frame || input_value.aggregate || input_value.reference ||
                 input_value.has_pointer() || input_value.origins.null_location) {
@@ -743,6 +747,18 @@ ReturnOrigins verify_borrow_return(const VerifyInput& input, const std::vector<D
             pop();
             state.push_back({});
             break;
+        case Code::Mul: case Code::DivUn: {
+            const auto rhs = pop();
+            const auto lhs = pop();
+            if (lhs.frame || lhs.aggregate || lhs.reference ||
+                lhs.has_pointer() || lhs.origins.null_location ||
+                rhs.frame || rhs.aggregate || rhs.reference ||
+                rhs.has_pointer() || rhs.origins.null_location) {
+                reject(ins, "Borrow arithmetic requires a separate proof");
+            }
+            state.push_back({});
+            break;
+        }
         case Code::Pop: pop(); break;
         case Code::Dup: {
             const auto value = pop();
@@ -871,14 +887,21 @@ ReturnOrigins verify_borrow_return(const VerifyInput& input, const std::vector<D
                 }
                 const bool offset = evidence == BorrowOperation::Offset && noninstance &&
                     parameters.size() == 2 && parameters[0].kind == Kind::ByRef &&
-                    parameters[0].type == call.value.type && parameters[1].kind == Kind::NativeInt;
+                    parameters[0].type == call.value.type &&
+                    (parameters[1].kind == Kind::I32 || parameters[1].kind == Kind::NativeInt);
                 const bool view = evidence == BorrowOperation::Unknown && noninstance &&
                     parameters.size() == 1 && parameters[0].kind == Kind::ByRef && parameters[0].type &&
                     m.returns_borrowed_view && m.returns_borrowed_view(input.context, call, ins.il_offset);
                 if (offset || view) {
-                    if (offset) pop();
+                    if (offset) {
+                        const auto delta = pop();
+                        if (delta.frame || delta.aggregate || delta.origins.null_location) {
+                            reject(ins, "Unproven address offset argument");
+                        }
+                    }
                     auto address = pop();
                     if (address.locations || address.origins.null_location) address.unknown = true;
+                    if (offset) address.origins.null_aliases = 0;
                     address.origins.readonly |= parameters[0].readonly_byref || call.value.readonly_byref;
                     state.push_back(address);
                     break;

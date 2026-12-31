@@ -1114,7 +1114,7 @@ void verify_wave6_services(vm::ManagedHeap& heap, vm::ManagedValues& values, Id 
         const ir::ValueType char_ref{Kind::ByRef, char_t};
         const ir::ValueType i16_ref{Kind::ByRef, i16_t};
         const ir::ValueType i16_v{Kind::I32, i16_t};
-        const ir::ValueType nuint_v{Kind::NativeInt, types.primitive(0x19)};
+        const ir::ValueType i32_v{Kind::I32, i32_t};
         const ir::ValueType bool_v{Kind::I32, bool_t};
 
         ManagedSite s_get{};
@@ -1147,7 +1147,7 @@ void verify_wave6_services(vm::ManagedHeap& heap, vm::ManagedValues& values, Id 
         s_help.destination = 2;
         s_help.count = 3;
         s_help.binding.symbol = helper_id;
-        s_help.binding.parameters = {i16_ref, i16_v, nuint_v};
+        s_help.binding.parameters = {i16_ref, i16_v, i32_v};
         s_help.binding.value = bool_v;
         s_help.result = bool_v;
         s_help.roots = {{2, i16_ref}};

@@ -377,8 +377,8 @@ struct InstantiationTable::State {
                 reject(Error::BadImage, "Invalid generic argument kind", token);
             }
             const auto value = substitute(signature, context, token);
-            if (types.get(value).element == 0x16) {
-                reject(Error::BadImage, "Typed reference generic argument", token);
+            if (types.get(value).element == 0x16 || types.get(value).element == 0x1b) {
+                reject(Error::BadImage, "Invalid closed generic argument kind", token);
             }
             result.push_back(value);
         }
@@ -420,11 +420,55 @@ struct InstantiationTable::State {
             }
             return intern({}, element, {child});
         }
+        if (element == 0x1b) {
+            if (signature.calling_convention || signature.generic_count ||
+                signature.sentinel != unknown_offset || signature.children.empty()) {
+                reject(Error::Unsupported, "Indirect calls require the default static managed convention", token);
+            }
+            const auto* parts = signature.children.data();
+            return function_pointer_type(context, token, parts[0], parts + 1, signature.children.size() - 1);
+        }
         if ((element >= 1 && element <= 0x0e) || element == 0x16 || element == 0x18 ||
             element == 0x19 || element == 0x1c) {
             return intern({}, element, {});
         }
         reject(Error::Unsupported, "Unsupported closed signature type", token);
+    }
+
+    TypeId intern_function_pointer(TypeId result, const std::vector<TypeId>& parameters, Id token) {
+        if (parameters.size() > 1024) {
+            reject(Error::LimitExceeded, "Indirect parameter limit exceeded", token);
+        }
+        const auto check_operand = [&](TypeId id, bool allow_void) {
+            if (!allow_void && types.get(id).element == 0x01) {
+                reject(Error::BadImage, "Void parameter in indirect signature", token);
+            }
+            for (;;) {
+                const auto& info = types.get(id);
+                if (info.element == 0x0f || info.element == 0x16) {
+                    reject(Error::Unsupported, "Native or typed reference in indirect signature", token);
+                }
+                if (info.element != 0x10 && info.element != 0x1d) {
+                    return;
+                }
+                id = info.arguments.front();
+            }
+        };
+        check_operand(result, true);
+        for (const auto parameter : parameters) {
+            check_operand(parameter, false);
+        }
+        Arguments args;
+        args.reserve(1 + parameters.size());
+        args.push_back(result);
+        args.insert(args.end(), parameters.begin(), parameters.end());
+        return intern({}, 0x1b, std::move(args));
+    }
+
+    TypeId function_pointer_type(Context context, Id token, const TypeSignature& result,
+                                 const TypeSignature* parameters, std::size_t count) {
+        const auto sig = indirect(context, token, result, parameters, count);
+        return intern_function_pointer(sig.result, sig.parameters, token);
     }
 
     IndirectSignature indirect(Context context, Id token, const TypeSignature& result,
@@ -829,10 +873,21 @@ IndirectSignature InstantiationTable::indirect_signature(MethodId caller, Id tok
                             signature.parameters.data(), signature.parameters.size());
 }
 
+TypeId InstantiationTable::function_pointer(TypeId result, const std::vector<TypeId>& parameters) {
+    const State::Checkpoint checkpoint{*state_};
+    return state_->intern_function_pointer(result, parameters, 0);
+}
+
+TypeId InstantiationTable::indirect_signature_type(MethodId caller, Id token) {
+    const State::Checkpoint checkpoint{*state_};
+    const auto sig = indirect_signature(caller, token);
+    return state_->intern_function_pointer(sig.result, sig.parameters, token);
+}
+
 std::vector<TypeId> InstantiationTable::locals(MethodId id) {
     const State::Checkpoint checkpoint{*state_};
     std::map<Id, IndirectSignature> functions;
-    auto result = locals(id, functions);
+    const auto result = close_locals(id, LocalUse::Execution, &functions);
     if (!functions.empty()) {
         reject(Error::Unsupported, "Function local requires managed indirect verification",
                method(id).definition.token);
@@ -840,16 +895,21 @@ std::vector<TypeId> InstantiationTable::locals(MethodId id) {
     return result;
 }
 
+std::vector<TypeId> InstantiationTable::executable_locals(MethodId id) {
+    const State::Checkpoint checkpoint{*state_};
+    return close_locals(id, LocalUse::Execution, nullptr);
+}
+
 std::vector<TypeId> InstantiationTable::locals(MethodId id,
                                                 std::map<Id, IndirectSignature>& functions) {
     const State::Checkpoint checkpoint{*state_};
-    return close_locals(id, LocalUse::Execution, functions);
+    return close_locals(id, LocalUse::Execution, &functions);
 }
 
 std::uint32_t InstantiationTable::write_local_count(MethodId id) {
     const State::Checkpoint checkpoint{*state_};
     std::map<Id, IndirectSignature> functions;
-    const auto result = close_locals(id, LocalUse::WriteAnalysis, functions);
+    const auto result = close_locals(id, LocalUse::WriteAnalysis, &functions);
     if (!functions.empty()) {
         reject(Error::Unsupported, "Function local requires managed indirect verification",
                method(id).definition.token);
@@ -858,11 +918,13 @@ std::uint32_t InstantiationTable::write_local_count(MethodId id) {
 }
 
 std::vector<TypeId> InstantiationTable::close_locals(MethodId id, LocalUse use,
-                                                    std::map<Id, IndirectSignature>& functions) {
+                                                    std::map<Id, IndirectSignature>* functions) {
     const auto& source = method(id);
     const auto& image = scope().image(source.definition.image);
     const auto token = image.body(source.definition.token).local_signature;
-    functions.clear();
+    if (functions) {
+        functions->clear();
+    }
     if (!token) {
         return {};
     }
@@ -894,11 +956,18 @@ std::vector<TypeId> InstantiationTable::close_locals(MethodId id, LocalUse use,
             reject(Error::Unsupported, "Expected an unmodified static managed function local", token);
         }
         const auto* parts = local.children.data();
-        pending.emplace(static_cast<Id>(result.size()),
-                        state_->indirect(context, token, parts[0], parts + 1, local.children.size() - 1));
-        result.push_back(0);
+        if (functions) {
+            pending.emplace(static_cast<Id>(result.size()),
+                            state_->indirect(context, token, parts[0], parts + 1, local.children.size() - 1));
+            result.push_back(0);
+        } else {
+            result.push_back(state_->function_pointer_type(context, token, parts[0], parts + 1,
+                                                           local.children.size() - 1));
+        }
     }
-    functions.swap(pending);
+    if (functions) {
+        functions->swap(pending);
+    }
     return result;
 }
 
@@ -987,7 +1056,7 @@ bool InstantiationTable::is_value_type(TypeId id) const {
 
 TypeId InstantiationTable::this_type(TypeId owner) {
     const auto element = type(owner).element;
-    if (element == 0x01 || element == 0x0f || element == 0x10) {
+    if (element == 0x01 || element == 0x0f || element == 0x10 || element == 0x1b) {
         throw Failure{Error::BadImage, "Invalid method receiver"};
     }
     return is_value_type(owner) ? byref(owner) : owner;

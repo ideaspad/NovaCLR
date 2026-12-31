@@ -16,7 +16,7 @@ def table(file, header, rows):
         writer.writerows(rows)
 
 
-def entry(group, trace):
+def entry(group, trace, fx=clients.FX):
     """A metadata reference, a service or a projected constant alone earns no body credit."""
     token = group["wrapper"]["token"]
     require(trace and trace[0]["token"] == token and trace[0]["image"] == 0 and trace[0]["entry"],
@@ -35,7 +35,7 @@ def entry(group, trace):
                 or call["target_token"] != site["token"] or call["op"] != "managed"):
             continue
         index = call["target_image"]
-        if not 1 <= index <= len(clients.FX) or clients.FX[index - 1] != site["assembly"] + ".dll":
+        if not 1 <= index <= len(fx) or fx[index - 1] != site["assembly"] + ".dll":
             continue
         if (body["entry"] == 1 and body["pc"] == body["il"] == 0
                 and body["closed"] == call["target_closed"] and body["id"] == call["symbol"]
@@ -57,7 +57,7 @@ def observation(folder, run, call, trace, identity, images):
                 raw=key)
 
 
-def compare(group, x, reference, row):
+def compare(group, x, reference, row, fx=clients.FX):
     name, arg, expected = reference.split("\t")
     require((name, int(arg)) == (group["method"], x) == (row["method"], row["argument"]), "row drift")
     require(row["parity"], f"observer diverged for {name}({arg})")
@@ -68,7 +68,7 @@ def compare(group, x, reference, row):
     else:
         require(row["failure"] is None and type(row["result"]) is int, "missing result")
         status = "MATCH" if row["result"] == int(expected) else "DIFFER"
-        hit = entry(group, row["trace"])
+        hit = entry(group, row["trace"], fx)
     run = dict(case_id=group["member"]["case_id"], method=name, part=group["part"], argument=x,
                reference=int(expected), result=row["result"], status=status, code=row["status"],
                failure=row["failure"], direct_il=bool(hit))
@@ -85,21 +85,23 @@ def classification(runs):
 
 
 def report(out, groups, results, keys, summary, gaps, pins):
-    files = json.loads((out / "clients/inputs.json").read_text(encoding="utf-8"))["sha256"]
+    client_inputs = json.loads((out / "clients/inputs.json").read_text(encoding="utf-8"))
+    files = client_inputs["sha256"]
+    fx = tuple(client_inputs.get("framework", clients.FX))
     work = out / "oracle"
     for name in ("expected.tsv", "requests.tsv", "calls.jsonl", "Surface.dll"):
         require(pins[name] == digest(work / name), "reference drift")
     require(all(files[name] == pins[name] for name in ("requests.tsv", "Surface.dll")), "input mismatch")
     identity = dict(application=files["Surface.dll"], corpus=summary["implementation_sha256"],
                     header=files["header"], library=files["library"], runner="NovaCLR", target="win-x64")
-    images = [identity["application"]] + [files[name] for name in clients.FX]
+    images = [identity["application"]] + [files[name] for name in fx]
     folder = out / "Surface"
     (folder / "blobs").mkdir(parents=True)
     reference = (work / "expected.tsv").read_text(encoding="utf-8").splitlines()
     planned = ((g, x) for g in groups for x in g["values"])
     events, runs, members, rejects = [], [], defaultdict(list), defaultdict(list)
     for (group, x), expected, row in zip(planned, reference, results, strict=True):
-        run, hit = compare(group, x, expected, row)
+        run, hit = compare(group, x, expected, row, fx)
         run["row"] = len(runs)
         runs.append(run)
         members[run["case_id"]].append(run)

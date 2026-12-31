@@ -78,7 +78,38 @@ enum class Service : std::uint32_t {
     BitCastIdentityView, BitCastIdentity, BoxValue, ProbabilisticCharSearch,
     ReadonlyByteWiden,
     BoxedPrimitiveData, BoxedPrimitiveView, ArrayElementReinterpret, ArrayPrimitiveAssignmentQuery,
-    ArrayGetValueQuery, BoxArrayElement
+    ArrayGetValueQuery, BoxArrayElement, TypeIsPrimitive,
+    RuntimeTypeHasInstantiation, RuntimeTypeIsGenericTypeDefinition,
+    RuntimeTypeFullNameRoundtripCompatible,
+    RuntimeTypeRootView, RuntimeTypeIsFunctionPointer,
+    RuntimeTypeNamespaceSkipNested, RuntimeTypeMetadataToken,
+    RuntimeTypeNamespace, RuntimeTypeNamespaceString,
+    RuntimeTypeHandleChecked,
+    // Authenticated exclusively by prepare::StackStructView / valid_stack_struct_view_site.
+    StructFieldTailView,
+    IdentityByRef,
+    // Authenticated exclusively by prepare::RuntimeTypeView / valid_runtime_type_site (W12-2).
+    RuntimeTypeAttributes,
+    RuntimeTypeIsValueType,
+    RuntimeTypeIsGenericVariable,
+    RuntimeTypeCanCastTo,
+    RuntimeTypeRefBorrow,
+    RuntimeTypeIsEquivalentTo,
+    RuntimeTypeIsConstructedGenericType,
+    RuntimeTypeIsByRefLike,
+    RuntimeTypeParentTypeId,
+    RuntimeTypeFromParentId,
+    RuntimeTypeIsUnmanagedFunctionPointer,
+    RuntimeTypeHandleToType,
+    RuntimeTypeContainsGenericVariables,
+    RuntimeTypeElementTypeId,
+    RuntimeTypeFromElementId,
+    // W12-3: Unsafe::Subtract<T>(ref T, int/nint/nuint) & Unsafe::IsAddress{Less,Greater}Than<T>.
+    SubtractByRefInt32,
+    SubtractByRefNativeInt,
+    SubtractByRefNativeUInt,
+    AddressLessThan,
+    AddressGreaterThan
 };
 
 bool matches_bitwise_query(const types::BindingScope& scope, types::Definition method);

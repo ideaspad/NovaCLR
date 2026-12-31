@@ -38,6 +38,18 @@ def check(value, reason):
         raise ValueError(reason)
 
 
+def resolve_inventory(stage, override=None):
+    check(re.fullmatch(r"R[1-9][0-9]*", stage), "invalid stage")
+    pinned = INVENTORIES.get(stage)
+    if override:
+        listing = override.lower()
+        if pinned is not None:
+            check(listing == pinned, f"unreviewed member list for {stage}")
+        return listing
+    check(pinned, f"unreviewed member list for {stage}")
+    return pinned
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -51,7 +63,7 @@ def checksums(files, prefix=""):
                    if p != "SHA256SUMS.txt" and p.startswith(prefix)).encode()
 
 
-def package(data, stage, pin, paths, root):
+def package(data, stage, pin, paths, root, match_root_notices=True):
     check(sha(data) == pin.lower(), "wrong ZIP digest")
     with ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
@@ -70,7 +82,10 @@ def package(data, stage, pin, paths, root):
     check(files["SHA256SUMS.txt"] == checksums(files), "payload manifest mismatch")
     check(files[f"{stage}-SHA256SUMS.txt"] == checksums(files, "sources/"), "source manifest mismatch")
     for p in ("LICENSE", "THIRD_PARTY_NOTICES.txt"):
-        check(files[p] == files["sources/" + p] == (root / p).read_bytes(), "wrong notice " + p)
+        if match_root_notices:
+            check(files[p] == files["sources/" + p] == (root / p).read_bytes(), "wrong notice " + p)
+        else:
+            check(files[p] == files["sources/" + p] and files[p], "wrong notice " + p)
     for cfg in ("Debug", "Release"):
         check(files[cfg + "/include/novaclr/api.h"] == files["sources/include/novaclr/api.h"], "wrong header")
         check(files[cfg + "/lib/novaclr.lib"].startswith(b"!<arch>\n"), "missing archive")
@@ -188,23 +203,56 @@ def rollback(args, data, older):
                   driver=sha(args.rollback_tool.read_bytes())))
 
 
+def verify_performance(source, files, root):
+    report_path = source / "matrix.json" if source.is_dir() else source
+    check(report_path.is_file(), "missing performance matrix.json")
+    raw = report_path.read_bytes()
+    cost_dir = str(root / "tests/kernel/cost")
+    if cost_dir not in sys.path:
+        sys.path.insert(0, cost_dir)
+    import matrix
+    data = json.loads(raw)
+    summary = matrix.verify(data)
+    artifacts = data["artifacts"]
+    check(artifacts["win_x64_novaclr_lib"]["sha256"] == sha(files["Release/lib/novaclr.lib"]),
+          "performance report library mismatch")
+    check(artifacts["api_h"]["sha256"] == sha(files["Release/include/novaclr/api.h"]),
+          "performance report header mismatch")
+    if "Release/bin/ncr_aot.exe" in files:
+        check(artifacts["win_x64_ncr_aot_exe"]["sha256"] == sha(files["Release/bin/ncr_aot.exe"]),
+              "performance report aot tool mismatch")
+    return {
+        "schema": data["schema"],
+        "suite": data["suite"],
+        "report_sha256": sha(raw),
+        "budgets_approved": False,
+        "host": data["host"],
+        "revision": data["revision"],
+        "artifacts": artifacts,
+        "summary": summary,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("root", "zip", "out", "symbols", "prior", "inventory", "rollback-tool", "cases", "framework"):
+    for name in ("root", "zip", "out", "symbols", "prior", "inventory", "rollback-tool",
+                 "cases", "framework", "performance"):
         parser.add_argument("--" + name, type=lambda p: Path(p).resolve(), required=name in ("root", "zip", "out"))
     parser.add_argument("--stage", required=True)
     parser.add_argument("--sha256", required=True, type=str.lower)
-    parser.add_argument("--members-sha256")
+    parser.add_argument("--members-sha256", type=str.lower)
     parser.add_argument("--prior-sha256", type=str.lower)
     parser.add_argument("--prior-stage", default="R3")
+    parser.add_argument("--prior-members-sha256", type=str.lower)
     args = parser.parse_args()
     if bool(args.prior) != bool(args.prior_sha256):
         parser.error("supply --prior and --prior-sha256 together")
+    if args.prior_members_sha256 and not args.prior:
+        parser.error("--prior-members-sha256 requires --prior and --prior-sha256")
     if args.rollback_tool and not (args.prior and args.cases and args.framework):
         parser.error("--rollback-tool requires --prior, --cases and --framework")
-    check(re.fullmatch(r"R[1-9][0-9]*", args.stage), "invalid stage")
+    listing = resolve_inventory(args.stage, args.members_sha256)
     data = args.zip.read_bytes()
-    listing = args.members_sha256 or INVENTORIES.get(args.stage)
     files = package(data, args.stage, args.sha256, listing, args.root)
     args.out.mkdir()
     checks = dict.fromkeys(STATES, "MISSING")
@@ -233,8 +281,13 @@ def main():
                                                corpus=summary["implementation_sha256"]))
         checks["049.members"] = "PARTIAL"
     if args.prior:
+        check(re.fullmatch(r"R[1-9][0-9]*", args.prior_stage), "invalid prior stage")
+        old, new = int(args.prior_stage[1:]), int(args.stage[1:])
+        check(3 <= old < new, "expected prior R3+ SDK older than stage")
+        prior_listing = resolve_inventory(args.prior_stage, args.prior_members_sha256)
         older = args.prior.read_bytes()
-        previous = package(older, args.prior_stage, args.prior_sha256, INVENTORIES[args.prior_stage], args.root)
+        previous = package(older, args.prior_stage, args.prior_sha256, prior_listing, args.root,
+                           match_root_notices=False)
         check(args.prior_sha256 != args.sha256, "identical prior")
         # Damage controls run on copies in memory, before any package is linked.
         damaged = data[:-1] + bytes([data[-1] ^ 1])
@@ -243,10 +296,14 @@ def main():
         mixed["Release/lib/novaclr.lib"] = previous["Release/lib/novaclr.lib"]
         check(checksums(mixed) != files["SHA256SUMS.txt"], "mixed library not distinguished")
         save(args.out / "prior.json", dict(stage=args.prior_stage, digest=args.prior_sha256,
+                                           members_sha256=prior_listing,
                                            changed_digest=sha(damaged), mixed_digest=sha(checksums(mixed))))
         if args.rollback_tool:
             rollback(args, data, older)
         checks["053.rollback"] = "PARTIAL"
+    if args.performance:
+        save(args.out / "performance.json", verify_performance(args.performance, files, args.root))
+        checks["053.performance"] = "PARTIAL"
     evidence = {p.name: sha(p.read_bytes()) for p in args.out.iterdir() if p.is_file()}
     result = dict(schema=1, stage=args.stage, zip_sha256=args.sha256, target="win-x64", checks=checks,
                   blockers=[k + " " + v for k, v in STATES.items()], evidence=evidence, release=False,
