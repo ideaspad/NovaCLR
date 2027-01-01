@@ -41,6 +41,27 @@ def controls(group, row, reference, fx=clients.FX):
 def replay(folder):
     work, clients_dir = folder / "oracle", folder / "clients"
     config = read(clients_dir / "inputs.json")
+    profile = config.get("profile", "default")
+    require(profile in clients.PROFILES, "unsupported profile")
+    if profile == "default":
+        require("profile" not in config and "profile" not in read(clients_dir / "summary.json")
+                and "profile" not in read(folder / "summary.json"), "unexpected default profile tag")
+    else:
+        require(read(clients_dir / "summary.json").get("profile") == profile
+                and read(folder / "summary.json").get("profile") == profile, "profile metadata drift")
+    for name in ("host", "trace"):
+        proc = read(clients_dir / f"compile-{name}.process.json")
+        cmd = proc.get("command", [])
+        require(proc.get("exit") == 0 and isinstance(cmd, list), f"invalid {name} build record")
+        require(("/DNOVA_PROFILE_R9_C2" in cmd) == (profile == "r9-c2"),
+                f"{name} build flags mismatch profile")
+    source_dir = Path(config["source"])
+    install_dir = Path(config["install"])
+    host_includes = json.loads((clients_dir / "host.includes.json").read_text(encoding="utf-8-sig"))
+    host_paths = list(map(Path, host_includes["Data"]["Includes"]))
+    require((install_dir / "include/novaclr/api.h") in host_paths, "unexpected public header")
+    require(not any(p.is_relative_to(source_dir / "src") for p in host_paths),
+            "C11 consumer used private headers")
     fx = tuple(config.get("framework", clients.FX))
     pins = read(work / "pins.json")
     for name in ("Surface.dll", "requests.tsv", "calls.jsonl", "expected.tsv"):
@@ -95,6 +116,8 @@ def main():
     if args.other:
         for name in ("oracle/Surface.dll", "oracle/signatures.json", "oracle/expected.tsv"):
             require(digest(args.run / name) == digest(args.other / name), "different corpus")
+        require(read(args.run / "clients/inputs.json").get("profile", "default") ==
+                read(args.other / "clients/inputs.json").get("profile", "default"), "different profile")
         require(result == replay(args.other), "per-request result, provenance or failure mismatch")
         print("Equal observations including failure snapshots")
 

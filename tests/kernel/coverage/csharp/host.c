@@ -74,9 +74,109 @@ static int record(const char *operation, NCR_Status status, int32_t result,
     return info.disposition == NCR_DISPOSITION_CONTINUE;
 }
 
+#if defined(NOVA_PROFILE_R9_C2)
+#if !defined(FRAMEWORK)
+#error "NOVA_PROFILE_R9_C2 requires FRAMEWORK"
+#endif
+
+static const NCR_ApiR9 *api_r9;
+static uint64_t r9_next_handle;
+
+static NCR_Status NCR_CALL r9_trace_register(void *user, uint32_t provider_kind,
+                                             const uint8_t *guid, const uint8_t *name,
+                                             uint32_t name_size, const NCR_TracingHostGate *gate,
+                                             uint64_t registration_id, uint64_t *native_handle) {
+    (void)provider_kind; (void)guid; (void)name; (void)name_size; (void)gate; (void)registration_id;
+    uint64_t *counter = (uint64_t *)user;
+    *native_handle = ++(*counter);
+    return NCR_OK;
+}
+
+static NCR_Status NCR_CALL r9_trace_set_metadata(void *user, uint64_t native_handle,
+                                                 uint32_t info_class, const uint8_t *data,
+                                                 uint32_t data_size) {
+    (void)user; (void)native_handle; (void)info_class; (void)data; (void)data_size;
+    return NCR_OK;
+}
+
+static void NCR_CALL r9_trace_revoke(void *user, uint64_t native_handle, uint32_t release_reason) {
+    (void)user; (void)native_handle; (void)release_reason;
+}
+
+static NCR_Status NCR_CALL r9_trace_poll_quiescent(void *user, uint64_t native_handle,
+                                                   uint32_t *quiescent) {
+    (void)user; (void)native_handle;
+    *quiescent = 1;
+    return NCR_OK;
+}
+
+static NCR_Status NCR_CALL r9_trace_release(void *user, uint64_t native_handle,
+                                            uint32_t release_reason, uint32_t *outcome) {
+    (void)user; (void)native_handle; (void)release_reason;
+    *outcome = NCR_TRACE_OUTCOME_COMPLETED;
+    return NCR_OK;
+}
+
+static NCR_Status NCR_CALL r9_trace_write_event(void *user, uint64_t native_handle,
+                                                const NCR_TraceEvent *event, const uint8_t *payload,
+                                                uint32_t payload_size) {
+    (void)user; (void)native_handle; (void)event; (void)payload; (void)payload_size;
+    return NCR_OK;
+}
+
+static NCR_Status r9_seal_c2(NCR_Handle context) {
+    NCR_Profile profile = {0};
+    profile.version = NCR_PROFILE_VERSION;
+    profile.size = (uint32_t)sizeof(profile);
+    profile.capabilities = NCR_CAP_RUNTIME_LIFETIME | NCR_CAP_PLATFORM_EVENT_TRACING;
+    profile.max_tickets_per_wait = 64;
+    profile.max_worker_steps = 1000000;
+    profile.max_resources = 64;
+
+    NCR_TracingProvider tracing = {0};
+    tracing.version = NCR_TRACING_PROVIDER_VERSION;
+    tracing.size = (uint32_t)sizeof(tracing);
+    tracing.quiescence_mode = NCR_TRACE_QUIESCENCE_LOCAL;
+    tracing.max_transfer_bytes = 65536;
+    tracing.provider_mask = NCR_TRACE_PROVIDER_ETW | NCR_TRACE_PROVIDER_EVENTPIPE;
+    tracing.user = &r9_next_handle;
+    tracing.register_source = r9_trace_register;
+    tracing.set_metadata = r9_trace_set_metadata;
+    tracing.revoke_source = r9_trace_revoke;
+    tracing.poll_quiescent = r9_trace_poll_quiescent;
+    tracing.release_source = r9_trace_release;
+    tracing.write_event = r9_trace_write_event;
+    return api_r9->seal_profile(context, &profile, &tracing);
+}
+
+static void r9_close_context(NCR_Handle context, int faulted) {
+    const NCR_ApiR7 *r7 = &api_r9->base.base;
+    REQUIRE(r7->request_close(context) == NCR_OK);
+    int closed = 0;
+    for (int i = 0; i < 1024; ++i) {
+        NCR_AsyncProgress progress = {0};
+        NCR_CloseReport report = {0};
+        uint32_t needed = 0;
+        REQUIRE(r7->advance(context, &progress, &report, (uint32_t)sizeof(report), &needed) == NCR_OK);
+        if (progress.event == NCR_EVENT_CLOSED) {
+            REQUIRE(needed == (uint32_t)sizeof(report) && report.context == context &&
+                    report.reserved[0] == 0 && report.reserved[1] == 0);
+            if (!faulted) REQUIRE(report.status == NCR_OK);
+            closed = 1;
+            break;
+        }
+        REQUIRE(progress.event == NCR_EVENT_PENDING || progress.event == NCR_EVENT_RELEASED);
+    }
+    REQUIRE(closed);
+}
+#endif
+
 int main(int argc, char **argv) {
     const NCR_Api *base = NULL;
-#if defined(FRAMEWORK)
+#if defined(NOVA_PROFILE_R9_C2)
+    REQUIRE(argc > 2 && ncr_query(NCR_API_MAJOR, sizeof(NCR_ApiR9), &base) == NCR_OK);
+    api_r9 = (const NCR_ApiR9 *)base;
+#elif defined(FRAMEWORK)
     REQUIRE(argc > 2 && ncr_query(NCR_API_MAJOR, sizeof(NCR_ApiR3), &base) == NCR_OK);
 #else
     REQUIRE(argc == 2 && ncr_query(NCR_API_MAJOR, sizeof(NCR_ApiR1), &base) == NCR_OK);
@@ -84,6 +184,7 @@ int main(int argc, char **argv) {
     api = (const NCR_ApiR1 *)base;
     NCR_Handle context = 0, loaded[256] = {0};
     REQUIRE(argc <= 256);
+    int sealed_profile = 0;
     char line[512], owner[128], method[128], input[32];
     while (fgets(line, sizeof(line), stdin)) {
         REQUIRE(sscanf_s(line, "%127s %127s %31s", owner, (unsigned)sizeof(owner),
@@ -104,7 +205,12 @@ int main(int argc, char **argv) {
             }
             if (status == NCR_OK) {
                 operation = "seal";
+#if defined(NOVA_PROFILE_R9_C2)
+                status = r9_seal_c2(context);
+                if (status == NCR_OK) sealed_profile = 1;
+#else
                 status = api->seal(context);
+#endif
             }
         }
         int ready = status == NCR_OK;
@@ -129,11 +235,24 @@ int main(int argc, char **argv) {
         int reusable = record(operation, status, result, argc, argv, loaded);
         REQUIRE(fflush(stdout) == 0);
         if (context && (!ready || !reusable)) {
+#if defined(NOVA_PROFILE_R9_C2)
+            if (sealed_profile) r9_close_context(context, 1);
+            else REQUIRE(base->close(context) == NCR_OK);
+#else
             REQUIRE(base->close(context) == NCR_OK);
+#endif
             context = 0;
+            sealed_profile = 0;
         }
     }
     REQUIRE(feof(stdin) && !ferror(stdin));
-    if (context) REQUIRE(base->close(context) == NCR_OK);
+    if (context) {
+#if defined(NOVA_PROFILE_R9_C2)
+        if (sealed_profile) r9_close_context(context, 0);
+        else REQUIRE(base->close(context) == NCR_OK);
+#else
+        REQUIRE(base->close(context) == NCR_OK);
+#endif
+    }
     return 0;
 }

@@ -164,6 +164,13 @@ public:
     bool should_collect(const HeapType& type, std::uint32_t length = 0) const;
     // A wrapper may require a second fixed-size object before any next poll.
     bool should_collect(const HeapType& first, std::uint32_t length, const HeapType& second) const;
+    struct AllocationRequest {
+        const HeapType* type = nullptr;
+        std::uint32_t length = 0;
+    };
+    // Back-to-back wrapper allocations without an intervening poll check
+    // combined object-count and byte headroom before allocating.
+    bool should_collect_batch(const AllocationRequest* requests, std::size_t count) const;
 
     // Only for a currently rooted, verified managed slot. Never reconstruct
     // rights from a scalar, an interior address, or an old copy of an address.
@@ -219,6 +226,7 @@ public:
     }
 
     std::uint64_t live_bytes() const noexcept { return live_bytes_; }
+    std::uint64_t budget_bytes() const noexcept { return heap_budget_bytes_; }
     std::uint32_t live_objects() const noexcept { return static_cast<std::uint32_t>(blocks_.size()); }
 
 private:

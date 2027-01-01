@@ -181,8 +181,10 @@ class PackageTests(unittest.TestCase):
         self.require_sources("docs/adr/0032-finalization.md",
                              "docs/adr/0033-simd-software.md",
                              "docs/adr/0034-r9-resources.md",
+                             "docs/adr/0035-r9-platform-sync.md",
                              "docs/contracts/ABI.md",
                              "docs/contracts/error-codes.md",
+                             "docs/design/037-r9-platform-sync.md",
                              "tests/kernel/compat/r8_consumer.c", "tests/kernel/compat/r9_consumer.c",
                              "tests/kernel/profile/consumer.c",
                              "tests/kernel/runtime/CwtLifetimeCases.cs",
@@ -206,7 +208,7 @@ class PackageTests(unittest.TestCase):
                              "tests/kernel/release/wasm_consumer.c",
                              "tests/kernel/release/wasm_consumer.js",
                              *pack.WAVE14_COMPAT_SOURCES)
-        for fragment in (b"NCR_ApiR9::seal_profile", b"ADR-0033", b"ADR-0034",
+        for fragment in (b"NCR_ApiR9::seal_profile", b"ADR-0033", b"ADR-0034", b"ADR-0035",
                          b"profile/consumer.c",
                          b"verify_profile_wasm.py", b"verify_values_wasm.py",
                          b"verify_wasm_ctests.py", b"verify_wasm_simd.py",
@@ -630,8 +632,10 @@ class R9StageUnitTests(unittest.TestCase):
             "docs/adr/0032-finalization.md",
             "docs/adr/0033-simd-software.md",
             "docs/adr/0034-r9-resources.md",
+            "docs/adr/0035-r9-platform-sync.md",
             "docs/contracts/ABI.md",
             "docs/contracts/error-codes.md",
+            "docs/design/037-r9-platform-sync.md",
             "tests/kernel/compat/r8_consumer.c",
             "tests/kernel/compat/r9_consumer.c",
             "tests/kernel/profile/consumer.c",
@@ -665,7 +669,9 @@ class R9StageUnitTests(unittest.TestCase):
                          "tests/kernel/surface/ must stay repo-only")
         for path in r9:
             self.assertTrue((pack.ROOT / path).is_file(), f"Missing R9 source on disk: {path}")
-        for path in ("tests/kernel/targets/verify_wasm_simd.py",
+        for path in ("docs/adr/0035-r9-platform-sync.md",
+                     "docs/design/037-r9-platform-sync.md",
+                     "tests/kernel/targets/verify_wasm_simd.py",
                      "tests/kernel/targets/wasm_simd_test.cpp"):
             self.assertEqual(product.disposition("sources/" + path), "LOCAL_FIXTURE", path)
         for path in pack.WAVE14_COMPAT_SOURCES:
@@ -683,6 +689,7 @@ class R9StageUnitTests(unittest.TestCase):
         self.assertIn(b"NCR_ApiR9::seal_profile", verified["README.md"])
         self.assertIn(b"ADR-0033", verified["README.md"])
         self.assertIn(b"ADR-0034", verified["README.md"])
+        self.assertIn(b"ADR-0035", verified["README.md"])
         self.assertIn(b"cost/matrix.py", verified["README.md"])
         self.assertIn(b"verify_wasm_simd.py", verified["README.md"])
         self.assertIn(b"wasm_consumer.c", verified["README.md"])
@@ -691,6 +698,7 @@ class R9StageUnitTests(unittest.TestCase):
         self.assertNotIn(b"NCR_ApiR9::seal_profile", pack.instructions("R8", True))
         self.assertNotIn(b"ADR-0033", pack.instructions("R8", True))
         self.assertNotIn(b"ADR-0034", pack.instructions("R8", True))
+        self.assertNotIn(b"ADR-0035", pack.instructions("R8", True))
 
         # Cross-stage rejection: R9 archive must fail R8 verify and vice versa.
         with self.assertRaisesRegex(ValueError, "ZIP inventory"):
@@ -699,9 +707,11 @@ class R9StageUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ZIP inventory"):
             pack.verify(r8_raw, "R9", pack.digest(r8_raw))
 
-        # Dropping any Wave 8/10/11/13/14 standalone fixture or R9 ADR must fail R9 validation.
+        # Dropping any Wave 8/10/11/13/14/15 standalone fixture or R9 ADR/DESIGN must fail R9 validation.
         for path in ("docs/adr/0033-simd-software.md",
                      "docs/adr/0034-r9-resources.md",
+                     "docs/adr/0035-r9-platform-sync.md",
+                     "docs/design/037-r9-platform-sync.md",
                      "tests/kernel/profile/consumer.c", "tests/kernel/compat/r9_consumer.c",
                      "tests/kernel/targets/verify_profile_wasm.py",
                      "tests/kernel/targets/values_unsupported.c",

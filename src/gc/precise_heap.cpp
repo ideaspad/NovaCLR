@@ -329,6 +329,32 @@ bool PreciseHeap::should_collect(const HeapType& first, std::uint32_t length, co
     return pressure(first, length, &second);
 }
 
+bool PreciseHeap::should_collect_batch(const AllocationRequest* requests, std::size_t count) const {
+    if (tracing_ || blocks_.empty() || !requests || !count) {
+        return false;
+    }
+    if (count > object_limit_) {
+        return false;
+    }
+    std::uint64_t total_bytes = 0;
+    try {
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!requests[i].type) {
+                return false;
+            }
+            const auto bytes = allocation_bytes(payload_size(*requests[i].type, requests[i].length));
+            if (bytes > UINT32_MAX || bytes > heap_budget_bytes_ - total_bytes) {
+                return false;
+            }
+            total_bytes += bytes;
+        }
+    } catch (const Failure&) {
+        return false;
+    }
+    return should_collect() || total_bytes > heap_budget_bytes_ - live_bytes_ ||
+           count > object_limit_ - live_objects();
+}
+
 bool PreciseHeap::pressure(const HeapType& type, std::uint32_t length, const HeapType* second,
                            std::uint32_t method) const {
     if (tracing_ || blocks_.empty()) {

@@ -4,6 +4,7 @@
 
 #include "bcl/net10/configuration_facts.h"
 #include "bcl/net10/core_bootstrap.h"
+#include "bcl/net10/platform_sync_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "il/decode.h"
 #include "il/facts.h"
@@ -811,9 +812,9 @@ std::optional<Fact> caller_byref_argument(InstantiationTable& table, MethodId ca
 class NormalFields {
 public:
     NormalFields(InstantiationTable& table, Id allocation, Id type, Snapshot initial, Id& work,
-                 Id pointer_bytes = 8u)
+                 Id pointer_bytes = 8u, bool allow_platform_sync = false)
         : table_(table), allocation_(allocation), type_(type), initial_(std::move(initial)),
-          work_(work), pointer_bytes_(pointer_bytes) {}
+          work_(work), pointer_bytes_(pointer_bytes), allow_platform_sync_(allow_platform_sync) {}
 
     void analyze(MethodId id, ObjectSequence& summary, Id handoff) {
         sequence_ = &summary;
@@ -899,6 +900,7 @@ private:
     Id handoff_ = UINT32_MAX;
     Id& work_;
     Id pointer_bytes_ = 8u;
+    bool allow_platform_sync_ = false;
     ObjectSequence* sequence_ = nullptr;
     bool immutable_ = false;
     std::uint8_t receiver_element_ = 0;
@@ -1145,6 +1147,14 @@ private:
             // argument address can escape this evaluation. Passing on an
             // incoming byref never tells us the contents of its pointee.
             if (!returns) return;
+            if (allow_platform_sync_ && (target.flags & 0x10u) && args.size() == 1u &&
+                target.arguments.empty() &&
+                bcl::net10::is_empty_environment_variable_method(table_.scope(), target.definition)) {
+                Cell out{};
+                out.number = Fact{FactKind::Null};
+                frame.stack.push_back(out);
+                return;
+            }
             const auto core = table_.scope().core_library();
             if (core && (target.flags & 0x10) && args.empty() && target.arguments.empty() &&
                 target.definition.image == *core &&
@@ -1699,7 +1709,13 @@ Fact FieldFacts::normal_result(MethodId id, const Fact* arguments, Id count) {
                 return simd;
             }
         }
-        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_);
+        if (allow_platform_sync_ && count == 1 &&
+            bcl::net10::is_empty_environment_variable_method(table_.scope(),
+                                                             table_.method(id).definition)) {
+            return Fact{FactKind::Null};
+        }
+        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_,
+                              allow_platform_sync_);
         return analysis.normal(id, arguments, count);
     } catch (const Unproven&) {
         return {};
@@ -1754,7 +1770,8 @@ Fact FieldFacts::fold_call(MethodId caller, const std::vector<Fact>& caller_inpu
                                                          receiver_type, target.parameters.size(),
                                                          result_work_);
         if (!receiver_fact) return {};
-        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_);
+        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_,
+                              allow_platform_sync_);
         return analysis.normal_value_instance(target_id, receiver_type, *receiver_fact,
                                               arguments + 1, count - 1);
     } catch (const Unproven&) {

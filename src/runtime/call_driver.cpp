@@ -17,6 +17,7 @@
 #include "bcl/net10/managed_services.h"
 #include "bcl/net10/matrix_views.h"
 #include "bcl/net10/object_hash.h"
+#include "bcl/net10/platform_sync_services.h"
 #include "bcl/net10/resource_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "bcl/net10/simd_views.h"
@@ -978,7 +979,7 @@ bool verify_promoted_function_producer_body(const prepare::PlannedMethod& pm,
 
 void validate_edges(const CallProgram& program, const prepare::PlannedMethod& method,
                     const prepare::CallPlan& plan, bool allow_lifetime, bool allow_tracing,
-                    bool allow_resources,
+                    bool allow_resources, bool allow_platform_sync,
                     const std::map<Index, ir::ValueType>& promoted_producers) {
     const bool entry = method.id == program.entry().id;
     const bool can_replace = replaceable(method.checked);
@@ -1152,6 +1153,14 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                         }
                         if (is_lifetime_op(site.binding.service)) {
                             if (plan.host_entry || !valid_lifetime_site(site)) {
+                                throw Failure{Error::Unsupported, "unavailable managed service"};
+                            }
+                            continue;
+                        }
+                        if (bcl::net10::is_platform_sync_service_tag(site.binding.service)) {
+                            if (!allow_platform_sync || !plan.instances || !plan.lifetime_enabled ||
+                                !plan.platform_sync_enabled ||
+                                !bcl::net10::valid_platform_sync_service_site(*plan.instances, method.id, site)) {
                                 throw Failure{Error::Unsupported, "unavailable managed service"};
                             }
                             continue;
@@ -1684,6 +1693,8 @@ private:
     }
     void collect(Collection reason, gc::ObjectRef temporary = {});
     void before_allocation(Index type, Index length = 0);
+    void before_allocation_batch(const bcl::net10::PlatformSyncCallContext::AllocItem* items,
+                                 std::size_t count);
     void before_finalizable_allocation(Index type, Index method, bool allow_framework = false);
     void wait_for_finalizers();
     gc::ObjectRef runtime_type(Index represented);
@@ -1859,6 +1870,22 @@ void Invocation::before_allocation(Index type, Index length) {
     // If the allocation still cannot fit, propagate the original failure.
     auto& heap = services_->heap;
     if (!services_->collect_at_stops && heap.heap().should_collect(heap.descriptor(type), length)) {
+        collect(Collection::Pressure);
+    }
+}
+
+void Invocation::before_allocation_batch(const bcl::net10::PlatformSyncCallContext::AllocItem* items,
+                                         std::size_t count) {
+    auto& heap = services_->heap;
+    if (services_->collect_at_stops || !items || !count) {
+        return;
+    }
+    std::vector<gc::PreciseHeap::AllocationRequest> reqs;
+    reqs.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        reqs.push_back({&heap.descriptor(items[i].type), items[i].length});
+    }
+    if (heap.heap().should_collect_batch(reqs.data(), reqs.size())) {
         collect(Collection::Pressure);
     }
 }
@@ -2497,6 +2524,44 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                         status_.wrote_heap = true;
                     } else {
                         wait_for_finalizers();
+                    }
+                    break;
+                }
+                if (bcl::net10::is_platform_sync_service_tag(site.binding.service)) {
+                    if (!program_.needs_platform_sync() || !services_->finalizers) {
+                        throw Failure{Error::WrongState, "Missing opt-in R9 platform/sync runtime"};
+                    }
+                    bcl::net10::PlatformSyncCallContext call{
+                        site,
+                        values,
+                        heap,
+                        services_->layouts,
+                        program_.purpose() == CallProgram::Purpose::Finalizer ? 2u : 1u,
+                        [](void* ctx, types::TypeId type, std::uint32_t length) {
+                            static_cast<Invocation*>(ctx)->before_allocation(type, length);
+                        },
+                        this,
+                        [](void* ctx, const bcl::net10::PlatformSyncCallContext::AllocItem* items,
+                           std::size_t count) {
+                            static_cast<Invocation*>(ctx)->before_allocation_batch(items, count);
+                        },
+                        [](void* ctx, std::uint64_t steps) {
+                            auto& exec = static_cast<Invocation*>(ctx)->execution_;
+                            if (exec.remaining < steps) {
+                                exec.executed += exec.remaining;
+                                exec.remaining = 0;
+                                throw Failure{Error::LimitExceeded,
+                                              "Platform/sync operation exceeded step budget"};
+                            }
+                            exec.remaining -= steps;
+                            exec.executed += steps;
+                        },
+                        this};
+                    bcl::net10::execute_platform_sync_service(call);
+                    status_.wrote_heap |= call.wrote_heap;
+                    if (call.thrown_address) {
+                        raise({call.thrown_address, call.thrown_generation});
+                        return;
                     }
                     break;
                 }
@@ -4156,36 +4221,39 @@ bool CallProgram::allows_explicit_initializer(Index type) const noexcept {
 }
 
 CallProgram compile_calls(const prepare::CallPlan& plan, vm::StaticState& state) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, false, false, false);
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, false, false, false, false);
 }
 
 CallProgram compile_lifetime(const prepare::CallPlan& plan, vm::StaticState& state,
-                             bool allow_tracing, bool allow_resources) {
+                             bool allow_tracing, bool allow_resources, bool allow_platform_sync) {
     return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, true,
-                                allow_tracing, allow_resources);
+                                allow_tracing, allow_resources, allow_platform_sync);
 }
 
 CallProgram compile_constructor(const prepare::CallPlan& plan, vm::StaticState& state) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Constructor, true, false, false);
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Constructor, true, false, false, false);
 }
 
 CallProgram compile_finalizer(const prepare::CallPlan& plan, vm::StaticState& state,
-                              bool allow_tracing, bool allow_resources) {
+                              bool allow_tracing, bool allow_resources, bool allow_platform_sync) {
     return CallProgram::compile(plan, state, CallProgram::Purpose::Finalizer, true,
-                                allow_tracing, allow_resources);
+                                allow_tracing, allow_resources, allow_platform_sync);
 }
 
 CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState& state,
                                  Purpose purpose, bool allow_lifetime, bool allow_tracing,
-                                 bool allow_resources) {
-    if ((allow_tracing || allow_resources) && !allow_lifetime) {
-        throw Failure{Error::Unsupported, "Tracing or resource compilation requires lifetime compilation"};
+                                 bool allow_resources, bool allow_platform_sync) {
+    if ((allow_tracing || allow_resources || allow_platform_sync) && !allow_lifetime) {
+        throw Failure{Error::Unsupported, "Tracing, resource, or platform/sync compilation requires lifetime compilation"};
     }
     if (plan.tracing_enabled && (!allow_tracing || !allow_lifetime || !plan.lifetime_enabled)) {
         throw Failure{Error::Unsupported, "Tracing plan requires opt-in tracing compilation"};
     }
     if (plan.resources_enabled && (!allow_resources || !allow_lifetime || !plan.lifetime_enabled)) {
         throw Failure{Error::Unsupported, "Resource plan requires opt-in resource compilation"};
+    }
+    if (plan.platform_sync_enabled && (!allow_platform_sync || !allow_lifetime || !plan.lifetime_enabled)) {
+        throw Failure{Error::Unsupported, "Platform/sync plan requires opt-in platform/sync compilation"};
     }
     if (((plan.lifetime_enabled || plan.resource_key_experiment || plan.com_absent_experiment) &&
          !allow_lifetime) ||
@@ -4217,9 +4285,11 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
     CallProgram program(plan.entry, state);
     program.purpose_ = purpose;
     program.needs_finalizers_ = purpose != Purpose::Ordinary || plan.lifetime_enabled ||
-                                plan.tracing_enabled || plan.resources_enabled;
+                                plan.tracing_enabled || plan.resources_enabled ||
+                                plan.platform_sync_enabled;
     program.needs_tracing_ = plan.tracing_enabled;
     program.needs_resources_ = plan.resources_enabled;
+    program.needs_platform_sync_ = plan.platform_sync_enabled;
     program.instances_ = plan.instances;
     program.dispatch_ = plan.dispatch;
     std::set<Index> types;
@@ -4265,6 +4335,13 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
                     if (!allow_lifetime) {
                         throw Failure{Error::Unsupported, "unavailable managed service",
                                       unknown_offset, site.il_offset};
+                    }
+                    if (bcl::net10::is_platform_sync_service_tag(site.binding.service)) {
+                        if (!allow_platform_sync) {
+                            throw Failure{Error::Unsupported, "unavailable managed service",
+                                          unknown_offset, site.il_offset};
+                        }
+                        program.needs_platform_sync_ = true;
                     }
                     if (bcl::net10::is_resource_service_tag(site.binding.service)) {
                         if (!allow_resources) {
@@ -4432,9 +4509,13 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
             if (plan.instances) {
                 bcl::net10::validate_atomic_views(*plan.instances, method.id, method.checked);
                 bcl::net10::validate_delegate_views(*plan.instances, method.id, method.checked);
+                if (allow_platform_sync && plan.platform_sync_enabled) {
+                    bcl::net10::validate_platform_sync_wrapper(
+                        *plan.instances, method.id, method.checked);
+                }
             }
             validate_edges(program, method, plan, allow_lifetime, allow_tracing, allow_resources,
-                           promoted_producers);
+                           allow_platform_sync, promoted_producers);
         } catch (Failure& failure) {
             if (failure.image_index == unknown_offset) failure.image_index = method.definition.image;
             if (!failure.token) failure.token = method.definition.token;
@@ -4512,6 +4593,7 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     }
     if (program.has_compiled() &&
         (program.needs_finalizers() || program.needs_tracing() || program.needs_resources() ||
+         program.needs_platform_sync() ||
          (services && (services->finalizers || services->tracing ||
                        services->heap.has_lifetime_state())))) {
         throw Failure{Error::Unsupported,
@@ -4522,6 +4604,9 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     }
     if (program.needs_resources() && (!services || !services->finalizers)) {
         throw Failure{Error::WrongState, "Missing opt-in R9 resource runtime"};
+    }
+    if (program.needs_platform_sync() && (!services || !services->finalizers)) {
+        throw Failure{Error::WrongState, "Missing opt-in R9 platform/sync runtime"};
     }
     if (program.needs_tracing() && (!services || !services->finalizers || !services->tracing)) {
         throw Failure{Error::WrongState, "Missing opt-in platform tracing runtime"};
@@ -4536,6 +4621,7 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     if (limits.managed_stop &&
         (!services || !services->finalizers || !services->finalizers->supports_cooperative_stop()) &&
         (program.needs_finalizers() || program.needs_tracing() || program.needs_resources() ||
+         program.needs_platform_sync() ||
          (services && (services->finalizers || services->tracing ||
                        services->heap.has_lifetime_state())))) {
         throw Failure{Error::Unsupported,

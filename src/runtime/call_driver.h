@@ -9,6 +9,8 @@
 #include <memory>
 #include <vector>
 
+#define NOVACLR_HAS_PLATFORM_SYNC 1
+
 namespace novaclr::interp {
 struct Execution;
 }
@@ -174,6 +176,7 @@ public:
     bool needs_finalizers() const noexcept { return needs_finalizers_; }
     bool needs_tracing() const noexcept { return needs_tracing_; }
     bool needs_resources() const noexcept { return needs_resources_; }
+    bool needs_platform_sync() const noexcept { return needs_platform_sync_; }
     bool has_compiled() const noexcept { return has_compiled_; }
     std::uint32_t max_frame_slots() const noexcept { return max_frame_slots_; }
     bool matches(const types::InstantiationTable& table) const noexcept {
@@ -191,7 +194,7 @@ private:
 
     static CallProgram compile(const prepare::CallPlan& plan, vm::StaticState& state,
                                Purpose purpose, bool allow_lifetime, bool allow_tracing = false,
-                               bool allow_resources = false);
+                               bool allow_resources = false, bool allow_platform_sync = false);
 
     Purpose purpose_ = Purpose::Ordinary;
     std::uint32_t entry_;
@@ -203,6 +206,7 @@ private:
     bool needs_finalizers_ = false;
     bool needs_tracing_ = false;
     bool needs_resources_ = false;
+    bool needs_platform_sync_ = false;
     bool has_compiled_ = false;
     std::uint32_t host_result_ = 0;  // Zero preserves the scalar-only entry contract.
     prepare::DispatchPlan dispatch_;
@@ -210,9 +214,9 @@ private:
     std::vector<Field> fields_;
     std::vector<std::uint32_t> explicit_initializers_;
     friend CallProgram compile_calls(const prepare::CallPlan&, vm::StaticState&);
-    friend CallProgram compile_lifetime(const prepare::CallPlan&, vm::StaticState&, bool, bool);
+    friend CallProgram compile_lifetime(const prepare::CallPlan&, vm::StaticState&, bool, bool, bool);
     friend CallProgram compile_constructor(const prepare::CallPlan&, vm::StaticState&);
-    friend CallProgram compile_finalizer(const prepare::CallPlan&, vm::StaticState&, bool, bool);
+    friend CallProgram compile_finalizer(const prepare::CallPlan&, vm::StaticState&, bool, bool, bool);
     friend class MixedBuilder;
     friend std::uint64_t retained_bytes(const CallProgram&) noexcept;
 };
@@ -220,13 +224,15 @@ private:
 // Encode all checked methods before registering their static declarations.
 // Preparation never runs managed code or resets initialized storage.
 CallProgram compile_calls(const prepare::CallPlan& plan, vm::StaticState& state);
-// Opt-in compilation for R9 profiled lifetime/tracing/resource hosts and
-// internal tests. Default R0..R8 seal/seal_static paths never use these.
+// Opt-in compilation for R9 profiled lifetime/tracing/resource/platform-sync
+// hosts and internal tests. Default R0..R8 seal/seal_static paths never use these.
 CallProgram compile_lifetime(const prepare::CallPlan& plan, vm::StaticState& state,
-                             bool allow_tracing = false, bool allow_resources = false);
+                             bool allow_tracing = false, bool allow_resources = false,
+                             bool allow_platform_sync = false);
 CallProgram compile_constructor(const prepare::CallPlan& plan, vm::StaticState& state);
 CallProgram compile_finalizer(const prepare::CallPlan& plan, vm::StaticState& state,
-                              bool allow_tracing = false, bool allow_resources = false);
+                              bool allow_tracing = false, bool allow_resources = false,
+                              bool allow_platform_sync = false);
 std::uint64_t retained_bytes(const CallProgram& program) noexcept;
 
 // One fresh ledger per host invocation, shared by direct calls and initializers.

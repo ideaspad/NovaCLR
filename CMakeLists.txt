@@ -126,6 +126,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/math_services.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/matrix_views.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/pinned_move.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/platform_sync_services.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_access.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_reader.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_services.h"
@@ -288,6 +289,7 @@ add_library(novaclr STATIC
     src/bcl/net10/managed_services.cpp
     src/bcl/net10/matrix_views.cpp
     src/bcl/net10/pinned_move.cpp
+    src/bcl/net10/platform_sync_services.cpp
     src/bcl/net10/resource_access.cpp
     src/bcl/net10/resource_reader.cpp
     src/bcl/net10/resource_services.cpp
@@ -611,6 +613,7 @@ if(BUILD_TESTING)
         kernel_test(lifetime_services bcl/lifetime_services_test.cpp "${NOVACLR_CASES}" "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(tracing_services bcl/tracing_services_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(r9_manifest_resources bcl/r9_manifest_resources_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
+        kernel_test(wave15_r9_platform_sync bcl/wave15_r9_platform_sync_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(finalizer_oracle runtime/finalizer_oracle_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(finalizer_unified runtime/finalizer_unified_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(cwt_lifetime runtime/cwt_lifetime_test.cpp "${NOVACLR_FRAMEWORK_DIR}")

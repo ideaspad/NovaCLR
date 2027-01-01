@@ -301,7 +301,7 @@
 
 ## TEST-037 完整线程与同步
 
-[REQ-037](../product/PRD.md) · [DESIGN-013](../design/013-compatibility.md) · [TASK-037](../tasks/TASKS.md)
+[REQ-037](../product/PRD.md) · [DESIGN-013](../design/013-compatibility.md) · [DESIGN-037](../design/037-r9-platform-sync.md) · [TASK-037](../tasks/TASKS.md)
 
 将原子原语接入 byref，支持锁、等待句柄、线程池、计时器与上下文传递。竞争和取消有界，验证内存顺序、超时、退出和 GC 协作。
 
@@ -367,7 +367,7 @@
 
 ## TEST-048 诊断、进程和操作系统服务
 
-[REQ-048](../product/PRD.md) · [DESIGN-013](../design/013-compatibility.md) · [TASK-048](../tasks/TASKS.md)
+[REQ-048](../product/PRD.md) · [DESIGN-013](../design/013-compatibility.md) · [DESIGN-037](../design/037-r9-platform-sync.md) · [TASK-048](../tasks/TASKS.md)
 
 覆盖环境、进程、跟踪、活动、指标、事件、调试接口、注册表和平台专属程序集。在受控子进程核对退出、权限、事件订阅与句柄释放，逐目标列限制。
 

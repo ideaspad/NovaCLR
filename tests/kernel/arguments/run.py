@@ -10,7 +10,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "coverage/csharp"))
-from observe import FRAMEWORK, observe
+from observe import FRAMEWORK, PROFILES, observe
 from reference import FX, MODES, SDK, digest, require, write
 
 VARIANTS = ("original", "rewrite")
@@ -118,6 +118,8 @@ def main():
     parser.add_argument("--debug", type=Path, required=True)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--reuse", type=Path, help="Existing Microsoft reference directory")
+    parser.add_argument("--profile", choices=PROFILES, default="default",
+                        help="Host capability profile (default or r9-c2)")
     args = parser.parse_args()
     out = args.out.resolve()
     paths = {mode: getattr(args, mode.lower()).resolve() for mode in MODES}
@@ -136,12 +138,15 @@ def main():
         write(reference / "manifest.json", manifest)
     results = {}
     for mode in MODES:
-        results[mode] = observe(out / mode, reference, images, paths[mode], mode, True)
+        results[mode] = observe(out / mode, reference, images, paths[mode], mode, True, args.profile)
         print(mode, results[mode]["counts"], flush=True)
     parity = all(a == b for a, b in zip(*(transcript(out / mode) for mode in MODES), strict=True))
     ok = parity and all(r["counts"] == {"match": 320} for r in results.values())
-    write(out / "summary.json", dict(reference=digest(reference / "manifest.json"),
-                                     framework=FRAMEWORK, parity=parity, passed=ok, results=results))
+    summary = dict(reference=digest(reference / "manifest.json"),
+                   framework=FRAMEWORK, parity=parity, passed=ok, results=results)
+    if args.profile != "default":
+        summary["profile"] = args.profile
+    write(out / "summary.json", summary)
     return 0 if ok else 1
 
 

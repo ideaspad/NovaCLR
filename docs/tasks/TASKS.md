@@ -927,7 +927,7 @@ TASK-024 至 033 使用[优先组](../../tests/compat/priority/README.txt)、[�
 
 ## TASK-037 完整线程与同步
 
-[REQ-037](../product/PRD.md) · [BR-037](../domain/business-rules.md) · [DESIGN-013](../design/013-compatibility.md) · [TEST-037](../development/acceptance.md)
+[REQ-037](../product/PRD.md) · [BR-037](../domain/business-rules.md) · [DESIGN-013](../design/013-compatibility.md) · [DESIGN-037](../design/037-r9-platform-sync.md) · [TEST-037](../development/acceptance.md)
 
 - [ ] 将原子原语接入 byref，支持锁、等待句柄、线程池、计时器与上下文传递
 - [ ] 竞争和取消有界，验证内存顺序、超时、退出和 GC 协作
@@ -1312,7 +1312,7 @@ TASK-024 至 033 使用[优先组](../../tests/compat/priority/README.txt)、[�
 
 ## TASK-048 诊断、进程和操作系统服务
 
-[REQ-048](../product/PRD.md) · [BR-048](../domain/business-rules.md) · [DESIGN-013](../design/013-compatibility.md) · [TEST-048](../development/acceptance.md)
+[REQ-048](../product/PRD.md) · [BR-048](../domain/business-rules.md) · [DESIGN-013](../design/013-compatibility.md) · [DESIGN-037](../design/037-r9-platform-sync.md) · [TEST-048](../development/acceptance.md)
 
 - [ ] 覆盖环境、进程、跟踪、活动、指标、事件、调试接口、注册表和平台专属程序集
 - [ ] 在受控子进程核对退出、权限、事件订阅与句柄释放，逐目标列限制
@@ -1926,7 +1926,7 @@ foreach ($config in 'Debug','Release') {
 
 准备层和 BCL 维护者负责 [R5.1 至 R5.3](055-single-kernel.md)。只对已验的调用边界授予运行时服务。证明 Array.Fill、List 及接口枚举来自原版方法，另验非空扩容和引用复制。
 
-**当前同源基线 `final17b`（基于已推送提交 `1c7f066` `final16`，工作树尚未提交/推送）。** [双配置同源复验与隔离安装证据](../evidence/kernel-r5.md)已覆盖双配 135/135 CTest（**270/270**，较 `final16` 新增 4 项：`kernel.wave14_bitconv_math`、`kernel.wave14_atomic_address`、`kernel.wave14_runtime_type`、`kernel.wave14_borrow_prover`）、115 生产单元、113 个 Win-x64 / 111 个 Wasm32 归档对象（公开 C ABI 仅 `ncr_query`，零 `advapi32`/UCRT/FS/Env/Net 泄漏）、`readonly_signatures` 45/45（0 延迟拒绝）、`RefFields` 9/9 + `NullableBorrows` 40/40、TEST-050 1,042/1,436（`C# 1–13` 628/628 100%）与 `surface` 两批 `3,454/5,322 MATCH` / 三批含 `--core` **`4,879/8,170 MATCH`（较 `final16` `+112/112` Tier A1 全中） / `1,839` `behavior.MATCH` / `1,738` `direct_all_match`（`+41`） / `code=7 == 0`**。默认 R0..R8 宿主 R5 维持每配 94/116（两配置 188/232，44 条准备拒绝稳指 `060039E8 IL_0000`；R9 嵌入清单资源 12/12 零步拒检）；Win-x64 R9 `seal_profile(C1/C2)` 按已采纳 [ADR-0034](../adr/0034-r9-resources.md) 实测纯 C11 嵌入清单资源 `12/12`（含 `ParamName` `18/18` 与 R8×R9 强根撤销）与 `.NET 10.0.14` 逐位一致，且 `7/7` R9 C2 `SR` 入口全清 `0x060085E6 -> 0x060000DE`（`kernel32.dll!GetCurrentProcessorNumberEx` Cat B，0 `0x0600058A`/`SR.UsingResourceKeys()` 绕过）。后续结案待独立接手及政策/平台边界裁决，按 K09、K10、O5、B5、真实异常及效果逐项复核。
+**当前同源基线 `final18`（基于已推送提交 `4ff169e` `final17b`，工作树尚未提交/推送）。** [双配置同源复验与隔离安装证据](../evidence/kernel-r5.md)已覆盖双配 136/136 CTest（**272/272**，新增 `kernel.wave15_r9_platform_sync`）、**116** 生产单元、**114** 个 Win-x64 / **112** 个 Wasm32 归档对象（公开 C ABI 仅 `ncr_query`，零 `advapi32`/UCRT/FS/Env/Net 泄漏）、**3/3** Wave 15 独立对抗复审 `SOUND`（`18/18` 闭合）、`readonly_signatures` 45/45（0 延迟拒绝）、`RefFields` 9/9 + `NullableBorrows` 40/40。**双口径同源实测（D == R、0 `DIFFER`、0 回退）：**（a）**默认 R0..R8 严格零蔓延**：R5 `installed.py` 维持 188/232（44 条 `060039E8`）、`TEST-050` `1,042/1,436` + `84/84`、`surface` 两批 `3,454/5,322` / 三批 **`4,879/8,170 MATCH`** 与 `final17b` 逐行一致，R9 资源 12/12 与 `ADR-0035` `38/38` 零步拒检；（b）**Win-x64 R9 `seal_profile`（[ADR-0034](../adr/0034-r9-resources.md) + [ADR-0035](../adr/0035-r9-platform-sync.md) 27 项服务 `0x80000401u..0x8000041bu`）**：`TEST-050` `five` 跃升至 **`1,268/1,436`（`+226`，C# 14 `640/808 = 79.2%`）**、`surface` 三批跃升至 **`5,455/8,170 MATCH`（`+576`，`66.8%`） / `2,056` `behavior` / `1,954` `direct`**、Pure-C11 `ADR-0035` 外部参照 **`22/22`** 与 R9 清单资源 `12/12`（含 `ParamName` `18/18`）逐位一致，且 `7/7` R9 C2 `SR` 入口全清 `0x060000DE`（`2/7 PLANNED_OK`、`5/7 -> 0x110005D0`，零 `SR.UsingResourceKeys()` 绕过）。后续结案待独立接手及政策/平台边界裁决，按 K09、K10、O5、B5、真实异常及效果逐项复核。
 
 ### 前置与现场
 
@@ -2148,7 +2148,7 @@ foreach ($config in 'Debug','Release') {
 
 [REQ-076](../product/PRD.md) · [ADR-0028](../adr/0028-target-execution.md) · [BR-076](../domain/business-rules.md) · [DESIGN-032](../design/032-target-execution.md) · [TEST-076](../development/acceptance.md)
 
-[Wave 7 实施计划](076-surface-plan.md)已在 `final10` 清零全部三组 116/116 目标首拒，并在 Wave 14 同源基线 **`final17b`**（基于已推送提交 **`1c7f066`** `final16`，`412/412` 实测源码文件一致，5/5 独立对抗复审 `SOUND`、`0 P0/P1/P2` 遗留缺陷）将默认 R0..R8 三批 `surface` 提升至 **`4,879/8,170 MATCH`（较 `final16` `+112/112` Tier A1） / `1,839` `behavior.MATCH` / `1,738` `direct_all_match`（`+41`） / `code=7 == 0`**（两批 `3,454/5,322`；3-batch 非 ADR 压降至 `540 [-181]`，其中 `354` 条严格 Cat B；`0` 回退 / `0` `DIFFER`），同步完成 `TEST-051` `218/219`（`FE19 no.` 经 `.NET 10.0.14` 语义锁确认）+ `alternatives 5/5 RETURNED`、R6 `ncr_aot.exe` B-1 `4/4` 正例 + `30/30` 负控 + `verify_borrows.ps1`、Wasm32 **12/12**（**111 对象仅 `ncr_query`**、`verify_wasm_simd.py` 三端逐位 `13/13`、`46/46` 核心 CTest、`NovaCLR-wasm32-Release.zip` `297f5abc...`）、跨目标基准矩阵 `matrix.py`（`cost` `unittest` 4/4）、`pack.py` R8（943/966）+ R9（988/1,011）+ 独立解包 R9 ZIP 回放，以及单次合并 `product.py --stage R9 --symbols --inventory --prior R8 --rollback-tool --performance`（诚实退出 3 / `release=False` / 11 项未闭合，同时满足 `049.members == PARTIAL` 与 `053.{performance,symbols,rollback} == PARTIAL`）。沿用本任务验收口径，保持 ACTIVE。
+[Wave 7 实施计划](076-surface-plan.md)已在 `final10` 清零全部三组 116/116 目标首拒，并在 Wave 15 同源基线 **`final18`**（基于已推送提交 **`4ff169e`** `final17b`，工作树尚未提交/推送，`415/415` 实测源码文件一致，**3/3** 独立对抗复审 `SOUND`、`18/18` 发现闭合）完成双口径全矩阵实测：**默认 R0..R8** 三批 `surface` 零蔓延稳守 **`4,879/8,170 MATCH`**（两批 `3,454/5,322`），**Win-x64 `--profile r9-c2`（[ADR-0035](../adr/0035-r9-platform-sync.md)）** 跃升至 **`5,455/8,170 MATCH`（`+576`，`66.8%`） / `2,056` `behavior.MATCH`（`+217`） / `1,954` `direct_all_match`（`+216`）**（`TEST-050` `five` `1,268/1,436` [`+226`]、`0` 回退 / `0` `DIFFER`），同步完成 `TEST-051` `218/219`（`FE19 no.` 语义锁）+ `alternatives 5/5 RETURNED`、R6 `ncr_aot.exe` B-1 `4/4` 正例 + `30/30` 负控 + `38/38` ADR-0035 拒检 + `verify_borrows.ps1`、Wasm32 **12/12**（**112 对象仅 `ncr_query`**、`verify_wasm_simd.py` `13/13`、`46/46` 核心 CTest、`NovaCLR-wasm32-Release.zip` `d168bc55...`）、跨目标基准矩阵 `matrix.py` `ee6869dd...`（`cost` `unittest` 4/4）、`#1381` 刷新 `pack.py` R8（946/969）+ R9（993/1,016，含 `ADR-0035` + `DESIGN-037`）+ 独立解包 R9 ZIP 回放，以及单次合并 `product.py --stage R9 --symbols --inventory --prior R8 --rollback-tool --performance`（`67ee2775...`，诚实退出 3 / `release=False` / 11 项未闭合，同时满足 `049.members == PARTIAL` 与 `053.{performance,symbols,rollback} == PARTIAL`）。沿用本任务验收口径，保持 ACTIVE。
 
 ### 目标与边界
 
@@ -2197,7 +2197,7 @@ foreach ($config in 'Debug','Release') {
 
 [REQ-077](../product/PRD.md) · [ADR-0029](../adr/0029-call-obligations.md) · [BR-077](../domain/business-rules.md) · [DESIGN-033](../design/033-call-obligations.md) · [TEST-077](../development/acceptance.md)
 
-见[实施单](077-r5-closure.md)。先运行 `python -B scripts/check_docs.py`，保留预检、首次失败和恢复证据。同源基线 `final17b`（[证据](../evidence/kernel-r5.md)）在 Wave 13 基础上，于 Wave 14 统一落地 `validate_restricted_method` 四门校验（覆盖 `BitConverter` 写与全部受限服务体，经 `#1265` 复审 `SOUND`）及 `Volatile` 28 重载完整体校验（经 `#1286` 复审 `SOUND`），保持 ACTIVE。
+见[实施单](077-r5-closure.md)。先运行 `python -B scripts/check_docs.py`，保留预检、首次失败和恢复证据。同源基线 `final18`（[证据](../evidence/kernel-r5.md)）在 Wave 14 `validate_restricted_method` 基础上，于 Wave 15 落地 [ADR-0035](../adr/0035-r9-platform-sync.md) 27 项服务 `validate_platform_sync_wrapper` 包装体二次校验（`#1363` 复审 `SOUND`）与 [dispatch_map.cpp](../../src/types/dispatch_map.cpp) 两阶段显式 `MethodImpl` 非别名分派加固（闭合 `[P0]` `DEFECT-W15-DM1`/`DM2`，`#1362` 复审 `SOUND`），保持 ACTIVE。
 
 ## TASK-078 R5 从闭合 IL 证明写入、借用与逃逸
 
@@ -2207,7 +2207,7 @@ foreach ($config in 'Debug','Release') {
 
 为用户与原版方法实现同一种按区域和出口划分的写入、借用及逃逸分析。适用键与保守规则见 [DESIGN-034](../design/034-cli-summaries.md)。
 
-**可空地址、借用与写摘要进展（`final17b`）。** [双配置同源复验与隔离复跑](../evidence/kernel-r5.md)在 `final16` 基础上补齐 Wave 14 W14-4 通用空借用与 `ref struct` 借用证明器（`null_borrows.cpp` / `borrow.cpp`，`kernel.wave14_borrow_prover`，打通 `A6+A7+A8` `129/129` 与 `#7` `18/22` 清除，并闭合 `[P0]` `DEFECT-W14-T4-5` 等 8/8 审计发现，经 `#1288` 复审 `SOUND`）；同步保持 `readonly_signatures` **45/45 C ABI 匹配（0 延迟拒绝）**、`RefFields` **9/9**、`NullableBorrows` **40/40**、`verify_borrows.ps1` D+R、`NCB1` 混调证明与 `stale_managed` 污点格。`refcheck` 原件与重建两配均 37 match / 8 exception / 5 missing，`Dict` 稳在 **`11000eb9`**（经 `#1201` 确认属于 `PINNED` + `BCryptGenRandom` + `060039E8` Cat B 链，`--require-all` 仍退出 3）。
+**可空地址、借用与写摘要进展（`final18`）。** [双配置同源复验与隔离复跑](../evidence/kernel-r5.md)在 Wave 14 `null_borrows.cpp` / `borrow.cpp` 通用证明器基础上，于 Wave 15 同步验证双口径无回退：`readonly_signatures` **45/45 C ABI 匹配（0 延迟拒绝）**、`RefFields` **9/9**、`NullableBorrows` **40/40**、`extensions.py` **320/320**（`--profile r9-c2` 下 `16/16` 清 `0x060000DE -> 0x110005D0` + `10` `0x0600050C`）、`verify_borrows.ps1` D+R、`NCB1` 混调证明与 `stale_managed` 污点格全绿；`#1379` `refcheck` 原件与重建两配均 37 match / 8 exception / 5 missing（`rows.csv` `5459e0cc...` == `final17b`），`Dict` 稳在 **`11000eb9`**（`PINNED` + `GetRandomBytes` Cat B，`--require-all` 仍退出 3）。
 
 ### 前置与现场
 
@@ -2241,7 +2241,7 @@ foreach ($config in 'Debug','Release') {
 
 在[原版 IL](../adr/0008-bcl-il.md) 路线上补齐通用类型、对象、委托、资源及真实运行时服务能力。保持默认目标和宿主授权。
 
-**通用能力进展（`final17b`）。** [同源双配复验](../evidence/kernel-r5.md)在 `final16` 基础上零 ADR 落地 Wave 14 全部 Tier A1 能力（W14-1 `BitConverter` 写 + `Math{,F}::SinCos` + `ConvertToIntegerNative<T>` `+60` MATCH、W14-2 `Interlocked`/`Volatile` 28 重载 + 纯地址/跨度 `+38` MATCH、W14-3 `RuntimeType`/`RuntimeHelpers` `+14` MATCH）与 W14-4 通用借用证明器（`A6+A7+A8` `129/129` + `#7` `18/22` 清除），全部 5 路独立对抗复审获 `SOUND`（`0 P0/P1/P2` 遗留缺陷）；默认 R0..R8 宿主 `surface` 两批升至 `3,454/5,322 MATCH`，三批含 `--core` 跃升至 **`4,879/8,170 MATCH`（`+112/112` Tier A1） / `1,839` `behavior.MATCH` / `1,738` `direct_all_match`（`+41`）**（非 ADR 压降至 `540 [-181]`，Cat B `354/354` 零蔓延，`0600058A` 稳守 `102`），TEST-050 `five` 稳守 `1,042/1,436`（`C# 1–13` 628/628 100%）。默认宿主授权保持不变，尚未结案。
+**通用能力进展（`final18`）。** [同源双配复验](../evidence/kernel-r5.md)在 Wave 14 零 ADR Tier A1 基线上，按已采纳 [ADR-0035](../adr/0035-r9-platform-sync.md) / [DESIGN-037](../design/037-r9-platform-sync.md) 落地 27 项 Win-x64 R9 受控平台、同步与零泄漏只读环境服务（`0x80000401u..0x8000041bu`、`kernel.wave15_r9_platform_sync`，零 `SR.UsingResourceKeys()` 绕过）及 `dispatch_map.cpp` 两阶段分派加固，**3/3** 独立对抗复审获 `SOUND`（`18/18` 闭合）。默认 R0..R8 宿主严格零蔓延（`surface` `4,879/8,170`、`TEST-050` `1,042/1,436` 与 `final17b` 一致，`0600058A` 稳守 `102`）；Win-x64 `--profile r9-c2` 下 `surface` 三批跃升至 **`5,455/8,170 MATCH`（`+576`，`66.8%`） / `2,056` `behavior.MATCH` / `1,954` `direct_all_match`**，`TEST-050` `five` 跃升至 **`1,268/1,436`（`+226`，C# 14 `640/808 = 79.2%`）**。默认宿主授权保持不变，尚未结案。
 
 ### 前置与现场
 
@@ -2275,7 +2275,7 @@ foreach ($config in 'Debug','Release') {
 
 按已采纳的 [ADR-0032](../adr/0032-finalization.md) 与 [DESIGN-036](../design/036-weak-lifetime.md) 分阶段实施 **Option C（Phase C1 + Phase C2）**：在保持既有 R0..R8 默认封闭、R6 静态包非终结（子方案 B-1）、Wasm32 `NCR_UNSUPPORTED` 及 `PinningRequired`/`ComInteropRequired` 封闭的前提下，通过 `NCR_ApiR9::seal_profile` 交付统一协作终结会话（C1）与宿主注入受控 `PlatformEventTracing` + 真实 Win32 ETW 适配器（C2，闭合 `TEST-080.4`）。需要真实终结与事件源的路径同时依赖本项和 TASK-079。
 
-**当前基线进展（`final17b` 同源复验全绿，`TEST-080.4` 真实 Win32 ETW 闭环与 [ADR-0034](../adr/0034-r9-resources.md) R9 嵌入清单资源 `ParamName` / R8×R9 强根撤销实测完备）。** [同源复验](../evidence/kernel-r5.md)已在 `final17b` 全量复验 **270/270** CTest D+R（含 **70/70** R7/R9/W13/W14 专项 CTest：`kernel.profile_abi`、`kernel.finalizer_unified` `16/16`、`kernel.tracing_services`、`kernel.tracing_e2e`、**`kernel.tracing_win32_etw` `14/14` 真实 `advapi32` Win32 ETW 场景闭合 `TEST-080.4`** 及 `kernel.r9_manifest_resources`）、`verify_deferred` `96/96`、`verify_cwt_lifetime.ps1` `22/22`、扩充 `verify_cooperative_aot.ps1`（`SimdCoopInt`/`SimdCoopFloat` + 恶意 MXCSR `0xdfc0`）、新目录纯 C11 外部 SDK 复跑（`0` 私有头，**`81/81`** `.NET 10.0.14` 参照 + **`44/44`** R0..R8 默认零步拒检 + R9 C1/C2 + `8/8` `Pinning`/`ComInterop`/`0600058A` 硬边界封闭）、纯 C11 实时 R9 资源 `ResOracle` **`12/12`**（含 `ParamName` `18/18` 与 R8×R9 强根撤销）与 **`7/7` R9 C2 `SR` 入口全清 `0x060085E6 -> 0x060000DE`**（0 `0x0600058A`/`SR.UsingResourceKeys()` 绕过）、R6 B-1 `ncr_aot.exe`（`4/4` 正例 + `30/30` 负控含 R9 清单资源拒检）及 Wasm32 **`12/12`**（含 `verify_profile_wasm` Node + Chrome `R9 PROFILE UNSUPPORTED OK` 与 `verify_wasm_simd` `13/13`）。待无先验上下文的第三方独立接手签署前，本任务保持 `ACTIVE`。
+**当前基线进展（`final18` 同源复验全绿，`TEST-080.4` 真实 Win32 ETW 闭环、[ADR-0034](../adr/0034-r9-resources.md) R9 嵌入清单资源与 [ADR-0035](../adr/0035-r9-platform-sync.md) 27 项 Win-x64 R9 受控平台/同步/零泄漏环境服务实测完备）。** [同源复验](../evidence/kernel-r5.md)已在 `final18` 全量复验 **272/272** CTest D+R（含 **72/72** R7/R9/W13–W15 专项 CTest：`kernel.profile_abi`、`kernel.finalizer_unified` `16/16`、`kernel.tracing_services`、`kernel.tracing_e2e`、**`kernel.tracing_win32_etw` `14/14` 真实 `advapi32` Win32 ETW 场景闭合 `TEST-080.4`**、`kernel.r9_manifest_resources` 及 **`kernel.wave15_r9_platform_sync`**）、`verify_deferred` `96/96`、`verify_cwt_lifetime.ps1` `22/22`、扩充 `verify_cooperative_aot.ps1`（`SimdCoopInt`/`SimdCoopFloat` + 恶意 MXCSR `0xdfc0`）、纯 C11 `ADR-0035` 外部参照（`0` 私有头，**`22/22`** C1/C2 `.NET 10.0.14` 逐位一致含 `Lock` 跨线程 `NCR_CALLBACK_FAILED` + **`38/38`** R0–R8 默认零步拒检 + **`38/38`** `ncr_aot.exe` B-1 拒检）、新目录纯 C11 外部 SDK 复跑（**`81/81`** `.NET 10.0.14` 参照 + **`44/44`** R0..R8 默认零步拒检）、纯 C11 实时 R9 资源 `ResOracle` **`12/12`**（含 `ParamName` `18/18` 与 R8×R9 强根撤销）与 **`7/7` R9 C2 `SR` 入口全清 `0x060000DE`**（`2/7 PLANNED_OK`、`5/7 -> 0x110005D0`，零 `SR.UsingResourceKeys()` 绕过）、R6 B-1 `ncr_aot.exe`（`4/4` 正例 + `30/30` 负控 + `38/38` ADR-0035 拒检）及 Wasm32 **`12/12`**（含 `verify_profile_wasm` Node + Chrome `R9 PROFILE UNSUPPORTED OK` 零 ADR-0035 泄漏与 `verify_wasm_simd` `13/13`）。待无先验上下文的第三方独立接手签署前，本任务保持 `ACTIVE`。
 
 ### 前置与现场
 

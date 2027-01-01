@@ -38,8 +38,11 @@ Accepted 为项目确定方向，Proposed 是等待实验证据的方案。Rejec
 | [ADR-0032 终结、依赖句柄与延迟执行](0032-finalization.md) | Accepted |
 | [ADR-0033 确定性纯软件 SIMD 与 System.Numerics 数值语义](0033-simd-software.md) | Accepted |
 | [ADR-0034 R9 受控内存嵌入清单资源只读访问](0034-r9-resources.md) | Accepted |
+| [ADR-0035 R9 受控平台、同步与零泄漏只读环境服务](0035-r9-platform-sync.md) | Accepted |
 
 ## 采纳范围
+
+[ADR-0035](0035-r9-platform-sync.md) 已于 2027-01-01 基于 `4ff169e`（`final17b`）采纳（决策 **A2 + A3**），并在 `final18` 通过 3/3 独立对抗复审（`SOUND`）落地：仅在 Windows x64 显式受控配置 `NCR_ApiR9::seal_profile` 下，通过独立高位隔离命名空间 `0x80000400u`（全部 **27 项**标签 `0x80000401u..0x8000041bu`：7 项支柱服务 + 20 项调用方锁定冷异常抛出与辅助守卫，零 `SR.UsingResourceKeys()` 绕过）开放三项零泄漏确定性支柱——单所有者处理器拓扑/逻辑线程身份/域堆内存统计（`0x060000DE`/`0x0600417D`/`0x06000553`/`0x06000548`/`0x060005C6`）、非阻塞 `System.Threading.Lock` 慢路径与竞争失败封闭（`0x0600402E`/`0x06004033`）、零泄漏只读空环境（`0x0600058A`/`0x0600058B` 与 R9 专属 `FactKind::Null` 折叠，绝不注入虚假 `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT`）——并建设严格增量的 `--profile r9-c2` 验证矩阵；严格保持 R0 至 R8 默认宿主零步拒绝、R6 静态包子方案 B-1、Wasm32 R9 `NCR_UNSUPPORTED` 与公开头 `api.h`（`af03ea36...`）零变更。详见 [DESIGN-037](../design/037-r9-platform-sync.md)。
 
 [ADR-0033](0033-simd-software.md) 已于 2027-01-01 基于 `b428688`（`final15b`）采纳 **Option A**：在 Windows x64 与 Wasm32 上为 `Vector64<T>`、`Vector128<T>` 与 `System.Numerics`（`Vector2`/`Vector3`/`Vector4`/`Quaternion`/`Plane`/`Matrix3x2`/`Matrix4x4`）提供确定性纯软件 IEEE-754 数值语义，保持 `IsHardwareAccelerated == false`、x64 MXCSR `FloatingEnvironment` 隔离、零 OS 依赖、公开头 `api.h`（`af03ea36...`）零变更，并作为普通非终结值类型兼容 R0 至 R9 与 R6 静态 AOT（子方案 B-1）。
 

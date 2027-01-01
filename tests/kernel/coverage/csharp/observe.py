@@ -17,9 +17,12 @@ FRAMEWORK = {
     "System.Runtime.dll": "d6b4189c8e9afce3629b27c902c198a54ad3a355ec8409d3880b3b68fb1cf445",
     "System.Collections.dll": "78d429a901a73a09cda6037befaa56b79bfa557000b2a69ba1c1210253c0b21d",
 }
+PROFILES = ("default", "r9-c2")
 
 
-def build(folder, prefix, mode, framework):
+def build(folder, prefix, mode, framework, profile="default"):
+    require(profile in PROFILES, f"Unsupported profile {profile}")
+    require(profile == "default" or framework, f"Profile {profile} requires --framework")
     folder.mkdir()
     header, lib = prefix / "include/novaclr/api.h", prefix / "lib/novaclr.lib"
     compiler = Path(shutil.which("cl.exe")).resolve()
@@ -27,6 +30,8 @@ def build(folder, prefix, mode, framework):
     flags = ["/MDd", "/Od"] if mode == "Debug" else ["/MD", "/O2"]
     if framework:
         flags.append("/DFRAMEWORK")
+    if profile == "r9-c2":
+        flags.append("/DNOVA_PROFILE_R9_C2")
     command = [compiler, "/nologo", "/TC", "/std:c11", "/utf-8", "/W4", "/WX", *flags,
                "/sourceDependencies", "deps.json", "/I", prefix / "include", HERE / "host.c",
                "/Fe:host.exe", "/link", lib, "bcrypt.lib"]
@@ -34,7 +39,9 @@ def build(folder, prefix, mode, framework):
     with (folder / "build.log").open("xb") as log:
         subprocess.run(command, cwd=folder, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=90)
     deps = json.loads((folder / "deps.json").read_text(encoding="utf-8-sig"))
-    require(header in map(Path, deps["Data"]["Includes"]), "Installed header absent")
+    includes = list(map(Path, deps["Data"]["Includes"]))
+    require(header in includes, "Installed header absent")
+    require(all(p == header or not p.is_relative_to(prefix) for p in includes), "Private SDK header included")
     require(all(digest(Path(p)) == sha for p, sha in hashes.items()), "Build input changed")
     write(folder / "build.json", dict(command=list(map(str, command)), inputs=hashes, host=digest(host)))
     if framework:
@@ -70,8 +77,8 @@ def compare(row, line):
                 health=int(health), disposition=int(disposition), diagnostic=diagnostic, failure_image=origin)
 
 
-def observe(folder, ref, images, prefix, mode, framework):
-    host = build(folder, prefix, mode, framework)
+def observe(folder, ref, images, prefix, mode, framework, profile="default"):
+    host = build(folder, prefix, mode, framework, profile)
     counts = Counter()
     failures = Counter()
     first = None
@@ -115,7 +122,10 @@ def main():
     parser.add_argument("--debug", required=True, type=Path)
     parser.add_argument("--release", required=True, type=Path)
     parser.add_argument("--framework", action="store_true", help="Require the R3 framework ABI")
+    parser.add_argument("--profile", choices=PROFILES, default="default",
+                        help="Host capability profile (default or r9-c2)")
     args = parser.parse_args()
+    require(args.profile == "default" or args.framework, f"--profile {args.profile} requires --framework")
     ref, out = args.reference.resolve(), args.output.resolve()
     out.mkdir(parents=True)
     paths = {m: getattr(args, m.lower()).resolve() for m in MODES}
@@ -130,7 +140,7 @@ def main():
     for case in data["rows"]:
         images[case["image"]].append(case)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        work = {m: pool.submit(observe, out / m, ref, images, paths[m], m, args.framework)
+        work = {m: pool.submit(observe, out / m, ref, images, paths[m], m, args.framework, args.profile)
                 for m in MODES}
         results = {m: task.result() for m, task in work.items()}
     require(digest(manifest) == sha, "Changed reference")
@@ -144,8 +154,11 @@ def main():
 
     parity = all(a == b for a, b in zip(*(transcript(m) for m in MODES), strict=True))
     ok = parity and all(not x["first_failure"] for x in results.values())
-    write(out / "summary.json", dict(reference=sha, matrix_passed=ok, parity=parity, results=results,
-                                     framework=FRAMEWORK if args.framework else {}))
+    summary = dict(reference=sha, matrix_passed=ok, parity=parity, results=results,
+                   framework=FRAMEWORK if args.framework else {})
+    if args.profile != "default":
+        summary["profile"] = args.profile
+    write(out / "summary.json", summary)
     for mode, result in results.items():
         print(mode, result["counts"], result["first_failure"], flush=True)
     return 0 if ok else 1

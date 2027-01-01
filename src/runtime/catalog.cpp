@@ -335,8 +335,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
             domain.types, stale_method, {},
             managed.heap.delegate_targets(), staged_receivers,
             prepare::LifetimePlanOptions{false, false}, allow_tracing,
-            managed.heap.function_targets(), true);
-        auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
+            managed.heap.function_targets(), true, true);
+        auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true, true);
         charge_bytes(retained_bytes(fprog));
         collect_from_plan(fplan);
         staged_refreshes.emplace_back(stale_method, std::move(fprog));
@@ -358,8 +358,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets(), true);
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
+                managed.heap.function_targets(), true, true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true, true);
             charge_bytes(retained_bytes(fprog));
             collect_from_plan(fplan);
             staged_new.emplace(fin, std::move(fprog));
@@ -375,8 +375,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets(), true);
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
+                managed.heap.function_targets(), true, true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true, true);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
                 charge_bytes(new_bytes - old_bytes);
@@ -393,8 +393,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets(), true);
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
+                managed.heap.function_targets(), true, true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true, true);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
                 charge_bytes(new_bytes - old_bytes);
@@ -606,8 +606,8 @@ Program prepare_program(Domain& domain, const Method& method, bool require_calls
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
         const auto plan = prepare::plan_managed_lifetime(
             domain.types, id, {}, known, receivers,
-            prepare::LifetimePlanOptions{false, false}, allow_tracing, functions, true);
-        auto program = compile_lifetime(plan, domain.statics, allow_tracing, true);
+            prepare::LifetimePlanOptions{false, false}, allow_tracing, functions, true, true);
+        auto program = compile_lifetime(plan, domain.statics, allow_tracing, true, true);
         const auto entry_bytes = sizeof(Program) + retained_bytes(program);
         const auto base_retained = catalog.cache.retained_bytes - replaced_bytes;
         if (entry_bytes > max_code_bytes - base_retained) {
@@ -823,17 +823,20 @@ void invoke_typed(Operation& op) {
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
 #if NOVACLR_HAS_PROFILED_RUNTIME
         const bool allow_resources = profiled;
+        const bool allow_platform_sync = profiled;
 #else
         const bool allow_resources = false;
+        const bool allow_platform_sync = false;
 #endif
         const auto plan = profiled
             ? prepare::plan_host_lifetime(domain.types, entry, grant, heap.delegate_targets(), {},
                                           heap.known_receivers(), allow_tracing, heap.function_targets(),
-                                          allow_resources)
+                                          allow_resources, allow_platform_sync)
             : prepare::plan_host(domain.types, entry, grant, heap.delegate_targets(), {},
                                  heap.known_receivers(), heap.function_targets());
         const auto program = profiled
-            ? compile_lifetime(plan, domain.statics, allow_tracing, allow_resources)
+            ? compile_lifetime(plan, domain.statics, allow_tracing, allow_resources,
+                               allow_platform_sync)
             : compile_calls(plan, domain.statics);
         const auto entry_bytes = retained_bytes(program);
         if (entry_bytes > max_code_bytes - catalog.cache.retained_bytes) {

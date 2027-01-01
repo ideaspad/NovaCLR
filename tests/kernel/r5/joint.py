@@ -10,6 +10,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from observe import CONFIGS, FRAMEWORK, check, sha
 
+PROFILES = ("default", "r9-c2")
+
 
 def snapshot(root):
     paths = [root / "CMakeLists.txt"]
@@ -25,16 +27,18 @@ def tasks(root, work, dn, cfg):
     yield from installed_tasks(root, sdk, dn, cfg, cases, probe)
 
 
-def installed_tasks(root, sdk, dn, cfg, cases, probe):
+def installed_tasks(root, sdk, dn, cfg, cases, probe, profile="default"):
+    check(profile in PROFILES, f"unsupported profile: {profile}")
     fx = dn.parent / "shared/Microsoft.NETCore.App/10.0.14"
     public = ["-Prefix", sdk, "-Dotnet", dn, "-Configuration", cfg]
     src = ["-SourceRoot", root]
+    r9 = ["-Profile", "R9C2"] if profile == "r9-c2" else []
     yield "original", "framework/run.ps1", public + ["-Stage", "R5", "-Cases", cases]
     yield "novel", "novel/run.ps1", public + ["-Case", "R5"]
-    yield "fill", "fill/run.ps1", public + src
+    yield "fill", "fill/run.ps1", public + src + r9
     yield "collections", "collections/run.ps1", public + src + ["-Cases", cases]
     for name in ("All", "Assignment", "Resize"):
-        yield name.lower(), "vm/transfer/run.ps1", public + ["-Case", name]
+        yield name.lower(), "vm/transfer/run.ps1", public + ["-Case", name] + r9
     yield "clone", "vm/verify_clone.ps1", [
         "-Source", root, "-Library", sdk / "lib/novaclr.lib", "-Framework", fx, "-Configuration", cfg]
     yield "capabilities", "fill/verify_capabilities.ps1", public + src

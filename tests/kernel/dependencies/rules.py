@@ -87,6 +87,7 @@ CONFIGURATION = "src/bcl/net10/configuration_facts.h"
 PINNED_MOVE = "src/bcl/net10/pinned_move.h"
 BOOT = "src/bcl/net10/core_bootstrap.h"
 LIFETIME_SERVICES = "src/bcl/net10/lifetime_services.h"
+PLATFORM_SYNC_SERVICES = "src/bcl/net10/platform_sync_services.h"
 RESOURCE_SERVICES = "src/bcl/net10/resource_services.h"
 TRACING_SERVICES = "src/bcl/net10/tracing_services.h"
 QUERIES = "src/bcl/net10/type_queries.h"
@@ -182,7 +183,7 @@ UNITS = {
     },
     "src/il/write_summary.cpp": {BASE, DECODE, WRITE_SUMMARY, IR, EH_VERIFY},
     "src/prepare/write_analysis.cpp": LAYOUTS | {
-        WRITE_SUMMARY, WRITE_ANALYSIS, ASSIGN, SERVICE, LIFETIME_SERVICES, MATRIX_VIEWS, IR, "src/prepare/write_fields.h",
+        WRITE_SUMMARY, WRITE_ANALYSIS, ASSIGN, SERVICE, LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES, MATRIX_VIEWS, IR, "src/prepare/write_fields.h",
     },
     "src/bcl/net10/restricted_site.cpp": LAYOUTS | {
         READONLY_BYTES, QUERY_INTERNAL,
@@ -208,9 +209,12 @@ UNITS = {
     "src/prepare/managed_calli.cpp": INSTANTIATION | {MANAGED_CALLI, DECODE, ASSIGN, MODIFIERS},
     "src/prepare/runtime_type.cpp": PLAN | LAYOUTS | {RUNTIME_TYPE, BOOT},
     "src/prepare/enumeration_proof.cpp": PLAN | {ENUMERATION, ASSIGN, VERIFY, DECODE, FIELD_FACTS, "src/prepare/cursor_proof.h"},
-    "src/prepare/dispatch_plan.cpp": DISPATCH_PLAN | {ASSIGN, SERVICE, DECODE, LIFETIME_SERVICES, RESOURCE_SERVICES},
+    "src/prepare/dispatch_plan.cpp": DISPATCH_PLAN | {
+        ASSIGN, SERVICE, DECODE, LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES, RESOURCE_SERVICES,
+    },
     "src/prepare/field_facts.cpp": INSTANTIATION | {
         IR, BOOT, SERVICE, DECODE, VERIFY, FIELD_FACTS, CONFIGURATION, SPAN_RETURN, FACTS, DISPATCH, ARRAY_VIEW, ASSIGN, LITERAL,
+        LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES,
     },
     "src/prepare/managed_plan.cpp": PLAN | LAYOUTS | {
         READONLY_BYTES, QUERY_INTERNAL,
@@ -225,7 +229,7 @@ UNITS = {
         STORAGE_VIEWS, METADATA_VIEW, DELEGATE_VIEW,
         ARRAY_ASSIGNMENT, ARRAY_QUERY, STRING_CTOR, CLASS_CTOR, CONFIGURATION, STATIC_DISPATCH,
         SPAN_RETURN, RELATIONS, "src/bcl/net10/inline_element.h",
-        DECODE, FAIL_FAST, STACK_SPAN, LIFETIME_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
+        DECODE, FAIL_FAST, STACK_SPAN, LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
         ARG_ITERATOR, ARGUMENT_FRAMES, BIT_CAST, CLONE, OBJECT_HASH,
         MANAGED_CALLI, DELEGATE_TARGET, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
         LOCALE_SITE, ENUMERATION, RESOURCE_READER, MATRIX_VIEWS, SIMD_VIEWS, BITCONVERTER_WRITE, SPAN_ADDRESS_OPS,
@@ -256,6 +260,9 @@ UNITS = {
         DECODE, FIELD_SPAN, IR, RELATIONS, SERVICE, SPAN_RETURN, QUERY_INTERNAL, VERIFY,
     },
     "src/bcl/net10/lifetime_services.cpp": LAYOUTS | {LIFETIME_SERVICES, IR, DECODE},
+    "src/bcl/net10/platform_sync_services.cpp": HEAP | VALUES | {
+        LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES, IR, DECODE,
+    },
     "src/bcl/net10/resource_services.cpp": HEAP | VALUES | {LIFETIME_SERVICES, RESOURCE_SERVICES, IR},
     "src/bcl/net10/tracing_services.cpp": LAYOUTS | {LIFETIME_SERVICES, TRACING_SERVICES, IR, DECODE},
     "src/bcl/net10/core_bootstrap.cpp": INSTANTIATION | {BOOT},
@@ -355,7 +362,7 @@ UNITS = {
         DECODE, INTRINSIC_CALL, ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW, ZERO_SERVICE,
         ARG_ITERATOR, BIT_CAST, ASSIGN, HOST_VALUES, MANAGED_PLAN, CLONE, OBJECT_HASH,
         STRING_CTOR, CLASS_CTOR, SPAN_RETURN, ARRAY_ASSIGNMENT, FIELD_SPAN, STACK_SPAN, DELEGATE_OBJECT, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
-        LOCALE_SERVICE, LOCALE_SITE, LIFETIME_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
+        LOCALE_SERVICE, LOCALE_SITE, LIFETIME_SERVICES, PLATFORM_SYNC_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
         MANAGED_CALLI, MATRIX_VIEWS, SIMD_VIEWS, BITCONVERTER_WRITE, SPAN_ADDRESS_OPS,
     },
 }
@@ -495,6 +502,7 @@ FRAMEWORK_TESTS = {
     "lifetime_services": "bcl/lifetime_services_test.cpp",
     "tracing_services": "bcl/tracing_services_test.cpp",
     "r9_manifest_resources": "bcl/r9_manifest_resources_test.cpp",
+    "wave15_r9_platform_sync": "bcl/wave15_r9_platform_sync_test.cpp",
     "finalizer_oracle": "runtime/finalizer_oracle_test.cpp",
     "finalizer_unified": "runtime/finalizer_unified_test.cpp",
     "cwt_lifetime": "runtime/cwt_lifetime_test.cpp",

@@ -15,7 +15,7 @@ def output(method, x, tail=()):
     return ("\n".join(lines) + "\n").encode()
 
 
-FAILURE = "novel.c:87: api->base.invoke_i32(context, method, &input, 1, &result) == NCR_OK"
+FAILURE = "novel.c:166: api->base.invoke_i32(context, method, &input, 1, &result) == NCR_OK"
 
 
 class Controls(unittest.TestCase):

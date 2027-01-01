@@ -167,7 +167,7 @@ public:
             if (binding) {
                 declaration = binding;
             }
-            const MethodId mapped = explicit_target(current, declaration);
+            const MethodId mapped = explicit_target(current, declaration, is_interface);
             if (mapped && is_static && !interface_slot(current, declaration, true)) {
                 reject(Error::BadImage, "Static mapping lacks matching interface", slot.definition.token);
             }
@@ -205,6 +205,21 @@ public:
 
         if (!is_static && (instances_.method(target).flags & virtual_method)) {
             const TypeId owner = instances_.method(target).owner;
+            if (is_interface) {
+                for (TypeId sub = first; sub; sub = instances_.base_type(sub)) {
+                    spend(instances_.method(target).definition.token);
+                    if (sub == owner) {
+                        if (explicit_target(owner, target, false)) {
+                            reject(Error::Unsupported, "Class MethodImpl remaps an interface implementation",
+                                   instances_.method(target).definition.token);
+                        }
+                        break;
+                    }
+                    if (const MethodId mapped = explicit_target(sub, target, false)) {
+                        class_links.emplace(sub, mapped);
+                    }
+                }
+            }
             if (!derived.empty() && !instances_.type(owner).arguments.empty()) {
                 // Two distinct open declarations can acquire the same shape
                 // after substitution. Do not guess which one a reuse slot overrides.
@@ -217,7 +232,7 @@ public:
                 // does not authorize indirect remapping.
                 const auto link = class_links.find(*it);
                 if (link != class_links.end()) {
-                    if (candidate != link->second) {
+                    if (candidate != link->second || (instances_.method(candidate).flags & new_slot)) {
                         reject(Error::Unsupported, "Class MethodImpl remaps a different slot",
                                instances_.method(link->second).definition.token);
                     }
@@ -513,7 +528,21 @@ private:
         }
     }
 
-    MethodId explicit_target(TypeId owner, MethodId declaration) {
+    bool is_strict_base(TypeId ancestor, TypeId descendant, std::uint32_t token) {
+        std::set<TypeId> seen;
+        for (TypeId cur = instances_.base_type(descendant); cur; cur = instances_.base_type(cur)) {
+            spend(token);
+            if (!seen.insert(cur).second || (attributes(cur) & interface_type)) {
+                reject(Error::BadImage, "Invalid dispatch inheritance chain", token);
+            }
+            if (cur == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    MethodId explicit_target(TypeId owner, MethodId declaration, bool interface_only = false) {
         const auto def = instances_.type(owner).definition;
         const auto& tables = image(def).tables();
         MethodId result = 0;
@@ -553,12 +582,30 @@ private:
             const MethodId declared = bind(reference);
             const auto& slot = instances_.method(declared);
             if (!(attributes(slot.owner) & interface_type)) {
+                if (interface_only) {
+                    // Defer class MethodImpl validation until the interface
+                    // call resolves to its concrete implementing class method.
+                    return;
+                }
                 // Distinct new slots on the same closed class cannot alias.
                 // A MethodImpl for one of them does not remap the other.
                 constexpr auto fresh = virtual_method | new_slot;
                 if (slot.owner == slot_method.owner && slot.definition.token != slot_method.definition.token &&
                     (slot.flags & fresh) == fresh && (slot_method.flags & fresh) == fresh) {
                     return;
+                }
+                // A non-generic virtual newslot introduced strictly below
+                // slot.owner occupies a fresh vtable slot disjoint from any
+                // slot declared on slot.owner (e.g. ~T() -> Object::Finalize
+                // cannot remap a derived class's newslot Dispose/get_Current),
+                // provided the MethodImpl body is not the slot itself.
+                if (!is_static && slot.arguments.empty() && slot_method.arguments.empty() &&
+                    (slot_method.flags & fresh) == fresh &&
+                    is_strict_base(slot.owner, slot_method.owner, row)) {
+                    const MethodId body = bind(method_token(tables.column(row, 1)));
+                    if (body != declaration) {
+                        return;
+                    }
                 }
                 if (declared != declaration || is_static || !slot.arguments.empty()) {
                     reject(Error::Unsupported, "Indirect class MethodImpl requires a slot proof", row);

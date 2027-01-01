@@ -20,6 +20,7 @@
 #include "bcl/net10/inline_element.h"
 #include "bcl/net10/lifetime_services.h"
 #include "bcl/net10/matrix_views.h"
+#include "bcl/net10/platform_sync_services.h"
 #include "bcl/net10/resource_services.h"
 #include "bcl/net10/tracing_services.h"
 #include "bcl/net10/object_hash.h"
@@ -179,12 +180,15 @@ public:
                    const std::set<types::TypeId>& receivers, MethodId entry,
                    bool allow_lifetime = false, LifetimePlanOptions lifetime_options = {},
                    bool allow_tracing = false, const types::DelegateTargets& known_functions = {},
-                   bool allow_resources = false)
-        : PlanGraph(table, limits), layouts_(table), field_facts_(table), delegates_(known),
+                   bool allow_resources = false, bool allow_platform_sync = false)
+        : PlanGraph(table, limits), layouts_(table),
+          field_facts_(table, 8u, allow_lifetime && allow_platform_sync),
+          delegates_(known),
           functions_known_(known_functions),
           allow_lifetime_(allow_lifetime),
           allow_tracing_(allow_lifetime && allow_tracing),
           allow_resources_(allow_lifetime && allow_resources),
+          allow_platform_sync_(allow_lifetime && allow_platform_sync),
           lifetime_options_{allow_lifetime && lifetime_options.resource_key_experiment,
                             allow_lifetime && lifetime_options.com_absent_experiment},
           virtuals_(&receivers, entry) {}
@@ -195,7 +199,7 @@ public:
                          bool allow_lifetime = false, LifetimePlanOptions lifetime_options = {},
                          bool allow_tracing = false,
                          const types::DelegateTargets& known_functions = {},
-                         bool allow_resources = false) {
+                         bool allow_resources = false, bool allow_platform_sync = false) {
         // The provisional plan owns publication capacity only while alive.
         // A second pass gets the same capacity but spends the balance of the
         // first pass's analysis budgets. No caller facts survive the retry.
@@ -206,7 +210,7 @@ public:
         {
             ManagedPlanner first(table, limits, known, receivers, entry,
                                  allow_lifetime, lifetime_options, allow_tracing, known_functions,
-                                 allow_resources);
+                                 allow_resources, allow_platform_sync);
             if (first.attempt(entry, host, callback)) return std::move(first.plan_);
             work = first.remaining_work_;
             substitutions = first.substitutions_.remaining_work();
@@ -215,7 +219,7 @@ public:
         }
         ManagedPlanner retry(table, limits, known, receivers, entry,
                              allow_lifetime, lifetime_options, allow_tracing, known_functions,
-                             allow_resources);
+                             allow_resources, allow_platform_sync);
         retry.remaining_work_ = work;
         retry.substitutions_.limit_work(substitutions);
         retry.field_facts_.restrict_budget(fields);
@@ -234,6 +238,7 @@ private:
         plan_.lifetime_enabled = allow_lifetime_;
         plan_.tracing_enabled = allow_tracing_;
         plan_.resources_enabled = allow_resources_;
+        plan_.platform_sync_enabled = allow_platform_sync_;
         plan_.resource_key_experiment = allow_lifetime_ && lifetime_options_.resource_key_experiment;
         plan_.com_absent_experiment = allow_lifetime_ && lifetime_options_.com_absent_experiment;
         // Validate the authenticated core before any managed effect, including
@@ -257,7 +262,14 @@ private:
         if (allow_lifetime_) {
             for (const auto& method : plan_.methods) {
                 for (const auto& site : method.checked.sites) {
-                    if (bcl::net10::is_resource_service_tag(site.binding.service)) {
+                    if (bcl::net10::is_platform_sync_service_tag(site.binding.service)) {
+                        if (!allow_platform_sync_ ||
+                            !bcl::net10::valid_platform_sync_service_site(table_, method.id, site)) {
+                            const auto def = table_.method(method.id).definition;
+                            throw Failure{Error::Unsupported, "Unproven platform/sync service consumer",
+                                          unknown_offset, site.il_offset, def.token, 0, def.image};
+                        }
+                    } else if (bcl::net10::is_resource_service_tag(site.binding.service)) {
                         if (!allow_resources_ || !bcl::net10::valid_resource_service_site(table_, method.id, site)) {
                             const auto def = table_.method(method.id).definition;
                             throw Failure{Error::Unsupported, "Unproven resource service consumer",
@@ -390,10 +402,12 @@ private:
     std::optional<bcl::net10::LifetimeWrapperProof> lifetime_wrapper_;
     std::optional<bcl::net10::TracingWrapperProof> tracing_wrapper_;
     std::optional<bcl::net10::ResourceWrapperProof> resource_wrapper_;
+    std::optional<bcl::net10::PlatformSyncWrapperProof> platform_sync_wrapper_;
     bcl::net10::ArgIteratorProof iterator_;
     bool allow_lifetime_ = false;
     bool allow_tracing_ = false;
     bool allow_resources_ = false;
+    bool allow_platform_sync_ = false;
     bcl::net10::LifetimeSiteOptions lifetime_options_{};
     TypeId argument_handle_ = 0;
     TypeId argument_iterator_ = 0;
@@ -750,6 +764,7 @@ private:
         lifetime_wrapper_.reset();
         tracing_wrapper_.reset();
         resource_wrapper_.reset();
+        platform_sync_wrapper_.reset();
         bcl::net10::validate_feature_probe(table_, current_);
         types::validate_method_constraints(table_, current_);
         const auto& image = scope_.image(method.definition.image);
@@ -860,13 +875,17 @@ private:
         writer_candidates_.clear();
         forbid_candidates_.clear();
         calls_.clear();
-        const auto il_body = resource_wrapper_ ? resource_wrapper_->il()
+        const auto il_body = (platform_sync_wrapper_ && !platform_sync_wrapper_->code.empty())
+                                 ? platform_sync_wrapper_->il()
+                           : resource_wrapper_ ? resource_wrapper_->il()
                            : tracing_wrapper_ ? tracing_wrapper_->il()
                            : lifetime_wrapper_ ? lifetime_wrapper_->il()
                            : pinned_ ? pinned_->il() : language_ ? language_->il()
                            : resource_index_ ? resource_index_->il()
                            : iterator_.il().size ? iterator_.il() : body.il;
-        const auto max_stack = resource_wrapper_
+        const auto max_stack = platform_sync_wrapper_
+            ? std::max(body.max_stack, platform_sync_wrapper_->min_max_stack)
+            : resource_wrapper_
             ? std::max(body.max_stack, resource_wrapper_->min_max_stack)
             : body.max_stack;
         il::BorrowReview review{lookup_return, remaining_work_};
@@ -924,7 +943,8 @@ private:
                             updated.owner.kind == Kind::Value && updated.symbol) {
                             const auto* summary = writes_.query(
                                 table_, layouts_, current_, updated.symbol, offset,
-                                remaining_work_, detail::WriteTarget::Fixed, allow_lifetime_);
+                                remaining_work_, detail::WriteTarget::Fixed, allow_lifetime_,
+                                allow_platform_sync_);
                             const auto tok = borrow_call_tokens_.find(offset);
                             if (summary && summary->is_readonly(0) && tok != borrow_call_tokens_.end()) {
                                 updated.readonly_receiver = true;
@@ -1031,10 +1051,15 @@ private:
         if (allow_resources_ && !tracing_wrapper_) {
             resource_wrapper_ = bcl::net10::prove_resource_wrapper(table_, current_);
         }
-        pinned_string_ = (pinned_ || language_ || size_query || tracing_wrapper_ || resource_wrapper_)
+        if (allow_platform_sync_ && !tracing_wrapper_ && !resource_wrapper_) {
+            platform_sync_wrapper_ = bcl::net10::prove_platform_sync_wrapper(table_, current_);
+        }
+        pinned_string_ = (pinned_ || language_ || size_query || tracing_wrapper_ ||
+                          resource_wrapper_ || platform_sync_wrapper_)
             ? PinnedStringView{}
             : PinnedStringView::prove(table_, current_, current_ == plan_.entry, remaining_work_);
-        stack_struct_view_ = (pinned_ || language_ || size_query || tracing_wrapper_ || resource_wrapper_ ||
+        stack_struct_view_ = (pinned_ || language_ || size_query || tracing_wrapper_ ||
+                              resource_wrapper_ || platform_sync_wrapper_ ||
                               pinned_string_.active())
             ? StackStructView{}
             : StackStructView::prove(table_, layouts_, current_, current_ == plan_.entry,
@@ -1126,7 +1151,8 @@ private:
         const bool custom_locals = pinned_ || language_ || size_query || pinned_string_.has_locals() ||
             stack_struct_view_.has_locals() ||
             (tracing_wrapper_ && tracing_wrapper_->has_locals()) ||
-            (resource_wrapper_ && resource_wrapper_->replace_locals);
+            (resource_wrapper_ && resource_wrapper_->replace_locals) ||
+            (platform_sync_wrapper_ && platform_sync_wrapper_->replace_locals);
         functions_ = {};
         if (!custom_locals) {
             functions_.locals = table_.executable_locals(current_);
@@ -1134,6 +1160,8 @@ private:
         if (language_) {
             functions_.locals = language_->locals;
             input.guarded_stack_span = true;
+        } else if (platform_sync_wrapper_ && platform_sync_wrapper_->replace_locals) {
+            functions_.locals = platform_sync_wrapper_->locals;
         } else if (resource_wrapper_ && resource_wrapper_->replace_locals) {
             functions_.locals = resource_wrapper_->locals;
         } else if (tracing_wrapper_ && tracing_wrapper_->has_locals()) {
@@ -1146,7 +1174,7 @@ private:
         const auto& locals = functions_.locals;
         stack_window_ = bcl::net10::prove_stack_window(table_, current_, locals);
         local_alloc_ = (!pinned_ && !clone_ && !language_ && !size_query && !tracing_wrapper_ &&
-                        !resource_wrapper_ && !stack_window_.element)
+                        !resource_wrapper_ && !platform_sync_wrapper_ && !stack_window_.element)
             ? LocalAllocPlan::prove(table_, layouts_, current_, locals, remaining_work_)
             : LocalAllocPlan{};
         rva_spans_ = bcl::net10::prove_rva_spans(table_, current_, locals);
@@ -1185,7 +1213,8 @@ private:
             input.locals[0].readonly_byref = true;
             input.locals[1].readonly_byref = true;
         }
-        if (!(resource_wrapper_ && resource_wrapper_->strip_regions)) {
+        if (!(resource_wrapper_ && resource_wrapper_->strip_regions) &&
+            !(platform_sync_wrapper_ && platform_sync_wrapper_->strip_regions)) {
             regions(input, body);
         }
         input.exception_type = exception_type_;
@@ -1308,7 +1337,8 @@ private:
                     (!binding.value.type || !types::is_byref_like(self.table_, binding.value.type))) {
                     const auto summary = self.writes_.query(
                         self.table_, self.layouts_, self.current_, binding.symbol,
-                        offset, self.remaining_work_, WriteTarget::Fixed, self.allow_lifetime_);
+                        offset, self.remaining_work_, WriteTarget::Fixed, self.allow_lifetime_,
+                        self.allow_platform_sync_);
                     if (summary && summary->is_readonly(0)) {
                         return il::BorrowOperation::ReadonlyValueReceiver;
                     }
@@ -1383,7 +1413,7 @@ private:
             auto& self = *static_cast<ManagedPlanner*>(context);
             const auto summary = self.writes_.query(self.table_, self.layouts_, self.current_, binding.symbol,
                                                     offset, self.remaining_work_, WriteTarget::Fixed,
-                                                    self.allow_lifetime_);
+                                                    self.allow_lifetime_, self.allow_platform_sync_);
             if (summary && summary->complete && summary->reach_normal) {
                 self.writer_candidates_[offset] = {binding.symbol, summary};
             }
@@ -1484,6 +1514,13 @@ private:
                 const auto rsvc = bcl::net10::resource_service_from_tag(binding.service);
                 if (bcl::net10::describe_resource_service(rsvc).non_null_result) {
                     return ir::Fact{ir::FactKind::NonNull};
+                }
+                return ir::Fact{};
+            }
+            if (self.allow_platform_sync_ && bcl::net10::is_platform_sync_service_tag(binding.service)) {
+                const auto psvc = bcl::net10::platform_sync_service_from_tag(binding.service);
+                if (bcl::net10::describe_platform_sync_service(psvc).null_result) {
+                    return ir::Fact{ir::FactKind::Null};
                 }
                 return ir::Fact{};
             }
@@ -2035,6 +2072,28 @@ private:
                         self.include_type(self.table_.method(lw->symbol).owner);
                     }
                     return *lw;
+                }
+            }
+            if (self.platform_sync_wrapper_) {
+                if (const auto pw = self.platform_sync_wrapper_->binding(op, token, offset)) {
+                    if (executable) {
+                        if (pw->symbol) {
+                            self.include_type(self.table_.method(pw->symbol).owner);
+                        }
+                        for (const auto ex_t :
+                             bcl::net10::platform_sync_service_exception_types(self.table_, pw->service)) {
+                            if (ex_t && self.table_.type(ex_t).element == 0u) {
+                                self.include_type(ex_t);
+                                if (!self.table_.is_value_type(ex_t)) {
+                                    self.prepare_object_allocation(ex_t);
+                                }
+                            }
+                        }
+                    }
+                    if (op == ManagedOp::Call || op == ManagedOp::CallVirt || op == ManagedOp::NewObject) {
+                        self.calls_.emplace(offset, Declaration{token, pw->owner.type});
+                    }
+                    return *pw;
                 }
             }
             if (self.resource_wrapper_) {
@@ -2692,6 +2751,25 @@ private:
                             return binding;
                         }
                     }
+                }
+            }
+            if (allow_platform_sync_ && op == ManagedOp::Call && !(target.flags & 0x40u)) {
+                const auto psvc = bcl::net10::classify_platform_sync_service_at(
+                    scope_, caller_def, target.definition);
+                if (executable && psvc != bcl::net10::PlatformSyncService::None) {
+                    include_type(target.owner);
+                    const auto tag = bcl::net10::platform_sync_service_tag(psvc);
+                    for (const auto ex_t :
+                         bcl::net10::platform_sync_service_exception_types(table_, tag)) {
+                        if (ex_t && table_.type(ex_t).element == 0u) {
+                            include_type(ex_t);
+                            if (!table_.is_value_type(ex_t)) {
+                                prepare_object_allocation(ex_t);
+                            }
+                        }
+                    }
+                    binding.service = tag;
+                    return binding;
                 }
             }
             if (op == ManagedOp::Call && !(target.flags & 0x40u)) {
@@ -3445,9 +3523,10 @@ CallPlan plan_managed_lifetime(types::InstantiationTable& table, types::MethodId
                                const std::set<types::TypeId>& receivers,
                                LifetimePlanOptions options, bool allow_tracing,
                                const types::DelegateTargets& known_functions,
-                               bool allow_resources) {
+                               bool allow_resources, bool allow_platform_sync) {
     return ManagedPlanner::plan(table, limits, known, receivers, entry, false, {},
-                                true, options, allow_tracing, known_functions, allow_resources);
+                                true, options, allow_tracing, known_functions,
+                                allow_resources, allow_platform_sync);
 }
 
 CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId entry,
@@ -3455,14 +3534,14 @@ CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId en
                             PlanLimits limits, const std::set<types::TypeId>& receivers,
                             bool allow_tracing,
                             const types::DelegateTargets& known_functions,
-                            bool allow_resources) {
+                            bool allow_resources, bool allow_platform_sync) {
     const auto def = table.method(entry).definition;
     if (table.scope().is_framework(def.image) || table.entry_values(def) != entry) {
         reject(Error::Unsupported, "Host entry requires an ordinary closed user method");
     }
     return ManagedPlanner::plan(table, limits, known, receivers, entry, true, callback,
                                 true, LifetimePlanOptions{false, false}, allow_tracing,
-                                known_functions, allow_resources);
+                                known_functions, allow_resources, allow_platform_sync);
 }
 
 bool valid_host_callback(const CallPlan& plan, const ir::ManagedSite& site) {

@@ -1,6 +1,7 @@
 #include "dispatch_plan.h"
 
 #include "base/kernel.h"
+#include "bcl/net10/platform_sync_services.h"
 #include "bcl/net10/resource_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "il/decode.h"
@@ -699,6 +700,11 @@ std::vector<VirtualEdge> DispatchClosure::observe(types::InstantiationTable& tab
         introduce(allocation(table, op));
         if (op.op == ir::ManagedOp::Call && bcl::net10::is_resource_service_tag(op.binding.service)) {
             for (const auto ex_t : bcl::net10::resource_service_exception_types(table, op.binding.service)) {
+                introduce(ex_t);
+            }
+        }
+        if (op.op == ir::ManagedOp::Call && bcl::net10::is_platform_sync_service_tag(op.binding.service)) {
+            for (const auto ex_t : bcl::net10::platform_sync_service_exception_types(table, op.binding.service)) {
                 introduce(ex_t);
             }
         }

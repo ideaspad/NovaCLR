@@ -11,6 +11,7 @@ import sys
 
 CONFIGS = ("Debug", "Release")
 SUITES = ("arguments", "index", "snapshot")
+PROFILES = ("default", "r9-c2")
 
 
 def sha(path):
@@ -38,8 +39,10 @@ def identity(prefix):
     return {str(prefix / f): sha(prefix / f) for f in ("include/novaclr/api.h", "lib/novaclr.lib")}
 
 
-def check_result(tag, folder, reference, prefixes, code):
+def check_result(tag, folder, reference, prefixes, code, profile="default"):
     report = read(folder / "summary.json")
+    require(report.get("profile", "default") == profile and ("profile" in report) == (profile != "default"),
+            f"{tag} profile mismatch")
     manifest = reference / ("manifest.json" if tag == "arguments" else "reference.json")
     data = read(manifest)
     require(report["reference"] == sha(manifest) and data["executor"] == "Microsoft .NET"
@@ -91,7 +94,8 @@ def check_result(tag, folder, reference, prefixes, code):
                 per_configuration=count, counts={k: v["counts"] for k, v in report["results"].items()})
 
 
-def run(output, root, work, reuse, seeds):
+def run(output, root, work, reuse, seeds, profile="default"):
+    require(profile in PROFILES, f"Unsupported profile {profile}")
     prefixes = {cfg: work / f"sdk-{cfg}" for cfg in CONFIGS}
     snapshots = {mode: identity(p) for mode, p in prefixes.items()}
     require(len({sha(p / "lib/novaclr.lib") for p in prefixes.values()}) == 2, "Repeated library")
@@ -114,6 +118,8 @@ def run(output, root, work, reuse, seeds):
             command += ["--" + cfg.lower(), prefix]
         if tag != "arguments":
             command += ["--observer", tag]
+        if profile != "default":
+            command += ["--profile", profile]
         if reuse or tag in seeds:
             command += ["--reuse", reference]
         record = dict(command=list(map(str, command)))
@@ -129,15 +135,18 @@ def run(output, root, work, reuse, seeds):
             with (output / f"{tag}.stdout").open("xb") as out, (output / f"{tag}.stderr").open("xb") as err:
                 code = subprocess.run(command, stdout=out, stderr=err, timeout=1800).returncode
             record["code"] = code
-            record.update(check_result(tag, folder, reference, prefixes, code))
+            record.update(check_result(tag, folder, reference, prefixes, code, profile))
         except (OSError, KeyError, ValueError, TypeError, subprocess.TimeoutExpired) as error:
             record["error"] = str(error)
         results[tag] = record
         print(tag, record.get("error", record.get("counts")), flush=True)
     require(snapshots == {mode: identity(p) for mode, p in prefixes.items()} and fixtures(root) == sources,
             "Build inputs or fixture changed")
+    payload = dict(installations=snapshots, fixtures=sources, results=results)
+    if profile != "default":
+        payload["profile"] = profile
     with (output / "extensions.json").open("x", encoding="utf-8") as report:
-        json.dump(dict(installations=snapshots, fixtures=sources, results=results), report, indent=2)
+        json.dump(payload, report, indent=2)
     if any("error" in r for r in results.values()):
         return 2
     return 0 if all(r["passed"] for r in results.values()) else 1
@@ -150,12 +159,14 @@ if __name__ == "__main__":
     parser.add_argument("--fixtures", type=Path, default=Path(__file__).resolve().parents[1],
                         help="Directory containing arguments, coverage/csharp and error_behavior")
     parser.add_argument("--reuse", type=Path, help="First run generating all three Microsoft references")
+    parser.add_argument("--profile", choices=PROFILES, default="default",
+                        help="Host capability profile (default or r9-c2)")
     for tag in SUITES:
         parser.add_argument(f"--{tag}-reference", type=Path, help=f"Existing Microsoft {tag} reference")
     args = parser.parse_args()
     try:
         seeds = {tag: path.resolve() for tag in SUITES if (path := getattr(args, tag + "_reference"))}
         raise SystemExit(run(args.output.resolve(), args.fixtures.resolve(), args.work.resolve(),
-                             args.reuse.resolve() if args.reuse else None, seeds))
+                             args.reuse.resolve() if args.reuse else None, seeds, args.profile))
     except (ValueError, OSError, KeyError, TypeError) as error:
         parser.error(str(error))

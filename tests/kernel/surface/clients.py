@@ -49,12 +49,17 @@ def invoke(work, label, command):
     return elapsed
 
 
-def compile_clients(work, source, install, config):
+PROFILES = ("default", "r9-c2")
+
+
+def compile_clients(work, source, install, config, profile="default"):
+    require(profile in PROFILES, "unsupported profile")
     flags = ["/MDd", "/Od"] if config == "Debug" else ["/MD", "/O2", "/DNDEBUG"]
+    profile_flags = ["/DNOVA_PROFILE_R9_C2"] if profile == "r9-c2" else []
     library = install / "lib/novaclr.lib"
     for name, filename, options in [
-        ("host", "host.c", ["/TC", "/std:c11"]),
-        ("trace", "trace.cpp", ["/EHsc", "/std:c++17",
+        ("host", "host.c", ["/TC", "/std:c11", *profile_flags]),
+        ("trace", "trace.cpp", ["/EHsc", "/std:c++17", *profile_flags,
                                 *(["/D_ITERATOR_DEBUG_LEVEL=0"] if config == "Debug" else []),
                                 "/I", source / "src"]),
     ]:
@@ -177,9 +182,9 @@ def process_shard(work, offset, rows, extra_fx=()):
 
 
 def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, output: Path,
-        config: str, *, jobs=4, batch_size=128, extra_fx=()):
+        config: str, *, jobs=4, batch_size=128, extra_fx=(), profile="default"):
     """Return request-ordered rows. A trace is from a separate replay, never the C11 process."""
-    require(config in ("Debug", "Release") and jobs > 0 and batch_size > 0, "bad settings")
+    require(config in ("Debug", "Release") and profile in PROFILES and jobs > 0 and batch_size > 0, "bad settings")
     source, install, runtime, app, requests, output = (
         Path(p).resolve(strict=False) for p in (source, install, runtime, app, requests, output))
     output.mkdir(parents=True)
@@ -201,13 +206,15 @@ def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, o
     inputs = {name: output / name for name in paths}
     inputs.update(library=library, header=install / "include/novaclr/api.h")
     original = {name: digest(path) for name, path in inputs.items()}
-    compile_clients(output, source, install, config)
+    compile_clients(output, source, install, config, profile=profile)
     binaries = {file: digest(output / file) for file in ("host.exe", "trace.exe", "host.c", "trace.cpp")}
     meta = dict(sha256=original, clients=binaries, count=len(rows), jobs=jobs,
                 batch_size=batch_size, config=config, source=str(source),
                 install=str(install))
     if extra_fx:
         meta["framework"] = list(fx_list)
+    if profile != "default":
+        meta["profile"] = profile
     save(output / "inputs.json", meta)
     started = time.perf_counter_ns()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -215,7 +222,10 @@ def run(source: Path, install: Path, runtime: Path, app: Path, requests: Path, o
                    for i in range(0, len(rows), batch_size)]
         result = [row for future in futures for row in future.result()]
     require(original == {name: digest(path) for name, path in inputs.items()}, "input changed")
-    save(output / "summary.json", dict(rows=len(result), shards=len(futures), wall_ns=time.perf_counter_ns() - started,
-                                       parity=sum(row["parity"] for row in result),
-                                       success=sum(row["status"] == 0 for row in result)))
+    summary = dict(rows=len(result), shards=len(futures), wall_ns=time.perf_counter_ns() - started,
+                   parity=sum(row["parity"] for row in result),
+                   success=sum(row["status"] == 0 for row in result))
+    if profile != "default":
+        summary["profile"] = profile
+    save(output / "summary.json", summary)
     return result

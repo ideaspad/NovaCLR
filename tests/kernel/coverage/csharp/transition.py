@@ -95,7 +95,8 @@ def reference(root, repo, pin):
     return images
 
 
-def build(folder, cfg):
+def build(folder, cfg, profile="default"):
+    require(profile in observe.PROFILES, f"Unsupported profile: {profile}")
     info = read(folder / "build.json")
     paths = {Path(p).name: Path(p) for p in info["inputs"]}
     require(len(info["inputs"]) == 4 and set(paths) == {"api.h", "host.c", "novaclr.lib", "cl.exe"}, "Build inputs")
@@ -103,11 +104,14 @@ def build(folder, cfg):
     sdk = lib.parent.parent
     require(lib == sdk / "lib/novaclr.lib" and header == sdk / "include/novaclr/api.h", "Mixed SDK")
     flags = ["/MDd", "/Od"] if cfg == "Debug" else ["/MD", "/O2"]
-    cmd = [compiler, "/nologo", "/TC", "/std:c11", "/utf-8", "/W4", "/WX", *flags, "/DFRAMEWORK",
+    defines = ["/DFRAMEWORK", "/DNOVA_PROFILE_R9_C2"] if profile == "r9-c2" else ["/DFRAMEWORK"]
+    cmd = [compiler, "/nologo", "/TC", "/std:c11", "/utf-8", "/W4", "/WX", *flags, *defines,
            "/sourceDependencies", "deps.json", "/I", sdk / "include", host, "/Fe:host.exe", "/link", lib, "bcrypt.lib"]
     require(info["command"] == list(map(str, cmd)), f"Wrong {cfg} build command")
     deps = read(folder / "deps.json")["Data"]
-    require(Path(deps["Source"]) == host and header in map(Path, deps["Includes"]), "Compiler dependencies")
+    includes = list(map(Path, deps["Includes"]))
+    require(Path(deps["Source"]) == host and header in includes
+            and all(p == header or not p.is_relative_to(sdk) for p in includes), "Compiler dependencies")
     hashes = {k: digest(p) for k, p in paths.items()}
     require(all(info["inputs"][str(p)] == hashes[k] for k, p in paths.items())
             and hashes["host.c"] == digest(HERE / "host.c") and info["host"] == digest(folder / "host.exe"),
@@ -184,15 +188,19 @@ def evidence(root, images, pin, mode):
     manifest = root / ("single.json" if single else "summary.json")
     data = read(manifest)
     framework = data["framework"]
+    profile = data.get("profile", "default")
+    require(profile in observe.PROFILES and ("profile" in data) == (profile != "default"), f"Wrong profile: {root}")
     require(data["reference"] == pin and framework in (observe.FRAMEWORK, FIVE), f"Wrong inputs: {root}")
     configs = (mode,) if single else MODES
     require({cfg for cfg in MODES if (root / cfg).exists()} == set(configs), "Ambiguous configuration set")
     rows, results, identities = {}, {}, {}
     for cfg in configs:
         folder = root / cfg
-        identities[cfg] = build(folder, cfg)
+        identities[cfg] = build(folder, cfg, profile)
         rows[cfg], results[cfg] = transcript(folder, images, framework)
     expected = dict(reference=pin, framework=framework, results=results)
+    if profile != "default":
+        expected["profile"] = profile
     if not single:
         for artifact in ("novaclr.lib", "executable"):
             require(len({r[artifact] for r in identities.values()}) == 2, f"Repeated {artifact}")

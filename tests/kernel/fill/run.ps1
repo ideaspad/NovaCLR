@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$SourceRoot,
     [Parameter(Mandatory)][string]$OutDir,
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
+    [ValidateSet('Default','R9C2')][string]$Profile = 'Default',
     [string]$Dotnet = 'dotnet',
     [string]$Compiler = 'cl.exe'
 )
@@ -57,10 +58,14 @@ Set-Content -LiteralPath "$work/fixture.h" -Encoding ascii -Value @(
 $flags = @('/nologo','/W4','/WX','/utf-8')
 if ($Configuration -eq 'Debug') { $flags += '/MDd','/Od' }
 else { $flags += '/MD','/O2','/DNDEBUG' }
+if ($Profile -eq 'R9C2') { $flags += '/DNOVA_PROFILE_R9_C2' }
 Invoke-FrameworkProcess $work 'consumer' $cl ($flags + @('/TC','/std:c11','/FIfixture.h',
     '/sourceDependencies','consumer.json','/I',$include,'novel.c','/Fe:consumer.exe','/link',$lib,'bcrypt.lib'))
 $deps = (Get-Content -LiteralPath "$work/consumer.json" -Raw | ConvertFrom-Json).Data.Includes
 if ($deps -notcontains $header) { throw 'Consumer missed installed header' }
+if (@($deps | Where-Object { $_.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) }).Count -ne 0) {
+    throw 'Consumer included private source header'
+}
 $cpp = $flags
 if ($Configuration -eq 'Debug') { $cpp += '/D_ITERATOR_DEBUG_LEVEL=0' }
 Invoke-FrameworkProcess $work 'internal' $cl ($cpp + @('/std:c++17','/EHsc','/sourceDependencies',

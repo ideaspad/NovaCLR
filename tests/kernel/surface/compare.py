@@ -27,7 +27,7 @@ def entry(group, trace, fx=clients.FX):
     if site["boundary"] != "IL" or not site["bytes"]:
         return None
     hits = []
-    for call, body in zip(trace, trace[1:]):
+    for idx, (call, body) in enumerate(zip(trace, trace[1:])):
         if (call["image"], call["token"], call["il"]) != (0, token, site["il"]):
             continue
         code = {"call": 0x28, "callvirt": 0x6F, "newobj": 0x73}[site["op"]]
@@ -38,10 +38,14 @@ def entry(group, trace, fx=clients.FX):
         if not 1 <= index <= len(fx) or fx[index - 1] != site["assembly"] + ".dll":
             continue
         if (body["entry"] == 1 and body["pc"] == body["il"] == 0
+                and (body["service"] & 0x80000000) == 0
                 and body["closed"] == call["target_closed"] and body["id"] == call["symbol"]
                 and body["image"] == index and body["token"] == site["token"]
                 and body["backend"] == "interp" and body["icount"] == call["icount"] + 1
                 and body["step"] == call["step"] + 1):
+            if any(ev["id"] == body["id"] and (ev["service"] & 0x80000000) != 0
+                   and ev["symbol"] == body["id"] for ev in trace[idx + 1:]):
+                continue
             hits.append(call)
     return hits[0] if len(hits) == 1 else None
 
@@ -140,5 +144,7 @@ def report(out, groups, results, keys, summary, gaps, pins):
                 not_run=len(keys) - len(observed), distinct_bodies=len({(e["image"], e["token"]) for e in events}),
                 diagnostics=Counter(r["failure"]["diagnostic"] for r in runs if r["failure"]),
                 release=False)
+    if "profile" in client_inputs:
+        data["profile"] = client_inputs["profile"]
     save(out / "summary.json", data)
     return data

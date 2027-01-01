@@ -10,7 +10,7 @@ from threading import Timer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fault_reference import CASES, CELLS, DEPTH, FOLLOW_UP, MAX_UNITS, MODES, TYPES, oracle
-from observe import FRAMEWORK, build, compare
+from observe import FRAMEWORK, PROFILES, build, compare
 from reference import FX, digest, require, write
 
 
@@ -119,8 +119,8 @@ def verdict(expected, actual, failures):
     return dict(verdict=status, behavior_matched=matched, differences=different)
 
 
-def observe(folder, prefix, mode, root, reference, framework):
-    host = build(folder, prefix, mode, True)
+def observe(folder, prefix, mode, root, reference, framework, profile="default"):
+    host = build(folder, prefix, mode, True, profile)
     if "System.Memory.dll" in framework:
         fx = Path(shutil.which("dotnet")).resolve().parent / "shared/Microsoft.NETCore.App" / FX
         shutil.copyfile(fx / "System.Memory.dll", folder / "System.Memory.dll")
@@ -169,6 +169,8 @@ def main():
     parser.add_argument("--observer", choices=("index", "snapshot"), default="index",
                         help="Direct string indexing or a separate System.Memory snapshot observer")
     parser.add_argument("--reuse", type=Path, help="Reuse a checked reference directory and the exact DLLs")
+    parser.add_argument("--profile", choices=PROFILES, default="default",
+                        help="Host capability profile (default or r9-c2)")
     args = parser.parse_args()
     out = args.output.resolve()
     prefixes = {mode: getattr(args, mode.lower()).resolve() for mode in MODES}
@@ -183,16 +185,19 @@ def main():
     sha = digest(root / "reference.json")
     results = {}
     for mode in MODES:
-        results[mode] = observe(out / mode, prefixes[mode], mode, root, reference, framework)
+        results[mode] = observe(out / mode, prefixes[mode], mode, root, reference, framework, args.profile)
         print(mode, results[mode]["counts"], "behavior", results[mode]["behavior_matched"], flush=True)
     require(digest(root / "reference.json") == sha, "Reference changed")
     parity = list(transcript(out / "Debug")) == list(transcript(out / "Release"))
     count = len(MODES) * sum(map(len, CASES.values()))
     passed = parity and all(r["counts"] == {"match": count} for r in results.values())
-    write(out / "summary.json", dict(observer=args.observer, reference=sha, framework=framework,
-                                     culture=reference["culture"],
-                                     ui_culture=reference["ui_culture"], scenarios_per_configuration=count,
-                                     parity=parity, passed=passed, results=results))
+    summary = dict(observer=args.observer, reference=sha, framework=framework,
+                   culture=reference["culture"],
+                   ui_culture=reference["ui_culture"], scenarios_per_configuration=count,
+                   parity=parity, passed=passed, results=results)
+    if args.profile != "default":
+        summary["profile"] = args.profile
+    write(out / "summary.json", summary)
     return 0 if passed else 1
 
 

@@ -6,6 +6,8 @@
 
 #include <set>
 
+#define NOVACLR_HAS_PLATFORM_SYNC 1
+
 namespace novaclr::prepare {
 
 // Stack kinds determined by the element code alone. Void means the
@@ -36,15 +38,16 @@ struct LifetimePlanOptions {
 };
 
 // Opt-in planner for GC finalization, weak/dependent handles,
-// ConditionalWeakTable, controlled PlatformEventTracing, and R9 embedded
-// manifest resource execution.
+// ConditionalWeakTable, controlled PlatformEventTracing, R9 embedded manifest
+// resources, and R9 deterministic platform/sync/empty-env execution.
 CallPlan plan_managed_lifetime(types::InstantiationTable& table, types::MethodId entry,
                                PlanLimits limits = {}, const types::DelegateTargets& known = {},
                                const std::set<types::TypeId>& receivers = {},
                                LifetimePlanOptions options = {},
                                bool allow_tracing = false,
                                const types::DelegateTargets& known_functions = {},
-                               bool allow_resources = false);
+                               bool allow_resources = false,
+                               bool allow_platform_sync = false);
 
 // Public R9 seal_profile typed-value entry planner. Always hard-codes
 // LifetimePlanOptions{false, false}; experiment flags are never accepted.
@@ -53,7 +56,8 @@ CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId en
                             PlanLimits limits = {}, const std::set<types::TypeId>& receivers = {},
                             bool allow_tracing = false,
                             const types::DelegateTargets& known_functions = {},
-                            bool allow_resources = false);
+                            bool allow_resources = false,
+                            bool allow_platform_sync = false);
 
 bool valid_host_callback(const CallPlan& plan, const ir::ManagedSite& site);
 

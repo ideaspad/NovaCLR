@@ -25,7 +25,8 @@ FRAMEWORK = {
 
 def plan(a, cfg):
     sdk = getattr(a, cfg.lower())
-    tasks = list(joint.installed_tasks(a.source, sdk, a.dotnet, cfg, a.cases, a.probe))
+    profile = getattr(a, "profile", "default")
+    tasks = list(joint.installed_tasks(a.source, sdk, a.dotnet, cfg, a.cases, a.probe, profile))
     if a.array_dispatch:
         tasks = [job for job in tasks if job[0] in FOCUSED]
         check(tuple(job[0] for job in tasks) == FOCUSED, "Changed diagnostic scope")
@@ -181,11 +182,14 @@ def audit(a):
         count = counts.setdefault(key, dict(total=0, matched=0))
         count["total"] += 1
         count["matched"] += row["match"] == "True"
-    return dict(scope="array-dispatch" if a.array_dispatch else "joint", failures=failures,
-                observations=counts, total=232, mismatches=mismatched,
-                archives={cfg: sha(p) for cfg, p in libs.items()}, rows=sha(observations / "rows.csv"),
-                commands={cfg: sha(work / f"commands-{cfg}.jsonl") for cfg in CONFIGS},
-                replay=sha(observations / "commands.jsonl"))
+    summary = dict(scope="array-dispatch" if a.array_dispatch else "joint", failures=failures,
+                   observations=counts, total=232, mismatches=mismatched,
+                   archives={cfg: sha(p) for cfg, p in libs.items()}, rows=sha(observations / "rows.csv"),
+                   commands={cfg: sha(work / f"commands-{cfg}.jsonl") for cfg in CONFIGS},
+                   replay=sha(observations / "commands.jsonl"))
+    if getattr(a, "profile", "default") != "default":
+        summary["profile"] = a.profile
+    return summary
 
 
 def main(a):
@@ -209,6 +213,8 @@ if __name__ == "__main__":
     for option in ("source", "debug", "release", "dotnet", "cases", "probe", "out"):
         parser.add_argument("--" + option, type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument("--array-dispatch", action="store_true", help="Only Fill, collections, All and Assignment")
+    parser.add_argument("--profile", choices=joint.PROFILES, default="default",
+                        help="Host capability profile (default or r9-c2)")
     for cfg in CONFIGS:
         parser.add_argument("--" + cfg.lower() + "-sha256", help="Expected SHA256 of the installed library")
     parser.add_argument("--verify", action="store_true", help="Recheck saved evidence without running candidates")

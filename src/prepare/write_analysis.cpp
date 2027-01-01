@@ -3,6 +3,7 @@
 
 #include "bcl/net10/lifetime_services.h"
 #include "bcl/net10/matrix_views.h"
+#include "bcl/net10/platform_sync_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "types/assignability.h"
 
@@ -243,6 +244,7 @@ struct Request {
     std::set<WriteSite>& fixed;
     const std::set<DefinitionKey>& active;
     bool allow_lifetime = false;
+    bool allow_platform_sync = false;
     WriteKey missing{};
 
     static TypeId resolve_type(void* context, std::uint32_t token) {
@@ -272,9 +274,21 @@ struct Request {
             charge(self.remaining);
             const auto id = self.table.bind_method(self.method, token);
             if (!virt && observed.size() == 1 && observed.front()) {
+                if (self.allow_lifetime && self.allow_platform_sync) {
+                    if (const auto referent =
+                            bcl::net10::platform_sync_out_referent(self.table, id)) {
+                        const WriteKey key{id, observed, true, true};
+                        il::WriteSummary proc{};
+                        proc.complete = true;
+                        proc.reach_normal = true;
+                        proc.returns_value = true;
+                        proc.arguments.push_back({false, true, true, false, *referent, {}});
+                        return &self.completed.try_emplace(key, std::move(proc)).first->second;
+                    }
+                }
                 if (const auto referent =
                         skip_init_referent(self.table, self.layouts, self.method, id, offset, self.remaining)) {
-                    const WriteKey key{id, observed, self.allow_lifetime};
+                    const WriteKey key{id, observed, self.allow_lifetime, self.allow_platform_sync};
                     il::WriteSummary skip{};
                     skip.complete = true;
                     skip.reach_normal = true;
@@ -286,7 +300,7 @@ struct Request {
             if (!virt && observed.size() == 2 && observed[0] && !observed[1]) {
                 if (const auto referent =
                         simd_lane_get_referent(self.table, self.layouts, self.method, id, offset, self.remaining)) {
-                    const WriteKey key{id, observed, self.allow_lifetime};
+                    const WriteKey key{id, observed, self.allow_lifetime, self.allow_platform_sync};
                     il::WriteSummary lane_get{};
                     lane_get.complete = true;
                     lane_get.reach_normal = true;
@@ -298,7 +312,7 @@ struct Request {
             if (self.allow_lifetime && !virt && observed.size() == 2 && !observed[0] && observed[1]) {
                 if (const auto referent =
                         lifetime_dependent_out_referent(self.table, self.method, id, self.remaining)) {
-                    const WriteKey key{id, observed, true};
+                    const WriteKey key{id, observed, true, self.allow_platform_sync};
                     il::WriteSummary dep{};
                     dep.complete = true;
                     dep.reach_normal = true;
@@ -312,7 +326,7 @@ struct Request {
                 if (!self.table.fixed_reference_method(id)) return nullptr;
                 self.fixed.emplace(self.method, offset, id);
             }
-            const WriteKey key{id, observed, self.allow_lifetime};
+            const WriteKey key{id, observed, self.allow_lifetime, self.allow_platform_sync};
             const auto known = self.completed.find(key);
             if (known != self.completed.end()) return &known->second;
             // Do not expand a generic cycle speculatively. An active
@@ -388,9 +402,20 @@ struct Request {
 
 const il::WriteSummary* WriteAnalysis::query(types::InstantiationTable& table, types::LayoutTable& layouts, MethodId caller,
                                              MethodId target, std::uint32_t offset, std::uint32_t& remaining,
-                                             WriteTarget mode, bool allow_lifetime) {
+                                             WriteTarget mode, bool allow_lifetime, bool allow_platform_sync) {
     try {
         charge(remaining);
+        if (allow_lifetime && allow_platform_sync) {
+            if (const auto referent = bcl::net10::platform_sync_out_referent(table, target)) {
+                const WriteKey root{target, {}, true, true};
+                il::WriteSummary proc{};
+                proc.complete = true;
+                proc.reach_normal = true;
+                proc.returns_value = true;
+                proc.arguments.push_back({false, true, true, false, *referent, {}});
+                return &completed_.try_emplace(root, std::move(proc)).first->second;
+            }
+        }
         if (!ordinary(table, layouts, caller, target, offset, remaining)) return nullptr;
     } catch (Failure& failure) {
         locate(failure, table.method(caller).definition, offset);
@@ -399,7 +424,7 @@ const il::WriteSummary* WriteAnalysis::query(types::InstantiationTable& table, t
     if (mode == WriteTarget::Fixed && (table.method(target).flags & 0x40)) {
         fixed_.emplace(caller, offset, target);
     }
-    const WriteKey root{target, {}, allow_lifetime};
+    const WriteKey root{target, {}, allow_lifetime, allow_lifetime && allow_platform_sync};
     const auto found = completed_.find(root);
     if (found != completed_.end()) return &found->second;
 
@@ -411,7 +436,7 @@ const il::WriteSummary* WriteAnalysis::query(types::InstantiationTable& table, t
         const auto& key = pending.back();
         const auto method = std::get<0>(key);
         Request request{table, layouts, method, remaining, std::get<1>(key), completed_, fixed_, active,
-                        std::get<2>(key), {}};
+                        std::get<2>(key), std::get<3>(key), {}};
         il::WriteSummary result;
         try {
             result = request.solve();

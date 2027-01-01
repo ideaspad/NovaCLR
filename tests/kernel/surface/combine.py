@@ -23,6 +23,8 @@ def load(path):
             and files["Surface.dll"] == identity["application"], "identity drift")
     control = {key: value for key, value in identity.items() if key != "application"}
     control.update(inventory=data["inventory"], config=inputs["config"], declarations=data["declarations"])
+    if "profile" in inputs:
+        control["profile"] = inputs["profile"]
     calls = defaultdict(list)
     for run in runs:
         calls[run["case_id"]].append(run)

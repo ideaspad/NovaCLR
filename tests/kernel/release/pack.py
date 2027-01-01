@@ -181,8 +181,10 @@ R9_DOCS = (
     "docs/adr/0032-finalization.md",
     "docs/adr/0033-simd-software.md",
     "docs/adr/0034-r9-resources.md",
+    "docs/adr/0035-r9-platform-sync.md",
     "docs/contracts/ABI.md",
     "docs/contracts/error-codes.md",
+    "docs/design/037-r9-platform-sync.md",
 )
 R9_EXTRAS = {
     "compat": "r8_consumer.c r9_consumer.c",
@@ -416,10 +418,12 @@ foreach ($cfg in 'Debug','Release') {
 """ if int(stage[1:]) >= 8 else ""
     profile_note = """
 The R9 table tail adds NCR_ApiR9::seal_profile for explicitly profiled domains
-(Phase C1 RuntimeLifetime, Phase C2 controlled PlatformEventTracing, and
-ADR-0034 opt-in Win-x64 read-only in-memory PE embedded manifest resources).
+(Phase C1 RuntimeLifetime, Phase C2 controlled PlatformEventTracing,
+ADR-0034 opt-in Win-x64 read-only in-memory PE embedded manifest resources, and
+ADR-0035 opt-in Win-x64 R9 C2 single-owner Lock + sealed virtualized environment
+and processor services).
 Default R0-R8 seal, R6 seal_static, and Wasm32 seal_profile remain closed for
-profiled lifetime/tracing/resource services; ADR-0033 deterministic pure-software
+profiled lifetime/tracing/resource/sync services; ADR-0033 deterministic pure-software
 Vector64/Vector128 and System.Numerics semantics apply uniformly across targets.
 Verify the pure-C11 profile consumer in sources/tests/kernel/profile/consumer.c,
 R8/R9 relink via sources/tests/kernel/compat/relink.py (--r8 / --r9), R6 borrow

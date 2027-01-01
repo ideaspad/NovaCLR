@@ -10,6 +10,7 @@ param(
     [string]$Prefix,
     [string]$Dotnet = 'dotnet',
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
+    [ValidateSet('Default','R9C2')][string]$Profile = 'Default',
     [ValidateSet('ArrayCopy','CopyReference','CopyData','Grow','All','Assignment',
                  'ReferenceCasts','Up','Down','DownAligned','Partial','InterfaceCast','Mismatch','Reliable',
                  'GrowNested','Resize','ResizeReference','ResizeNested')][string]$Case = 'ArrayCopy',
@@ -57,13 +58,30 @@ if (!$ReferenceOnly) {
     $header = (Get-Item -LiteralPath "$Prefix/include/novaclr/api.h").FullName
     $lib = (Get-Item -LiteralPath "$Prefix/lib/novaclr.lib").FullName
     $include = Split-Path -Parent (Split-Path -Parent $header)
+    $prefixRoot = Split-Path -Parent $include
     $cl = (Get-Command cl.exe -CommandType Application | Select-Object -First 1).Source
     Copy-Item -LiteralPath "$PSScriptRoot/../../novel/novel.c" -Destination $work
     $mode = if ($Configuration -eq 'Debug') { @('/MDd','/Od') } else { @('/MD','/O2') }
-    $argsC = @('/nologo','/TC','/std:c11','/W4','/WX','/utf-8','/I',$include,
-        '/DNOVA_FIXTURE_DLL="Transfer.dll"','/DNOVA_FIXTURE_TYPE="Unrelated.Transfer"') + $mode +
+    $profileFlags = if ($Profile -eq 'R9C2') { @('/DNOVA_PROFILE_R9_C2') } else { @() }
+    $argsC = @('/nologo','/TC','/std:c11','/W4','/WX','/utf-8','/sourceDependencies','consumer.json','/I',$include,
+        '/DNOVA_FIXTURE_DLL="Transfer.dll"','/DNOVA_FIXTURE_TYPE="Unrelated.Transfer"') + $mode + $profileFlags +
         @('novel.c','/Fe:consumer.exe','/link',$lib,'bcrypt.lib')
     Invoke-FrameworkProcess $work 'consumer' $cl $argsC
+    $deps = (Get-Content -LiteralPath "$work/consumer.json" -Raw | ConvertFrom-Json).Data.Includes
+    if ($deps -notcontains $header) { throw 'Consumer missed installed header' }
+    if (@($deps | Where-Object {
+            $_.StartsWith($prefixRoot, [StringComparison]::OrdinalIgnoreCase) -and
+            ![string]::Equals($_, $header, [StringComparison]::OrdinalIgnoreCase)
+        }).Count -ne 0) {
+        throw 'Consumer included non-public prefix header'
+    }
+    $repoSrcPath = Join-Path $PSScriptRoot '../../../../src'
+    if (Test-Path -LiteralPath $repoSrcPath) {
+        $repoSrc = (Get-Item -LiteralPath $repoSrcPath).FullName
+        if (@($deps | Where-Object { $_.StartsWith($repoSrc, [StringComparison]::OrdinalIgnoreCase) }).Count -ne 0) {
+            throw 'Consumer included private source header'
+        }
+    }
     $inputs += @($header,$lib,$cl,"$work/novel.c","$work/consumer.exe")
 }
 Get-FileHash -LiteralPath $inputs -Algorithm SHA256 |

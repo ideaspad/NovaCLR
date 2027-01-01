@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 ORIGINAL = "bd98388113faaca273b5b9cf10cb4c901d1274508f8e4057ab8fcb751a9c5f2a"
 REBUILD = "8a3898c502007e037b543fc3b0578549b67427b4d122b7fca28999bf6bfea82e"
 SOURCE = "992e165850e88d61869fafb8dc425468b6cb45f9496f209339f1cd916a22c0d0"
-HOST = "b1504678ee70b6d1e55410ba330ecc405ab1a2b450e5db07c6be9ff01713ee78"
+HOST = "b09d4a2c17a9704e7322a103089c0799214bb1ca76b81dc786040872e9ccabb3"
 HEADER = "method,input,result"
 NULL = "System.NullReferenceException"
 CORE = ("DefaultCase", "Default", "Direct", "Branch", "Read", "Objects", "Forward")
@@ -81,7 +81,7 @@ def classify(method, x, result, code, stdout, stderr, framework, witness=None):
             return "match"
     if code == 1 and method in BARRIERS and out == [HEADER.encode()]:
         token, offset, reason = BARRIERS[method]
-        failed = prelude + ["novel.c:87: api->base.invoke_i32(context, method, &input, 1, &result) == NCR_OK"]
+        failed = prelude + ["novel.c:166: api->base.invoke_i32(context, method, &input, 1, &result) == NCR_OK"]
         refused = f"status=8 stage=8 effects=0 token={token} il={offset} file=ffffffff steps=0"
         if err == failed + [refused, reason]:
             if method in WITNESSES and witness != ("refused", "0", token, offset, 0):

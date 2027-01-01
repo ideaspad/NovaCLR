@@ -115,6 +115,7 @@ def main():
     sample.add_argument("--core", action="store_true",
                         help="disjoint core BCL extension (atomics, spans, binary, type, structs, collections, vectors)")
     parser.add_argument("--config", choices=("Debug", "Release"), required=True)
+    parser.add_argument("--profile", choices=clients.PROFILES, default="default")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--batch-size", type=int, default=128)
     args = parser.parse_args()
@@ -150,7 +151,7 @@ def main():
                                      if p.suffix in (".py", ".cs", ".c", ".cpp")})
     results = clients.run(args.source, args.install, args.runtime, work / "Surface.dll",
                           work / "requests.tsv", args.out / "clients", args.config, jobs=args.jobs,
-                          batch_size=args.batch_size, extra_fx=extra_fx)
+                          batch_size=args.batch_size, extra_fx=extra_fx, profile=args.profile)
     from compare import report
     data = report(args.out, groups, results, keys, summary, gaps, pins)
     print(json.dumps(data))
