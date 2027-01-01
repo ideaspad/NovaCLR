@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace novaclr::metadata {
 
@@ -30,6 +32,7 @@ class ManifestResource {
 public:
     static std::optional<ManifestResource> find(const CliImage& image, std::string_view name);
     static std::optional<ManifestResource> find_utf16(const CliImage& image, Bytes utf16_le);
+    static std::vector<std::string> list_names(const CliImage& image);
     ResourceLocation location(const CliImage& image) const;
     std::uint32_t token() const noexcept { return token_; }
     std::uint32_t size() const noexcept { return size_; }

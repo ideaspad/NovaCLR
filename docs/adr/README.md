@@ -36,8 +36,14 @@ Accepted 为项目确定方向，Proposed 是等待实验证据的方案。Rejec
 | [ADR-0030 从闭合 IL 证明写入、借用与逃逸](0030-cli-summaries.md) | Accepted |
 | [ADR-0031 分离通用 CLI 语义与框架服务授权](0031-runtime-boundaries.md) | Accepted |
 | [ADR-0032 终结、依赖句柄与延迟执行](0032-finalization.md) | Accepted |
+| [ADR-0033 确定性纯软件 SIMD 与 System.Numerics 数值语义](0033-simd-software.md) | Accepted |
+| [ADR-0034 R9 受控内存嵌入清单资源只读访问](0034-r9-resources.md) | Accepted |
 
 ## 采纳范围
+
+[ADR-0033](0033-simd-software.md) 已于 2027-01-01 基于 `b428688`（`final15b`）采纳 **Option A**：在 Windows x64 与 Wasm32 上为 `Vector64<T>`、`Vector128<T>` 与 `System.Numerics`（`Vector2`/`Vector3`/`Vector4`/`Quaternion`/`Plane`/`Matrix3x2`/`Matrix4x4`）提供确定性纯软件 IEEE-754 数值语义，保持 `IsHardwareAccelerated == false`、x64 MXCSR `FloatingEnvironment` 隔离、零 OS 依赖、公开头 `api.h`（`af03ea36...`）零变更，并作为普通非终结值类型兼容 R0 至 R9 与 R6 静态 AOT（子方案 B-1）。
+
+[ADR-0034](0034-r9-resources.md) 已于 2027-01-01 基于 `b428688`（`final15b`）采纳 **Option B**：仅在 Windows x64 的显式受控配置 `NCR_ApiR9::seal_profile` 下，为已装载且已封闭的程序集 PE 映像开放纯内存只读嵌入 `ManifestResource` 与 CLI Resources 表访问（覆盖 `RuntimeAssembly::GetManifestResourceStream` `0x060085E6` 及同类有界只读元数据查询）；严格保持 R0 至 R8 默认宿主零步拒绝、R6 静态包子方案 B-1、Wasm32 R9 `NCR_UNSUPPORTED`、公开头 `api.h`（`af03ea36...`）零变更，以及零文件系统 I/O、零网络 I/O、零卫星程序集加载与零 `0x0600058A` 环境变量绕过。
 
 [ADR-0032](0032-finalization.md) 已于 2026-12-31 采纳 **Option C（分阶段 Phase C1 + Phase C2）**：仅通过版本化 `NCR_ApiR9::seal_profile` 在 Windows x64 显式启用 `RuntimeLifetime` 与宿主注入的受控 `PlatformEventTracing`（以 100% 原版 `.NET 10.0.14` IL 闭合 `TEST-080.4`），严格保持 R0 至 R8 前缀与默认宿主封闭、R6 静态包非终结（子方案 B-1）、Wasm32 返回 `NCR_UNSUPPORTED`，并保持 `PinningRequired`、`ComInteropRequired`、实验开关与 `0x0600058a` 环境变量封闭。详见 [ADR-0032 评审决策材料](../evidence/adr-0032-decision.md) 与 [DESIGN-036](../design/036-weak-lifetime.md)。
 

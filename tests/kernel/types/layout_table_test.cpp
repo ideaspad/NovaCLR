@@ -1113,14 +1113,82 @@ void check_target_4_8(const BindingScope& scope) {
     check(layouts.storage(guid).size_bytes() == 16 && layouts.storage(guid).alignment_bytes() == 4,
           "32-bit Guid sequential layout");
 
-    // Auto-layout aggregates containing 8-byte fields (e.g. DateTime) and SIMD
-    // fixed vectors stay unsupported on {4, 8} per managed_layout.cpp.
+    // Auto-layout aggregates containing 8-byte fields (e.g. DateTime) stay
+    // unsupported on {4, 8} per managed_layout.cpp.
     const auto dt = types.bind_type_in(core_module, scope.find_type(core_index, "System", "DateTime").token);
     reject(Error::Unsupported, [&] { (void)layouts.storage(dt); });
-    const auto v128_open = types.bind_type_token(
-        core_caller, scope.find_type(core_index, "System.Runtime.Intrinsics", "Vector128`1").token);
-    const auto v128 = types.construct_unary(v128_open, types.primitive(0x08));
-    reject(Error::Unsupported, [&] { (void)layouts.storage(v128); });
+
+    // ADR-0033: Vector64<T> (8B/align 8) and Vector128<T> (16B/align 16) are
+    // supported on {4, 8} across all 12 IsSupported primitive element types,
+    // matching .NET 10.0.14 x86 and x64 layouts identically.
+    const auto vec = [&](const char* name, TypeId arg) {
+        const auto def = scope.find_type(core_index, "System.Runtime.Intrinsics", name);
+        check(def.token != 0, "Missing CoreLib vector definition");
+        return types.construct_unary(types.bind_type_token(core_caller, def.token), arg);
+    };
+    for (const std::uint8_t elem : {std::uint8_t{0x04}, std::uint8_t{0x05}, std::uint8_t{0x06},
+                                    std::uint8_t{0x07}, std::uint8_t{0x08}, std::uint8_t{0x09},
+                                    std::uint8_t{0x0a}, std::uint8_t{0x0b}, std::uint8_t{0x0c},
+                                    std::uint8_t{0x0d}, std::uint8_t{0x18}, std::uint8_t{0x19}}) {
+        const auto t = types.primitive(elem);
+        const auto& v64 = layouts.storage(vec("Vector64`1", t));
+        check(v64.kind() == StorageKind::Value && v64.rule() == LayoutRule::Sequential &&
+              v64.size_bytes() == 8 && v64.alignment_bytes() == 8 &&
+              v64.field_offsets() == Offsets{0} && v64.reference_offsets().empty() &&
+              v64.fully_covered(), "32-bit Vector64<T> layout");
+        const auto& v128 = layouts.storage(vec("Vector128`1", t));
+        check(v128.kind() == StorageKind::Value && v128.rule() == LayoutRule::Sequential &&
+              v128.size_bytes() == 16 && v128.alignment_bytes() == 16 &&
+              v128.field_offsets() == Offsets{0, 8} && v128.reference_offsets().empty() &&
+              v128.fully_covered(), "32-bit Vector128<T> layout");
+    }
+
+    // Nullable<Vector64<int>> and Nullable<Vector128<int>> on {4, 8}.
+    const auto v64_i32 = vec("Vector64`1", types.primitive(0x08));
+    const auto v128_i32 = vec("Vector128`1", types.primitive(0x08));
+    const auto nv64 = layouts.nullable(types.construct_unary(nullable_open, v64_i32));
+    const auto nv128 = layouts.nullable(types.construct_unary(nullable_open, v128_i32));
+    check(nv64.has_value() && nv64->has_value_offset == 0 && nv64->value_offset == 8 &&
+          layouts.storage(types.construct_unary(nullable_open, v64_i32)).size_bytes() == 16 &&
+          layouts.storage(types.construct_unary(nullable_open, v64_i32)).alignment_bytes() == 8,
+          "32-bit Nullable<Vector64<int>> layout");
+    check(nv128.has_value() && nv128->has_value_offset == 0 && nv128->value_offset == 16 &&
+          layouts.storage(types.construct_unary(nullable_open, v128_i32)).size_bytes() == 32 &&
+          layouts.storage(types.construct_unary(nullable_open, v128_i32)).alignment_bytes() == 16,
+          "32-bit Nullable<Vector128<int>> layout");
+
+    // System.Numerics fixed structs on {4, 8}.
+    for (const auto& [name, expected_size] : {
+             std::pair{"Vector2", 8u}, std::pair{"Vector3", 12u}, std::pair{"Vector4", 16u},
+             std::pair{"Quaternion", 16u}, std::pair{"Plane", 16u},
+             std::pair{"Matrix3x2", 24u}, std::pair{"Matrix4x4", 64u}}) {
+        const auto def = scope.find_type(core_index, "System.Numerics", name);
+        check(def.token != 0, "Missing System.Numerics type");
+        const auto& layout = layouts.storage(types.bind_type_in(core_module, def.token));
+        check(layout.kind() == StorageKind::Value && layout.rule() == LayoutRule::Sequential &&
+              layout.size_bytes() == expected_size && layout.alignment_bytes() == 4 &&
+              layout.reference_offsets().empty() && layout.fully_covered(),
+              "32-bit System.Numerics layout");
+    }
+
+    // Vector256/Vector512 stay rejected on {4, 8}; unsupported element types stay
+    // rejected for Vector64/Vector128 on both {4, 8} and {8, 8}.
+    reject(Error::Unsupported, [&] { (void)layouts.storage(vec("Vector256`1", types.primitive(0x08))); });
+    reject(Error::Unsupported, [&] { (void)layouts.storage(vec("Vector512`1", types.primitive(0x08))); });
+    const auto day_of_week = types.bind_type_in(core_module, scope.find_type(core_index, "System", "DayOfWeek").token);
+    const auto span_open = types.bind_type_token(
+        core_caller, scope.find_type(core_index, "System", "Span`1").token);
+    const auto span_i32 = types.construct_unary(span_open, types.primitive(0x08));
+    LayoutTable layouts_x64(types, {8, 8});
+    for (const char* name : {"Vector64`1", "Vector128`1"}) {
+        for (const TypeId bad_elem : {types.primitive(0x02), types.primitive(0x03),
+                                      types.primitive(0x0e), types.primitive(0x1c),
+                                      dec, guid, day_of_week, span_i32}) {
+            const auto bad_vec = vec(name, bad_elem);
+            reject(Error::Unsupported, [&] { (void)layouts.storage(bad_vec); });
+            reject(Error::Unsupported, [&] { (void)layouts_x64.storage(bad_vec); });
+        }
+    }
 }
 
 }  // namespace

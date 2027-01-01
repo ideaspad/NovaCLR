@@ -4,6 +4,8 @@
 
 **R5 实施决策**　[ADR-0029 静态依赖和真实分派](adr/0029-call-obligations.md) · [ADR-0030 写入与返回来源](adr/0030-cli-summaries.md) · [ADR-0031 框架服务边界](adr/0031-runtime-boundaries.md) · [ADR-0032 终结与依赖句柄决策](adr/0032-finalization.md) · [ADR-0032 评审决策材料](evidence/adr-0032-decision.md)
 
+**Wave 13 实施决策**　[ADR-0033 确定性纯软件 SIMD 与 System.Numerics 数值语义](adr/0033-simd-software.md) · [ADR-0034 R9 受控内存嵌入清单资源只读访问](adr/0034-r9-resources.md)
+
 **R8 宿主和框架执行**　[多值决策](adr/0027-host-values.md) · [强根与同步回调](design/031-host-values.md) · [调用契约](contracts/host-values.md) · [目标决策](adr/0028-target-execution.md) · [框架清单与执行语义](design/032-target-execution.md) · [安装后运行的 C11 值示例](examples/kernel/values.md)
 
 **R7 协作暂停和 R8 产品验收**　[线程与回收决策](adr/0025-cooperative-gc.md) · [协作关闭与根图](design/029-cooperative-gc.md) · [证据和发布资格决策](adr/0026-release-evidence.md) · [产品复核](design/030-release-evidence.md) · [TASK-073 与 TASK-074](tasks/TASKS.md)

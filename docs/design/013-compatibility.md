@@ -1,6 +1,6 @@
 # DESIGN-013 .NET 10 与 C# 14 兼容性
 
-[ADR-0002](../adr/0002-net10.md) · [需求](../product/PRD.md) · [规则](../domain/business-rules.md) · [任务](../tasks/TASKS.md) · [验收](../development/acceptance.md)
+[ADR-0002](../adr/0002-net10.md) · [ADR-0033](../adr/0033-simd-software.md) · [ADR-0034](../adr/0034-r9-resources.md) · [需求](../product/PRD.md) · [规则](../domain/business-rules.md) · [任务](../tasks/TASKS.md) · [验收](../development/acceptance.md)
 
 ## 1. 目标
 

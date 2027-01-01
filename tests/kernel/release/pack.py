@@ -179,6 +179,8 @@ R8_EXTRAS = {
 }
 R9_DOCS = (
     "docs/adr/0032-finalization.md",
+    "docs/adr/0033-simd-software.md",
+    "docs/adr/0034-r9-resources.md",
     "docs/contracts/ABI.md",
     "docs/contracts/error-codes.md",
 )
@@ -386,11 +388,14 @@ foreach ($cfg in 'Debug','Release') {
 """ if int(stage[1:]) >= 8 else ""
     profile_note = """
 The R9 table tail adds NCR_ApiR9::seal_profile for explicitly profiled domains
-(Phase C1 RuntimeLifetime and Phase C2 controlled PlatformEventTracing). Default
-R0-R8 seal and R6 seal_static remain unchanged and closed. Verify the pure-C11
-profile consumer in sources/tests/kernel/profile/consumer.c, R8/R9 relink via
-sources/tests/kernel/compat/relink.py (--r8 / --r9), R6 borrow packages via
-sources/tests/kernel/static/verify_borrows.ps1, CWT lifetime via
+(Phase C1 RuntimeLifetime, Phase C2 controlled PlatformEventTracing, and
+ADR-0034 opt-in Win-x64 read-only in-memory PE embedded manifest resources).
+Default R0-R8 seal, R6 seal_static, and Wasm32 seal_profile remain closed for
+profiled lifetime/tracing/resource services; ADR-0033 deterministic pure-software
+Vector64/Vector128 and System.Numerics semantics apply uniformly across targets.
+Verify the pure-C11 profile consumer in sources/tests/kernel/profile/consumer.c,
+R8/R9 relink via sources/tests/kernel/compat/relink.py (--r8 / --r9), R6 borrow
+packages via sources/tests/kernel/static/verify_borrows.ps1, CWT lifetime via
 sources/tests/kernel/runtime/verify_cwt_lifetime.ps1, cross-target benchmark
 matrix via sources/tests/kernel/cost/matrix.py, Wasm32 release SDK consumer
 via sources/tests/kernel/release/wasm_consumer.{c,js}, and Wasm32 verification

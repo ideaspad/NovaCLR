@@ -87,11 +87,14 @@ CONFIGURATION = "src/bcl/net10/configuration_facts.h"
 PINNED_MOVE = "src/bcl/net10/pinned_move.h"
 BOOT = "src/bcl/net10/core_bootstrap.h"
 LIFETIME_SERVICES = "src/bcl/net10/lifetime_services.h"
+RESOURCE_SERVICES = "src/bcl/net10/resource_services.h"
 TRACING_SERVICES = "src/bcl/net10/tracing_services.h"
 QUERIES = "src/bcl/net10/type_queries.h"
 IMPLEMENTATION = "src/bcl/net10/managed_services.h"
 MATH_SERVICES = "src/bcl/net10/math_services.h"
 MATH_EVAL = "src/bcl/net10/math_eval.h"
+MATRIX_VIEWS = "src/bcl/net10/matrix_views.h"
+SIMD_VIEWS = "src/bcl/net10/simd_views.h"
 
 # Physical execution and runtime composition.
 ENCODING = "src/interp/slot_code.h"
@@ -177,14 +180,14 @@ UNITS = {
     },
     "src/il/write_summary.cpp": {BASE, DECODE, WRITE_SUMMARY, IR, EH_VERIFY},
     "src/prepare/write_analysis.cpp": LAYOUTS | {
-        WRITE_SUMMARY, WRITE_ANALYSIS, ASSIGN, SERVICE, LIFETIME_SERVICES, IR, "src/prepare/write_fields.h",
+        WRITE_SUMMARY, WRITE_ANALYSIS, ASSIGN, SERVICE, LIFETIME_SERVICES, MATRIX_VIEWS, IR, "src/prepare/write_fields.h",
     },
     "src/bcl/net10/restricted_site.cpp": LAYOUTS | {
         READONLY_BYTES, QUERY_INTERNAL,
         "src/bcl/net10/raw_data.h",
-        DELEGATE_VIEW, ARRAY_ASSIGNMENT,
+        DELEGATE_VIEW, ARRAY_ASSIGNMENT, MATRIX_VIEWS,
         SERVICE, IR, DECODE, ASSIGN, ARRAY_IDENTITY, INTRINSIC_CALL, ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW,
-        BIT_CAST, READ_VIEW, STRING_CTOR, SPAN_RETURN, "src/bcl/net10/inline_element.h",
+        BIT_CAST, READ_VIEW, STRING_CTOR, SPAN_RETURN, SIMD_VIEWS, "src/bcl/net10/inline_element.h",
     },
     "src/il/decode.cpp": {BASE, DECODE},
     "src/il/verify.cpp": {BASE, DECODE, VERIFY, IR, TRANSFER, EH_VERIFY, FACTS, BORROW, WRITE_SUMMARY},
@@ -203,7 +206,7 @@ UNITS = {
     "src/prepare/managed_calli.cpp": INSTANTIATION | {MANAGED_CALLI, DECODE, ASSIGN, MODIFIERS},
     "src/prepare/runtime_type.cpp": PLAN | LAYOUTS | {RUNTIME_TYPE, BOOT},
     "src/prepare/enumeration_proof.cpp": PLAN | {ENUMERATION, ASSIGN, VERIFY, DECODE, FIELD_FACTS, "src/prepare/cursor_proof.h"},
-    "src/prepare/dispatch_plan.cpp": DISPATCH_PLAN | {ASSIGN, SERVICE, DECODE},
+    "src/prepare/dispatch_plan.cpp": DISPATCH_PLAN | {ASSIGN, SERVICE, DECODE, LIFETIME_SERVICES, RESOURCE_SERVICES},
     "src/prepare/field_facts.cpp": INSTANTIATION | {
         IR, BOOT, SERVICE, DECODE, VERIFY, FIELD_FACTS, CONFIGURATION, SPAN_RETURN, FACTS, DISPATCH, ARRAY_VIEW, ASSIGN, LITERAL,
     },
@@ -220,10 +223,10 @@ UNITS = {
         STORAGE_VIEWS, METADATA_VIEW, DELEGATE_VIEW,
         ARRAY_ASSIGNMENT, ARRAY_QUERY, STRING_CTOR, CLASS_CTOR, CONFIGURATION, STATIC_DISPATCH,
         SPAN_RETURN, RELATIONS, "src/bcl/net10/inline_element.h",
-        DECODE, FAIL_FAST, STACK_SPAN, LIFETIME_SERVICES, TRACING_SERVICES,
+        DECODE, FAIL_FAST, STACK_SPAN, LIFETIME_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
         ARG_ITERATOR, ARGUMENT_FRAMES, BIT_CAST, CLONE, OBJECT_HASH,
         MANAGED_CALLI, DELEGATE_TARGET, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
-        LOCALE_SITE, ENUMERATION, RESOURCE_READER,
+        LOCALE_SITE, ENUMERATION, RESOURCE_READER, MATRIX_VIEWS, SIMD_VIEWS,
     },
     "src/interp/float_ops.cpp": {BASE, IR, ENCODING, FLOATING, FLOAT_OPS},
     "src/interp/numeric.cpp": {BASE, IR, FLOATING, MACHINE},
@@ -238,7 +241,7 @@ UNITS = {
     "src/vm/managed_heap.cpp": HEAP | VALUES | {STATICS, LITERAL},
     "src/vm/delegate_object.cpp": HEAP | {DELEGATE_OBJECT},
     "src/vm/resource_ownership.cpp": {BASE, RESOURCE_OWNERSHIP},
-    "src/vm/resource_windows.cpp": HEAP | ACCESS,
+    "src/vm/resource_windows.cpp": HEAP | VALUES,
     "src/vm/assembly_borrow.cpp": HEAP | VALUES | {ASSEMBLY_BORROW},
     "src/vm/literal_pool.cpp": HEAP | {LITERAL},
     "src/vm/atomic_access.cpp": VALUES | {ATOMIC},
@@ -251,10 +254,14 @@ UNITS = {
         DECODE, FIELD_SPAN, IR, RELATIONS, SERVICE, SPAN_RETURN, QUERY_INTERNAL, VERIFY,
     },
     "src/bcl/net10/lifetime_services.cpp": LAYOUTS | {LIFETIME_SERVICES, IR, DECODE},
+    "src/bcl/net10/resource_services.cpp": HEAP | VALUES | {LIFETIME_SERVICES, RESOURCE_SERVICES, IR},
     "src/bcl/net10/tracing_services.cpp": LAYOUTS | {LIFETIME_SERVICES, TRACING_SERVICES, IR, DECODE},
     "src/bcl/net10/core_bootstrap.cpp": INSTANTIATION | {BOOT},
     "src/bcl/net10/service_catalog.cpp": INSTANTIATION | {
-        SERVICE, DECODE, WINDOWS_THREAD_ID, IR, INTRINSIC_CALL, MATH_SERVICES,
+        SERVICE, DECODE, WINDOWS_THREAD_ID, IR, INTRINSIC_CALL, MATH_SERVICES, SIMD_VIEWS,
+    },
+    "src/bcl/net10/simd_views.cpp": HEAP | VALUES | {
+        IR, SERVICE, DECODE, INTRINSIC_CALL, OBJECTS, SIMD_VIEWS,
     },
     "src/bcl/net10/alignment_projection.cpp": INSTANTIATION | {IR, SERVICE, ALIGNMENT},
     "src/bcl/net10/array_view.cpp": INSTANTIATION | {IR, SERVICE, DECODE, ARRAY_VIEW},
@@ -294,7 +301,10 @@ UNITS = {
         TYPE_IDENTITY,
         ARRAY_IDENTITY, ARRAY_IDENTITY_SERVICE, INTRINSIC_CALL, DECODE, ATOMIC_VIEW, WINDOWS_THREAD_ID,
         ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW, ZERO_SERVICE,
-        IR, SERVICE, QUERIES, IMPLEMENTATION, BIT_CAST, MATH_SERVICES, MATH_EVAL, OBJECTS, MOVE, ARRAY_ASSIGNMENT, SPAN_RETURN, FIELD_SPAN, FLOATING, ATOMIC, ASSIGN,
+        IR, SERVICE, QUERIES, IMPLEMENTATION, BIT_CAST, MATH_SERVICES, MATH_EVAL, MATRIX_VIEWS, SIMD_VIEWS, OBJECTS, MOVE, ARRAY_ASSIGNMENT, SPAN_RETURN, FIELD_SPAN, FLOATING, ATOMIC, ASSIGN,
+    },
+    "src/bcl/net10/matrix_views.cpp": LAYOUTS | {
+        SERVICE, MATRIX_VIEWS, INTRINSIC_CALL, IR, DECODE, ASSIGN,
     },
     "src/aot/managed_ir.cpp": {BASE, IR, MANAGED_IR},
     "src/aot/mixed_manifest.cpp": PLAN | {
@@ -320,7 +330,7 @@ UNITS = {
     "src/runtime/lifecycle.cpp": {FACADE, SLOT, BASE, CATALOG},
     "src/runtime/catalog.cpp": DRIVER | PLAN | BACKEND | HEAP | ACCESS | TRACING_SESSION | {
         CATALOG, FACADE, MACHINE, STATICS, FRAMEWORK, HOST_VALUES, "src/loader/catalog_image.h",
-        MANAGED_PLAN, STATIC_BINDING, QUEUE, GATE, REGISTRY, TIMER, LIFETIME_SERVICES, TRACING_SERVICES,
+        MANAGED_PLAN, STATIC_BINDING, QUEUE, GATE, REGISTRY, TIMER, LIFETIME_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
         "src/runtime/cooperative_driver.h", "src/threading/timer_producer.h",
     },
     "src/runtime/tracing_session.cpp": HEAP | VALUES | DRIVER | TRACING_SESSION | {
@@ -337,8 +347,8 @@ UNITS = {
         DECODE, INTRINSIC_CALL, ZERO_CONSUMER, BYTE_CLEAR, ZERO_WINDOW, ZERO_SERVICE,
         ARG_ITERATOR, BIT_CAST, ASSIGN, HOST_VALUES, MANAGED_PLAN, CLONE, OBJECT_HASH,
         STRING_CTOR, CLASS_CTOR, SPAN_RETURN, ARRAY_ASSIGNMENT, FIELD_SPAN, STACK_SPAN, DELEGATE_OBJECT, LOCAL_ALLOC, PINNED_STRING, STACK_STRUCT_VIEW, RUNTIME_TYPE, ASSEMBLY_QUERY,
-        LOCALE_SERVICE, LOCALE_SITE, LIFETIME_SERVICES, TRACING_SERVICES,
-        MANAGED_CALLI,
+        LOCALE_SERVICE, LOCALE_SITE, LIFETIME_SERVICES, RESOURCE_SERVICES, TRACING_SERVICES,
+        MANAGED_CALLI, MATRIX_VIEWS, SIMD_VIEWS,
     },
 }
 
@@ -463,14 +473,17 @@ FRAMEWORK_TESTS = {
     "index_of_any_except": "bcl/index_of_any_except_test.cpp",
     "readonly_span_search": "bcl/readonly_span_search_test.cpp",
     "math_bitconverter": "bcl/math_bitconverter_test.cpp",
+    "simd_core": "bcl/simd_core_test.cpp",
     "interlocked_generic": "bcl/interlocked_generic_test.cpp",
     "identity_volatile": "bcl/identity_volatile_test.cpp",
     "unsafe_address_ops": "bcl/unsafe_address_ops_test.cpp",
+    "matrix_views": "bcl/matrix_views_test.cpp",
     "bit_cast_identity": "bcl/bit_cast_identity_test.cpp",
     "array_get_value": "bcl/array_get_value_test.cpp",
     "array_assign_cast": "bcl/array_assign_cast_test.cpp",
     "lifetime_services": "bcl/lifetime_services_test.cpp",
     "tracing_services": "bcl/tracing_services_test.cpp",
+    "r9_manifest_resources": "bcl/r9_manifest_resources_test.cpp",
     "finalizer_oracle": "runtime/finalizer_oracle_test.cpp",
     "finalizer_unified": "runtime/finalizer_unified_test.cpp",
     "cwt_lifetime": "runtime/cwt_lifetime_test.cpp",

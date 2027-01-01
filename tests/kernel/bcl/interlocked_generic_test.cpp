@@ -684,12 +684,18 @@ void verify_self_recursive_intrinsic_refusals(const types::BindingScope& scope, 
         }
     }
 
-    // Whole-body unbound CoreLib self-forwarding stubs must also refuse at Stage 8.
+    // ADR-0033 binds Double/Single::MultiplyAddEstimate as deterministic Service::MathIntrinsic.
     const Id dbl_mae = find_method(image, dbl_tok, "MultiplyAddEstimate", "00030d0d0d0d");
     const Id flt_mae = find_method(image, flt_tok, "MultiplyAddEstimate", "00030c0c0c0c");
+    check(classify_service(scope, {core, dbl_mae}) == Service::MathIntrinsic,
+          "Double::MultiplyAddEstimate must classify as Service::MathIntrinsic");
+    check(classify_service(scope, {core, flt_mae}) == Service::MathIntrinsic,
+          "Single::MultiplyAddEstimate must classify as Service::MathIntrinsic");
+
+    // Whole-body unbound CoreLib self-forwarding stubs must still refuse at Stage 8.
     const Id vol_rb = find_method(image, vol_tok, "ReadBarrier", "000001");
     const Id vol_wb = find_method(image, vol_tok, "WriteBarrier", "000001");
-    for (Id stub : {dbl_mae, flt_mae, vol_rb, vol_wb}) {
+    for (Id stub : {vol_rb, vol_wb}) {
         rejects([&] { (void)classify_service(scope, {core, stub}); },
                 "unbound self-forwarding CoreLib intrinsic must refuse at Stage 8");
     }

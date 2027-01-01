@@ -36,13 +36,15 @@ struct LifetimePlanOptions {
 };
 
 // Opt-in planner for GC finalization, weak/dependent handles,
-// ConditionalWeakTable, and controlled PlatformEventTracing execution.
+// ConditionalWeakTable, controlled PlatformEventTracing, and R9 embedded
+// manifest resource execution.
 CallPlan plan_managed_lifetime(types::InstantiationTable& table, types::MethodId entry,
                                PlanLimits limits = {}, const types::DelegateTargets& known = {},
                                const std::set<types::TypeId>& receivers = {},
                                LifetimePlanOptions options = {},
                                bool allow_tracing = false,
-                               const types::DelegateTargets& known_functions = {});
+                               const types::DelegateTargets& known_functions = {},
+                               bool allow_resources = false);
 
 // Public R9 seal_profile typed-value entry planner. Always hard-codes
 // LifetimePlanOptions{false, false}; experiment flags are never accepted.
@@ -50,7 +52,8 @@ CallPlan plan_host_lifetime(types::InstantiationTable& table, types::MethodId en
                             types::Definition callback, const types::DelegateTargets& known = {},
                             PlanLimits limits = {}, const std::set<types::TypeId>& receivers = {},
                             bool allow_tracing = false,
-                            const types::DelegateTargets& known_functions = {});
+                            const types::DelegateTargets& known_functions = {},
+                            bool allow_resources = false);
 
 bool valid_host_callback(const CallPlan& plan, const ir::ManagedSite& site);
 

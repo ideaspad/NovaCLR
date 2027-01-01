@@ -255,17 +255,26 @@ void init_block(const ManagedAddress& destination, std::uint8_t value,
     }
 }
 
+std::uint32_t copy_alignment(const types::ManagedLayout& layout) {
+    const auto align = layout.alignment_bytes();
+    if (!align || align > 16 || (align & (align - 1))) {
+        throw Failure{Error::Unsupported, "cpobj requires a supported storage alignment"};
+    }
+    return align > 8 ? 8u : align;
+}
+
 void check_copy_peer(const ManagedAddress& address, const types::ManagedLayout& layout, bool writing) {
     check_copy_layout(layout);
-    const auto part = interval(address, layout.size_bytes(), layout.alignment_bytes(), writing);
+    const auto part = interval(address, layout.size_bytes(), copy_alignment(layout), writing);
     check_projection(part, layout);
 }
 
 void copy_object(const ManagedAddress& destination, const ManagedAddress& source,
                  const types::ManagedLayout& layout) {
     check_copy_layout(layout);
-    const auto target = interval(destination, layout.size_bytes(), layout.alignment_bytes(), true);
-    const auto input = interval(source, layout.size_bytes(), layout.alignment_bytes(), false);
+    const auto align = copy_alignment(layout);
+    const auto target = interval(destination, layout.size_bytes(), align, true);
+    const auto input = interval(source, layout.size_bytes(), align, false);
     check_distinct(target, input, true);
     check_projection(target, layout);
     check_projection(input, layout);

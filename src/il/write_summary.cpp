@@ -27,6 +27,7 @@ struct Origin {
     Index first;
     Index span;
     std::uint8_t element;
+    bool readonly_view = false;
 
     std::uint64_t map(std::uint64_t bits) const noexcept {
         if (!span) return bits;
@@ -140,7 +141,7 @@ private:
     State current_;
     std::vector<bool> whole_read_;
     std::vector<Origin> projections_;
-    std::map<std::tuple<Index, Index, Index, Index, std::uint8_t>, Index> projected_;
+    std::map<std::tuple<Index, Index, Index, Index, std::uint8_t, bool>, Index> projected_;
     std::vector<Decoded> code_;
     std::vector<bool> targets_;
     std::vector<bool> address_taken_;
@@ -272,7 +273,7 @@ private:
     Origin origin(Index slot) const {
         if (slot < input_.arguments.size()) {
             const auto& arg = input_.arguments[slot];
-            return {slot, arg.referent, 0, 0, arg.element};
+            return {slot, arg.referent, 0, 0, arg.element, false};
         }
         return projections_[slot - input_.arguments.size()];
     }
@@ -281,11 +282,30 @@ private:
         if (!part.value) return false;
         charge(1, site);
         const auto first = base.first + part.ordinal;
-        const auto key = std::make_tuple(base.argument, part.value, first, part.span, part.element);
+        const auto key = std::make_tuple(base.argument, part.value, first, part.span, part.element,
+                                         base.readonly_view);
         const auto size = input_.arguments.size() + projections_.size();
         if (size >= derived) return false;
         const auto slot = projected_.try_emplace(key, static_cast<Index>(size));
-        if (slot.second) projections_.push_back({base.argument, part.value, first, part.span, part.element});
+        if (slot.second) {
+            projections_.push_back({base.argument, part.value, first, part.span, part.element,
+                                    base.readonly_view});
+        }
+        current_.slots.push_back(slot.first->second);
+        return true;
+    }
+
+    bool push_view(const Origin& base, Index target_type, Index site) {
+        if (!target_type) return false;
+        charge(1, site);
+        const auto key = std::make_tuple(base.argument, target_type, base.first, base.span,
+                                         std::uint8_t{0}, true);
+        const auto size = input_.arguments.size() + projections_.size();
+        if (size >= derived) return false;
+        const auto slot = projected_.try_emplace(key, static_cast<Index>(size));
+        if (slot.second) {
+            projections_.push_back({base.argument, target_type, base.first, base.span, 0, true});
+        }
         current_.slots.push_back(slot.first->second);
         return true;
     }
@@ -340,6 +360,22 @@ private:
 
     bool call(const Decoded& ins, bool& continues) {
         const bool constructor = ins.code == Code::Newobj;
+        if (!constructor && ins.code == Code::Call && ins.prefixes.empty() &&
+            input_.resolve_byref_view && height() >= 1) {
+            const auto actual = current_.slots.back();
+            if (actual != value && actual != derived) {
+                const auto source = origin(actual);
+                const auto target_type =
+                    input_.resolve_byref_view(input_.context, ins.operand, ins.il_offset, source.type);
+                if (target_type) {
+                    current_.slots.pop_back();
+                    if (!push_view(source, target_type, ins.il_offset)) return false;
+                    result_.may_call = true;
+                    continues = true;
+                    return true;
+                }
+            }
+        }
         // Stack effect is enough only if none of the consumed operands
         // depends on a tracked byref, or every tracked operand already has
         // its entire referent physically written and cannot escape.
@@ -364,7 +400,8 @@ private:
                     for (Index i = 0; i < shape.count; ++i) {
                         const auto s = slots[first + i];
                         if (s == value || s == derived) continue;
-                        if (current_.written[origin(s).argument] != whole) {
+                        const auto src = origin(s);
+                        if (src.readonly_view || current_.written[src.argument] != whole) {
                             all_written = false;
                             break;
                         }
@@ -415,6 +452,9 @@ private:
             if (actual == value || actual == derived || effect.may_escape) return false;
             const auto source = origin(actual);
             if (source.type != effect.referent) return false;
+            if (source.readonly_view && (effect.may_write || effect.must_write_normal || effect.fields.possible)) {
+                return false;
+            }
             const auto& fields = effect.fields;
             if (fields.count && !track_fields(source, fields.count, fields.padded)) return false;
             if (effect.read_before_write) {
@@ -482,6 +522,7 @@ private:
             read(source.argument, source.map(whole));
             slots.push_back(value);
         } else {
+            if (source.readonly_view) return false;
             write(source.argument, source.map(whole));
         }
         return true;
@@ -502,7 +543,7 @@ private:
         }
         const auto source = arg == value ? Origin{} : origin(arg);
         const auto part = input_.field(input_.access, ins.operand, source.type);
-        if (arg != value && current_.written[source.argument] == whole) {
+        if (arg != value && !source.readonly_view && current_.written[source.argument] == whole) {
             // Once the entire argument is physically written (e.g. after initobj),
             // subsequent field loads/stores cannot read before write or un-write it,
             // even for explicit layouts or inline-array buffers.
@@ -517,8 +558,12 @@ private:
             if (!track_fields(source, part.count, part.padded)) return false;
             if (ins.code == Code::Ldflda) return address(source, part, ins.il_offset);
             const auto bits = source.map(part.mask());
-            if (store) write(source.argument, bits);
-            else read(source.argument, bits);
+            if (store) {
+                if (source.readonly_view) return false;
+                write(source.argument, bits);
+            } else {
+                read(source.argument, bits);
+            }
         }
         // A field address of an independent base has no tracked origin.
         // The callback still requires a closed instance field. The store
@@ -567,7 +612,7 @@ private:
             // Rebinding a formal does not initialize its original target.
             // Handler seeding relies on stable incoming byref origins.
             if (!input_.regions.empty() || slots.back() == value || slots.back() == derived ||
-                origin(slots.back()).type != target) {
+                origin(slots.back()).type != target || origin(slots.back()).readonly_view) {
                 return false;
             }
             current_.bindings[n] = slots.back();

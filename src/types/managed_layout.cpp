@@ -341,7 +341,10 @@ ManagedLayout ManagedLayout::fixed_vector(LayoutTarget target, const std::vector
     const auto value = aggregate(target, fields);
     const std::uint32_t expected_count = width == 8 ? 1u : 2u;
     const std::uint32_t expected_part = width == 8 ? 8u : width / 2u;
-    if (target.pointer_bytes != 8 || (width != 8 && width != 16 && width != 32 && width != 64) ||
+    const bool supported_target = target.pointer_bytes == 8 ||
+                                  (target.pointer_bytes == 4 && target.align64_bytes == 8 &&
+                                   (width == 8 || width == 16));
+    if (!supported_target || (width != 8 && width != 16 && width != 32 && width != 64) ||
         fields.size() != expected_count || value.size_bytes_ != width ||
         value.alignment_bytes_ != expected_part || !value.references_.empty() ||
         !value.functions_.empty() ||

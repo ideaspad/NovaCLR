@@ -33,7 +33,12 @@ struct ObjectSequence {
 // fields, never a runtime identity. IDs must not escape into another planner.
 class FieldFacts {
 public:
-    explicit FieldFacts(types::InstantiationTable& table) : table_(table) {}
+    explicit FieldFacts(types::InstantiationTable& table, std::uint32_t pointer_bytes = 8u)
+        : table_(table), pointer_bytes_(pointer_bytes) {
+        if (pointer_bytes_ != 4u && pointer_bytes_ != 8u) {
+            throw Failure{Error::Unsupported, "Field facts require a supported 32-bit or 64-bit target"};
+        }
+    }
     void configure(il::ManagedInput& input);
     struct Budget {
         std::uint32_t work;
@@ -77,6 +82,7 @@ private:
         std::uint8_t param_element = 0;
     };
     types::InstantiationTable& table_;
+    Index pointer_bytes_ = 8u;
     std::map<types::MethodId, ir::Fact> constructors_;
     std::map<types::MethodId, bool> readers_;
     std::map<types::MethodId, Index> lower_bounds_;

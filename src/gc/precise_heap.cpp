@@ -12,6 +12,14 @@ namespace {
 constexpr std::uint32_t word_bytes = sizeof(std::uintptr_t);
 constexpr std::uint32_t header_bytes = 2 * word_bytes;
 constexpr std::uint32_t block_alignment = 8;
+constexpr std::uint32_t max_heap_type_alignment = 16;
+
+std::uint32_t effective_heap_alignment(std::uint32_t align) {
+    if (!align || align > max_heap_type_alignment || (align & (align - 1u)) != 0) {
+        throw Failure{Error::Unsupported, "unsupported heap type alignment"};
+    }
+    return align > block_alignment ? block_alignment : align;
+}
 #if defined(__wasm32__)
 // Only native-width component storage is enabled here. This does not grant
 // the x64 framework package any execution rights on a 32-bit target.
@@ -53,10 +61,15 @@ std::uint32_t payload_size(const HeapType& type, std::uint32_t length, std::uint
         }
         // B is 8-aligned and D = B + 2P is 8-aligned. Array elements begin at
         // D + array_prefix(layout), preserving alignment up to block_alignment.
+        // 16-byte SIMD vectors (Vector128<T>) keep logical 16-byte layout
+        // alignment while using 8-byte heap alignment (matching CoreCLR x64).
         const auto align = layout.alignment_bytes();
+        if (!align || align > max_heap_type_alignment || (align & (align - 1u)) != 0) {
+            throw Failure{Error::Unsupported, "array header cannot guarantee element alignment"};
+        }
+        const auto heap_align = align > block_alignment ? block_alignment : align;
         const auto prefix = PreciseHeap::array_prefix(layout);
-        if (!align || align > block_alignment || (align & (align - 1u)) != 0 ||
-            (header_bytes + prefix) % align != 0) {
+        if ((header_bytes + prefix) % heap_align != 0) {
             throw Failure{Error::Unsupported, "array header cannot guarantee element alignment"};
         }
         if (layout.kind() != StorageKind::ObjectData) {
@@ -78,11 +91,13 @@ std::uint32_t payload_size(const HeapType& type, std::uint32_t length, std::uint
         break;
     case HeapShape::Object:
         if (layout.kind() == StorageKind::ObjectData) {
+            (void)effective_heap_alignment(layout.alignment_bytes());
             return layout.size_bytes();
         }
         break;
     case HeapShape::Box:
         if (layout.kind() != StorageKind::ObjectData && layout.kind() != StorageKind::Reference) {
+            (void)effective_heap_alignment(layout.alignment_bytes());
             return layout.size_bytes();
         }
         break;
@@ -249,8 +264,9 @@ ObjectRef PreciseHeap::allocate_block(const HeapType& type, std::uint32_t length
     auto* const object = storage.get() + word_bytes;
     auto* const data = storage.get() + header_bytes;
     const auto prefix = type.shape == HeapShape::Array ? array_prefix(type.layout) : 0;
+    const auto heap_align = effective_heap_alignment(type.layout.alignment_bytes());
     if (reinterpret_cast<std::uintptr_t>(storage.get()) % block_alignment != 0 ||
-        reinterpret_cast<std::uintptr_t>(data + prefix) % type.layout.alignment_bytes() != 0) {
+        reinterpret_cast<std::uintptr_t>(data + prefix) % heap_align != 0) {
         throw Failure{Error::Unsupported, "unaligned heap storage"};
     }
     const HeapType* descriptor = &type;
@@ -420,7 +436,8 @@ std::uint32_t PreciseHeap::string_length(ObjectRef string) const {
 
 std::uint32_t PreciseHeap::array_prefix(const types::ManagedLayout& layout) noexcept {
     const auto align = layout.alignment_bytes();
-    const auto step = align > word_bytes ? align : word_bytes;
+    const auto capped = align > block_alignment ? block_alignment : align;
+    const auto step = capped > word_bytes ? capped : word_bytes;
     return (word_bytes + step - 1u) & ~(step - 1u);
 }
 

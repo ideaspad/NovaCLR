@@ -97,8 +97,13 @@ void conservative_evidence() {
 
 void bounds() {
     using novaclr::ir::meet_fact;
-    const auto nonnegative = meet_fact(i32(1), i32(0));
+    using novaclr::ir::widen_fact;
+    const auto nonnegative = meet_fact(Fact{FactKind::I32AtLeast, 0}, i32(100));
     check(nonnegative == Fact{FactKind::I32AtLeast, 0}, "integer lower bound");
+    check(meet_fact(i32(0), i32(0x7fffffffu)) == Fact{FactKind::I32AtLeast, 0},
+          "[0, INT32_MAX] canonicalizes to I32AtLeast(0)");
+    check(meet_fact(i32(100), i32(0)) == Fact{FactKind::BelowUnsigned, 101},
+          "exact bounded interval [0, 101)");
     check(branch_taken(Op::Bge, nonnegative, i32(0)) == true, "signed nonnegative");
     check(branch_taken(Op::Bgt, i32(0), nonnegative) == false, "reversed comparison");
     check(!branch_taken(Op::Bgt, nonnegative, i32(0)).has_value(), "possible equality");
@@ -107,6 +112,81 @@ void bounds() {
     check(!branch_taken(Op::Bge, meet_fact(nonnegative, i32(UINT32_MAX)), i32(0)).has_value(),
           "late negative predecessor");
     check(fold(Op::Add, nonnegative, i32(1)) == Fact{}, "overflowing arithmetic must lose bound");
+
+    // Exact bounded nonnegative intervals preserve both lower bound (high_bits) and upper bound (bits).
+    const auto b2 = meet_fact(i32(1), i32(0));
+    check(b2 == Fact{FactKind::BelowUnsigned, 2}, "small pair [0,1] -> BelowUnsigned(2)");
+    check(meet_fact(i32(0), i32(1)) == b2, "BelowUnsigned join commutative");
+    const auto b3 = meet_fact(i32(0), i32(2));
+    check(b3 == Fact{FactKind::BelowUnsigned, 3}, "small pair [0,2] -> BelowUnsigned(3)");
+    check(branch_taken(Op::BltUn, b3, i32(3)) == true &&
+          !branch_taken(Op::BltUn, b3, i32(2)).has_value(), "BelowUnsigned(3) proves < 3 only");
+    const auto pos12 = meet_fact(i32(1), i32(2));
+    check((pos12 == Fact{FactKind::BelowUnsigned, 3, 0, 0, 0, 0, 1}),
+          "1 join 2 preserves [1, 3)");
+    check(branch_taken(Op::Bge, pos12, i32(1)) == true &&
+          branch_taken(Op::Bgt, pos12, i32(0)) == true &&
+          branch_taken(Op::Ble, pos12, i32(0)) == false &&
+          branch_taken(Op::Beq, pos12, i32(0)) == false &&
+          branch_taken(Op::BneUn, pos12, i32(0)) == true &&
+          branch_taken(Op::Brtrue, pos12) == true &&
+          branch_taken(Op::BltUn, pos12, i32(3)) == true &&
+          !branch_taken(Op::BltUn, pos12, i32(2)).has_value(),
+          "[1, 3) proves both >= 1 (nonzero) and < 3");
+    // Associative call-order independence: (1 ^ 2) ^ 100 == 1 ^ (2 ^ 100) == [1, 101).
+    const auto ord_a = meet_fact(meet_fact(i32(1), i32(2)), i32(100));
+    const auto ord_b = meet_fact(i32(1), meet_fact(i32(2), i32(100)));
+    check(ord_a == ord_b && (ord_a == Fact{FactKind::BelowUnsigned, 101, 0, 0, 0, 0, 1}) &&
+          branch_taken(Op::Bgt, ord_a, i32(0)) == true &&
+          branch_taken(Op::BltUn, ord_a, i32(101)) == true,
+          "associative positive interval 1 ^ 2 ^ 100 == [1, 101)");
+    // Subsumption exactness: 0 ^ BelowUnsigned(5) == BelowUnsigned(5).
+    check(meet_fact(i32(0), Fact{FactKind::BelowUnsigned, 5}) == Fact{FactKind::BelowUnsigned, 5} &&
+          meet_fact(Fact{FactKind::BelowUnsigned, 5}, i32(4)) == Fact{FactKind::BelowUnsigned, 5} &&
+          meet_fact(Fact{FactKind::BelowUnsigned, 3}, Fact{FactKind::BelowUnsigned, 5}) ==
+              Fact{FactKind::BelowUnsigned, 5},
+          "subsumed BelowUnsigned(5) never widens");
+    const auto b24 = meet_fact(i32(2), i32(3));
+    check((b24 == Fact{FactKind::BelowUnsigned, 4, 0, 0, 0, 0, 2}),
+          "Vector4 Create lanes [2,3] -> [2, 4)");
+    check(branch_taken(Op::BltUn, b24, i32(4)) == true &&
+          branch_taken(Op::Bge, b24, i32(2)) == true &&
+          !branch_taken(Op::BltUn, b24, i32(3)).has_value(), "[2, 4) proves >= 2 and < 4");
+    // Associative multi-site merge (Quaternion::op_Multiply 0,1,2,3 -> BelowUnsigned(4)).
+    const auto q_join = meet_fact(meet_fact(meet_fact(i32(0), i32(1)), i32(2)), i32(3));
+    check(q_join == Fact{FactKind::BelowUnsigned, 4}, "Quaternion 0..3 -> BelowUnsigned(4)");
+    check(meet_fact(b2, i32(2)) == Fact{FactKind::BelowUnsigned, 3}, "BelowUnsigned(2) join 2 -> 3");
+    check(meet_fact(q_join, i32(3)) == Fact{FactKind::BelowUnsigned, 4}, "BelowUnsigned(4) join 3 idempotent");
+    // OOB lane (4 on Vector128<float>) produces [0, 5) and never proves < 4.
+    const auto oob4 = meet_fact(q_join, i32(4));
+    check(oob4 == Fact{FactKind::BelowUnsigned, 5}, "OOB 4 widens to [0, 5)");
+    check(!branch_taken(Op::BltUn, oob4, i32(4)).has_value() &&
+          branch_taken(Op::BltUn, oob4, i32(5)) == true, "BelowUnsigned(5) rejects < 4, proves < 5");
+    const auto b16 = meet_fact(oob4, i32(15));
+    check(b16 == Fact{FactKind::BelowUnsigned, 16}, "Vector128<byte> 0..15 -> BelowUnsigned(16)");
+    check(branch_taken(Op::BltUn, b16, i32(16)) == true, "BelowUnsigned(16) proves < 16");
+    check(meet_fact(b16, i32(16)) == Fact{FactKind::BelowUnsigned, 17}, "[0, 16) join 16 -> [0, 17)");
+    check((meet_fact(i32(15), i32(16)) == Fact{FactKind::BelowUnsigned, 17, 0, 0, 0, 0, 15}),
+          "I32(15) join I32(16) -> [15, 17)");
+    check(meet_fact(q_join, i32(UINT32_MAX)) == Fact{FactKind::I32AtLeast, UINT32_MAX},
+          "negative lane -1 breaks BelowUnsigned into I32AtLeast(-1)");
+    check(meet_fact(q_join, nonnegative) == Fact{FactKind::I32AtLeast, 0},
+          "BelowUnsigned join I32AtLeast(0) -> I32AtLeast(0)");
+    check(meet_fact(pos12, Fact{FactKind::I32AtLeast, 1}) == Fact{FactKind::I32AtLeast, 1},
+          "[1, 3) join I32AtLeast(1) -> I32AtLeast(1)");
+    // Loop widening drops rising upper bound cleanly while preserving positive lower bound.
+    check(widen_fact(pos12, Fact{FactKind::BelowUnsigned, 4, 0, 0, 0, 0, 1}) ==
+              Fact{FactKind::I32AtLeast, 1},
+          "widen_fact preserves lower bound on growing [1, 4)");
+    check(widen_fact(q_join, q_join) == q_join, "widen_fact does not widen stable interval");
+    // Preserve shared length_key and order_key across bounded interval join (same_length accepts BelowUnsigned).
+    const auto len_joined = meet_fact(Fact{FactKind::I32, 0, 0, 0, 7, 1}, Fact{FactKind::I32, 1, 0, 0, 7, 1});
+    check((len_joined == Fact{FactKind::BelowUnsigned, 2, 0, 0, 7, 1, 0}) &&
+          branch_taken(Op::Beq, len_joined, len_joined) == true &&
+          fold(Op::Sub, len_joined, len_joined) == i32(0),
+          "shared length_key survives bounded join and proves same_length");
+    check((meet_fact(Fact{FactKind::I32, 0, 0, 0, 0, 2}, Fact{FactKind::I32, 1, 0, 0, 0, 2}) ==
+           Fact{FactKind::BelowUnsigned, 2, 0, 0, 0, 2}), "shared order_key survives BelowUnsigned join");
     // Pinned CoreLib Array.Fill<T>(T[], T, int, int) compares start to length
     // at IL_000d and count to length-start at IL_001a. Neither check is a
     // signed comparison or a wrapped start+count comparison.
@@ -1191,12 +1271,154 @@ void cfg_length_refinement() {
     }
 }
 
+void exhaustive_meet_lattice() {
+    using novaclr::ir::meet_fact;
+    using novaclr::ir::valid_below_unsigned;
+    using novaclr::ir::widen_fact;
+    constexpr uint32_t sign = 0x80000000u;
+
+    std::vector<Fact> universe;
+    universe.push_back(Fact{});
+    for (const uint32_t v : {0u, 1u, 2u, 3u, 4u, 5u, 7u, 8u, 15u, 16u, 17u, 100u,
+                             0x7ffffffeu, 0x7fffffffu, 0x80000000u, 0x80000001u,
+                             0x80000005u, 0x90000000u, 0xfffffffdu, 0xfffffffeu, 0xffffffffu}) {
+        universe.push_back(i32(v));
+    }
+    for (const uint32_t lo : {0x80000000u, 0x80000005u, 0xfffffffdu, 0xfffffffeu, 0xffffffffu,
+                              0u, 1u, 2u, 3u, 4u, 5u, 15u, 16u, 100u, 0x7fffffffu}) {
+        universe.push_back(Fact{FactKind::I32AtLeast, lo});
+    }
+    for (const uint32_t hi : {1u, 2u, 3u, 4u, 5u, 8u, 15u, 16u, 17u, 100u,
+                              0x7fffffffu, 0x80000000u, 0x80000001u, 0x90000000u, 0xffffffffu}) {
+        universe.push_back(Fact{FactKind::BelowUnsigned, hi});
+    }
+    const struct { uint32_t lo, hi; } bounded[] = {
+        {1, 3}, {1, 4}, {2, 4}, {1, 5}, {1, 16}, {1, 17}, {1, 101}, {5, 100},
+        {0x80000005u, 0x90000000u}, {0xfffffffdu, 0xffffffffu}
+    };
+    for (const auto& b : bounded) {
+        universe.push_back(Fact{FactKind::BelowUnsigned, b.hi, 0, 0, 0, 0, b.lo});
+    }
+
+    // Exact symbolic subset check gamma(a) <= gamma(b) over all 2^32 uint32 values.
+    struct Range { uint32_t lo, hi; };
+    const auto decompose = [&](Fact f) -> std::vector<Range> {
+        if (f.kind == FactKind::Unknown) return {{0u, UINT32_MAX}};
+        if (f.kind == FactKind::I32) return {{f.bits, f.bits}};
+        uint32_t l = 0;
+        std::uint64_t u = 0;
+        if (f.kind == FactKind::I32AtLeast) {
+            l = f.bits;
+            u = f.bits < sign ? UINT64_C(0x80000000) : UINT64_C(0x100000000);
+        } else if (valid_below_unsigned(f)) {
+            l = f.bits <= sign ? f.high_bits : (f.high_bits ? f.high_bits : sign);
+            u = f.bits;
+        } else {
+            return {{0u, UINT32_MAX}};
+        }
+        std::vector<Range> out;
+        const uint32_t lo_pos = l < sign ? l : 0u;
+        const uint32_t hi_pos = static_cast<uint32_t>(u - 1u < (sign - 1u) ? u - 1u : (sign - 1u));
+        if (lo_pos <= hi_pos) out.push_back({lo_pos, hi_pos});
+        if (l >= sign && u > sign) {
+            const uint32_t hi_neg = static_cast<uint32_t>(u - 1u < UINT32_MAX ? u - 1u : UINT32_MAX);
+            if (l <= hi_neg) {
+                if (!out.empty() && l == out.back().hi + 1u) out.back().hi = hi_neg;
+                else out.push_back({l, hi_neg});
+            }
+        }
+        return out;
+    };
+    const auto subset = [&](Fact a, Fact b) -> bool {
+        const auto ra = decompose(a);
+        const auto rb = decompose(b);
+        for (const auto& pa : ra) {
+            bool covered = false;
+            for (const auto& pb : rb) {
+                if (pb.lo <= pa.lo && pa.hi <= pb.hi) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered) return false;
+        }
+        return true;
+    };
+
+    std::size_t sound_fail = 0, idem_fail = 0, comm_fail = 0, assoc_fail = 0;
+    std::size_t mono_fail = 0, sub_weak = 0, osc_fail = 0;
+    const std::size_t n = universe.size();
+
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!(meet_fact(universe[i], universe[i]) == universe[i])) ++idem_fail;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            const Fact ab = meet_fact(universe[i], universe[j]);
+            const Fact ba = meet_fact(universe[j], universe[i]);
+            if (!subset(universe[i], ab) || !subset(universe[j], ab)) ++sound_fail;
+            if (!(ab == ba)) ++comm_fail;
+            if (subset(universe[i], universe[j]) && !subset(ab, universe[j])) ++sub_weak;
+            for (std::size_t k = 0; k < n; ++k) {
+                const Fact lhs = meet_fact(ab, universe[k]);
+                const Fact rhs = meet_fact(universe[i], meet_fact(universe[j], universe[k]));
+                if (!(lhs == rhs)) ++assoc_fail;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            if (!subset(universe[i], universe[j])) continue;
+            for (std::size_t k = 0; k < n; ++k) {
+                if (!subset(meet_fact(universe[i], universe[k]), meet_fact(universe[j], universe[k]))) {
+                    ++mono_fail;
+                }
+            }
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        Fact cur = universe[i];
+        std::vector<Fact> seen{cur};
+        for (std::size_t j = 0; j < n; ++j) {
+            const Fact next = meet_fact(cur, universe[j]);
+            if (!(next == cur)) {
+                for (const auto& prev : seen) {
+                    if (prev == next) ++osc_fail;
+                }
+                seen.push_back(next);
+                cur = next;
+            }
+        }
+    }
+    check(sound_fail == 0 && idem_fail == 0 && comm_fail == 0 && assoc_fail == 0 &&
+          mono_fail == 0 && sub_weak == 0 && osc_fail == 0,
+          "exhaustive meet_fact lattice axioms failed");
+
+    // Verify Add(..., 1) loop widening converges in <= 8 steps for both 0-based and 1-based counters.
+    for (const uint32_t start : {0u, 1u, 15u}) {
+        Fact x = i32(start);
+        bool converged = false;
+        for (unsigned iter = 0; iter < 8u; ++iter) {
+            const Fact step = fold(Op::Add, x, i32(1));
+            Fact next = meet_fact(x, step);
+            if (iter >= 3u) next = widen_fact(x, next);
+            if (next == x) {
+                converged = true;
+                break;
+            }
+            x = next;
+        }
+        check(converged, "loop widening with Add(..., 1) must converge");
+    }
+}
+
 }  // namespace
 
 int main() {
     wrapping_and_width();
     conservative_evidence();
     bounds();
+    exhaustive_meet_lattice();
     cfg_length_refinement();
     std::puts("facts: integer wrapping, exact native widths, unknown values, bounds and CFG relations passed");
     return 0;

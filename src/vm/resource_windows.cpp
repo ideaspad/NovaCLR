@@ -2,6 +2,7 @@
 
 #include "managed_access.h"
 #include "managed_heap.h"
+#include "managed_values.h"
 
 #include <cstring>
 
@@ -74,8 +75,8 @@ void ResourceWindows::require_open() const {
 ResourceWindow ResourceWindows::open(std::uint32_t image, const metadata::ManifestResource& resource) {
     require_open();
     const auto& scope = heap_.instances().scope();
-    if (scope.core_library() != image || !scope.is_framework(image)) {
-        throw Failure{Error::Unsupported, "resource image is not the authorized core library"};
+    if (image >= scope.image_count()) {
+        throw Failure{Error::BadArgument, "resource image index out of scope"};
     }
     // Reject even a descriptor from another copy of the same authenticated
     // DLL. Its weak directory identity must match this exact image.
@@ -132,6 +133,33 @@ void ResourceWindows::copy_to(const ResourceWindow& window, std::uint64_t start,
         const auto target = ManagedAccess::elements(heap, byte_array,
             static_cast<std::uint32_t>(destination), bytes.size);
         heap.write_bytes(byte_array, target.offset_bytes(), bytes.data, bytes.size);
+    }
+}
+
+void ResourceWindows::copy_to_address(ResourceWindow window, std::uint32_t start,
+                                      const ManagedAddress& dst, std::uint32_t count) const {
+    const auto bytes = read(window, start, count);
+    if (count > ManagedAccess::max_batch_bytes) {
+        throw Failure{Error::LimitExceeded, "resource copy exceeds one managed batch"};
+    }
+    if (!dst.belongs_to(heap_.heap())) {
+        throw Failure{Error::StaleHandle, "resource copy destination belongs to another heap"};
+    }
+    dst.check_block_permission(true);
+    if (dst.contains_reference() || dst.contains_function()) {
+        throw Failure{Error::Unsupported, "resource copy destination overlaps reference or function pointer"};
+    }
+    const auto target = dst.slice(0, count);
+    if (target.contains_reference() || target.contains_function()) {
+        throw Failure{Error::Unsupported, "resource copy target overlaps reference or function pointer"};
+    }
+    for (std::uint32_t pos = 0; pos < count;) {
+        const auto rem = count - pos;
+        const std::uint32_t width = rem >= 8u ? 8u : rem >= 4u ? 4u : rem >= 2u ? 2u : 1u;
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, bytes.data + pos, width);
+        target.slice(pos, width).store_bits(bits);
+        pos += width;
     }
 }
 

@@ -12,9 +12,9 @@ class DependencyError(RuntimeError):
     """A completed build crossed a module boundary or lacks evidence."""
 
 
-def run(cwd, *args, expected_failure=False):
+def run(cwd, *args, expected_failure=False, timeout=180):
     command = [str(arg) for arg in args]
-    result = subprocess.run(command, cwd=cwd, timeout=180, stdout=subprocess.PIPE,
+    result = subprocess.run(command, cwd=cwd, timeout=timeout, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, check=False)
     output = result.stdout.decode("utf-8", "replace")
     if bool(result.returncode) != expected_failure:

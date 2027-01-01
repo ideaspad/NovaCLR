@@ -791,6 +791,7 @@ public:
             }
         }
         entries_.resize(blocks);
+        visits_.resize(blocks);
         proofs_.resize(code.size());
         calls_.resize(code.size());
         current_.resize(frame_);
@@ -826,6 +827,9 @@ public:
     }
 
     void enter(Index index) {
+        if (visits_[index] < UINT32_MAX) {
+            ++visits_[index];
+        }
         current_ = entries_[index];
     }
 
@@ -834,7 +838,7 @@ public:
         return value.kind == FactKind::I32 ? std::optional<Index>{value.bits} : std::nullopt;
     }
 
-    bool merge(Index index, bool first, Index offset, Index& remaining) {
+    bool merge(Index index, bool first, bool back_edge, Index offset, Index& remaining) {
         if (current_.size() > remaining) {
             reject(Error::LimitExceeded, "Value proof map limit exceeded", offset);
         }
@@ -842,6 +846,16 @@ public:
         auto& old = entries_[index];
         if (first) {
             old = current_;
+            return true;
+        }
+        if (back_edge && visits_[index] >= 4u) {
+            const auto before = old;
+            if (!ir::meet_facts(old, current_)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < old.size(); ++i) {
+                old[i] = ir::widen_fact(before[i], old[i]);
+            }
             return true;
         }
         return ir::meet_facts(old, current_);
@@ -1111,6 +1125,7 @@ private:
     Fact entry_load_;
     std::vector<Fact> current_;
     std::vector<std::vector<Fact>> entries_;
+    std::vector<Index> visits_;
     std::vector<std::vector<Fact>> calls_;
     std::vector<std::optional<ir::BranchProof>> proofs_;
 };
@@ -1595,7 +1610,8 @@ Index analyze(Graph& graph, const std::vector<Decoded>& code, Assignments& facts
             }
             remaining -= height;
             if (flow) {
-                changed = flow->merge(destination, first, offset, remaining) || changed;
+                changed = flow->merge(destination, first, destination <= address_source,
+                                      offset, remaining) || changed;
             }
             auto& old = incoming[destination];
             if (first) {

@@ -5,6 +5,7 @@
 #include "intrinsic_call.h"
 #include "math_services.h"
 #include "pal/windows_thread_id.h"
+#include "simd_views.h"
 
 namespace novaclr::bcl::net10 {
 namespace {
@@ -520,6 +521,11 @@ bool ordinary_service(Service service) {
     case Service::ContainsReferences:
     case Service::VectorAcceleration:
     case Service::SkipInit:
+    case Service::SimdLaneGet:
+    case Service::SimdLaneSet:
+    case Service::SimdHalfSet:
+    case Service::SimdBitwise64:
+    case Service::SimdVectorCast:
         return true;
     default:
         return false;
@@ -762,6 +768,14 @@ Service classify(const types::BindingScope& scope, types::Definition definition,
             }
             return Service::MathIntrinsic;
         }
+        if (const auto simd = classify_simd_op(scope, definition); simd != SimdOp::None) {
+            const auto op = simd_service_for(simd);
+            if (!use_profile && (grant.operation != op || grant.consumer)) {
+                throw Failure{Error::Unsupported, "Service use is not authorized",
+                              tables.file_offset(token), unknown_offset, token};
+            }
+            return op;
+        }
         // Any unbound CoreLib static method whose body (or live self-call branch)
         // simply reloads its parameters and tail-calls itself is an unbound JIT
         // intrinsic stub. Refuse it cleanly at Stage 8 rather than recursing.
@@ -915,6 +929,9 @@ bool supports_service(Service operation) noexcept {
     case Service::ArrayElementReinterpret:
     case Service::ArrayPrimitiveAssignmentQuery:
     case Service::ArrayGetValueQuery:
+    case Service::MatrixImplView:
+    case Service::MatrixReadonlyBorrow:
+    case Service::MatrixReadonlyImplView:
         return true;
     default:
         return false;

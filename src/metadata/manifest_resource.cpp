@@ -2,6 +2,8 @@
 
 #include "cli_image.h"
 
+#include <unordered_set>
+
 namespace novaclr::metadata {
 namespace {
 
@@ -57,7 +59,65 @@ bool name_equal(std::string_view name, Bytes text) {
     return i == text.size;
 }
 
+bool valid_utf8(std::string_view text) noexcept {
+    for (std::size_t i = 0; i < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        if (lead == 0) {
+            return false;
+        }
+        if (lead < 0x80) {
+            ++i;
+            continue;
+        }
+        if (lead < 0xc2 || lead > 0xf4) {
+            return false;
+        }
+        const std::size_t width = lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+        if (width > text.size() - i) {
+            return false;
+        }
+        const auto b1 = static_cast<unsigned char>(text[i + 1]);
+        if ((lead == 0xe0 && b1 < 0xa0) || (lead == 0xed && b1 >= 0xa0) ||
+            (lead == 0xf0 && b1 < 0x90) || (lead == 0xf4 && b1 >= 0x90)) {
+            return false;
+        }
+        for (std::size_t j = 1; j < width; ++j) {
+            if ((static_cast<unsigned char>(text[i + j]) & 0xc0u) != 0x80u) {
+                return false;
+            }
+        }
+        i += width;
+    }
+    return true;
+}
+
 }  // namespace
+
+std::vector<std::string> ManifestResource::list_names(const CliImage& image) {
+    const auto& rows = image.tables();
+    const auto count = rows.rows(0x28);
+    std::vector<std::string> names;
+    names.reserve(count);
+    std::unordered_set<std::string_view> seen;
+    seen.reserve(count);
+    for (U32 i = 1; i <= count; ++i) {
+        const auto row = 0x28000000u | i;
+        const auto name = rows.string(rows.column(row, 2));
+        if (name.empty() || !valid_utf8(name)) {
+            throw Failure{Error::BadImage, "Invalid manifest resource name", rows.file_offset(row, 2),
+                          unknown_offset, row};
+        }
+        if (!seen.insert(name).second) {
+            throw Failure{Error::BadImage, "Duplicate manifest resource name", rows.file_offset(row, 2),
+                          unknown_offset, row};
+        }
+        // Validate visibility (Public | Private), embedded Implementation == 0,
+        // and the 4-byte length prefix + payload bounds inside CLI Resources.
+        (void)embedded(image, row);
+        names.emplace_back(name);
+    }
+    return names;
+}
 
 std::optional<ManifestResource> ManifestResource::find(const CliImage& image, std::string_view name) {
     if (name.empty() || name.find('\0') != std::string_view::npos) {

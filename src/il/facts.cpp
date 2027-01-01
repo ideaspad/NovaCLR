@@ -100,7 +100,7 @@ bool integer(Fact value) noexcept {
 
 std::optional<uint32_t> unsigned_max(Fact value) noexcept {
     if (value.kind == FactKind::I32) return value.bits;
-    if (value.kind == FactKind::BelowUnsigned && value.bits) return value.bits - 1u;
+    if (ir::valid_below_unsigned(value)) return value.bits - 1u;
     return std::nullopt;
 }
 
@@ -114,8 +114,10 @@ uint32_t bit_fill(uint32_t value) noexcept {
 }
 
 bool same_length(Fact a, Fact b) noexcept {
-    return a.length_key && a.length_key == b.length_key &&
-           a.kind == FactKind::I32AtLeast && b.kind == FactKind::I32AtLeast;
+    const auto scalar = [](Fact f) noexcept {
+        return f.kind == FactKind::I32 || f.kind == FactKind::I32AtLeast || ir::valid_below_unsigned(f);
+    };
+    return a.length_key && a.length_key == b.length_key && scalar(a) && scalar(b);
 }
 
 bool native_ranked(Fact value) noexcept {
@@ -127,7 +129,7 @@ bool ranked_scalar(Fact value) noexcept {
     if (!value.order_key) return false;
     switch (value.kind) {
     case FactKind::I32: case FactKind::I32AtLeast: return value.bits < sign_bit;
-    case FactKind::BelowUnsigned: return value.bits && value.bits <= sign_bit;
+    case FactKind::BelowUnsigned: return ir::valid_below_unsigned(value) && value.bits <= sign_bit;
     case FactKind::NativeLength: return true;
     case FactKind::NativeUInt32: return value.bits < sign_bit;
     default: return false;
@@ -143,7 +145,7 @@ bool unsigned_ranked_i32(Fact value) noexcept {
     case FactKind::I32AtLeast:
         return true;
     case FactKind::BelowUnsigned:
-        return value.bits != 0;
+        return ir::valid_below_unsigned(value);
     default:
         return false;
     }
@@ -153,6 +155,14 @@ std::optional<bool> truth(Fact value) noexcept {
     switch (value.kind) {
     case FactKind::I32:
     case FactKind::NativeUInt32: return value.bits != 0;
+    case FactKind::BelowUnsigned:
+        if (ir::valid_below_unsigned(value) && value.bits <= sign_bit && value.high_bits > 0) {
+            return true;
+        }
+        if (ir::valid_below_unsigned(value) && value.bits == 1u) {
+            return false;
+        }
+        break;
     case FactKind::Null: return false;
     case FactKind::Array:
     case FactKind::NonzeroWord:
@@ -192,13 +202,24 @@ Fact fold(Op op, Fact left, Fact right) noexcept {
         // fits the fact domain. Crossing the sign bit is permitted, but
         // the resulting range cannot then justify a signed comparison.
         auto maximum = [](Fact value) -> std::uint64_t {
-            if (value.kind == FactKind::BelowUnsigned && value.bits) return value.bits - 1;
+            if (ir::valid_below_unsigned(value)) return value.bits - 1;
             if (value.kind == FactKind::I32) return value.bits;
             return UINT32_MAX;
         };
         const auto limit = maximum(left) + maximum(right) + 1;
         if (limit > UINT32_MAX) return {};
-        return {FactKind::BelowUnsigned, static_cast<uint32_t>(limit)};
+        uint32_t low = 0;
+        if (limit <= sign_bit) {
+            const auto minimum = [](Fact value) -> uint32_t {
+                if (ir::valid_below_unsigned(value) && value.bits <= sign_bit) return value.high_bits;
+                if (value.kind == FactKind::I32 && value.bits < sign_bit) return value.bits;
+                return 0;
+            };
+            low = minimum(left) + minimum(right);
+            if (low + 1u == limit) return i32(low);
+            if (limit == sign_bit) return {FactKind::I32AtLeast, low};
+        }
+        return {FactKind::BelowUnsigned, static_cast<uint32_t>(limit), 0, 0, 0, 0, low};
     }
     if (op == Op::ShrUn && right.kind == FactKind::I32 &&
         left.kind != FactKind::I32 && left.kind != FactKind::NativeUInt32) {
@@ -206,27 +227,26 @@ Fact fold(Op op, Fact left, Fact right) noexcept {
         // specified [0, 31] range. Shifts >= 32 remain conservatively unknown.
         if (right.bits > 31u) return {};
         if (right.bits == 0) {
-            if (left.kind == FactKind::BelowUnsigned && left.bits) {
-                return left.bits == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, left.bits};
+            if (ir::valid_below_unsigned(left)) {
+                if (left.bits <= sign_bit && left.high_bits + 1u == left.bits) return i32(left.high_bits);
+                return Fact{FactKind::BelowUnsigned, left.bits, 0, 0, 0, 0, left.high_bits};
             }
             return {};
         }
-        const uint32_t max_in = (left.kind == FactKind::BelowUnsigned && left.bits)
-            ? (left.bits - 1u) : UINT32_MAX;
+        const uint32_t max_in = ir::valid_below_unsigned(left) ? (left.bits - 1u) : UINT32_MAX;
         const uint32_t max_out = max_in >> right.bits;
         return max_out == 0 ? i32(0) : Fact{FactKind::BelowUnsigned, max_out + 1u};
     }
     if (op == Op::And && !(left.kind == FactKind::I32 && right.kind == FactKind::I32) &&
         left.kind != FactKind::NativeUInt32 && right.kind != FactKind::NativeUInt32) {
-        if (left.kind == FactKind::BelowUnsigned && left.bits &&
-            right.kind == FactKind::BelowUnsigned && right.bits) {
+        if (ir::valid_below_unsigned(left) && ir::valid_below_unsigned(right)) {
             const uint32_t limit = (std::min)(left.bits, right.bits);
             return limit == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, limit};
         }
         if (left.kind == FactKind::I32 || right.kind == FactKind::I32) {
             const uint32_t mask = left.kind == FactKind::I32 ? left.bits : right.bits;
             const Fact other = left.kind == FactKind::I32 ? right : left;
-            if (other.kind == FactKind::BelowUnsigned && other.bits) {
+            if (ir::valid_below_unsigned(other)) {
                 const uint32_t max_out = (std::min)(other.bits - 1u, mask);
                 return max_out == 0 ? i32(0) : Fact{FactKind::BelowUnsigned, max_out + 1u};
             }
@@ -250,23 +270,28 @@ Fact fold(Op op, Fact left, Fact right) noexcept {
             }
         }
     }
-    if (left.kind == FactKind::BelowUnsigned && left.bits) {
+    if (ir::valid_below_unsigned(left)) {
         if (op == Op::ConvU1) {
             const uint32_t limit = (std::min)(left.bits, 0x100u);
-            return limit == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, limit};
+            const uint32_t low = left.bits <= 0x100u ? left.high_bits : 0u;
+            return low + 1u == limit ? i32(low) : Fact{FactKind::BelowUnsigned, limit, 0, 0, 0, 0, low};
         }
         if (op == Op::ConvU2) {
             const uint32_t limit = (std::min)(left.bits, 0x10000u);
-            return limit == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, limit};
+            const uint32_t low = left.bits <= 0x10000u ? left.high_bits : 0u;
+            return low + 1u == limit ? i32(low) : Fact{FactKind::BelowUnsigned, limit, 0, 0, 0, 0, low};
         }
         if (op == Op::ConvI1 && left.bits <= 0x80u) {
-            return left.bits == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, left.bits};
+            return left.high_bits + 1u == left.bits
+                ? i32(left.high_bits) : Fact{FactKind::BelowUnsigned, left.bits, 0, 0, 0, 0, left.high_bits};
         }
         if (op == Op::ConvI2 && left.bits <= 0x8000u) {
-            return left.bits == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, left.bits};
+            return left.high_bits + 1u == left.bits
+                ? i32(left.high_bits) : Fact{FactKind::BelowUnsigned, left.bits, 0, 0, 0, 0, left.high_bits};
         }
         if (op == Op::ConvI4) {
-            return left.bits == 1u ? i32(0) : Fact{FactKind::BelowUnsigned, left.bits};
+            if (left.bits <= sign_bit && left.high_bits + 1u == left.bits) return i32(left.high_bits);
+            return Fact{FactKind::BelowUnsigned, left.bits, 0, 0, 0, 0, left.high_bits};
         }
     }
     if ((op == Op::ConvU1 || op == Op::ConvU2) &&
@@ -483,8 +508,8 @@ std::optional<bool> branch_taken(Op op, Fact left, Fact right) noexcept {
     }
     // Independent bounds need no identity or ordering of the calls.
     // Signed and unsigned order agree only on the common positive half.
-    const bool smaller_left = left.kind == FactKind::BelowUnsigned && right.kind == FactKind::I32AtLeast;
-    const bool smaller_right = right.kind == FactKind::BelowUnsigned && left.kind == FactKind::I32AtLeast;
+    const bool smaller_left = ir::valid_below_unsigned(left) && right.kind == FactKind::I32AtLeast;
+    const bool smaller_right = ir::valid_below_unsigned(right) && left.kind == FactKind::I32AtLeast;
     if (smaller_left || smaller_right) {
         const auto limit = smaller_left ? left.bits : right.bits;
         const auto floor = smaller_left ? right.bits : left.bits;
@@ -504,22 +529,32 @@ std::optional<bool> branch_taken(Op op, Fact left, Fact right) noexcept {
         }
         return {};
     }
-    // An unsigned interval [0,limit) only implies a signed lower bound
-    // if the interval fits entirely within nonnegative Int32 values.
-    const bool left_range = left.kind == FactKind::BelowUnsigned && right.kind == FactKind::I32;
-    const bool right_range = right.kind == FactKind::BelowUnsigned && left.kind == FactKind::I32;
-    if (left_range || right_range) {
-        const auto limit = left_range ? left.bits : right.bits;
-        const auto fixed = left_range ? right.bits : left.bits;
-        if (!limit) return {};
-        if (limit == 1 && fixed == 0) {
+    if (ir::valid_below_unsigned(left) && ir::valid_below_unsigned(right) &&
+        left.bits <= sign_bit && right.bits <= sign_bit) {
+        if (left.bits <= right.high_bits || right.bits <= left.high_bits) {
+            const bool less = left.bits <= right.high_bits;
             switch (op) {
-            case Op::Beq: case Op::Bge: case Op::Ble: case Op::BgeUn: case Op::BleUn:
-                return true;
-            case Op::BneUn: case Op::Bgt: case Op::Blt: case Op::BgtUn: case Op::BltUn:
-                return false;
+            case Op::Beq: return false;
+            case Op::BneUn: return true;
+            case Op::Blt: case Op::Ble: case Op::BltUn: case Op::BleUn: return less;
+            case Op::Bgt: case Op::Bge: case Op::BgtUn: case Op::BgeUn: return !less;
             default: break;
             }
+        }
+        return {};
+    }
+    // An unsigned interval [lo,limit) only implies a signed lower bound
+    // when either it fits within nonnegative Int32 values or carries an explicit signed lower bound.
+    const bool left_range = ir::valid_below_unsigned(left) && right.kind == FactKind::I32;
+    const bool right_range = ir::valid_below_unsigned(right) && left.kind == FactKind::I32;
+    if (left_range || right_range) {
+        const auto& range = left_range ? left : right;
+        const auto limit = range.bits;
+        const auto fixed = left_range ? right.bits : left.bits;
+        const auto low = limit <= sign_bit ? range.high_bits
+                       : (range.high_bits ? range.high_bits : sign_bit);
+        if (limit <= sign_bit && low + 1u == limit) {
+            return left_range ? branch_taken(op, i32(low), right) : branch_taken(op, left, i32(low));
         }
         if (limit <= fixed) {
             if (op == Op::Beq) return false;
@@ -538,9 +573,27 @@ std::optional<bool> branch_taken(Op op, Fact left, Fact right) noexcept {
                 if (op == (left_range ? Op::Bgt : Op::Blt)) return false;
             }
         }
-        if (limit <= sign_bit && fixed == 0) {
-            if (op == (left_range ? Op::Bge : Op::Ble)) return true;
-            if (op == (left_range ? Op::Blt : Op::Bgt)) return false;
+        if (low != sign_bit) {
+            const auto bound = low ^ sign_bit;
+            const auto fixed_s = fixed ^ sign_bit;
+            if (bound > fixed_s) {
+                if (op == Op::Beq) return false;
+                if (op == Op::BneUn) return true;
+                if (op == Op::Bgt || op == Op::Bge) return left_range;
+                if (op == Op::Blt || op == Op::Ble) return right_range;
+            } else if (bound == fixed_s) {
+                if (op == (left_range ? Op::Bge : Op::Ble)) return true;
+                if (op == (left_range ? Op::Blt : Op::Bgt)) return false;
+            }
+            if (limit <= sign_bit && low > 0) {
+                if (fixed < low) {
+                    if (op == Op::BgtUn || op == Op::BgeUn) return left_range;
+                    if (op == Op::BltUn || op == Op::BleUn) return right_range;
+                } else if (fixed == low) {
+                    if (op == (left_range ? Op::BgeUn : Op::BleUn)) return true;
+                    if (op == (left_range ? Op::BltUn : Op::BgtUn)) return false;
+                }
+            }
         }
         return {};
     }
@@ -1258,7 +1311,7 @@ void refine_length_bounds(const std::vector<Decoded>& code, ir::CheckedMethod& c
             if (exposed[q]) continue;
             const auto& fq = (*entry_facts)[q];
             if (((fq.kind == FactKind::I32 || fq.kind == FactKind::I32AtLeast) && fq.bits < sign_bit) ||
-                (fq.kind == FactKind::BelowUnsigned && fq.bits && fq.bits <= sign_bit)) {
+                (ir::valid_below_unsigned(fq) && fq.bits <= sign_bit)) {
                 initial.add_nonneg(q);
             }
         }
@@ -1416,7 +1469,7 @@ void refine_length_bounds(const std::vector<Decoded>& code, ir::CheckedMethod& c
             if (!ref_ok) return false;
             const bool idx_ok =
                 ifact.kind == FactKind::Unknown || ifact.kind == FactKind::I32AtLeast ||
-                (ifact.kind == FactKind::BelowUnsigned && ifact.bits != 0) ||
+                ir::valid_below_unsigned(ifact) ||
                 (ifact.kind == FactKind::I32 && (!nonneg || ifact.bits < sign_bit));
             if (!idx_ok) return false;
 
@@ -1438,6 +1491,7 @@ void refine_length_bounds(const std::vector<Decoded>& code, ir::CheckedMethod& c
                 ifact.bits = 0;
             } else if (ifact.kind == FactKind::BelowUnsigned && nonneg && ifact.bits > sign_bit) {
                 ifact.bits = sign_bit;
+                ifact.high_bits = 0;
             }
             ifact.order_key = 1;
             return true;
@@ -1468,7 +1522,7 @@ void refine_length_bounds(const std::vector<Decoded>& code, ir::CheckedMethod& c
                         in_range = true;
                     } else if (ifact.kind == FactKind::I32 && ifact.bits < ml.min_len) {
                         in_range = true;
-                    } else if (ifact.kind == FactKind::BelowUnsigned && ifact.bits != 0 &&
+                    } else if (ir::valid_below_unsigned(ifact) &&
                                ifact.bits <= ml.min_len) {
                         in_range = true;
                     } else if (vq.kind == ValKind::SubLenConst && !vq.native_width &&

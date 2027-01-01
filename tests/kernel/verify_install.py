@@ -47,9 +47,9 @@ def cmake(source, build, config, *options, expected_failure=False):
 
 
 def build_and_test(build, names):
-    audit.run(build, "cmake", "--build", build)
+    audit.run(build, "cmake", "--build", build, timeout=600)
     log = audit.run(build, "ctest", "--test-dir", build, "-R", "^kernel[.]",
-                    "--no-tests=error", "--output-on-failure", "-V")
+                    "--no-tests=error", "--output-on-failure", "-V", timeout=600)
     # Disabled and skipped tests also appear in verbose CTest output.
     passed = re.findall(r"^\s*\d+/\d+ Test\s+#\d+: kernel\.(\S+)\s+\.*\s+Passed\b", log, re.M)
     audit.require(sorted(passed) == sorted(names),

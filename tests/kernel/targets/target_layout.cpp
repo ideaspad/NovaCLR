@@ -6,6 +6,7 @@
 #include "prepare/call_plan.h"
 #include "types/layout_table.h"
 #include "types/managed_layout.h"
+#include "vm/block_ops.h"
 #include "vm/managed_move.h"
 #include "vm/managed_values.h"
 
@@ -424,6 +425,115 @@ void verify_wide_array(const Layouts& l) {
     CHECK(collect(heap, values).objects_freed == 2 && !heap.live_objects());
 }
 
+void verify_simd_vector_storage(const Layouts& l) {
+    const auto u64 = ManagedLayout::primitive(target, StorageKind::Int64);
+    const auto v64 = ManagedLayout::fixed_vector(target, {&u64}, 8);
+    const auto v128 = ManagedLayout::fixed_vector(target, {&v64, &v64}, 16);
+    const auto nv128 = ManagedLayout::aggregate(target, {&l.byte, &v128});
+    CHECK(v64.size_bytes() == 8 && v64.alignment_bytes() == 8 && v64.field_offsets() == Offsets{0} &&
+          v64.fully_covered());
+    CHECK(v128.size_bytes() == 16 && v128.alignment_bytes() == 16 && v128.field_offsets() == Offsets{0, 8} &&
+          v128.fully_covered());
+    CHECK(nv128.size_bytes() == 32 && nv128.alignment_bytes() == 16 && nv128.field_offsets() == Offsets{0, 16});
+    CHECK(PreciseHeap::array_prefix(v64) == 8 && PreciseHeap::array_prefix(v128) == 8 &&
+          PreciseHeap::array_prefix(nv128) == 8);
+
+    // Negative layout & heap controls on both targets.
+    REJECT(Unsupported, ManagedLayout::fixed_vector(target, {&l.ref, &l.ref}, 16));
+    REJECT(Unsupported, ManagedLayout::aggregate(target, {&v128}, LayoutRule::Auto));
+    REJECT(Unsupported, ManagedLayout::explicit_value(target, {&v128}, {0}, 0, 16));
+
+    const HeapType box64{HeapShape::Box, v64};
+    const HeapType box128{HeapShape::Box, v128};
+    const HeapType box_nv128{HeapShape::Box, nv128};
+    const HeapType arr64{HeapShape::Array, v64};
+    const HeapType arr128{HeapShape::Array, v128};
+    const HeapType arr_nv128{HeapShape::Array, nv128};
+    PreciseHeap heap(16384, 32);
+    CallStack frames(2, 8);
+    ManagedValues values(frames, heap);
+    frames.enter({1, 0x06000001, 4, 0}, nullptr, 0);
+    values.push();
+
+    if constexpr (p == 4) {
+        REJECT(Unsupported, ManagedLayout::fixed_vector(target, {&v128, &v128}, 32));
+    } else {
+        const auto v256 = ManagedLayout::fixed_vector(target, {&v128, &v128}, 32);
+        const HeapType arr256{HeapShape::Array, v256};
+        const HeapType box256{HeapShape::Box, v256};
+        REJECT(Unsupported, heap.allocate(arr256, 1));
+        REJECT(Unsupported, heap.allocate(box256));
+        values.set_value(0, v256);
+        REJECT(Unsupported, copy_object(values.local(0, v256), values.local(0, v256), v256));
+        values.clear(0);
+    }
+
+    // Vector64 (8B), Vector128 (16B) and Nullable<Vector128> (32B) local, box, array & cpobj parity.
+    constexpr std::uint64_t lo = UINT64_C(0x0123456789abcdef);
+    constexpr std::uint64_t hi = UINT64_C(0xfedcba9876543210);
+    values.set_value(0, v64);
+    values.set_value(1, v128);
+    values.set_value(2, nv128);
+    const auto loc64 = values.local(0, v64);
+    const auto loc128 = values.local(1, v128);
+    const auto loc_nv = values.local(2, nv128);
+    loc64.slice(0, 8).store_bits(lo);
+    loc128.slice(0, 8).store_bits(lo);
+    loc128.slice(8, 8).store_bits(hi);
+    loc_nv.slice(0, 1).store_bits(1);
+    loc_nv.slice(16, 8).store_bits(lo);
+    loc_nv.slice(24, 8).store_bits(hi);
+
+    const auto b64 = heap.allocate(box64);
+    const auto b128 = heap.allocate(box128);
+    const auto bnv = heap.allocate(box_nv128);
+    const auto a64 = heap.allocate(arr64, 3);
+    const auto a128 = heap.allocate(arr128, 3);
+    const auto a128_copy = heap.allocate(arr128, 3);
+    const auto anv = heap.allocate(arr_nv128, 2);
+    CHECK(heap.data(a64).size == 8 + 24 && heap.data(a128).size == 8 + 48 && heap.data(anv).size == 8 + 64);
+    CHECK(reinterpret_cast<std::uintptr_t>(heap.data(a128).data + 8) % 8 == 0);
+
+    const auto b64_view = values.view(ManagedAccess::payload(heap, b64));
+    const auto b128_view = values.view(ManagedAccess::payload(heap, b128));
+    const auto bnv_view = values.view(ManagedAccess::payload(heap, bnv));
+    const auto a64_e1 = values.view(ManagedAccess::elements(heap, a64, 1, 1));
+    const auto a128_all = values.view(ManagedAccess::elements(heap, a128, 0, 3));
+    const auto a128_e1 = values.view(ManagedAccess::elements(heap, a128, 1, 1));
+    const auto anv_e1 = values.view(ManagedAccess::elements(heap, anv, 1, 1));
+
+    // cpobj: local -> box -> array -> local (+ self-copy + misaligned rejection).
+    copy_object(b64_view, loc64, v64);
+    copy_object(a64_e1, b64_view, v64);
+    CHECK(a64_e1.slice(0, 8).load_bits() == lo);
+
+    copy_object(b128_view, loc128, v128);
+    copy_object(a128_e1, b128_view, v128);
+    copy_object(loc128, loc128, v128);
+    CHECK(a128_e1.slice(0, 8).load_bits() == lo && a128_e1.slice(8, 8).load_bits() == hi);
+    REJECT(Unsupported, copy_object(a128_all.slice(4, 16), loc128, v128));
+
+    copy_object(bnv_view, loc_nv, nv128);
+    copy_object(anv_e1, bnv_view, nv128);
+    CHECK(anv_e1.slice(0, 1).load_bits() == 1 &&
+          anv_e1.slice(16, 8).load_bits() == lo && anv_e1.slice(24, 8).load_bits() == hi);
+
+    // Array clone & buffer_move on Vector128 array.
+    const auto orig128 = values.view(ManagedAccess::clone_array(heap, a128, a128_copy, true));
+    const auto dest128 = values.view(ManagedAccess::clone_array(heap, a128, a128_copy, false));
+    CHECK(orig128.size_bytes() == 56 && dest128.size_bytes() == 56);
+    buffer_move(dest128, orig128, 56, true);
+    const auto copied_e1 = values.view(ManagedAccess::elements(heap, a128_copy, 1, 1));
+    CHECK(copied_e1.slice(0, 8).load_bits() == lo && copied_e1.slice(8, 8).load_bits() == hi);
+
+    // GC survival across collection when rooted via ManagedValues.
+    values.set_address(3, copied_e1);
+    const auto stats = collect(heap, values);
+    CHECK(stats.objects_marked == 1 && stats.objects_freed == 6 && heap.alive(a128_copy));
+    values.clear(3);
+    CHECK(collect(heap, values).objects_freed == 1 && !heap.live_objects());
+}
+
 std::vector<std::uint8_t> read_binary(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     const auto length = static_cast<std::streamoff>(stream.tellg());
@@ -488,6 +598,49 @@ void verify_metadata_layouts(const std::filesystem::path& fx_dir) {
         const auto p2 = layouts.field_offset(pair_f[2]);
         std::printf("%s leaf %u %u %u %u %u %u %u %u %u %u\n", entry.first,
                     h0, h1, l0, l1, l2, l3, l4, l2 + p1, l2 + p2, l2 + p0);
+
+        // ADR-0033 metadata parity on both {8, 8} and {4, 8}: Vector64<T>,
+        // Vector128<T>, Nullable<Vector128<int>>, and all 7 System.Numerics structs.
+        const auto core_index = scope.core_library().value();
+        const auto core_module = types.module_type(core_index);
+        const auto core_caller = types.declared_method(types.primitive(0x1c), 0x060006eeu);
+        const auto vec = [&](const char* name, TypeId arg) {
+            return types.construct_unary(
+                types.bind_type_token(core_caller, scope.find_type(core_index, "System.Runtime.Intrinsics", name).token),
+                arg);
+        };
+        for (const std::uint8_t elem : {std::uint8_t{0x04}, std::uint8_t{0x05}, std::uint8_t{0x06},
+                                        std::uint8_t{0x07}, std::uint8_t{0x08}, std::uint8_t{0x09},
+                                        std::uint8_t{0x0a}, std::uint8_t{0x0b}, std::uint8_t{0x0c},
+                                        std::uint8_t{0x0d}, std::uint8_t{0x18}, std::uint8_t{0x19}}) {
+            const auto& v64 = layouts.storage(vec("Vector64`1", types.primitive(elem)));
+            CHECK(v64.size_bytes() == 8 && v64.alignment_bytes() == 8 && v64.field_offsets() == Offsets{0});
+            const auto& v128 = layouts.storage(vec("Vector128`1", types.primitive(elem)));
+            CHECK(v128.size_bytes() == 16 && v128.alignment_bytes() == 16 && v128.field_offsets() == Offsets{0, 8});
+        }
+        const auto nullable_open = types.bind_type_token(
+            core_caller, scope.find_type(core_index, "System", "Nullable`1").token);
+        const auto nv128_t = types.construct_unary(nullable_open, vec("Vector128`1", types.primitive(0x08)));
+        const auto nv128 = layouts.nullable(nv128_t);
+        CHECK(nv128.has_value() && nv128->has_value_offset == 0 && nv128->value_offset == 16 &&
+              layouts.storage(nv128_t).size_bytes() == 32 && layouts.storage(nv128_t).alignment_bytes() == 16);
+        for (const auto& [name, expected_size] : {
+                 std::pair{"Vector2", 8u}, std::pair{"Vector3", 12u}, std::pair{"Vector4", 16u},
+                 std::pair{"Quaternion", 16u}, std::pair{"Plane", 16u},
+                 std::pair{"Matrix3x2", 24u}, std::pair{"Matrix4x4", 64u}}) {
+            const auto& num = layouts.storage(
+                types.bind_type_in(core_module, scope.find_type(core_index, "System.Numerics", name).token));
+            CHECK(num.size_bytes() == expected_size && num.alignment_bytes() == 4 && num.fully_covered());
+        }
+        for (const TypeId bad : {types.primitive(0x02), types.primitive(0x03),
+                                 types.primitive(0x0e), types.primitive(0x1c), types.core_type("Decimal")}) {
+            REJECT(Unsupported, layouts.storage(vec("Vector64`1", bad)));
+            REJECT(Unsupported, layouts.storage(vec("Vector128`1", bad)));
+        }
+        if (entry.second.pointer_bytes == 4) {
+            REJECT(Unsupported, layouts.storage(vec("Vector256`1", types.primitive(0x08))));
+            REJECT(Unsupported, layouts.storage(vec("Vector512`1", types.primitive(0x08))));
+        }
     }
 }
 
@@ -501,6 +654,7 @@ int main(int argc, char** argv) {
         verify_inheritance(layouts);
         verify_clone_boundary(layouts);
         verify_wide_array(layouts);
+        verify_simd_vector_storage(layouts);
         if (argc == 2) {
             verify_metadata_layouts(argv[1]);
         }

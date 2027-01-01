@@ -7,8 +7,10 @@
 #include "byte_clear.h"
 #include "inline_element.h"
 #include "intrinsic_call.h"
+#include "matrix_views.h"
 #include "read_view.h"
 #include "readonly_bytes.h"
+#include "simd_views.h"
 #include "zero_window.h"
 #include "il/decode.h"
 #include "ir/checked.h"
@@ -275,6 +277,9 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::AddressGreaterThan:
     case Service::ReinterpretByRef:
     case Service::ReinterpretValue:
+    case Service::MatrixImplView:
+    case Service::MatrixReadonlyBorrow:
+    case Service::MatrixReadonlyImplView:
     case Service::ArrayByteSlice:
     case Service::BitwiseEquatable:
     case Service::ReadonlyBytes:
@@ -322,6 +327,11 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::PollGc:
     case Service::BoxValue:
     case Service::ProbabilisticCharSearch:
+    case Service::SimdLaneGet:
+    case Service::SimdLaneSet:
+    case Service::SimdHalfSet:
+    case Service::SimdBitwise64:
+    case Service::SimdVectorCast:
         batches = 1;
         break;
     default:
@@ -400,6 +410,12 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::ReinterpretValue:
         if (supports_service(operation) && valid_value_reinterpret_site(table, caller, site)) return;
         break;
+    case Service::MatrixImplView:
+    case Service::MatrixReadonlyBorrow:
+    case Service::MatrixReadonlyImplView:
+        if (supports_service(operation) &&
+            valid_matrix_view_site(table, caller, table.method(caller).definition, site)) return;
+        break;
     case Service::BitCastIdentityView:
     case Service::BitCastIdentity:
         if (supports_service(operation) && valid_bit_cast_identity_site(table, caller, site)) return;
@@ -458,6 +474,14 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::AddressLessThan:
     case Service::AddressGreaterThan:
         if (supports_service(operation) && unsafe_address_op_site(table, caller, site, operation)) return;
+        break;
+    case Service::SimdLaneGet:
+    case Service::SimdLaneSet:
+    case Service::SimdHalfSet:
+    case Service::SimdBitwise64:
+    case Service::SimdVectorCast:
+        if (supports_service(operation) &&
+            valid_simd_service_site(table, caller, table.method(caller).definition, site)) return;
         break;
     case Service::ExactArrayIdentity:
         if (supports_service(operation) && valid_array_identity_site(table, caller, site)) return;

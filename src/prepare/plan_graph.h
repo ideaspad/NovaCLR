@@ -330,6 +330,7 @@ protected:
     MethodId current_ = 0;
     std::vector<MethodId> queue_;
     std::map<MethodId, std::vector<ir::Fact>> inputs_;
+    std::map<MethodId, Index> input_merges_;
     std::map<MethodId, std::size_t> positions_;
     std::set<MethodId> pending_;
     Index remaining_work_ = 1u << 24;
@@ -540,8 +541,18 @@ protected:
                 if (previous.size() != inputs.size()) {
                     reject(Error::InternalError, "Conflicting call fact arity");
                 }
+                const auto before = previous;
                 if (!ir::meet_facts(previous, inputs)) {
                     return;
+                }
+                auto& merges = input_merges_[id];
+                if (merges < UINT32_MAX) {
+                    ++merges;
+                }
+                if (merges > 16u) {
+                    for (std::size_t i = 0; i < previous.size(); ++i) {
+                        previous[i] = ir::widen_fact(before[i], previous[i]);
+                    }
                 }
             }
             invalidate_dependents(id);

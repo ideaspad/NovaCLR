@@ -25,6 +25,7 @@ class ManagedAddress {
 public:
     std::uint32_t size_bytes() const noexcept { return size_; }
     gc::ObjectRef owner() const noexcept;
+    bool belongs_to(const gc::PreciseHeap& heap) const noexcept;
     // A null byref is a distinct value. An empty slice may still own an array.
     bool is_null() const noexcept { return null_; }
     // An empty clearing request can also use a null base, but it is
@@ -314,6 +315,10 @@ private:
     std::uint32_t local_bytes_ = 0;
     const std::uint32_t value_limit_;
 };
+
+inline bool ManagedAddress::belongs_to(const gc::PreciseHeap& heap) const noexcept {
+    return values_ && values_->belongs_to(heap);
+}
 
 }  // namespace novaclr::vm
 

@@ -19,7 +19,7 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
     if (plan.host_entry || plan.callback.image || plan.callback.token) {
         throw Failure{Error::Unsupported, "Host entry plans require ordinary seal"};
     }
-    if (plan.lifetime_enabled || plan.tracing_enabled ||
+    if (plan.lifetime_enabled || plan.tracing_enabled || plan.resources_enabled ||
         plan.resource_key_experiment || plan.com_absent_experiment) {
         throw Failure{Error::Unsupported, "Lifetime plans require ordinary seal"};
     }

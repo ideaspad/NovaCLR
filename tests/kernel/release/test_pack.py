@@ -173,7 +173,10 @@ class PackageTests(unittest.TestCase):
     def test_r9_fixtures(self):
         if int(self.stage[1:]) < 9:
             return
-        self.require_sources("docs/adr/0032-finalization.md", "docs/contracts/ABI.md",
+        self.require_sources("docs/adr/0032-finalization.md",
+                             "docs/adr/0033-simd-software.md",
+                             "docs/adr/0034-r9-resources.md",
+                             "docs/contracts/ABI.md",
                              "docs/contracts/error-codes.md",
                              "tests/kernel/compat/r8_consumer.c", "tests/kernel/compat/r9_consumer.c",
                              "tests/kernel/profile/consumer.c",
@@ -195,7 +198,8 @@ class PackageTests(unittest.TestCase):
                              "tests/kernel/cost/test_matrix.py",
                              "tests/kernel/release/wasm_consumer.c",
                              "tests/kernel/release/wasm_consumer.js")
-        for fragment in (b"NCR_ApiR9::seal_profile", b"profile/consumer.c",
+        for fragment in (b"NCR_ApiR9::seal_profile", b"ADR-0033", b"ADR-0034",
+                         b"profile/consumer.c",
                          b"verify_profile_wasm.py", b"verify_values_wasm.py",
                          b"verify_wasm_ctests.py", b"verify_borrows.ps1",
                          b"verify_cwt_lifetime.ps1", b"compat/relink.py",
@@ -336,6 +340,8 @@ class R9StageUnitTests(unittest.TestCase):
         self.assertTrue(r8 < r9)
         expected_r9_only = {
             "docs/adr/0032-finalization.md",
+            "docs/adr/0033-simd-software.md",
+            "docs/adr/0034-r9-resources.md",
             "docs/contracts/ABI.md",
             "docs/contracts/error-codes.md",
             "tests/kernel/compat/r8_consumer.c",
@@ -376,9 +382,13 @@ class R9StageUnitTests(unittest.TestCase):
         verified = pack.verify(r9_raw, "R9", r9_sha)
         self.assertEqual(set(verified), set(r9_files))
         self.assertIn(b"NCR_ApiR9::seal_profile", verified["README.md"])
+        self.assertIn(b"ADR-0033", verified["README.md"])
+        self.assertIn(b"ADR-0034", verified["README.md"])
         self.assertIn(b"cost/matrix.py", verified["README.md"])
         self.assertIn(b"wasm_consumer.{c,js}", verified["README.md"])
         self.assertNotIn(b"NCR_ApiR9::seal_profile", pack.instructions("R8", True))
+        self.assertNotIn(b"ADR-0033", pack.instructions("R8", True))
+        self.assertNotIn(b"ADR-0034", pack.instructions("R8", True))
 
         # Cross-stage rejection: R9 archive must fail R8 verify and vice versa.
         with self.assertRaisesRegex(ValueError, "ZIP inventory"):
@@ -387,8 +397,10 @@ class R9StageUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ZIP inventory"):
             pack.verify(r8_raw, "R9", pack.digest(r8_raw))
 
-        # Dropping any Wave 8/10/11 standalone fixture must fail R9 validation.
-        for path in ("tests/kernel/profile/consumer.c", "tests/kernel/compat/r9_consumer.c",
+        # Dropping any Wave 8/10/11/13 standalone fixture or R9 ADR must fail R9 validation.
+        for path in ("docs/adr/0033-simd-software.md",
+                     "docs/adr/0034-r9-resources.md",
+                     "tests/kernel/profile/consumer.c", "tests/kernel/compat/r9_consumer.c",
                      "tests/kernel/targets/verify_profile_wasm.py",
                      "tests/kernel/targets/values_unsupported.c",
                      "tests/kernel/targets/verify_values_wasm.py",
@@ -436,6 +448,40 @@ class R9StageUnitTests(unittest.TestCase):
             ):
                 self.assertIn(path, r9)
                 self.assertTrue((pack.ROOT / path).is_file(), f"Missing Wave 11 file on disk: {path}")
+            self.assertFalse(any(p.startswith("tests/kernel/surface/") for p in r9))
+
+    def test_rules_driven_wave13_pickup_and_surface_excluded(self):
+        # Wave 13 production units and FRAMEWORK_TESTS registered in rules.py
+        # are automatically included by pack.source_names() while surface/ stays repo-only.
+        with mock.patch.dict(
+            pack.rules.UNITS,
+            {
+                "src/bcl/net10/simd_views.cpp": {"src/bcl/net10/simd_views.h"},
+                "src/bcl/net10/matrix_views.cpp": {"src/bcl/net10/matrix_views.h"},
+                "src/bcl/net10/resource_services.cpp": {"src/bcl/net10/resource_services.h"},
+            },
+        ), mock.patch.dict(
+            pack.rules.FRAMEWORK_TESTS,
+            {
+                "simd_core": "bcl/simd_core_test.cpp",
+                "matrix_views": "bcl/matrix_views_test.cpp",
+                "r9_manifest_resources": "bcl/r9_manifest_resources_test.cpp",
+            },
+        ):
+            r9 = pack.source_names(aot_tool=True, stage="R9")
+            for path in (
+                "src/bcl/net10/simd_views.h",
+                "src/bcl/net10/simd_views.cpp",
+                "src/bcl/net10/matrix_views.h",
+                "src/bcl/net10/matrix_views.cpp",
+                "src/bcl/net10/resource_services.h",
+                "src/bcl/net10/resource_services.cpp",
+                "tests/kernel/bcl/simd_core_test.cpp",
+                "tests/kernel/bcl/matrix_views_test.cpp",
+                "tests/kernel/bcl/r9_manifest_resources_test.cpp",
+            ):
+                self.assertIn(path, r9)
+                self.assertTrue((pack.ROOT / path).is_file(), f"Missing Wave 13 file on disk: {path}")
             self.assertFalse(any(p.startswith("tests/kernel/surface/") for p in r9))
 
     def test_rules_extras_overlap_deduplicated(self):

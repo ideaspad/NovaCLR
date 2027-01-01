@@ -1,6 +1,7 @@
 #include "dispatch_plan.h"
 
 #include "base/kernel.h"
+#include "bcl/net10/resource_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "il/decode.h"
 #include "types/assignability.h"
@@ -263,6 +264,9 @@ TypeId allocation(types::InstantiationTable& table, const ir::ManagedSite& site)
         if (binding.service == static_cast<std::uint32_t>(bcl::net10::Service::AllocateNewArray) &&
             binding.parameters.size() == 4 && binding.parameters[3].kind == ir::Kind::ByRef) {
             return binding.parameters[3].type;
+        }
+        if (bcl::net10::is_resource_service_tag(binding.service)) {
+            return bcl::net10::resource_service_allocation_type(table, binding.service);
         }
         return binding.service == static_cast<std::uint32_t>(bcl::net10::Service::GetAssemblyIfExists) ||
                binding.service == static_cast<std::uint32_t>(bcl::net10::Service::ResolveRuntimeType)
@@ -693,6 +697,11 @@ std::vector<VirtualEdge> DispatchClosure::observe(types::InstantiationTable& tab
             }
         }
         introduce(allocation(table, op));
+        if (op.op == ir::ManagedOp::Call && bcl::net10::is_resource_service_tag(op.binding.service)) {
+            for (const auto ex_t : bcl::net10::resource_service_exception_types(table, op.binding.service)) {
+                introduce(ex_t);
+            }
+        }
         if (op.op == ir::ManagedOp::LoadStatic || op.op == ir::ManagedOp::StaticAddress) {
             const auto at = site_pc[index];
             const auto start = at < checked.instructions.size() ? block_begin(at) : checked.instructions.size();

@@ -107,7 +107,7 @@ enum class FactKind : std::uint8_t {
     NonzeroWord, // Truth only. No arithmetic value or ordering.
     I32AtLeast, // Signed lower bound on a normal return. Never an exact integer.
     NativeLength, // Symbolic ldlen with a method-local relation key.
-    BelowUnsigned, // Unsigned value strictly below bits, which must be positive.
+    BelowUnsigned, // Unsigned value strictly below bits (> 0), with signed lower bound in high_bits.
     MaybeReference, // Exact class if non-null. No identity or truth value.
     MaybeReducedArray, // May be null; if non-null, SZArray of integral/enum in reduced class bits.
     F32, // Exact IEEE-754 binary32 pattern in bits (high_bits == 0). Never an integer predicate.
@@ -124,13 +124,49 @@ struct Fact {
     // Positive keys form one chain of nonnegative mathematical integers
     // within this method invocation. Keys on vectors denote their lengths.
     std::uint32_t order_key = 0;
-    std::uint32_t high_bits = 0; // High 32 bits for FactKind::F64; zero for all other kinds.
+    std::uint32_t high_bits = 0; // High 32 bits for FactKind::F64; lower bound for BelowUnsigned; zero otherwise.
 };
 
 inline bool operator==(Fact a, Fact b) {
     return a.kind == b.kind && a.bits == b.bits && a.element_type == b.element_type &&
            a.object_type == b.object_type && a.length_key == b.length_key &&
            a.order_key == b.order_key && a.high_bits == b.high_bits;
+}
+
+constexpr bool valid_below_unsigned(Fact value) noexcept {
+    if (value.kind != FactKind::BelowUnsigned || value.bits == 0) {
+        return false;
+    }
+    if (value.bits <= 0x80000000u) {
+        return value.high_bits < value.bits;
+    }
+    return value.high_bits == 0 || (value.high_bits >= 0x80000000u && value.high_bits < value.bits);
+}
+
+// Loop/cycle widening for fixpoint drivers when a BelowUnsigned interval grows.
+// Soundly drops the rising upper bound to the enclosing signed lower bound.
+inline Fact widen_fact(Fact old, Fact joined) noexcept {
+    if (!valid_below_unsigned(joined)) {
+        return joined;
+    }
+    bool grew = old.kind == FactKind::I32;
+    if (!grew && valid_below_unsigned(old)) {
+        const auto old_lo = old.bits <= 0x80000000u ? old.high_bits
+                          : (old.high_bits ? old.high_bits : 0x80000000u);
+        const auto new_lo = joined.bits <= 0x80000000u ? joined.high_bits
+                          : (joined.high_bits ? joined.high_bits : 0x80000000u);
+        grew = joined.bits > old.bits || (new_lo ^ 0x80000000u) < (old_lo ^ 0x80000000u);
+    }
+    if (!grew) {
+        return joined;
+    }
+    if (joined.bits <= 0x80000000u) {
+        return {FactKind::I32AtLeast, joined.high_bits, 0, 0, joined.length_key, joined.order_key, 0};
+    }
+    if (joined.high_bits >= 0x80000000u) {
+        return {FactKind::I32AtLeast, joined.high_bits, 0, 0, joined.length_key, joined.order_key, 0};
+    }
+    return {};
 }
 
 // Length and element identity are independent of non-nullness.
@@ -173,29 +209,60 @@ inline Fact meet_fact(Fact a, Fact b) {
         reference_class(a) && reference_class(a) == reference_class(b)) {
         return {FactKind::MaybeReference, 0, 0, a.object_type};
     }
-    if ((a.kind == FactKind::I32AtLeast || a.kind == FactKind::I32) &&
-        (b.kind == FactKind::I32AtLeast || b.kind == FactKind::I32)) {
-        const auto bound = (a.bits ^ 0x80000000u) < (b.bits ^ 0x80000000u) ? a.bits : b.bits;
-        return {FactKind::I32AtLeast, bound, 0, 0, a.length_key, a.order_key};
-    }
-    const auto nonneg_below = [](Fact f) {
-        return f.kind == FactKind::BelowUnsigned && f.bits > 0 && f.bits <= 0x80000000u;
-    };
-    const auto signed_lower = [&](Fact f, std::uint32_t& out) {
-        if (f.kind == FactKind::I32 || f.kind == FactKind::I32AtLeast) {
-            out = f.bits;
+    // Exact join on the product lattice (signed lower bound L, exclusive unsigned upper bound U).
+    // Preserves associativity, monotonicity, subsumption, positive lower bounds, and BelowUnsigned bounds.
+    const auto integer_bounds = [](Fact f, std::uint32_t& low, std::uint64_t& upper) noexcept {
+        if (f.kind == FactKind::I32) {
+            low = f.bits;
+            upper = std::uint64_t{f.bits} + 1u;
             return true;
         }
-        if (nonneg_below(f)) {
-            out = 0;
+        if (f.kind == FactKind::I32AtLeast) {
+            low = f.bits;
+            upper = f.bits < 0x80000000u ? UINT64_C(0x80000000) : UINT64_C(0x100000000);
+            return true;
+        }
+        if (valid_below_unsigned(f)) {
+            low = f.bits <= 0x80000000u ? f.high_bits : (f.high_bits ? f.high_bits : 0x80000000u);
+            upper = f.bits;
             return true;
         }
         return false;
     };
     std::uint32_t low_a = 0, low_b = 0;
-    if (signed_lower(a, low_a) && signed_lower(b, low_b)) {
-        const auto bound = (low_a ^ 0x80000000u) < (low_b ^ 0x80000000u) ? low_a : low_b;
-        return {FactKind::I32AtLeast, bound};
+    std::uint64_t up_a = 0, up_b = 0;
+    if (integer_bounds(a, low_a, up_a) && integer_bounds(b, low_b, up_b)) {
+        const std::uint32_t low = (low_a ^ 0x80000000u) < (low_b ^ 0x80000000u) ? low_a : low_b;
+        std::uint64_t up = up_a >= up_b ? up_a : up_b;
+        if (low < 0x80000000u) {
+            if (up > UINT64_C(0x80000000)) up = UINT64_C(0x80000000);
+            if (up == std::uint64_t{low} + 1u) {
+                return {FactKind::I32, low, 0, 0, a.length_key, a.order_key, 0};
+            }
+            if (up == UINT64_C(0x80000000)) {
+                return {FactKind::I32AtLeast, low, 0, 0, a.length_key, a.order_key, 0};
+            }
+            return {FactKind::BelowUnsigned, static_cast<std::uint32_t>(up), 0, 0,
+                    a.length_key, a.order_key, low};
+        }
+        if (up <= UINT64_C(0x80000000)) {
+            if (up == 1u) {
+                return {FactKind::I32, 0, 0, 0, a.length_key, a.order_key, 0};
+            }
+            if (up == UINT64_C(0x80000000)) {
+                return {FactKind::I32AtLeast, 0, 0, 0, a.length_key, a.order_key, 0};
+            }
+            return {FactKind::BelowUnsigned, static_cast<std::uint32_t>(up), 0, 0,
+                    a.length_key, a.order_key, 0};
+        }
+        if (up <= std::uint64_t{low}) {
+            return {FactKind::I32AtLeast, 0, 0, 0, a.length_key, a.order_key, 0};
+        }
+        if (up == UINT64_C(0x100000000)) {
+            return {FactKind::I32AtLeast, low, 0, 0, a.length_key, a.order_key, 0};
+        }
+        return {FactKind::BelowUnsigned, static_cast<std::uint32_t>(up), 0, 0,
+                a.length_key, a.order_key, low == 0x80000000u ? 0u : low};
     }
     if ((a.kind == FactKind::ActiveIterator && b.kind == FactKind::NonEmptyIterator) ||
         (a.kind == FactKind::NonEmptyIterator && b.kind == FactKind::ActiveIterator)) {

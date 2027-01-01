@@ -74,6 +74,90 @@ bool scalar_type(const InstantiationTable& table, types::TypeId type) {
     return element == 0x08 || element == 0x09; // I4 or U4, no storage conversion.
 }
 
+bool simd_matches_hex(Bytes bytes, std::string_view hex) noexcept {
+    constexpr char digits[] = "0123456789abcdef";
+    if (hex.size() % 2 != 0 || bytes.size != hex.size() / 2) return false;
+    for (std::size_t i = 0; i < bytes.size; ++i) {
+        if (digits[bytes.data[i] >> 4] != hex[2 * i] ||
+            digits[bytes.data[i] & 15u] != hex[2 * i + 1]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Constant-fold pinned .NET 10.0.14 Vector64<T>/Vector128<T> get_Count and
+// get_IsSupported strictly for the closed 12-primitive whitelist (ADR-0033).
+// Unsupported T is never folded so ThrowForUnsupported... retains its throw edge.
+Fact fold_simd_type_property(const InstantiationTable& table, MethodId id,
+                             std::uint32_t pointer_bytes) {
+    if (!id || (pointer_bytes != 4u && pointer_bytes != 8u)) return {};
+    const auto& method = table.method(id);
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || method.definition.image != *core || !scope.is_framework(*core) ||
+        (method.definition.token >> 24) != 6u || !(method.flags & 0x10u) ||
+        method.vararg || !method.parameters.empty() || !method.arguments.empty()) {
+        return {};
+    }
+    const auto& image = scope.image(*core);
+    const auto& tables = image.tables();
+    const auto rid = method.definition.token & 0x00ffffffu;
+    if (!rid || rid > tables.rows(6) ||
+        !simd_matches_hex(tables.guid(tables.column(1, 2)), "1676f84744ccdb4091dba39140060003")) {
+        return {};
+    }
+    const auto& owner = table.type(method.owner);
+    if (owner.element != 0 || owner.open_definition || owner.arguments.size() != 1 ||
+        owner.definition.image != *core || !owner.definition.token) {
+        return {};
+    }
+    if (tables.string(tables.column(owner.definition.token, 2)) != "System.Runtime.Intrinsics") {
+        return {};
+    }
+    const auto owner_name = tables.string(tables.column(owner.definition.token, 1));
+    const bool is_v128 = owner_name == "Vector128`1";
+    if (!is_v128 && owner_name != "Vector64`1") {
+        return {};
+    }
+    const auto& elem = table.type(owner.arguments.front());
+    if (elem.open_definition) return {};
+    std::uint32_t elem_bytes = 0;
+    switch (elem.element) {
+    case 0x04u: case 0x05u: elem_bytes = 1u; break;
+    case 0x06u: case 0x07u: elem_bytes = 2u; break;
+    case 0x08u: case 0x09u: case 0x0cu: elem_bytes = 4u; break;
+    case 0x0au: case 0x0bu: case 0x0du: elem_bytes = 8u; break;
+    case 0x18u: case 0x19u: elem_bytes = pointer_bytes; break;
+    default: return {};
+    }
+    const auto info = image.method(method.definition.token);
+    if (!info.rva || info.flags != 0x896u) return {};
+    if (info.name == "get_Count" && info.impl_flags == 0u &&
+        table.type(method.result).element == 0x08u &&
+        simd_matches_hex(info.signature, "000008")) {
+        const auto body = image.body(method.definition.token);
+        const std::string_view expected_il = is_v128
+            ? "281b0d002b1f10fe1c0400001b5b2a"
+            : "28de10002b1efe1c0400001b5b2a";
+        if (!body.has_eh && !body.local_signature && simd_matches_hex(body.il, expected_il)) {
+            return {FactKind::I32, (is_v128 ? 16u : 8u) / elem_bytes};
+        }
+        return {};
+    }
+    if (info.name == "get_IsSupported" && info.impl_flags == 0x100u &&
+        table.type(method.result).element == 0x02u &&
+        simd_matches_hex(info.signature, "000002")) {
+        const auto body = image.body(method.definition.token);
+        if (!body.has_eh && !body.local_signature && body.il.size == 346u &&
+            simd_matches_hex(Bytes{body.il.data, 10u}, "d00400001b28810a0006") &&
+            simd_matches_hex(Bytes{body.il.data + 344u, 2u}, "172a")) {
+            return {FactKind::I32, 1u};
+        }
+    }
+    return {};
+}
+
 // A read-only method can end by clamping a local from below using a
 // parameter. The certificate is about a normal return only. Keep the call,
 // all reads, exception edges and independent callee verification.
@@ -465,7 +549,7 @@ Fact fold_unsigned_numeric(Code code, Fact lhs, Fact rhs) noexcept {
     if (rhs.kind != FactKind::I32 || rhs.bits == 0) return {};
     if (code == Code::RemUn) {
         if (lhs.kind == FactKind::I32) return {FactKind::I32, lhs.bits % rhs.bits};
-        if (lhs.kind == FactKind::BelowUnsigned && lhs.bits) {
+        if (ir::valid_below_unsigned(lhs)) {
             const auto limit = (std::min)(lhs.bits, rhs.bits);
             return limit == 1u ? Fact{FactKind::I32, 0} : Fact{FactKind::BelowUnsigned, limit};
         }
@@ -473,7 +557,7 @@ Fact fold_unsigned_numeric(Code code, Fact lhs, Fact rhs) noexcept {
     }
     if (code == Code::DivUn) {
         if (lhs.kind == FactKind::I32) return {FactKind::I32, lhs.bits / rhs.bits};
-        if (lhs.kind == FactKind::BelowUnsigned && lhs.bits) {
+        if (ir::valid_below_unsigned(lhs)) {
             const auto max_q = (lhs.bits - 1u) / rhs.bits;
             return max_q == 0 ? Fact{FactKind::I32, 0} : Fact{FactKind::BelowUnsigned, max_q + 1u};
         }
@@ -486,16 +570,20 @@ Fact fold_unsigned_numeric(Code code, Fact lhs, Fact rhs) noexcept {
 
 Fact join_immutable_return(Fact a, Fact b) noexcept {
     if (a == b) return a;
-    if ((a.kind == FactKind::BelowUnsigned && a.bits) ||
-        (b.kind == FactKind::BelowUnsigned && b.bits)) {
+    if (ir::valid_below_unsigned(a) || ir::valid_below_unsigned(b)) {
         const auto upper = [](Fact f) -> Id {
-            if (f.kind == FactKind::BelowUnsigned && f.bits) return f.bits;
+            if (ir::valid_below_unsigned(f)) return f.bits;
             if (f.kind == FactKind::I32 && f.bits < UINT32_MAX) return f.bits + 1u;
             return 0;
         };
         const auto la = upper(a);
         const auto lb = upper(b);
         return (la && lb) ? Fact{FactKind::BelowUnsigned, (std::max)(la, lb)} : Fact{};
+    }
+    if ((a.kind == FactKind::I32 || a.kind == FactKind::I32AtLeast) &&
+        (b.kind == FactKind::I32 || b.kind == FactKind::I32AtLeast)) {
+        const auto bound = (a.bits ^ 0x80000000u) < (b.bits ^ 0x80000000u) ? a.bits : b.bits;
+        return (bound & 0x80000000u) ? Fact{} : Fact{FactKind::I32AtLeast, bound};
     }
     const auto joined = ir::meet_fact(a, b);
     return (joined.kind == FactKind::I32AtLeast && (joined.bits & 0x80000000u)) ? Fact{} : joined;
@@ -571,8 +659,8 @@ Fact immutable_value(const InstantiationTable& table, types::TypeId type, Fact f
         break;
     case 3: case 7:
         if (fact.kind == FactKind::I32) return il::fold(ir::Op::ConvU2, {FactKind::I32, fact.bits});
-        if (fact.kind == FactKind::BelowUnsigned && fact.bits && fact.bits <= 0x10000u) {
-            return {FactKind::BelowUnsigned, fact.bits};
+        if (ir::valid_below_unsigned(fact) && fact.bits <= 0x10000u) {
+            return {FactKind::BelowUnsigned, fact.bits, 0, 0, 0, 0, fact.high_bits};
         }
         break;
     case 4:
@@ -580,16 +668,18 @@ Fact immutable_value(const InstantiationTable& table, types::TypeId type, Fact f
         break;
     case 5:
         if (fact.kind == FactKind::I32) return il::fold(ir::Op::ConvU1, {FactKind::I32, fact.bits});
-        if (fact.kind == FactKind::BelowUnsigned && fact.bits && fact.bits <= 0x100u) {
-            return {FactKind::BelowUnsigned, fact.bits};
+        if (ir::valid_below_unsigned(fact) && fact.bits <= 0x100u) {
+            return {FactKind::BelowUnsigned, fact.bits, 0, 0, 0, 0, fact.high_bits};
         }
         break;
     case 6:
         if (fact.kind == FactKind::I32) return il::fold(ir::Op::ConvI2, {FactKind::I32, fact.bits});
         break;
     case 8: case 9:
-        if (fact.kind == FactKind::I32 || fact.kind == FactKind::I32AtLeast ||
-            fact.kind == FactKind::BelowUnsigned) return {fact.kind, fact.bits};
+        if (fact.kind == FactKind::I32 || fact.kind == FactKind::I32AtLeast) return {fact.kind, fact.bits};
+        if (ir::valid_below_unsigned(fact)) {
+            return {FactKind::BelowUnsigned, fact.bits, 0, 0, 0, 0, fact.high_bits};
+        }
         break;
     case 14: case 28:
         if (fact.kind == FactKind::StringLiteral && fact.bits <= INT32_MAX) {
@@ -720,8 +810,10 @@ std::optional<Fact> caller_byref_argument(InstantiationTable& table, MethodId ca
 // observation. Handlers and recursive cycles are not summarized.
 class NormalFields {
 public:
-    NormalFields(InstantiationTable& table, Id allocation, Id type, Snapshot initial, Id& work)
-        : table_(table), allocation_(allocation), type_(type), initial_(std::move(initial)), work_(work) {}
+    NormalFields(InstantiationTable& table, Id allocation, Id type, Snapshot initial, Id& work,
+                 Id pointer_bytes = 8u)
+        : table_(table), allocation_(allocation), type_(type), initial_(std::move(initial)),
+          work_(work), pointer_bytes_(pointer_bytes) {}
 
     void analyze(MethodId id, ObjectSequence& summary, Id handoff) {
         sequence_ = &summary;
@@ -806,6 +898,7 @@ private:
     Id fuel_ = 1u << 17;
     Id handoff_ = UINT32_MAX;
     Id& work_;
+    Id pointer_bytes_ = 8u;
     ObjectSequence* sequence_ = nullptr;
     bool immutable_ = false;
     std::uint8_t receiver_element_ = 0;
@@ -855,7 +948,8 @@ private:
                     out = candidate.values.empty() ? f : ir::meet_fact(out, f);
                     candidate.values.push_back(f.bits);
                 }
-                if (out.kind != FactKind::I32AtLeast && out.kind != FactKind::NonNull) return;
+                if (out.kind != FactKind::I32AtLeast && out.kind != FactKind::BelowUnsigned &&
+                    out.kind != FactKind::NonNull) return;
                 for (const auto& previous : chain) {
                     charge(rows.size());
                     if (!comparable(previous, candidate)) return;
@@ -1055,18 +1149,26 @@ private:
             if (core && (target.flags & 0x10) && args.empty() && target.arguments.empty() &&
                 target.definition.image == *core &&
                 table_.scope().is_framework(target.definition.image) &&
-                table_.type(target.result).element == 2 &&
                 !spec_table([&] { return table_.initializer(target.owner); })) {
-                const auto service = bcl::net10::classify_service(table_.scope(), target.definition);
-                if (service == bcl::net10::Service::X86IsSupported ||
-                    service == bcl::net10::Service::VectorAcceleration) {
-                    const bool enabled = service == bcl::net10::Service::X86IsSupported
-                        ? bcl::net10::x86_intrinsics_supported
-                        : bcl::net10::vector_accelerated;
+                if (const auto simd = fold_simd_type_property(table_, id, pointer_bytes_);
+                    simd.kind != FactKind::Unknown) {
                     Cell out{};
-                    out.number = Fact{FactKind::I32, enabled ? 1u : 0u};
+                    out.number = simd;
                     frame.stack.push_back(out);
                     return;
+                }
+                if (table_.type(target.result).element == 2) {
+                    const auto service = bcl::net10::classify_service(table_.scope(), target.definition);
+                    if (service == bcl::net10::Service::X86IsSupported ||
+                        service == bcl::net10::Service::VectorAcceleration) {
+                        const bool enabled = service == bcl::net10::Service::X86IsSupported
+                            ? bcl::net10::x86_intrinsics_supported
+                            : bcl::net10::vector_accelerated;
+                        Cell out{};
+                        out.number = Fact{FactKind::I32, enabled ? 1u : 0u};
+                        frame.stack.push_back(out);
+                        return;
+                    }
                 }
             }
             const auto result = target.result;
@@ -1484,7 +1586,7 @@ private:
                     if (!input.wide) {
                         const auto op = ins.code == Code::ConvI ? ir::Op::ConvI : ir::Op::ConvU;
                         out.number = il::fold(op, input.number);
-                        if (input.number.kind == FactKind::BelowUnsigned && input.number.bits &&
+                        if (ir::valid_below_unsigned(input.number) &&
                             (ins.code == Code::ConvU || input.number.bits <= 0x80000000u)) {
                             out.span_offset_limit = input.number.bits;
                         } else if (input.number.kind == FactKind::I32 &&
@@ -1591,7 +1693,13 @@ private:
 Fact FieldFacts::normal_result(MethodId id, const Fact* arguments, Id count) {
     try {
         if (!result_work_) return {};
-        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_);
+        if (count == 0) {
+            if (const auto simd = fold_simd_type_property(table_, id, pointer_bytes_);
+                simd.kind != FactKind::Unknown) {
+                return simd;
+            }
+        }
+        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_);
         return analysis.normal(id, arguments, count);
     } catch (const Unproven&) {
         return {};
@@ -1611,6 +1719,12 @@ Fact FieldFacts::fold_call(MethodId caller, const std::vector<Fact>& caller_inpu
         const auto& declared = table_.method(binding.symbol);
         if (declared.flags & 0x10) {
             if (count != declared.parameters.size()) return {};
+            if (count == 0) {
+                if (const auto simd = fold_simd_type_property(table_, binding.symbol, pointer_bytes_);
+                    simd.kind != FactKind::Unknown) {
+                    return simd;
+                }
+            }
             return normal_result(binding.symbol, arguments, count);
         }
         types::TypeId receiver_type = 0;
@@ -1640,7 +1754,7 @@ Fact FieldFacts::fold_call(MethodId caller, const std::vector<Fact>& caller_inpu
                                                          receiver_type, target.parameters.size(),
                                                          result_work_);
         if (!receiver_fact) return {};
-        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_);
+        NormalFields analysis(table_, UINT32_MAX, 0, {}, result_work_, pointer_bytes_);
         return analysis.normal_value_instance(target_id, receiver_type, *receiver_fact,
                                               arguments + 1, count - 1);
     } catch (const Unproven&) {
@@ -2788,9 +2902,17 @@ void FieldFacts::refine_predicates(MethodId caller, const std::vector<il::Decode
                             (ifact.kind == FactKind::I32AtLeast &&
                              (ifact.bits == 0 || (ifact.bits & 0x80000000u)))) {
                             ifact = {FactKind::BelowUnsigned, cur.limit[f]};
-                        } else if (ifact.kind == FactKind::BelowUnsigned &&
+                        } else if (ir::valid_below_unsigned(ifact) &&
                                    ifact.bits > cur.limit[f]) {
-                            ifact.bits = cur.limit[f];
+                            if (ifact.bits > 0x80000000u) {
+                                ifact.high_bits = 0;
+                            }
+                            if (ifact.high_bits < cur.limit[f]) {
+                                ifact.bits = cur.limit[f];
+                                if (ifact.high_bits + 1u == ifact.bits) {
+                                    ifact = {FactKind::I32, ifact.high_bits};
+                                }
+                            }
                         }
                     }
                 }
@@ -2994,7 +3116,7 @@ ObjectSequence FieldFacts::sequence(MethodId ctor, const std::vector<MethodId>& 
         Snapshot initial(fields.begin(), fields.end());
         vector_lengths(table_, ctor, initial);
         NormalFields transfer(table_, UINT32_MAX, table_.method(ctor).owner,
-                              std::move(initial), transfer_work_);
+                              std::move(initial), transfer_work_, pointer_bytes_);
         return transfer.replay(calls);
     } catch (const Unproven&) {
         return {};
@@ -3022,7 +3144,7 @@ ObjectSequence FieldFacts::refine(MethodId caller, ir::CheckedMethod& checked, I
         Snapshot state0(fields.begin(), fields.end());
         vector_lengths(table_, allocation->binding.symbol, state0);
         NormalFields transfer(table_, allocation->il_offset, allocation->result.type,
-                              std::move(state0), transfer_work_);
+                              std::move(state0), transfer_work_, pointer_bytes_);
         ObjectSequence summary;
         transfer.analyze(caller, summary, handoff);
         if (handoff != UINT32_MAX) return summary;

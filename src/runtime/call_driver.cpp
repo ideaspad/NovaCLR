@@ -14,8 +14,11 @@
 #include "bcl/net10/field_span.h"
 #include "bcl/net10/lifetime_services.h"
 #include "bcl/net10/managed_services.h"
+#include "bcl/net10/matrix_views.h"
 #include "bcl/net10/object_hash.h"
+#include "bcl/net10/resource_services.h"
 #include "bcl/net10/service_catalog.h"
+#include "bcl/net10/simd_views.h"
 #include "bcl/net10/array_assignment.h"
 #include "bcl/net10/span_return.h"
 #include "bcl/net10/read_view.h"
@@ -191,7 +194,9 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
                id == Service::SubtractByRefNativeInt ||
                id == Service::SubtractByRefNativeUInt ||
                id == Service::AddressLessThan ||
-               id == Service::AddressGreaterThan) {
+               id == Service::AddressGreaterThan ||
+               bcl::net10::is_simd_service(id) ||
+               bcl::net10::is_matrix_view_service(id)) {
         return false;
     }
     if (bcl::net10::delegate_service(id)) {
@@ -428,6 +433,11 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
         return table && bcl::net10::supports_service(id) &&
                bcl::net10::valid_bit_cast_identity_site(*table, caller.id, site, &caller.checked);
     }
+    if (bcl::net10::is_matrix_view_service(id)) {
+        return table && bcl::net10::supports_service(id) &&
+               bcl::net10::valid_matrix_view_site(*table, caller.id, caller.definition, site,
+                                                  &caller.checked);
+    }
     if (table && bcl::net10::bit_cast_body(*table, caller.id)) {
         return site.count == 1 && site.source == site.destination && site.result == site.binding.value &&
                bcl::net10::bit_cast_service(*table, caller.id, site.binding, site.il_offset) == id;
@@ -501,6 +511,10 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
         id == Service::AddressGreaterThan) {
         return table && bcl::net10::supports_service(id) &&
                caller.definition == table->method(caller.id).definition;
+    }
+    if (bcl::net10::is_simd_service(id)) {
+        return table && bcl::net10::supports_service(id) &&
+               bcl::net10::valid_simd_service_site(*table, caller.id, caller.definition, site);
     }
     if (id == Service::RefuseFailFast) {
         const auto& parameters = site.binding.parameters;
@@ -900,6 +914,7 @@ bool verify_promoted_function_producer_body(const prepare::PlannedMethod& pm,
 
 void validate_edges(const CallProgram& program, const prepare::PlannedMethod& method,
                     const prepare::CallPlan& plan, bool allow_lifetime, bool allow_tracing,
+                    bool allow_resources,
                     const std::map<Index, ir::ValueType>& promoted_producers) {
     const bool entry = method.id == program.entry().id;
     const bool can_replace = replaceable(method.checked);
@@ -1073,6 +1088,14 @@ void validate_edges(const CallProgram& program, const prepare::PlannedMethod& me
                         }
                         if (is_lifetime_op(site.binding.service)) {
                             if (plan.host_entry || !valid_lifetime_site(site)) {
+                                throw Failure{Error::Unsupported, "unavailable managed service"};
+                            }
+                            continue;
+                        }
+                        if (bcl::net10::is_resource_service_tag(site.binding.service)) {
+                            if (!allow_resources || !plan.instances || !plan.lifetime_enabled ||
+                                !plan.resources_enabled ||
+                                !bcl::net10::valid_resource_service_site(*plan.instances, method.id, site)) {
                                 throw Failure{Error::Unsupported, "unavailable managed service"};
                             }
                             continue;
@@ -2392,6 +2415,39 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                         status_.wrote_heap = true;
                     } else {
                         wait_for_finalizers();
+                    }
+                    break;
+                }
+                if (bcl::net10::is_resource_service_tag(site.binding.service)) {
+                    if (!program_.needs_resources() || !services_->finalizers) {
+                        throw Failure{Error::WrongState, "Missing opt-in R9 resource runtime"};
+                    }
+                    bcl::net10::ResourceCallContext call{
+                        site,
+                        values,
+                        heap,
+                        services_->layouts,
+                        [](void* ctx, types::TypeId type, std::uint32_t length) {
+                            static_cast<Invocation*>(ctx)->before_allocation(type, length);
+                        },
+                        this,
+                        [](void* ctx, std::uint64_t steps) {
+                            auto& exec = static_cast<Invocation*>(ctx)->execution_;
+                            if (exec.remaining < steps) {
+                                exec.executed += exec.remaining;
+                                exec.remaining = 0;
+                                throw Failure{Error::LimitExceeded,
+                                              "Resource stream read exceeded step budget"};
+                            }
+                            exec.remaining -= steps;
+                            exec.executed += steps;
+                        },
+                        this};
+                    bcl::net10::execute_resource_service(call);
+                    status_.wrote_heap |= call.wrote_heap;
+                    if (call.thrown_address) {
+                        raise({call.thrown_address, call.thrown_generation});
+                        return;
                     }
                     break;
                 }
@@ -3843,30 +3899,36 @@ bool CallProgram::allows_explicit_initializer(Index type) const noexcept {
 }
 
 CallProgram compile_calls(const prepare::CallPlan& plan, vm::StaticState& state) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, false, false);
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, false, false, false);
 }
 
 CallProgram compile_lifetime(const prepare::CallPlan& plan, vm::StaticState& state,
-                             bool allow_tracing) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, true, allow_tracing);
+                             bool allow_tracing, bool allow_resources) {
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Ordinary, true,
+                                allow_tracing, allow_resources);
 }
 
 CallProgram compile_constructor(const prepare::CallPlan& plan, vm::StaticState& state) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Constructor, true, false);
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Constructor, true, false, false);
 }
 
 CallProgram compile_finalizer(const prepare::CallPlan& plan, vm::StaticState& state,
-                              bool allow_tracing) {
-    return CallProgram::compile(plan, state, CallProgram::Purpose::Finalizer, true, allow_tracing);
+                              bool allow_tracing, bool allow_resources) {
+    return CallProgram::compile(plan, state, CallProgram::Purpose::Finalizer, true,
+                                allow_tracing, allow_resources);
 }
 
 CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState& state,
-                                 Purpose purpose, bool allow_lifetime, bool allow_tracing) {
-    if (allow_tracing && !allow_lifetime) {
-        throw Failure{Error::Unsupported, "Tracing compilation requires lifetime compilation"};
+                                 Purpose purpose, bool allow_lifetime, bool allow_tracing,
+                                 bool allow_resources) {
+    if ((allow_tracing || allow_resources) && !allow_lifetime) {
+        throw Failure{Error::Unsupported, "Tracing or resource compilation requires lifetime compilation"};
     }
     if (plan.tracing_enabled && (!allow_tracing || !allow_lifetime || !plan.lifetime_enabled)) {
         throw Failure{Error::Unsupported, "Tracing plan requires opt-in tracing compilation"};
+    }
+    if (plan.resources_enabled && (!allow_resources || !allow_lifetime || !plan.lifetime_enabled)) {
+        throw Failure{Error::Unsupported, "Resource plan requires opt-in resource compilation"};
     }
     if (((plan.lifetime_enabled || plan.resource_key_experiment || plan.com_absent_experiment) &&
          !allow_lifetime) ||
@@ -3898,8 +3960,9 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
     CallProgram program(plan.entry, state);
     program.purpose_ = purpose;
     program.needs_finalizers_ = purpose != Purpose::Ordinary || plan.lifetime_enabled ||
-                                plan.tracing_enabled;
+                                plan.tracing_enabled || plan.resources_enabled;
     program.needs_tracing_ = plan.tracing_enabled;
+    program.needs_resources_ = plan.resources_enabled;
     program.instances_ = plan.instances;
     program.dispatch_ = plan.dispatch;
     std::set<Index> types;
@@ -3924,6 +3987,11 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
                 throw Failure{Error::Unsupported, "Finalizer method requires lifetime runtime"};
             }
             prepare::validate_type_consumers(plan, method);
+            if (plan.instances && bcl::net10::is_matrix_view_caller(*plan.instances, method.id) &&
+                !bcl::net10::valid_matrix_view_body(*plan.instances, method.id, method.definition,
+                                                    method.checked)) {
+                throw Failure{Error::Unsupported, "unverified matrix view helper body"};
+            }
             const bool read_only = plan.instances && bcl::net10::read_only_span(
                 *plan.instances, plan.instances->method(method.id).result);
             program.methods_.push_back({method.id, method.owner, method.definition.image,
@@ -3941,6 +4009,13 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
                     if (!allow_lifetime) {
                         throw Failure{Error::Unsupported, "unavailable managed service",
                                       unknown_offset, site.il_offset};
+                    }
+                    if (bcl::net10::is_resource_service_tag(site.binding.service)) {
+                        if (!allow_resources) {
+                            throw Failure{Error::Unsupported, "unavailable managed service",
+                                          unknown_offset, site.il_offset};
+                        }
+                        program.needs_resources_ = true;
                     }
                     if (bcl::net10::is_tracing_service_tag(site.binding.service)) {
                         if (!allow_tracing) {
@@ -4102,7 +4177,8 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
                 bcl::net10::validate_atomic_views(*plan.instances, method.id, method.checked);
                 bcl::net10::validate_delegate_views(*plan.instances, method.id, method.checked);
             }
-            validate_edges(program, method, plan, allow_lifetime, allow_tracing, promoted_producers);
+            validate_edges(program, method, plan, allow_lifetime, allow_tracing, allow_resources,
+                           promoted_producers);
         } catch (Failure& failure) {
             if (failure.image_index == unknown_offset) failure.image_index = method.definition.image;
             if (!failure.token) failure.token = method.definition.token;
@@ -4172,7 +4248,7 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
         throw Failure{Error::WrongState, "wrong invocation or missing finalizer work"};
     }
     if (program.has_compiled() &&
-        (program.needs_finalizers() || program.needs_tracing() ||
+        (program.needs_finalizers() || program.needs_tracing() || program.needs_resources() ||
          (services && (services->finalizers || services->tracing ||
                        services->heap.has_lifetime_state())))) {
         throw Failure{Error::Unsupported,
@@ -4180,6 +4256,9 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     }
     if (program.needs_finalizers() && (!services || !services->finalizers)) {
         throw Failure{Error::WrongState, "Missing opt-in finalizer executor"};
+    }
+    if (program.needs_resources() && (!services || !services->finalizers)) {
+        throw Failure{Error::WrongState, "Missing opt-in R9 resource runtime"};
     }
     if (program.needs_tracing() && (!services || !services->finalizers || !services->tracing)) {
         throw Failure{Error::WrongState, "Missing opt-in platform tracing runtime"};
@@ -4193,7 +4272,7 @@ static std::int32_t invoke(const CallProgram& program, vm::StaticState& state,
     }
     if (limits.managed_stop &&
         (!services || !services->finalizers || !services->finalizers->supports_cooperative_stop()) &&
-        (program.needs_finalizers() || program.needs_tracing() ||
+        (program.needs_finalizers() || program.needs_tracing() || program.needs_resources() ||
          (services && (services->finalizers || services->tracing ||
                        services->heap.has_lifetime_state())))) {
         throw Failure{Error::Unsupported,

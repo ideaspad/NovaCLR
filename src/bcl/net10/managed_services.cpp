@@ -2,6 +2,8 @@
 #include "bit_cast.h"
 #include "enum_service.h"
 #include "math_eval.h"
+#include "matrix_views.h"
+#include "simd_views.h"
 
 #include "field_span.h"
 
@@ -259,6 +261,12 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
     case Service::BoxedPrimitiveData:
     case Service::BoxedPrimitiveView:
         return execute_enum_service(site, values, heap, layouts);
+    case Service::SimdLaneGet:
+    case Service::SimdLaneSet:
+    case Service::SimdHalfSet:
+    case Service::SimdBitwise64:
+    case Service::SimdVectorCast:
+        return execute_simd_service(site, values, heap, layouts);
     case Service::MetadataView:
     case Service::MetadataFlags:
     case Service::TypeEquivalent: {
@@ -700,6 +708,32 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                 site.result.kind == ir::Kind::ByRef && site.result == site.binding.value);
         const auto data = field_span_data(types, site.binding.symbol, site.result.type);
         values.set_address(dst, values.image_data(data.bytes));
+        return;
+    }
+    if (is_matrix_view_service(service)) {
+        const auto info = validate_matrix_view_runtime(types, layouts, service, site);
+        require(info.valid);
+        if (values.is_null(site.source) || values.is_null_byref(site.source)) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        const auto address = values.address(site.source);
+        if (address.only_zero() || address.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Matrix view requires ordinary storage"};
+        }
+        if (address.is_null()) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        if (!info.readonly && !address.writable_storage()) {
+            throw Failure{Error::Unsupported, "Mutable matrix view requires writable storage"};
+        }
+        if (address.size_bytes() < info.expected_size) {
+            throw Failure{Error::Unsupported, "Matrix view storage shorter than matrix layout"};
+        }
+        const auto window = address.slice(0, info.expected_size);
+        if (window.contains_reference() || window.contains_function()) {
+            throw Failure{Error::Unsupported, "Matrix view overlaps a managed reference or function pointer"};
+        }
+        values.set_address(dst, info.readonly ? window.read_only() : window);
         return;
     }
     const auto& method = types.method(site.binding.symbol);

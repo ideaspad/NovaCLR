@@ -133,6 +133,11 @@ struct WriteInput {
     const WriteSummary* (*resolve_call)(void*, std::uint32_t token, std::uint32_t offset) = nullptr;
     const WriteSummary* (*resolve_forward)(void*, std::uint32_t token, std::uint32_t offset,
                                            bool virtual_call, const WriteSources& sources) = nullptr;
+    // Certified same-region readonly byref reinterpretation (e.g., AsROImpl)
+    // with identical unpadded leaf count and byte correspondence. Returns the
+    // closed target referent TypeId (> 0) or 0 if not an approved view.
+    std::uint32_t (*resolve_byref_view)(void*, std::uint32_t token, std::uint32_t offset,
+                                        std::uint32_t source_referent) = nullptr;
     void* access = nullptr;
     WriteField (*field)(void*, std::uint32_t token, std::uint32_t referent) = nullptr;
     PlainCall (*plain_call)(void*, std::uint32_t token, bool constructor) = nullptr;

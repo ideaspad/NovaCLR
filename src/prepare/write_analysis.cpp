@@ -2,6 +2,7 @@
 #include "write_fields.h"
 
 #include "bcl/net10/lifetime_services.h"
+#include "bcl/net10/matrix_views.h"
 #include "bcl/net10/service_catalog.h"
 #include "types/assignability.h"
 
@@ -76,6 +77,10 @@ bool is_plain_unmanaged_pointer_param(types::InstantiationTable& table, types::L
 
 bool ordinary(types::InstantiationTable& table, types::LayoutTable& layouts, MethodId caller,
               MethodId target, std::uint32_t offset, std::uint32_t& remaining) {
+    if (bcl::net10::is_matrix_view_caller(table, caller) ||
+        bcl::net10::is_matrix_view_caller(table, target)) {
+        return false;
+    }
     const auto& method = table.method(target);
     const auto& scope = table.scope();
     const auto info = scope.image(method.definition.image).method(method.definition.token);
@@ -159,6 +164,46 @@ std::optional<TypeId> skip_init_referent(types::InstantiationTable& table, types
     return referent;
 }
 
+std::optional<TypeId> simd_lane_get_referent(types::InstantiationTable& table, types::LayoutTable& layouts,
+                                             MethodId caller, MethodId target, std::uint32_t offset,
+                                             std::uint32_t& remaining) {
+    charge(remaining);
+    const auto& method = table.method(target);
+    if (!(method.flags & 0x10u) || method.vararg || method.arguments.size() != 1 ||
+        method.parameters.size() != 2 || method.result != method.arguments.front() ||
+        table.type(method.parameters[1]).element != 0x08u) {
+        return std::nullopt;
+    }
+    const auto elem = table.type(method.result).element;
+    if (!((elem >= 0x04u && elem <= 0x0du) || elem == 0x18u || elem == 0x19u)) {
+        return std::nullopt;
+    }
+    const auto& param0 = table.type(method.parameters[0]);
+    if (param0.element != 0x10u || param0.arguments.size() != 1) return std::nullopt;
+    const auto referent = param0.arguments.front();
+    const auto& inner = table.type(referent);
+    if (inner.open_definition || inner.element || !table.is_value_type(referent) ||
+        types::is_byref_like(table, referent)) {
+        return std::nullopt;
+    }
+    if (bcl::net10::classify_planned_service(table.scope(), table.method(caller).definition,
+                                             method.definition, offset, remaining) !=
+        bcl::net10::Service::SimdLaneGet) {
+        return std::nullopt;
+    }
+    try {
+        const auto& sk = layouts.stack(referent);
+        if (!sk.layout.size_bytes() || !sk.layout.reference_offsets().empty() ||
+            sk.layout.contains_functions() || !sk.borrow_offsets.empty()) {
+            return std::nullopt;
+        }
+    } catch (const Failure& failure) {
+        if (failure.code == Error::LimitExceeded || failure.code == Error::InternalError) throw;
+        return std::nullopt;
+    }
+    return referent;
+}
+
 std::optional<TypeId> lifetime_dependent_out_referent(types::InstantiationTable& table, MethodId caller,
                                                       MethodId target, std::uint32_t& remaining) {
     charge(remaining);
@@ -206,6 +251,20 @@ struct Request {
         return self.table.bind_type(self.method, token);
     }
 
+    static TypeId resolve_byref_view(void* context, std::uint32_t token, std::uint32_t offset,
+                                     TypeId source_referent) {
+        auto& self = *static_cast<Request*>(context);
+        try {
+            charge(self.remaining);
+            const auto id = self.table.bind_method(self.method, token);
+            return bcl::net10::matrix_readonly_view_target(
+                self.table, self.layouts, id, source_referent);
+        } catch (Failure& failure) {
+            locate(failure, self.table.method(self.method).definition, offset);
+            throw;
+        }
+    }
+
     static const il::WriteSummary* resolve_forward(void* context, std::uint32_t token, std::uint32_t offset,
                                                    bool virt, const il::WriteSources& observed) {
         auto& self = *static_cast<Request*>(context);
@@ -222,6 +281,18 @@ struct Request {
                     skip.returns_value = false;
                     skip.arguments.push_back({false, true, true, false, *referent, {}});
                     return &self.completed.try_emplace(key, std::move(skip)).first->second;
+                }
+            }
+            if (!virt && observed.size() == 2 && observed[0] && !observed[1]) {
+                if (const auto referent =
+                        simd_lane_get_referent(self.table, self.layouts, self.method, id, offset, self.remaining)) {
+                    const WriteKey key{id, observed, self.allow_lifetime};
+                    il::WriteSummary lane_get{};
+                    lane_get.complete = true;
+                    lane_get.reach_normal = true;
+                    lane_get.returns_value = true;
+                    lane_get.arguments = {{true, false, false, false, *referent, {}}, {}};
+                    return &self.completed.try_emplace(key, std::move(lane_get)).first->second;
                 }
             }
             if (self.allow_lifetime && !virt && observed.size() == 2 && !observed[0] && observed[1]) {
@@ -277,6 +348,7 @@ struct Request {
         input.context = this;
         input.resolve_type = resolve_type;
         input.resolve_forward = resolve_forward;
+        input.resolve_byref_view = resolve_byref_view;
         if (!(target.flags & 0x10)) input.arguments.push_back(argument(table, table.this_type(target.owner)));
         for (const auto id : target.parameters) {
             charge(remaining);

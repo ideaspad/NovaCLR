@@ -13,6 +13,7 @@
 
 namespace novaclr::vm {
 
+class ManagedAddress;
 class ManagedHeap;
 class ManagedValues;
 class ResourceWindows;
@@ -68,6 +69,7 @@ class ResourceWindows {
 public:
     ResourceWindows(const ResourceWindows&) = delete;
     ResourceWindows& operator=(const ResourceWindows&) = delete;
+    ~ResourceWindows() noexcept { revoke(); }
 
     // Called only after the resource lookup authenticated the requesting
     // assembly. No host path, external file, or user-supplied mapping.
@@ -76,6 +78,8 @@ public:
                                 std::uint32_t width) const;
     void copy_to(const ResourceWindow& window, std::uint64_t start, gc::ObjectRef byte_array,
                  std::uint64_t destination, std::uint64_t count) const;
+    void copy_to_address(ResourceWindow window, std::uint32_t start, const ManagedAddress& dst,
+                         std::uint32_t count) const;
 
     // Only the authenticated reader and stream fields have resource offsets.
     void store(gc::ObjectRef owner, types::FieldId field, const ResourceWindow& window);

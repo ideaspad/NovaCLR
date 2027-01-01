@@ -1,5 +1,6 @@
 #include "catalog.h"
 
+#include "bcl/net10/resource_services.h"
 #include "bcl/net10/tracing_services.h"
 #include "call_driver.h"
 #include "cooperative_driver.h"
@@ -334,8 +335,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
             domain.types, stale_method, {},
             managed.heap.delegate_targets(), staged_receivers,
             prepare::LifetimePlanOptions{false, false}, allow_tracing,
-            managed.heap.function_targets());
-        auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
+            managed.heap.function_targets(), true);
+        auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
         charge_bytes(retained_bytes(fprog));
         collect_from_plan(fplan);
         staged_refreshes.emplace_back(stale_method, std::move(fprog));
@@ -357,8 +358,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets());
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
+                managed.heap.function_targets(), true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
             charge_bytes(retained_bytes(fprog));
             collect_from_plan(fplan);
             staged_new.emplace(fin, std::move(fprog));
@@ -374,8 +375,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets());
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
+                managed.heap.function_targets(), true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
                 charge_bytes(new_bytes - old_bytes);
@@ -392,8 +393,8 @@ void stage_finalizers_impl(Domain& domain, const prepare::CallPlan* plan,
                 domain.types, fin, {},
                 managed.heap.delegate_targets(), staged_receivers,
                 prepare::LifetimePlanOptions{false, false}, allow_tracing,
-                managed.heap.function_targets());
-            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing);
+                managed.heap.function_targets(), true);
+            auto fprog = compile_finalizer(fplan, domain.statics, allow_tracing, true);
             const auto new_bytes = retained_bytes(fprog);
             if (new_bytes > old_bytes) {
                 charge_bytes(new_bytes - old_bytes);
@@ -454,6 +455,9 @@ void latch_session_fault(Domain& domain, Operation& op, Error fallback,
         op.faulted = true;
     }
     if (!op.faulted) return;
+    if (domain.managed) {
+        domain.managed->heap.resources().revoke();
+    }
     if (fin_fault) {
         const auto& f = *session.finalizers->fault();
         session.driver.completions().owner_fault(0, map_finalizer_fault(f.code), f.il_offset);
@@ -498,6 +502,7 @@ void seal_profile(Operation& op) {
     }
     const bool want_tracing = (op.profile.capabilities & profile_cap_platform_event_tracing) != 0;
     auto candidate = std::make_unique<Domain>(std::move(inputs), grants);
+    (void)bcl::net10::verify_resource_layouts(candidate->types, candidate->managed->layouts);
     if (want_tracing) {
         candidate->tracing_layouts = bcl::net10::verify_tracing_layouts(
             candidate->types, candidate->managed->layouts);
@@ -601,8 +606,8 @@ Program prepare_program(Domain& domain, const Method& method, bool require_calls
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
         const auto plan = prepare::plan_managed_lifetime(
             domain.types, id, {}, known, receivers,
-            prepare::LifetimePlanOptions{false, false}, allow_tracing, functions);
-        auto program = compile_lifetime(plan, domain.statics, allow_tracing);
+            prepare::LifetimePlanOptions{false, false}, allow_tracing, functions, true);
+        auto program = compile_lifetime(plan, domain.statics, allow_tracing, true);
         const auto entry_bytes = sizeof(Program) + retained_bytes(program);
         const auto base_retained = catalog.cache.retained_bytes - replaced_bytes;
         if (entry_bytes > max_code_bytes - base_retained) {
@@ -816,13 +821,19 @@ void invoke_typed(Operation& op) {
         // Keep authorization and compiled host sites strictly request-local.
         const bool profiled = domain.profile_caps != 0;
         const bool allow_tracing = (domain.profile_caps & profile_cap_platform_event_tracing) != 0;
+#if NOVACLR_HAS_PROFILED_RUNTIME
+        const bool allow_resources = profiled;
+#else
+        const bool allow_resources = false;
+#endif
         const auto plan = profiled
             ? prepare::plan_host_lifetime(domain.types, entry, grant, heap.delegate_targets(), {},
-                                          heap.known_receivers(), allow_tracing, heap.function_targets())
+                                          heap.known_receivers(), allow_tracing, heap.function_targets(),
+                                          allow_resources)
             : prepare::plan_host(domain.types, entry, grant, heap.delegate_targets(), {},
                                  heap.known_receivers(), heap.function_targets());
         const auto program = profiled
-            ? compile_lifetime(plan, domain.statics, allow_tracing)
+            ? compile_lifetime(plan, domain.statics, allow_tracing, allow_resources)
             : compile_calls(plan, domain.statics);
         const auto entry_bytes = retained_bytes(program);
         if (entry_bytes > max_code_bytes - catalog.cache.retained_bytes) {
@@ -1023,6 +1034,9 @@ void advance_session(RuntimeSession& session, Operation& op) {
             return;
         }
         if (status == PumpResult::Closed) {
+            if (catalog.domain && catalog.domain->managed) {
+                catalog.domain->managed->heap.resources().revoke();
+            }
             op.event = AsyncEvent::Closed;
             op.has_fault = report.faulted;
             op.fault_request = report.request;
@@ -1084,6 +1098,9 @@ void control_session(Operation& op) {
         }
         if (session.tracing) {
             session.tracing->request_domain_close();
+        }
+        if (catalog.domain && catalog.domain->managed) {
+            catalog.domain->managed->heap.resources().revoke();
         }
         if (session.finalizers) {
             session.finalizers->request_close();

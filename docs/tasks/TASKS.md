@@ -1926,7 +1926,7 @@ foreach ($config in 'Debug','Release') {
 
 准备层和 BCL 维护者负责 [R5.1 至 R5.3](055-single-kernel.md)。只对已验的调用边界授予运行时服务。证明 Array.Fill、List 及接口枚举来自原版方法，另验非空扩容和引用复制。
 
-**当前同源基线 `final15b`（基于本地提交 `8685876`）。** [双配置同源复验与隔离安装证据](../evidence/kernel-r5.md)已覆盖双配 128/128 CTest（256/256，较 `final14` 新增 3 项：`kernel.readonly_span_search`、`kernel.runtime_type_queries`、`kernel.unsafe_address_ops`）、110 生产单元、108 个 x64 / 106 个 Wasm32 归档对象（公开 C ABI 仅 `ncr_query`，零 `advapi32`/UCRT 泄漏）、`readonly_signatures` 45/45（0 延迟拒绝）、TEST-050 1,042/1,436（`C# 1–13` 628/628 100%）与 `surface` 两批 `3,450/5,322 MATCH` / 三批含 `--core` **`4,348/8,170 MATCH`（较 `final14` `+160`，较 `final13` `+226`） / `1,480` `direct_all_match`（`+67` / `+92`） / `code=7 == 0`**。默认 R0..R8 宿主 R5 维持每配 94/116（两配置 188/232，44 条准备拒绝稳指 `060039e8 IL_0000`）；R9 `seal_profile(C2)` 实时纯 C11（72/72）稳清 `060039e8`/`06000909`/`06003e16`/`06000265` 并诚实推进至下游非 ADR-0032 边界（`060085e6` / `060000de`）。后续结案待独立接手及政策/平台边界裁决，按 K09、K10、O5、B5、真实异常及效果逐项复核。
+**当前同源基线 `final16`（基于已推送提交 `b428688` `final15b`，工作树尚未提交/推送）。** [双配置同源复验与隔离安装证据](../evidence/kernel-r5.md)已覆盖双配 131/131 CTest（**262/262**，较 `final15b` 新增 3 项：`kernel.simd_core`、`kernel.matrix_views`、`kernel.r9_manifest_resources`）、113 生产单元、111 个 Win-x64 / 109 个 Wasm32 归档对象（公开 C ABI 仅 `ncr_query`，零 `advapi32`/UCRT/FS/Env/Net 泄漏）、`readonly_signatures` 45/45（0 延迟拒绝）、TEST-050 1,042/1,436（`C# 1–13` 628/628 100%）与 `surface` 两批 `3,450/5,322 MATCH` / 三批含 `--core` **`4,767/8,170 MATCH`（较 `final15b` `+419`，`System.Numerics` `423/423` = `100.0%` 全匹配） / `1,697` `direct_all_match`（`+217`） / `code=7 == 0`**。默认 R0..R8 宿主 R5 维持每配 94/116（两配置 188/232，44 条准备拒绝稳指 `060039E8 IL_0000`；R9 嵌入清单资源 11/11 零步拒检）；Win-x64 R9 `seal_profile(C1/C2)` 按已采纳 [ADR-0034](../adr/0034-r9-resources.md) 实测纯 C11 嵌入清单资源 `11/11` 与 `.NET 10.0.14` 逐位一致，且 `7/7` R9 C2 `SR` 入口全数清除 `0x060085E6` 并诚实推进至 `0x060000DE`（0 `0x0600058A`/`SR.UsingResourceKeys()` 绕过）。后续结案待独立接手及政策/平台边界裁决，按 K09、K10、O5、B5、真实异常及效果逐项复核。
 
 ### 前置与现场
 
@@ -2148,7 +2148,7 @@ foreach ($config in 'Debug','Release') {
 
 [REQ-076](../product/PRD.md) · [ADR-0028](../adr/0028-target-execution.md) · [BR-076](../domain/business-rules.md) · [DESIGN-032](../design/032-target-execution.md) · [TEST-076](../development/acceptance.md)
 
-[Wave 7 实施计划](076-surface-plan.md)已在 `final10` 清零全部三组 116/116 目标首拒，并在 Wave 12 同源基线 **`final15b`**（`source-{Release,Debug}.json` `7ef19324...`，395 文件，4/4 独立复审 `SOUND`、Wave 10–12 累计 56/56 审计发现全闭合）将默认 R0..R8 三批 `surface` 提升至 **`4,348/8,170 MATCH`（较 `final14` `+160`，较 `final13` `+226`） / `1,480` `direct_all_match`（`+67` / `+92`） / `code=7 == 0`**（两批稳守 `3,450/5,322`；3-batch 非 ADR 压降至 `1,100 [-191]`，`0` 回退 / `0` `DIFFER`），同步完成 `TEST-051` `alternatives 5/5 RETURNED`（`M29Indirect = RETURNED`）、Wasm32 11/11（含 `46/46` 核心 CTest、x64+x86 双参照布局与 `NovaCLR-wasm32-Release.zip`）、跨目标基准矩阵 `matrix.py`、`pack.py` R8（949/926）+ R9（973/950）与 `product.py --stage R9 --performance`（诚实退出 3 / `release=False` / 11 项未闭合，含 `053.{performance,symbols,rollback}=PARTIAL`）。沿用本任务验收口径，保持 ACTIVE。
+[Wave 7 实施计划](076-surface-plan.md)已在 `final10` 清零全部三组 116/116 目标首拒，并在 Wave 13 同源基线 **`final16`**（基于已推送提交 **`b428688`** `final15b`，`404/404` 实测源码文件一致，落地 [ADR-0033](../adr/0033-simd-software.md) 与 [ADR-0034](../adr/0034-r9-resources.md)，4/4 独立对抗复审 `SOUND`、`13/13` Stage 13.2 缺陷全闭合）将默认 R0..R8 三批 `surface` 提升至 **`4,767/8,170 MATCH`（较 `final15b` `+419`，`System.Numerics` `423/423` = `100.0%` 全匹配） / `1,697` `direct_all_match`（`+217`） / `code=7 == 0`**（两批稳守 `3,450/5,322`；3-batch 非 ADR 压降至 `721 [-379]`，`0` 回退 / `0` `DIFFER`），同步完成 `TEST-051` `218/219` + `alternatives 5/5 RETURNED`、R6 `ncr_aot.exe` B-1 `4/4` 正例（含 SIMD `NCB1`）+ `30/30` 负控、Wasm32 11/11（**109 对象仅 `ncr_query`**、`46/46` 核心 CTest、`verify_target_layout` D+R 含 `Vector64`/`Vector128`/`Nullable<Vector128>`/`cpobj` 对照 x64+x86、`NovaCLR-wasm32-Release.zip` `90fe281c...`）、跨目标基准矩阵 `matrix.py`、`pack.py` R8（958/935）+ R9（984/961，`R9-R8=26` 含 `ADR-0033`+`ADR-0034`）与 `product.py --stage R9 --performance`（诚实退出 3 / `release=False` / 11 项未闭合，含 `053.{performance,symbols,rollback}=PARTIAL`）。沿用本任务验收口径，保持 ACTIVE。
 
 ### 目标与边界
 
@@ -2197,7 +2197,7 @@ foreach ($config in 'Debug','Release') {
 
 [REQ-077](../product/PRD.md) · [ADR-0029](../adr/0029-call-obligations.md) · [BR-077](../domain/business-rules.md) · [DESIGN-033](../design/033-call-obligations.md) · [TEST-077](../development/acceptance.md)
 
-见[实施单](077-r5-closure.md)。先运行 `python -B scripts/check_docs.py`，保留预检、首次失败和恢复证据。同源基线 `final15b`（[证据](../evidence/kernel-r5.md)）在 Wave 11 闭合 `REG-W10C-2`/`Pack=1`/`TEST-051` `alternatives 5/5 RETURNED` 基础上，继续于 Wave 12 补齐 W12-2 `EqualityComparer<T>` 泛型闭合特化与 W12-4 完整 CFG/分支证明加固（经 `#1081`/`#1080` 复审 `SOUND`），保持 ACTIVE。
+见[实施单](077-r5-closure.md)。先运行 `python -B scripts/check_docs.py`，保留预检、首次失败和恢复证据。同源基线 `final16`（[证据](../evidence/kernel-r5.md)）在 Wave 12 基础上，于 Wave 13 补齐 R9 嵌入清单资源 7 类异常类型及虚 `GetBaseException()` 闭合分派登记（`dispatch_plan.cpp` / `managed_plan.cpp`，经 `#1182` 复审 `SOUND`）与 `Matrix3x2`/`Matrix4x4` `valid_matrix_view_body` 及 `BelowUnsigned` 格收敛加固（经 `#1180`/`#1181` 复审 `SOUND`），保持 ACTIVE。
 
 ## TASK-078 R5 从闭合 IL 证明写入、借用与逃逸
 
@@ -2207,7 +2207,7 @@ foreach ($config in 'Debug','Release') {
 
 为用户与原版方法实现同一种按区域和出口划分的写入、借用及逃逸分析。适用键与保守规则见 [DESIGN-034](../design/034-cli-summaries.md)。
 
-**可空地址、借用与写摘要进展（`final15b`）。** [双配置同源复验与隔离复跑](../evidence/kernel-r5.md)在 `final14` 基础上继续补齐 W12-1 `ReadOnlySpan<T>`/`ReadonlyBytes` 跨调用检索与 `stale_managed` 污点格（`kernel.readonly_span_search`，经 `#1100` 复审 `SOUND`，7/7 闭合含 `DEFECT-W12-1-7`）、W12-3 认证 `Unsafe` 托管地址比较/偏移（`kernel.unsafe_address_ops`，拒绝 `byref-like` 偏移与跨根 ASLR 比较，经 `#1078` 复审 `SOUND`）及 W12-4 9 路数组赋值 `same_block`/22 分支偏移/8 汇出口反篡改（经 `#1080` 复审 `SOUND`，21/21 篡改全拒）；同步保持 `readonly_signatures` **45/45 C ABI 匹配（0 延迟拒绝）**、`TwinUse` 30/30、`NCB1` 混调证明与 `meet_fact` 格健全性加固。`refcheck` 原件与重建两配均 37 match / 8 exception / 5 missing，`Dict` 稳在 **`11000eb9`**（`RandomizedStringEqualityComparer::.ctor` `PINNED(BYREF(MarvinSeed))`，`--require-all` 仍退出 3）。
+**可空地址、借用与写摘要进展（`final16`）。** [双配置同源复验与隔离复跑](../evidence/kernel-r5.md)在 `final15b` 基础上继续补齐 Wave 13 `write_summary.{h,cpp}` `readonly_view` 追踪、`write_analysis.cpp` `matrix_readonly_view_target`/`simd_lane_get_referent`（实现 `readonly` 字段/结构体 `Matrix3x2`/`Matrix4x4`/`Vector*` 零逃逸只读证明，经 `#1180`/`#1181` 复审 `SOUND`）与 `BelowUnsigned` 格 512,000 三元组穷举无错加固（经 `#1181` 复审 `SOUND`）；同步保持 `readonly_signatures` **45/45 C ABI 匹配（0 延迟拒绝）**、`TwinUse` 30/30、`NCB1` 混调证明与 `stale_managed` 污点格。`refcheck` 原件与重建两配均 37 match / 8 exception / 5 missing，`Dict` 稳在 **`11000eb9`**（`RandomizedStringEqualityComparer::.ctor` `PINNED(BYREF(MarvinSeed))`，`--require-all` 仍退出 3）。
 
 ### 前置与现场
 
@@ -2241,7 +2241,7 @@ foreach ($config in 'Debug','Release') {
 
 在[原版 IL](../adr/0008-bcl-il.md) 路线上补齐通用类型、对象、委托、资源及真实运行时服务能力。保持默认目标和宿主授权。
 
-**通用能力进展（`final15b`）。** [同源双配复验](../evidence/kernel-r5.md)在 `final14` 基础上继续落地 W12-1 跨调用 `ReadOnlySpan` 检索（`kernel.readonly_span_search`，`+64r/32d`）、W12-2 认证 `RuntimeType` 元数据查询与开放泛型继承判定（`kernel.runtime_type_queries`，`+74r/37d`，243 项 `.NET 10.0.14` 差分 0 偏差）、W12-3 认证 `Unsafe` 地址原语（`kernel.unsafe_address_ops`，`+18r/9d`）及 W12-4 动态数组赋值加固（`+4r/2d`），全部 4 路独立复审获 `SOUND`（Wave 10–12 累计 56/56 审计发现全闭合）；默认 R0..R8 宿主 `surface` 两批稳守 `3,450/5,322 MATCH`，三批含 `--core` 跃升至 **`4,348/8,170 MATCH`（较 `final14` `+160`，较 `final13` `+226`） / `1,480` `direct_all_match`（`+67` / `+92`）**（非 ADR 压降至 `1,100 [-191]`，`0600058A` 稳守 `102`，零政策蔓延），TEST-050 `five` 稳守 `1,042/1,436`（`C# 1–13` 628/628 100%）。默认宿主授权保持不变，尚未结案。
+**通用能力进展（`final16`）。** [同源双配复验](../evidence/kernel-r5.md)在 `final15b` 基础上落地已采纳 [ADR-0033](../adr/0033-simd-software.md)（Track A1 跨目标布局/堆对齐、Track A2 `kernel.simd_core` 确定性纯软件 SIMD 内建与 `FloatingEnvironment` MXCSR 隔离、Track A3 `kernel.matrix_views` `Matrix3x2`/`Matrix4x4` 视图与只读写摘要）及 [ADR-0034](../adr/0034-r9-resources.md)（Track B1+B2 `kernel.r9_manifest_resources` Win-x64 R9 专属纯内存嵌入清单资源服务），全部 4 路独立对抗复审获 `SOUND`（Wave 13 `13/13` 审计缺陷全闭合）；默认 R0..R8 宿主 `surface` 两批稳守 `3,450/5,322 MATCH`，三批含 `--core` 跃升至 **`4,767/8,170 MATCH`（较 `final15b` `+419`，`System.Numerics` `423/423` = `100.0%` 全匹配） / `1,697` `direct_all_match`（`+217`）**（非 ADR 压降至 `721 [-379]`，`0600058A` 稳守 `102`，零政策蔓延），TEST-050 `five` 稳守 `1,042/1,436`（`C# 1–13` 628/628 100%）。默认宿主授权保持不变，尚未结案。
 
 ### 前置与现场
 
@@ -2275,7 +2275,7 @@ foreach ($config in 'Debug','Release') {
 
 按已采纳的 [ADR-0032](../adr/0032-finalization.md) 与 [DESIGN-036](../design/036-weak-lifetime.md) 分阶段实施 **Option C（Phase C1 + Phase C2）**：在保持既有 R0..R8 默认封闭、R6 静态包非终结（子方案 B-1）、Wasm32 `NCR_UNSUPPORTED` 及 `PinningRequired`/`ComInteropRequired` 封闭的前提下，通过 `NCR_ApiR9::seal_profile` 交付统一协作终结会话（C1）与宿主注入受控 `PlatformEventTracing` + 真实 Win32 ETW 适配器（C2，闭合 `TEST-080.4`）。需要真实终结与事件源的路径同时依赖本项和 TASK-079。
 
-**当前基线进展（`final15b` 同源复验全绿，`TEST-080.4` 真实 Win32 ETW 闭环与 R9 C2 下游推进实测完备）。** [同源复验](../evidence/kernel-r5.md)已在 `final15b` 全量复验 256/256 CTest D+R（含 54/54 R7/R9 专项 CTest：`kernel.profile_abi`、`kernel.finalizer_unified` `16/16`、`kernel.tracing_services`、`kernel.tracing_e2e` 与 **`kernel.tracing_win32_etw` `14/14` 真实 `advapi32` Win32 ETW 场景闭合 `TEST-080.4`**）、`verify_deferred` `96/96`、`verify_cwt_lifetime.ps1` `22/22`、新目录纯 C11 复跑（`0` 私有头，`51/51` `.NET 10.0.14` 参照 + `38/38` R0..R8 默认零步拒检 + R9 C1/C2 + `8/8` `Pinning`/`ComInterop`/`0600058A` 硬边界封闭）、实时纯 C11 R9 C2 `72/72`（稳清 `060039E8`/`06000909`/`06003E16`/`06000265` 并诚实推进至 `060085E6`/`060000DE`）、R6 B-1 `ncr_aot.exe`（`2/2` 正例 + `26/26` 负控）及 Wasm32 `11/11`（含 `verify_profile_wasm` Node + Chrome `R9 PROFILE UNSUPPORTED OK`）。待无先验上下文的第三方独立接手签署前，本任务保持 `ACTIVE`。
+**当前基线进展（`final16` 同源复验全绿，`TEST-080.4` 真实 Win32 ETW 闭环与 [ADR-0034](../adr/0034-r9-resources.md) R9 嵌入清单资源实测完备）。** [同源复验](../evidence/kernel-r5.md)已在 `final16` 全量复验 **262/262** CTest D+R（含 **62/62** R7/R9/W13 专项 CTest：`kernel.profile_abi`、`kernel.finalizer_unified` `16/16`、`kernel.tracing_services`、`kernel.tracing_e2e`、**`kernel.tracing_win32_etw` `14/14` 真实 `advapi32` Win32 ETW 场景闭合 `TEST-080.4`** 及新增 `kernel.r9_manifest_resources`）、`verify_deferred` `96/96`、`verify_cwt_lifetime.ps1` `22/22`、新目录纯 C11 复跑（`0` 私有头，**`61/61`** `.NET 10.0.14` 参照 + **`42/42`** R0..R8 默认零步拒检 + R9 C1/C2 + `8/8` `Pinning`/`ComInterop`/`0600058A` 硬边界封闭）、纯 C11 实时 R9 资源 `ResOracle` **`11/11`** 逐位一致与 **`7/7` R9 C2 `SR` 入口全清 `0x060085E6 -> 0x060000DE`**（0 `0x0600058A`/`SR.UsingResourceKeys()` 绕过）、R6 B-1 `ncr_aot.exe`（`4/4` 正例 + `30/30` 负控含 R9 清单资源拒检）及 Wasm32 `11/11`（含 `verify_profile_wasm` Node + Chrome `R9 PROFILE UNSUPPORTED OK`）。待无先验上下文的第三方独立接手签署前，本任务保持 `ACTIVE`。
 
 ### 前置与现场
 

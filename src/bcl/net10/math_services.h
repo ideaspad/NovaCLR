@@ -59,6 +59,27 @@ inline bool self_forwarding_unary(const metadata::CliImage& image,
     return true;
 }
 
+inline bool self_forwarding_ternary(const metadata::CliImage& image,
+                                    const metadata::MethodInfo& method) {
+    if (!method.rva || method.parameter_count != 3) {
+        return false;
+    }
+    const auto body = image.body(method.token);
+    if (body.has_eh || body.local_signature || body.il.size != 9) {
+        return false;
+    }
+    const auto* il = body.il.data;
+    if (il[0] != 0x02 || il[1] != 0x03 || il[2] != 0x04 || il[3] != 0x28 || il[8] != 0x2a) {
+        return false;
+    }
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        if (il[4 + i] != ((method.token >> (8 * i)) & 0xffu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline bool truncate_modf_wrapper(const metadata::CliImage& image,
                                   const metadata::MethodInfo& method, bool single) {
     if (!method.rva || method.parameter_count != 1) {
@@ -112,6 +133,17 @@ inline MathDescriptor classify_math_intrinsic(const types::BindingScope& scope,
         return {};
     }
     const auto type_name = tables.string(tables.column(info.owner, 1));
+    if (type_name == "Single" || type_name == "Double") {
+        const bool single = type_name == "Single";
+        const auto ternary_sig = single ? "00030c0c0c0c" : "00030d0d0d0d";
+        if (info.impl_flags == 0 && info.rva != 0 &&
+            info.name == "MultiplyAddEstimate" &&
+            math_detail::matches_hex(info.signature, ternary_sig) &&
+            math_detail::self_forwarding_ternary(image, info)) {
+            return {MathOp::FusedMultiplyAdd, single, 3};
+        }
+        return {};
+    }
     if (type_name != "Math" && type_name != "MathF") {
         return {};
     }

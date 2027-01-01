@@ -131,6 +131,7 @@ struct CallPlan {
     bool host_entry = false;
     bool lifetime_enabled = false;
     bool tracing_enabled = false;
+    bool resources_enabled = false;
     bool resource_key_experiment = false;
     bool com_absent_experiment = false;
     types::Definition callback{};

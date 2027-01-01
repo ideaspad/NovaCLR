@@ -109,7 +109,17 @@ enum class Service : std::uint32_t {
     SubtractByRefNativeInt,
     SubtractByRefNativeUInt,
     AddressLessThan,
-    AddressGreaterThan
+    AddressGreaterThan,
+    // W13 Track A2 (ADR-0033): Core Vector64/Vector128 pure-software leaves.
+    SimdLaneGet,
+    SimdLaneSet,
+    SimdHalfSet,
+    SimdBitwise64,
+    SimdVectorCast,
+    // W13-A3 (ADR-0033): Exact-IL authenticated Matrix3x2/Matrix4x4 <-> Impl ref views.
+    MatrixImplView,
+    MatrixReadonlyBorrow,
+    MatrixReadonlyImplView
 };
 
 bool matches_bitwise_query(const types::BindingScope& scope, types::Definition method);
