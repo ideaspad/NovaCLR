@@ -21,6 +21,7 @@ import argparse
 from datetime import datetime, timezone
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -36,8 +37,23 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE))
-import run as r1_cost  # noqa: E402
+
+
+def _load_r1_cost():
+    name = "_novaclr_cost_run"
+    existing = sys.modules.get(name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, HERE / "run.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {HERE / 'run.py'}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+r1_cost = _load_r1_cost()
 
 SCHEMA = 1
 SUITE = "novaclr-matrix-r9-v1"

@@ -474,12 +474,11 @@ inline bool valid_identity_byref_view(const types::InstantiationTable& table, ty
            identity_byref_view(table, caller, binding, site.il_offset);
 }
 
-// Publication validator for Service::VolatileBorrow, Service::VolatileView,
-// and Service::VolatileResult across all authenticated System.Threading.Volatile
-// overloads (0x060042c1..0x060042dc). Enforces exact call shape, single root at
-// site.source, exact generic arguments/result match, and original IL MethodSpec.
-inline bool valid_volatile_site(const types::InstantiationTable& table, types::MethodId caller,
-                                const ir::ManagedSite& site) {
+// Single-site publication validator for Service::VolatileBorrow,
+// Service::VolatileView, and Service::VolatileResult across all authenticated
+// System.Threading.Volatile overloads (0x060042c1..0x060042dc).
+inline bool valid_volatile_site_only(const types::InstantiationTable& table, types::MethodId caller,
+                                     const ir::ManagedSite& site) {
     const auto& binding = site.binding;
     const auto service = static_cast<Service>(binding.service);
     if ((service != Service::VolatileBorrow && service != Service::VolatileView &&
@@ -519,7 +518,7 @@ inline bool valid_volatile_site(const types::InstantiationTable& table, types::M
         const auto& result = table.type(target.result);
         if (param.element != 0x10 || param.arguments.size() != 1 || param.arguments[0] != elem ||
             result.element != 0x10 || result.arguments.size() != 1 || result.arguments[0] != elem ||
-            !(input == ir::ValueType{ir::Kind::ByRef, elem}) ||
+            !(input == ir::ValueType{ir::Kind::ByRef, elem, true}) ||
             !(binding.value == ir::ValueType{ir::Kind::ByRef, elem})) {
             return false;
         }
@@ -541,6 +540,359 @@ inline bool valid_volatile_site(const types::InstantiationTable& table, types::M
         }
     }
     return intrinsic_call::call_operand(table, caller, site.il_offset, binding.symbol) != 0;
+}
+
+// Exact full-body publication validator for all 28 CoreLib Volatile::{Read, Write}
+// wrappers (0x060042c1..0x060042dc). Prevents body replacement, VolatileBorrow
+// deletion, or injected writes through a read-only argument slot.
+inline bool valid_volatile_body(const types::InstantiationTable& table, types::MethodId caller,
+                                types::Definition caller_definition,
+                                const ir::CheckedMethod& checked) {
+    using il::Code;
+    using ir::Kind;
+    using ir::ManagedOp;
+    using ir::Op;
+    using ir::ValueType;
+    if (!caller) return false;
+    const auto& method = table.method(caller);
+    const auto& scope = table.scope();
+    if (method.definition != caller_definition || !is_volatile_wrapper(scope, caller_definition)) {
+        return false;
+    }
+    const bool is_read = volatile_readonly_receiver(scope, caller_definition);
+    const auto core = *scope.core_library();
+    const auto body = scope.image(core).body(caller_definition.token);
+    if (body.has_eh || body.local_signature != 0u) return false;
+    const auto code = il::decode(body.il);
+    const auto n = checked.instructions.size();
+    if ((n != 5u && n != 6u) || code.size() != n ||
+        !checked.regions.empty() || !checked.proofs.empty() ||
+        checked.local_count != 0u || !checked.locals.empty() || checked.init_locals ||
+        checked.argument_count != (is_read ? 1u : 2u) ||
+        checked.returns_value != is_read ||
+        checked.slot_count != (is_read ? 2u : 4u) ||
+        checked.blocks.size() != 1u || checked.blocks[0].first != 0u ||
+        checked.blocks[0].count != n || checked.blocks[0].stack_height != 0u ||
+        method.parameters.size() != (is_read ? 1u : 2u)) {
+        return false;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        if (code[i].il_offset != checked.instructions[i].il_offset) return false;
+    }
+    const auto& p0 = table.type(method.parameters[0]);
+    if (p0.element != 0x10u || p0.arguments.size() != 1u) return false;
+    const auto elem = p0.arguments[0];
+    if (!elem || table.type(elem).open_definition) return false;
+    if (is_read) {
+        if (method.result != elem) return false;
+    } else {
+        if (method.parameters[1] != elem || table.type(method.result).element != 0x01u) return false;
+    }
+    const ValueType arg0_ref{Kind::ByRef, elem, is_read};
+    const ValueType rw_ref{Kind::ByRef, elem, false};
+
+    auto clean_binding = [](const ir::ManagedBinding& b) {
+        return !b.host_callback && !b.delegate && !b.constructor && !b.constrained_type &&
+               !b.receiver_type && !b.function && b.string_length == UINT32_MAX &&
+               !b.writes_last_argument && !b.writes_receiver &&
+               b.numeric == ir::Numeric::None && !b.unaligned && !b.readonly_element &&
+               b.transfer == ir::CallTransfer::Normal && b.vararg_start == UINT32_MAX &&
+               !b.returns_typed_reference && !b.argument_frame && !b.nonzero_result &&
+               !b.readonly_field && !b.readonly_receiver;
+    };
+    std::uint32_t next_site = 0u;
+    auto take_site = [&](std::size_t pc, ManagedOp op, std::uint32_t src, std::uint32_t cnt,
+                         std::uint32_t dst, Service svc) -> const ir::ManagedSite* {
+        const auto& ins = checked.instructions[pc];
+        if (ins.op != Op::Managed || ins.x != src || ins.y != next_site || ins.z != cnt ||
+            next_site >= checked.sites.size()) {
+            return nullptr;
+        }
+        const auto& s = checked.sites[next_site++];
+        if (s.op != op || s.il_offset != ins.il_offset || s.source != src || s.count != cnt ||
+            s.destination != dst || s.binding.service != static_cast<std::uint32_t>(svc) ||
+            !clean_binding(s.binding)) {
+            return nullptr;
+        }
+        return &s;
+    };
+    auto direct_call_matches = [&](const il::Decoded& raw, const ir::ManagedSite& s) {
+        return raw.code == Code::Call && raw.prefixes.empty() &&
+               (raw.operand >> 24) == 6u && intrinsic_call::static_call(s.binding) &&
+               s.result == s.binding.value &&
+               scope.method(core, raw.operand) == table.method(s.binding.symbol).definition;
+    };
+    auto expected_value_type = [&](types::TypeId tid) -> ValueType {
+        const auto& t = table.type(tid);
+        switch (t.element) {
+        case 0x02u: case 0x03u: case 0x04u: case 0x05u:
+        case 0x06u: case 0x07u: case 0x08u: case 0x09u:
+            return {Kind::I32, tid};
+        case 0x0au: case 0x0bu:
+            return {Kind::I64, tid};
+        case 0x0cu:
+            return {Kind::F32, tid};
+        case 0x0du:
+            return {Kind::F64, tid};
+        case 0x18u: case 0x19u:
+            return {Kind::NativeInt, tid};
+        case 0x0eu: case 0x1cu: case 0x1du:
+            return {Kind::Ref, tid};
+        case 0x00u:
+            return !table.is_value_type(tid) ? ValueType{Kind::Ref, tid} : ValueType{};
+        default:
+            return {};
+        }
+    };
+
+    if (is_read) {
+        // [0]: ldarg.0 -> Copy(0 -> 1, arg0_ref)
+        if (code[0].code != Code::Ldarg || !code[0].prefixes.empty() || code[0].operand != 0u) {
+            return false;
+        }
+        const auto* c0 = take_site(0u, ManagedOp::Copy, 0u, 1u, 1u, Service::Managed);
+        if (!c0 || !(c0->result == arg0_ref) || c0->binding.symbol != 0u ||
+            !(c0->binding.owner == ValueType{}) || !(c0->binding.value == ValueType{}) ||
+            !c0->binding.parameters.empty() ||
+            c0->roots.size() != 1u || !(c0->roots[0] == ir::Root{0u, arg0_ref})) {
+            return false;
+        }
+        // [1]: call Unsafe.AsRef<T> -> Service::VolatileBorrow
+        const auto* s1 = take_site(1u, ManagedOp::Call, 1u, 1u, 1u, Service::VolatileBorrow);
+        if (!s1 || !(s1->result == rw_ref) || !valid_volatile_site_only(table, caller, *s1)) {
+            return false;
+        }
+        // [2]: call Unsafe.As<T, View> -> Service::VolatileView
+        const auto* s2 = take_site(2u, ManagedOp::Call, 1u, 1u, 1u, Service::VolatileView);
+        if (!s2 || s2->result.kind != Kind::ByRef || s2->result.readonly_byref ||
+            !s2->result.type || !valid_volatile_site_only(table, caller, *s2)) {
+            return false;
+        }
+        const auto view_type = s2->result.type;
+        const ValueType view_ref{Kind::ByRef, view_type, false};
+
+        const auto field_matches = [&](std::uint32_t op_tok, types::FieldId fid) {
+            const auto def = table.field(fid).definition;
+            if ((op_tok >> 24) == 4u) return def == types::Definition{core, op_tok};
+            if ((op_tok >> 24) == 0x0au) {
+                const auto owner_def = table.type(view_type).definition;
+                return def == types::Definition{owner_def.image,
+                                                scope.find_declaration(core, op_tok, owner_def, true)};
+            }
+            return false;
+        };
+
+        // [3]: either volatile. ldfld (LoadField) or direct Call (Volatile.Read(long/nint))
+        if (code[3].code == Code::Ldfld) {
+            if (code[3].prefixes.size() != 1u || code[3].prefixes[0].code != Code::Volatile) {
+                return false;
+            }
+            const auto* f3 = take_site(3u, ManagedOp::LoadField, 1u, 1u, 1u, Service::Managed);
+            if (!f3 || !f3->binding.symbol || !(f3->binding.owner == ValueType{Kind::Value, view_type}) ||
+                !f3->binding.parameters.empty() ||
+                !field_matches(code[3].operand, f3->binding.symbol) ||
+                !read_view_detail::exact_single_root(*f3, view_ref)) {
+                return false;
+            }
+            const auto field_val = expected_value_type(table.field(f3->binding.symbol).value);
+            if (field_val.kind == Kind::Void || !(f3->binding.value == field_val) ||
+                !(f3->result == field_val)) {
+                return false;
+            }
+            if (n == 6u) {
+                if ((code[4].code == Code::ConvI || code[4].code == Code::ConvI8) &&
+                    code[4].prefixes.empty()) {
+                    const auto& ins4 = checked.instructions[4];
+                    if (!(ins4.op == Op::Nop && ins4.x == 0u && ins4.y == 0u && ins4.z == 0u) &&
+                        !(ins4.op == Op::ConvI && ins4.x == 1u && ins4.y == 1u && ins4.z == 0u)) {
+                        return false;
+                    }
+                } else if (code[4].code == Code::Call && code[4].prefixes.empty()) {
+                    const auto* s4 = take_site(4u, ManagedOp::Call, 1u, 1u, 1u, Service::VolatileResult);
+                    if (!s4 || !(s4->result == ValueType{Kind::Ref, elem}) ||
+                        !valid_volatile_site_only(table, caller, *s4)) {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+        } else if (code[3].code == Code::Call) {
+            const auto* c3 = take_site(3u, ManagedOp::Call, 1u, 1u, 1u, Service::Managed);
+            if (!c3 || !direct_call_matches(code[3], *c3) || c3->binding.parameters.size() != 1u ||
+                !read_view_detail::exact_single_root(*c3, view_ref)) {
+                return false;
+            }
+            if (n == 6u) {
+                const auto* c4 = take_site(4u, ManagedOp::Call, 1u, 1u, 1u, Service::Managed);
+                if (!c4 || !direct_call_matches(code[4], *c4) || c4->binding.parameters.size() != 1u) {
+                    return false;
+                }
+            }
+        } else {
+            return false;
+        }
+        // [n-1]: ret (Op::Ret(1) or ManagedOp::Return(1))
+        if (code[n - 1u].code != Code::Ret || !code[n - 1u].prefixes.empty()) return false;
+        const auto& ret_ins = checked.instructions[n - 1u];
+        if (ret_ins.op == Op::Ret) {
+            if (ret_ins.x != 1u || ret_ins.y != 0u || ret_ins.z != 0u) return false;
+        } else {
+            const auto* r = take_site(n - 1u, ManagedOp::Return, 1u, 1u, 0u, Service::Managed);
+            if (!r || !(r->result == ValueType{}) || r->binding.symbol != 0u ||
+                !(r->binding.owner == ValueType{}) || !r->binding.parameters.empty()) {
+                return false;
+            }
+        }
+        return next_site == checked.sites.size();
+    }
+
+    // Write wrappers (0x060042c2..0x060042dc even):
+    // [0]: ldarg.0 -> Copy(0 -> 2, rw_ref)
+    if (code[0].code != Code::Ldarg || !code[0].prefixes.empty() || code[0].operand != 0u) {
+        return false;
+    }
+    const auto* c0 = take_site(0u, ManagedOp::Copy, 0u, 1u, 2u, Service::Managed);
+    if (!c0 || !(c0->result == rw_ref) || c0->binding.symbol != 0u ||
+        !(c0->binding.owner == ValueType{}) || !(c0->binding.value == ValueType{}) ||
+        !c0->binding.parameters.empty()) {
+        return false;
+    }
+    // [1]: call Unsafe.As<T, View> -> Service::VolatileView
+    const auto* s1 = take_site(1u, ManagedOp::Call, 2u, 1u, 2u, Service::VolatileView);
+    if (!s1 || s1->result.kind != Kind::ByRef || s1->result.readonly_byref ||
+        !s1->result.type || !valid_volatile_site_only(table, caller, *s1)) {
+        return false;
+    }
+    const auto view_type = s1->result.type;
+    const ValueType view_ref{Kind::ByRef, view_type, false};
+
+    // [2]: ldarg.1 -> exact Copy(1 -> 3) or scalar move/extend(3 <- 1) for elem
+    if (code[2].code != Code::Ldarg || !code[2].prefixes.empty() || code[2].operand != 1u) {
+        return false;
+    }
+    const auto elem_val = expected_value_type(elem);
+    if (elem_val.kind == Kind::Void) return false;
+    Op expected_ldarg = Op::Managed;
+    if (elem_val.kind == Kind::I32) {
+        switch (table.type(elem).element) {
+        case 0x04u: expected_ldarg = Op::ConvI1; break;
+        case 0x02u: case 0x05u: expected_ldarg = Op::ConvU1; break;
+        case 0x06u: expected_ldarg = Op::ConvI2; break;
+        case 0x03u: case 0x07u: expected_ldarg = Op::ConvU2; break;
+        default: expected_ldarg = Op::Move; break;
+        }
+    } else if (elem_val.kind == Kind::F32 || elem_val.kind == Kind::F64) {
+        expected_ldarg = Op::Move64;
+    }
+    const auto& ins2 = checked.instructions[2];
+    if (ins2.op != expected_ldarg) return false;
+    if (expected_ldarg == Op::Managed) {
+        const auto* c2 = take_site(2u, ManagedOp::Copy, 1u, 1u, 3u, Service::Managed);
+        if (!c2 || !(c2->result == elem_val) ||
+            c2->binding.symbol != 0u || !(c2->binding.owner == ValueType{}) ||
+            !(c2->binding.value == ValueType{}) || !c2->binding.parameters.empty()) {
+            return false;
+        }
+    } else if (ins2.x != 3u || ins2.y != 1u || ins2.z != 0u) {
+        return false;
+    }
+
+    // Optional [3] (n == 6): ConvI / Box(T) / Call(DoubleToInt64Bits)
+    if (n == 6u) {
+        if (code[3].code == Code::ConvI && code[3].prefixes.empty()) {
+            const auto& ins3 = checked.instructions[3];
+            if (!(ins3.op == Op::Nop && ins3.x == 0u && ins3.y == 0u && ins3.z == 0u) &&
+                !(ins3.op == Op::ConvI && ins3.x == 3u && ins3.y == 3u && ins3.z == 0u)) {
+                return false;
+            }
+        } else if (code[3].code == Code::Box && code[3].prefixes.empty()) {
+            const auto* b3 = take_site(3u, ManagedOp::Box, 3u, 1u, 3u, Service::Managed);
+            if (!b3 || b3->binding.symbol != elem || !(b3->result == ValueType{Kind::Ref, elem}) ||
+                !(b3->binding.value == b3->result) || !b3->binding.parameters.empty()) {
+                return false;
+            }
+        } else if (code[3].code == Code::Call && code[3].prefixes.empty()) {
+            const auto* c3 = take_site(3u, ManagedOp::Call, 3u, 1u, 3u, Service::Managed);
+            if (!c3 || !direct_call_matches(code[3], *c3) || c3->binding.parameters.size() != 1u) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+
+    const auto field_matches = [&](std::uint32_t op_tok, types::FieldId fid) {
+        const auto def = table.field(fid).definition;
+        if ((op_tok >> 24) == 4u) return def == types::Definition{core, op_tok};
+        if ((op_tok >> 24) == 0x0au) {
+            const auto owner_def = table.type(view_type).definition;
+            return def == types::Definition{owner_def.image,
+                                            scope.find_declaration(core, op_tok, owner_def, true)};
+        }
+        return false;
+    };
+
+    // [n-2]: volatile. stfld (StoreField) or direct Call (Volatile.Write(long/nint))
+    const auto store_pc = n - 2u;
+    if (code[store_pc].code == Code::Stfld) {
+        if (code[store_pc].prefixes.size() != 1u || code[store_pc].prefixes[0].code != Code::Volatile) {
+            return false;
+        }
+        const auto* f = take_site(store_pc, ManagedOp::StoreField, 2u, 2u, 0u, Service::Managed);
+        if (!f || !f->binding.symbol || !(f->binding.owner == ValueType{Kind::Value, view_type}) ||
+            !(f->result == ValueType{}) || !f->binding.parameters.empty() ||
+            !field_matches(code[store_pc].operand, f->binding.symbol)) {
+            return false;
+        }
+        const auto field_val = expected_value_type(table.field(f->binding.symbol).value);
+        if (field_val.kind == Kind::Void || !(f->binding.value == field_val)) {
+            return false;
+        }
+        bool matched_view = false;
+        for (const auto& root : f->roots) {
+            if (root.slot == 2u) {
+                if (matched_view || !(root.value == view_ref)) return false;
+                matched_view = true;
+            }
+        }
+        if (!matched_view) return false;
+    } else if (code[store_pc].code == Code::Call) {
+        const auto* c = take_site(store_pc, ManagedOp::Call, 2u, 2u, 0u, Service::Managed);
+        if (!c || !direct_call_matches(code[store_pc], *c) ||
+            !(c->result == ValueType{}) || c->binding.parameters.size() != 2u ||
+            !read_view_detail::exact_single_root(*c, view_ref)) {
+            return false;
+        }
+    } else {
+        return false;
+    }
+
+    // [n-1]: ret -> Op::RetVoid
+    const auto& ret_ins = checked.instructions[n - 1u];
+    return code[n - 1u].code == Code::Ret && code[n - 1u].prefixes.empty() &&
+           ret_ins.op == Op::RetVoid && ret_ins.x == 0u && ret_ins.y == 0u && ret_ins.z == 0u &&
+           next_site == checked.sites.size();
+}
+
+// Publication validator for Service::VolatileBorrow, Service::VolatileView,
+// and Service::VolatileResult across all authenticated System.Threading.Volatile
+// overloads (0x060042c1..0x060042dc). When checked is supplied, also verifies
+// the site belongs to checked and the complete wrapper body matches CoreLib IL.
+inline bool valid_volatile_site(const types::InstantiationTable& table, types::MethodId caller,
+                                const ir::ManagedSite& site,
+                                const ir::CheckedMethod* checked = nullptr) {
+    if (!valid_volatile_site_only(table, caller, site)) return false;
+    if (checked) {
+        if (checked->sites.empty()) return false;
+        const auto* begin = checked->sites.data();
+        const auto* end = begin + checked->sites.size();
+        if (&site < begin || &site >= end) return false;
+        if (!valid_volatile_body(table, caller, table.method(caller).definition, *checked)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Read-only primitive reinterpretation inside CoreLib framework bodies.

@@ -16,7 +16,12 @@ def main():
     parser.add_argument("--root", type=Path, default=measure.HERE.parents[3])
     args = parser.parse_args()
     report = args.report
-    lock = args.root / "tests/compat/il/win-x64-10.0.14.json"
+    lock = args.root.resolve() / "tests/compat/il/win-x64-10.0.14.json"
+    measure.require(
+        lock.is_file(),
+        f"missing framework reference lock {lock}; "
+        "run from the repository, an R9+ SDK snapshot, or pass --root PATH",
+    )
     measure.require(measure.digest(lock) == measure.PIN, "wrong framework reference")
     scan = json.loads(lock.read_text(encoding="utf-8"))["scan"]["il"]
     with (report / "opcodes.csv").open(encoding="utf-8", newline="") as source:
@@ -69,4 +74,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        sys.exit(f"TEST-051 replay failed: {error}")

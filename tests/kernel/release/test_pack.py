@@ -4,7 +4,11 @@ python -B tests/kernel/release/test_pack.py --stage R9 --zip FILE.zip --sha256 H
 python -B -m unittest tests/kernel/release/test_pack.py -v
 """
 import argparse
+import csv
+import hashlib
 import io
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +19,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pack  # noqa: E402
+import product  # noqa: E402
 
 
 class PackageTests(unittest.TestCase):
@@ -189,6 +194,8 @@ class PackageTests(unittest.TestCase):
                              "tests/kernel/targets/values_unsupported.c",
                              "tests/kernel/targets/verify_values_wasm.py",
                              "tests/kernel/targets/verify_wasm_ctests.py",
+                             "tests/kernel/targets/verify_wasm_simd.py",
+                             "tests/kernel/targets/wasm_simd_test.cpp",
                              "tests/kernel/cost/matrix.py",
                              "tests/kernel/cost/matrix_x64_aot.cpp",
                              "tests/kernel/cost/matrix_x64_r9.c",
@@ -197,14 +204,22 @@ class PackageTests(unittest.TestCase):
                              "tests/kernel/cost/matrix_wasm_runner.cjs",
                              "tests/kernel/cost/test_matrix.py",
                              "tests/kernel/release/wasm_consumer.c",
-                             "tests/kernel/release/wasm_consumer.js")
+                             "tests/kernel/release/wasm_consumer.js",
+                             *pack.WAVE14_COMPAT_SOURCES)
         for fragment in (b"NCR_ApiR9::seal_profile", b"ADR-0033", b"ADR-0034",
                          b"profile/consumer.c",
                          b"verify_profile_wasm.py", b"verify_values_wasm.py",
-                         b"verify_wasm_ctests.py", b"verify_borrows.ps1",
+                         b"verify_wasm_ctests.py", b"verify_wasm_simd.py",
+                         b"verify_borrows.ps1",
                          b"verify_cwt_lifetime.ps1", b"compat/relink.py",
-                         b"cost/matrix.py", b"wasm_consumer.{c,js}"):
+                         b"cost/matrix.py", b"wasm_consumer.c", b"wasm_consumer.js"):
             self.assertIn(fragment, self.files["README.md"])
+        self.assertNotIn(b"wasm_consumer.{c,js}", self.files["README.md"])
+
+    def test_standalone_extracted_zip_replay(self):
+        if int(self.stage[1:]) < 8:
+            return
+        _verify_standalone_extracted_zip(self, self.files, self.stage)
 
     def test_r7_debug_contract(self):
         if int(self.stage[1:]) < 7:
@@ -292,18 +307,22 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [archive])
 
 
-def _synthetic_package(stage, aot_tool=True):
+def _synthetic_package(stage, aot_tool=True, real_sources=False):
     """Build a deterministic in-memory archive matching pack.names(stage, aot_tool)."""
     files = {"README.md": pack.instructions(stage, aot_tool)}
     sources = pack.source_names(aot_tool, stage)
     for source in sources:
-        files["sources/" + source] = b"synthetic-source:" + source.encode("ascii")
+        if real_sources:
+            files["sources/" + source] = (pack.ROOT / source).read_bytes()
+        else:
+            files["sources/" + source] = b"synthetic-source:" + source.encode("ascii")
     # Reuse real public header and config/notice bytes for realistic checks.
-    for real in ("include/novaclr/api.h", "cmake/NovaCLRConfig.cmake", "LICENSE",
-                 "THIRD_PARTY_NOTICES.txt", "tests/kernel/consumer/CMakeLists.txt",
-                 "tests/kernel/consumer/main.c"):
-        if real in sources:
-            files["sources/" + real] = (pack.ROOT / real).read_bytes()
+    if not real_sources:
+        for real in ("include/novaclr/api.h", "cmake/NovaCLRConfig.cmake", "LICENSE",
+                     "THIRD_PARTY_NOTICES.txt", "tests/kernel/consumer/CMakeLists.txt",
+                     "tests/kernel/consumer/main.c"):
+            if real in sources:
+                files["sources/" + real] = (pack.ROOT / real).read_bytes()
     for path, source in pack.COPIES.items():
         files[path] = files["sources/" + source]
     pe_stub = bytearray(128)
@@ -333,6 +352,275 @@ def _synthetic_package(stage, aot_tool=True):
     return files
 
 
+_EXTRA_CIL_OPCODES = {
+    0x0001: ("break", "InlineNone"),
+    0x0027: ("jmp", "InlineMethod"),
+    0x0070: ("cpobj", "InlineType"),
+    0x0089: ("conv.ovf.u8.un", "InlineNone"),
+    0x00C2: ("refanyval", "InlineType"),
+    0x00C3: ("ckfinite", "InlineNone"),
+    0x00C6: ("mkrefany", "InlineType"),
+    0xFE00: ("arglist", "InlineNone"),
+    0xFE09: ("ldarg", "InlineVar"),
+    0xFE0A: ("ldarga", "InlineVar"),
+    0xFE0B: ("starg", "InlineVar"),
+    0xFE0C: ("ldloc", "InlineVar"),
+    0xFE0D: ("ldloca", "InlineVar"),
+    0xFE0E: ("stloc", "InlineVar"),
+    0xFE14: ("tail.", "InlineNone"),
+    0xFE19: ("no.", "ShortInlineI"),
+}
+
+_REF_FIELDS_SOURCES = (
+    "sources/tests/kernel/bcl/ref_fields.ps1",
+    "sources/tests/kernel/bcl/RefFields.cs",
+    "sources/tests/kernel/bcl/RefFieldsReference.cs",
+    "sources/tests/kernel/bcl/NullableBorrows.cs",
+    "sources/tests/kernel/bcl/NullableBorrowsReference.cs",
+    "sources/tests/kernel/bcl/null_borrows_test.cpp",
+    "sources/tests/kernel/bcl/TwinFields.cs",
+    "sources/tests/kernel/bcl/TwinUse.cs",
+    "sources/tests/kernel/novel/novel.c",
+    "sources/tests/kernel/framework/process.ps1",
+)
+
+
+def _cil_operand(code):
+    if code in (0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13):
+        return "ShortInlineVar"
+    if code in (0x1F, 0xFE12, 0xFE19):
+        return "ShortInlineI"
+    if code == 0x20:
+        return "InlineI"
+    if code == 0x21:
+        return "InlineI8"
+    if code == 0x22:
+        return "ShortInlineR"
+    if code == 0x23:
+        return "InlineR"
+    if code in (0x27, 0x28, 0x6F, 0x73, 0xFE06, 0xFE07):
+        return "InlineMethod"
+    if code == 0x29:
+        return "InlineSig"
+    if (0x2B <= code <= 0x37) or code == 0xDE:
+        return "ShortInlineBrTarget"
+    if (0x38 <= code <= 0x44) or code == 0xDD:
+        return "InlineBrTarget"
+    if code == 0x45:
+        return "InlineSwitch"
+    if code == 0x72:
+        return "InlineString"
+    if 0x7B <= code <= 0x80:
+        return "InlineField"
+    if code == 0xD0:
+        return "InlineTok"
+    if code in (0x70, 0x71, 0x74, 0x75, 0x79, 0x81, 0x8C, 0x8D, 0x8F, 0xA3, 0xA4, 0xA5,
+                0xC2, 0xC6, 0xFE15, 0xFE16, 0xFE1C):
+        return "InlineType"
+    if 0xFE09 <= code <= 0xFE0E:
+        return "InlineVar"
+    return "InlineNone"
+
+
+def _carrier_trace(name, sites, result):
+    fixed = {
+        "kernel0": [0, 1, 2, 14, 15],
+        "kernel1": [0, 1, 2, 4, 5, 7, 9, 10],
+        "kernel2": [0, 1, 2, 4, 5, 7, 11, 13],
+        "probe0": [0, 1, 2, 4, 5],
+        "probe1": [0, 1, 2, 6, 7, 8, 12, 13],
+        "probe2": [0, 1, 2, 6, 7, 8, 10, 11],
+    }
+    if name in fixed:
+        return fixed[name]
+    if name.startswith("branch_") and name.count("_") == 2:
+        # Layout: <head> <branch +2> 16 2A 17 2A
+        if result == 0:
+            return [at for at, _ in sites[:-2]]
+        return [at for at, _ in sites[:-4]] + [at for at, _ in sites[-2:]]
+    return [at for at, _ in sites]
+
+
+def _write_synthetic_il_report(lock_path, report_dir, measure_mod):
+    """Build a schema-exact TEST-051 report using measure.py's own rules (no dotnet/cl needed)."""
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    scan = lock["scan"]["il"]
+    catalog = {
+        int(op["encoding"], 16): [name, _cil_operand(int(op["encoding"], 16))]
+        for name, op in scan["opCodes"].items()
+    }
+    for code, pair in _EXTRA_CIL_OPCODES.items():
+        catalog.setdefault(code, list(pair))
+    cases = measure_mod.carriers(catalog)
+    lines = [f"bodies\t{scan['bodies']}"]
+    for op in scan["opCodes"].values():
+        lines.append(f"decoded\t{int(op['encoding'], 16)}\t{op['count']}")
+    statics_tok, statics_il = measure_mod.IMAGES["Statics"]
+    bump_tok, bump_il = measure_mod.IMAGES["Bump"]
+    statics_sites = measure_mod.positions(statics_il, catalog)
+    bump_sites = measure_mod.positions(bump_il, catalog)
+    statics_checked = ",".join(str(at) for at, _ in statics_sites) + ","
+    bump_checked = ",".join(str(at) for at, _ in bump_sites) + ","
+    lines.append(f"closed\t1\t{statics_tok}\t{statics_il}\t{statics_checked}")
+    lines.append(f"closed\t2\t{bump_tok}\t{bump_il}\t{bump_checked}")
+    lines.append(f"closed\t3\t{bump_tok}\t{bump_il}\t{bump_checked}")
+    call_order = iter((2, 3, 2))
+    invoke_path = []
+    for at, code in statics_sites:
+        invoke_path.append(f"1:{at}")
+        if code == 0x28:
+            target = next(call_order)
+            invoke_path.extend(f"{target}:{pc}" for pc, _ in bump_sites)
+    invoke_trace = ",".join(invoke_path) + ","
+    lines.append(f"invoke\t112\t{invoke_trace}")
+    lines.append(f"invoke\t324\t{invoke_trace}")
+    for name, (source, _args, stage, expected) in cases.items():
+        token, raw = measure_mod.IMAGES.get(source, (0, source))
+        if stage == "decode_invalid":
+            lines.append(f"case\t{name}\t{token}\t{raw}\t\t\t\tdecode_invalid\t{expected}")
+            continue
+        sites = measure_mod.positions(raw, catalog)
+        decoded = ",".join(f"{at}:{op}" for at, op in sites) + ","
+        if stage in ("run", "optional"):
+            checked = ",".join(str(at) for at, _ in sites) + ","
+            trace = ",".join(str(at) for at in _carrier_trace(name, sites, expected)) + ","
+            lines.append(f"case\t{name}\t{token}\t{raw}\t{decoded}\t{checked}\t{trace}\trun\t{expected}")
+        else:
+            lines.append(f"case\t{name}\t{token}\t{raw}\t{decoded}\t\t\t{stage}\t{expected}")
+    observed = "\n".join(lines) + "\n"
+    static, records = measure_mod.reconcile(catalog, scan, cases, observed)
+    rows = measure_mod.report(catalog, scan, static, records)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    with (report_dir / "opcodes.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    (report_dir / "observed.tsv").write_bytes(observed.encode("ascii"))
+    raw_sha = hashlib.sha256(observed.encode("ascii")).hexdigest()
+    (report_dir / "summary.json").write_text(
+        json.dumps({"rawSha256": raw_sha}, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+
+
+def _clean_env():
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    return env
+
+
+def _verify_standalone_extracted_zip(test_case, files, stage, alt_compat_root=None):
+    """Extract a ZIP completely outside the repository and replay standalone scripts."""
+    with tempfile.TemporaryDirectory(prefix=f"novaclr-standalone-{stage.lower()}-") as tmp:
+        extracted = Path(tmp) / "sdk"
+        pack.extract(files, extracted)
+        test_case.assertFalse(
+            extracted.resolve().is_relative_to(pack.ROOT.resolve()),
+            "isolated extraction directory must lie outside the repository",
+        )
+        env = _clean_env()
+        # 1. Verify ref_fields.ps1 and companion fixture sources are present inside the extracted ZIP.
+        for rel in _REF_FIELDS_SOURCES:
+            target = extracted / rel
+            test_case.assertTrue(target.is_file() and target.stat().st_size > 0,
+                                 f"missing standalone ref_fields source: {rel}")
+
+        # 2. Verify collect.py and upstream.py import cleanly from the extracted ZIP (no repo fallback).
+        expect_compat = int(stage[1:]) >= 9
+        probe_code = (
+            "import pathlib, sys\n"
+            "root = pathlib.Path(sys.argv[1]).resolve()\n"
+            "expect_compat = sys.argv[2] == '1'\n"
+            "inv = root / 'sources/tests/kernel/inventory'\n"
+            "sys.path.insert(0, str(inv))\n"
+            "import collect, upstream\n"
+            "assert pathlib.Path(collect.__file__).resolve().is_relative_to(root)\n"
+            "assert pathlib.Path(upstream.__file__).resolve().is_relative_to(root)\n"
+            "files, units, excluded = upstream.selection(True)\n"
+            "assert len(units) == 23 and len(excluded) == 20 and sum(len(u[2]) for u in units) == 24\n"
+            "if expect_compat:\n"
+            "    assert collect.public is not None and collect.protected is not None\n"
+            "    assert collect.verify_runtime is not None and upstream.public is collect.public\n"
+            "    for mod_path in (\n"
+            "        collect.public.__file__,\n"
+            "        collect.protected.__file__,\n"
+            "        collect.verify_runtime.__globals__['__file__'],\n"
+            "    ):\n"
+            "        assert pathlib.Path(mod_path).resolve().is_relative_to(root), mod_path\n"
+            "else:\n"
+            "    assert collect.public is None and upstream.public is None\n"
+            "print('IMPORTS_OK')\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", probe_code, str(extracted), "1" if expect_compat else "0"],
+            cwd=str(extracted), env=env, capture_output=True, text=True, timeout=30, check=False,
+        )
+        test_case.assertEqual(proc.returncode, 0, f"{stage} import probe failed: {proc.stderr}")
+        test_case.assertIn("IMPORTS_OK", proc.stdout)
+
+        # 3. Verify --help succeeds cleanly for all 4 scripts from the extracted ZIP.
+        for rel in (
+            "sources/tests/kernel/inventory/collect.py",
+            "sources/tests/kernel/inventory/upstream.py",
+            "sources/tests/kernel/coverage/il/measure.py",
+            "sources/tests/kernel/coverage/il/test_measure.py",
+        ):
+            help_proc = subprocess.run(
+                [sys.executable, "-B", str(extracted / rel), "--help"],
+                cwd=str(extracted), env=env, capture_output=True, text=True, timeout=30, check=False,
+            )
+            test_case.assertEqual(help_proc.returncode, 0, f"{rel} --help failed: {help_proc.stderr}")
+
+        # 4. Execute test_measure.py against a real schema-exact 219-opcode TEST-051 report.
+        il_dir = str(extracted / "sources/tests/kernel/coverage/il")
+        report_dir = Path(tmp) / "il-report"
+        lock_source = (
+            extracted / "sources/tests/compat/il/win-x64-10.0.14.json"
+            if expect_compat
+            else (alt_compat_root or pack.ROOT) / "tests/compat/il/win-x64-10.0.14.json"
+        )
+        # Import extracted measure.py in-process only after removing any stale entry.
+        saved_path = sys.path[:]
+        saved_measure = sys.modules.pop("measure", None)
+        try:
+            sys.path.insert(0, il_dir)
+            import measure as extracted_measure  # noqa: E402
+            _write_synthetic_il_report(lock_source, report_dir, extracted_measure)
+        finally:
+            sys.path[:] = saved_path
+            sys.modules.pop("measure", None)
+            if saved_measure is not None:
+                sys.modules["measure"] = saved_measure
+
+        test_measure_script = extracted / "sources/tests/kernel/coverage/il/test_measure.py"
+        if expect_compat:
+            replay_proc = subprocess.run(
+                [sys.executable, "-B", str(test_measure_script), str(report_dir)],
+                cwd=str(extracted), env=env, capture_output=True, text=True, timeout=30, check=False,
+            )
+            test_case.assertEqual(replay_proc.returncode, 0,
+                                  f"{stage} standalone test_measure.py failed: {replay_proc.stderr}")
+            test_case.assertIn("TEST-051 replay passed, 11 mutations rejected, restored sample passed",
+                               replay_proc.stdout)
+        else:
+            # R8 historical ZIP omits tests/compat/: must fail cleanly with --root guidance, not traceback.
+            missing_proc = subprocess.run(
+                [sys.executable, "-B", str(test_measure_script), str(report_dir)],
+                cwd=str(extracted), env=env, capture_output=True, text=True, timeout=30, check=False,
+            )
+            test_case.assertEqual(missing_proc.returncode, 1, missing_proc.stderr)
+            test_case.assertIn("--root", missing_proc.stderr)
+            test_case.assertNotIn("Traceback", missing_proc.stderr)
+            if alt_compat_root is not None:
+                override_proc = subprocess.run(
+                    [sys.executable, "-B", str(test_measure_script), str(report_dir),
+                     "--root", str(alt_compat_root)],
+                    cwd=str(extracted), env=env, capture_output=True, text=True, timeout=30, check=False,
+                )
+                test_case.assertEqual(override_proc.returncode, 0, override_proc.stderr)
+                test_case.assertIn("TEST-051 replay passed, 11 mutations rejected, restored sample passed",
+                                   override_proc.stdout)
+
+
 class R9StageUnitTests(unittest.TestCase):
     def test_r8_unchanged_and_r9_superset(self):
         r8 = pack.source_names(aot_tool=True, stage="R8")
@@ -356,6 +644,8 @@ class R9StageUnitTests(unittest.TestCase):
             "tests/kernel/targets/values_unsupported.c",
             "tests/kernel/targets/verify_values_wasm.py",
             "tests/kernel/targets/verify_wasm_ctests.py",
+            "tests/kernel/targets/verify_wasm_simd.py",
+            "tests/kernel/targets/wasm_simd_test.cpp",
             "tests/kernel/cost/matrix.py",
             "tests/kernel/cost/matrix_x64_aot.cpp",
             "tests/kernel/cost/matrix_x64_r9.c",
@@ -365,6 +655,7 @@ class R9StageUnitTests(unittest.TestCase):
             "tests/kernel/cost/test_matrix.py",
             "tests/kernel/release/wasm_consumer.c",
             "tests/kernel/release/wasm_consumer.js",
+            *pack.WAVE14_COMPAT_SOURCES,
         }
         for path in expected_r9_only:
             self.assertNotIn(path, r8, f"R8 layout must stay unchanged: {path}")
@@ -374,6 +665,14 @@ class R9StageUnitTests(unittest.TestCase):
                          "tests/kernel/surface/ must stay repo-only")
         for path in r9:
             self.assertTrue((pack.ROOT / path).is_file(), f"Missing R9 source on disk: {path}")
+        for path in ("tests/kernel/targets/verify_wasm_simd.py",
+                     "tests/kernel/targets/wasm_simd_test.cpp"):
+            self.assertEqual(product.disposition("sources/" + path), "LOCAL_FIXTURE", path)
+        for path in pack.WAVE14_COMPAT_SOURCES:
+            expected_treatment = (
+                "LOCAL_FIXTURE" if path.startswith("tests/") else "INTERNAL_IMPLEMENTATION"
+            )
+            self.assertEqual(product.disposition("sources/" + path), expected_treatment, path)
 
     def test_r9_roundtrip_and_negative_controls(self):
         r9_files = _synthetic_package("R9", aot_tool=True)
@@ -385,7 +684,10 @@ class R9StageUnitTests(unittest.TestCase):
         self.assertIn(b"ADR-0033", verified["README.md"])
         self.assertIn(b"ADR-0034", verified["README.md"])
         self.assertIn(b"cost/matrix.py", verified["README.md"])
-        self.assertIn(b"wasm_consumer.{c,js}", verified["README.md"])
+        self.assertIn(b"verify_wasm_simd.py", verified["README.md"])
+        self.assertIn(b"wasm_consumer.c", verified["README.md"])
+        self.assertIn(b"wasm_consumer.js", verified["README.md"])
+        self.assertNotIn(b"wasm_consumer.{c,js}", verified["README.md"])
         self.assertNotIn(b"NCR_ApiR9::seal_profile", pack.instructions("R8", True))
         self.assertNotIn(b"ADR-0033", pack.instructions("R8", True))
         self.assertNotIn(b"ADR-0034", pack.instructions("R8", True))
@@ -397,7 +699,7 @@ class R9StageUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ZIP inventory"):
             pack.verify(r8_raw, "R9", pack.digest(r8_raw))
 
-        # Dropping any Wave 8/10/11/13 standalone fixture or R9 ADR must fail R9 validation.
+        # Dropping any Wave 8/10/11/13/14 standalone fixture or R9 ADR must fail R9 validation.
         for path in ("docs/adr/0033-simd-software.md",
                      "docs/adr/0034-r9-resources.md",
                      "tests/kernel/profile/consumer.c", "tests/kernel/compat/r9_consumer.c",
@@ -405,6 +707,8 @@ class R9StageUnitTests(unittest.TestCase):
                      "tests/kernel/targets/values_unsupported.c",
                      "tests/kernel/targets/verify_values_wasm.py",
                      "tests/kernel/targets/verify_wasm_ctests.py",
+                     "tests/kernel/targets/verify_wasm_simd.py",
+                     "tests/kernel/targets/wasm_simd_test.cpp",
                      "tests/kernel/runtime/verify_cwt_lifetime.ps1",
                      "tests/kernel/static/verify_borrows.ps1",
                      "tests/kernel/cost/matrix.py",
@@ -415,7 +719,13 @@ class R9StageUnitTests(unittest.TestCase):
                      "tests/kernel/cost/matrix_wasm_runner.cjs",
                      "tests/kernel/cost/test_matrix.py",
                      "tests/kernel/release/wasm_consumer.c",
-                     "tests/kernel/release/wasm_consumer.js"):
+                     "tests/kernel/release/wasm_consumer.js",
+                     "tests/compat/coverage/protected.json",
+                     "tests/compat/il/win-x64-10.0.14.json",
+                     "tests/compat/surface/summary.json",
+                     "tools/compat/bcl_audit/paths.py",
+                     "tools/compat/il/Inventory.cs",
+                     "tools/compat/surface/run.py"):
             with self.subTest(missing=path):
                 damaged = r9_files.copy()
                 del damaged["sources/" + path]
@@ -423,6 +733,20 @@ class R9StageUnitTests(unittest.TestCase):
                 damaged[pack.FULL] = pack.manifest(damaged)
                 with self.assertRaisesRegex(ValueError, "package inventory"):
                     pack.validate(damaged, "R9")
+
+    def test_standalone_extracted_zip_replay(self):
+        # Build real-source R9 and R8 archives, extract completely outside the repository,
+        # and verify collect.py/upstream.py imports, test_measure.py execution, and ref_fields.ps1.
+        r9_raw = pack.encode(_synthetic_package("R9", aot_tool=True, real_sources=True))
+        r9_files = pack.verify(r9_raw, "R9", pack.digest(r9_raw))
+        _verify_standalone_extracted_zip(self, r9_files, "R9")
+
+        r8_raw = pack.encode(_synthetic_package("R8", aot_tool=True, real_sources=True))
+        r8_files = pack.verify(r8_raw, "R8", pack.digest(r8_raw))
+        with tempfile.TemporaryDirectory(prefix="novaclr-r9-compat-root-") as r9_tmp:
+            r9_dir = Path(r9_tmp) / "r9"
+            pack.extract(r9_files, r9_dir)
+            _verify_standalone_extracted_zip(self, r8_files, "R8", alt_compat_root=r9_dir / "sources")
 
     def test_rules_driven_wave11_pickup_and_surface_excluded(self):
         # Once rules.py registers Wave 11 production units and FRAMEWORK_TESTS,

@@ -1350,7 +1350,7 @@ bool require_virtual_writes(const std::vector<LocalAddress>& addresses, std::siz
     if (!input.managed || !input.managed->require_virtual_writes ||
         !call.symbol || call.owner.kind != Kind::Ref || !call.owner.type ||
         call.parameters.size() + 1 != count || call.constructor || call.service ||
-        call.host_callback || call.delegate || call.function || call.constrained_type ||
+        call.host_callback || call.delegate || call.function ||
         call.argument_frame || call.returns_typed_reference ||
         call.transfer != ir::CallTransfer::Normal || call.vararg_start != UINT32_MAX) {
         return false;
@@ -1363,10 +1363,10 @@ bool require_virtual_writes(const std::vector<LocalAddress>& addresses, std::siz
     auto next = begin;
     for (Index i = 1; i < count; ++i) {
         const auto& formal = call.parameters[i - 1];
-        if (formal.kind != Kind::ByRef) continue;
-        if (!formal.type || formal.readonly_byref || next == addresses.size()) return false;
+        if (formal.kind != Kind::ByRef || formal.readonly_byref) continue;
+        if (!formal.type || next == addresses.size()) return false;
         const auto& actual = addresses[next++];
-        if (actual.depth != base + i || actual.path.count || actual.by_value ||
+        if (!actual.needs_write || actual.depth != base + i || actual.path.count || actual.by_value ||
             input.managed->locals[actual.local].type != formal.type) {
             return false;
         }

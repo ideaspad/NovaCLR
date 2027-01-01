@@ -33,7 +33,7 @@ struct CallObligation {
 };
 
 using ValidateService = void (*)(const types::InstantiationTable&, types::MethodId,
-                                 const ir::ManagedSite&);
+                                 const ir::ManagedSite&, const ir::CheckedMethod*);
 
 namespace detail {
 
@@ -302,6 +302,17 @@ void collect_obligations_ordered(const types::InstantiationTable& table, const C
         const auto& method = plan.methods[method_index];
         const auto caller = method.id;
         const auto& checked = method.checked;
+        if (validate_service && table.scope().core_library().has_value()) {
+            try {
+                bcl::net10::validate_restricted_method(table, caller, method.definition, checked);
+            } catch (Failure& error) {
+                if (!error.token) {
+                    error.token = method.definition.token;
+                    error.image_index = method.definition.image;
+                }
+                throw;
+            }
+        }
         bool sorted_il = true;
         for (std::size_t i = 1; i < checked.instructions.size(); ++i) {
             if (checked.instructions[i].il_offset < checked.instructions[i - 1].il_offset) {
@@ -345,7 +356,7 @@ void collect_obligations_ordered(const types::InstantiationTable& table, const C
                 const auto& binding = site.binding;
                 const auto symbol = binding.symbol;
                 if (binding.service) {
-                    if (validate_service) validate_service(table, caller, site);
+                    if (validate_service) validate_service(table, caller, site, &checked);
                     emit({Kind::Service, caller, offset, symbol, 0, binding.owner.type, 0, binding.service});
                     if (binding.service == static_cast<Index>(bcl::net10::Service::ActivateGeneric)) {
                         const auto* factory = plan.dispatch.factory(caller);
@@ -553,6 +564,18 @@ inline void validate_obligations(const types::InstantiationTable& table, const C
             !ready.insert(item.id).second) {
             detail::unresolved(table, item.id, unknown_offset, "Inconsistent method identity");
         }
+    }
+    if (!validate_service && table.scope().core_library().has_value()) {
+        validate_service = plan.lifetime_enabled
+            ? +[](const types::InstantiationTable& t, types::MethodId caller,
+                  const ir::ManagedSite& site, const ir::CheckedMethod* checked) {
+                  if ((site.binding.service & 0x80000000u) != 0) return;
+                  bcl::net10::validate_restricted_site(t, caller, site, checked);
+              }
+            : +[](const types::InstantiationTable& t, types::MethodId caller,
+                  const ir::ManagedSite& site, const ir::CheckedMethod* checked) {
+                  bcl::net10::validate_restricted_site(t, caller, site, checked);
+              };
     }
     detail::collect_obligations_ordered(table, plan, ranks, [&](const CallObligation& item) {
         if (item.kind == ObligationKind::StaticField && !storage.count(item.declaration)) {

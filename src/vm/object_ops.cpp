@@ -77,6 +77,9 @@ void load(ManagedValues& values, ManagedHeap& heap, std::uint32_t dst,
         return;
     }
     case Kind::I32:
+        if (source.contains_function()) {
+            throw Failure{Error::Unsupported, "numeric load overlaps a managed function pointer"};
+        }
         values.set_bits(dst, static_bits(heap, type.type, static_cast<std::uint32_t>(source.load_bits())));
         return;
     // Floating-point fields and boxed payloads copy the exact storage bits.
@@ -84,8 +87,16 @@ void load(ManagedValues& values, ManagedHeap& heap, std::uint32_t dst,
     case Kind::F32:
     case Kind::F64:
     case Kind::NativeInt:
-    case Kind::Function:
     case Kind::I64:
+        if (source.contains_function()) {
+            throw Failure{Error::Unsupported, "numeric load overlaps a managed function pointer"};
+        }
+        values.set_bits(dst, source.load_bits());
+        return;
+    case Kind::Function:
+        if (!source.is_exact_function_slot()) {
+            throw Failure{Error::Unsupported, "function pointer load requires an exact function slot"};
+        }
         values.set_bits(dst, source.load_bits());
         return;
     case Kind::Value:
@@ -108,8 +119,16 @@ void store(ManagedValues& values, std::uint32_t src, const ManagedAddress& targe
     case Kind::F32:
     case Kind::F64:
     case Kind::NativeInt:
-    case Kind::Function:
     case Kind::I64:
+        if (target.contains_function()) {
+            throw Failure{Error::Unsupported, "numeric store overlaps a managed function pointer"};
+        }
+        target.store_bits(values.load_bits(src));
+        return;
+    case Kind::Function:
+        if (!target.is_exact_function_slot()) {
+            throw Failure{Error::Unsupported, "function pointer store requires an exact function slot"};
+        }
         target.store_bits(values.load_bits(src));
         return;
     case Kind::Value:

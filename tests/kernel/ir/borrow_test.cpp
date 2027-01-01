@@ -34,6 +34,25 @@ ir::ManagedBinding bind(void*, ir::ManagedOp op, Index token, Index) {
     } else if (op == ir::ManagedOp::FieldAddress && token == 0x04000004) {
         binding.owner = {Kind::Value, 4};
         binding.value = value;
+    } else if (op == ir::ManagedOp::FieldAddress && token == 0x04000005) {
+        binding.owner = value;
+        binding.value = value;
+        binding.readonly_field = true;
+    } else if (op == ir::ManagedOp::FieldAddress && token == 0x04000006) {
+        binding.owner = value;
+        binding.value = value;
+    } else if (op == ir::ManagedOp::LoadField && token == 0x04000007) {
+        binding.owner = value;
+        binding.value = value;
+    } else if (op == ir::ManagedOp::StoreField && token == 0x04000007) {
+        binding.owner = value;
+        binding.value = value;
+    } else if (op == ir::ManagedOp::LoadIndirect && token == 0x02000002) {
+        binding.value = value;
+    } else if (op == ir::ManagedOp::LoadIndirect && token == 0x02000004) {
+        binding.value = {Kind::Value, 4};
+    } else if (op == ir::ManagedOp::CastClass && token == 0x02000003) {
+        binding.value = array;
     } else if (op == ir::ManagedOp::ElementAddress || op == ir::ManagedOp::FieldAddress) {
         binding.owner = array;
         binding.value = i32;
@@ -42,6 +61,9 @@ ir::ManagedBinding bind(void*, ir::ManagedOp op, Index token, Index) {
     } else if (op == ir::ManagedOp::CallVirt && token == 0x06000010) {
         binding.owner = array;
         binding.value = pointer;
+    } else if (op == ir::ManagedOp::CallVirt && token == 0x06000020) {
+        binding.owner = array;
+        binding.value = value;
     } else if (op == ir::ManagedOp::Call && token == 0x06000011) {
         binding.parameters = {pointer, {Kind::NativeInt, 5}};
         binding.value = pointer;
@@ -55,12 +77,40 @@ ir::ManagedBinding bind(void*, ir::ManagedOp op, Index token, Index) {
         binding.value = pointer;
     } else if (op == ir::ManagedOp::Call && token == 0x06000017) {
         binding.value = {Kind::ByRef, 2};
+    } else if (op == ir::ManagedOp::Call && token == 0x06000018) {
+        binding.parameters = {value, i32};
+        binding.value = i32;
+    } else if (op == ir::ManagedOp::Call && token == 0x06000019) {
+        binding.parameters = {value, {Kind::ByRef, 2}};
+        binding.value = i32;
+    } else if (op == ir::ManagedOp::Call && token == 0x0600001a) {
+        binding.owner = {Kind::Value, 4};
+        binding.value = array;
+    } else if (op == ir::ManagedOp::Call && token == 0x0600001b) {
+        binding.parameters = {array};
+        binding.value = pointer;
+    } else if (op == ir::ManagedOp::Call && token == 0x0600001c) {
+        binding.owner = value;
+        binding.readonly_receiver = true;
+        binding.parameters = {i32};
+        binding.value = pointer;
+    } else if (op == ir::ManagedOp::Call && token == 0x0600001d) {
+        binding.owner = value;
+        binding.readonly_receiver = true;
+        binding.parameters = {i32};
+        binding.value = controlled;
+    } else if (op == ir::ManagedOp::Call && token == 0x0600001e) {
+        binding.owner = value;
+        binding.readonly_receiver = true;
+        binding.parameters = {i32};
+        binding.value = {Kind::ByRef, 4};
     } else if (op == ir::ManagedOp::NewObject) {
         binding.owner = value;
         binding.value = token == 0x06000003 ? ir::ValueType{} : value;
         binding.constructor = true;
         binding.parameters = {pointer, i32, token == 0x06000004 ? controlled : pointer};
         if (token == 0x06000013 || token == 0x06000014) binding.parameters = {pointer, i32};
+        if (token == 0x0600001f) binding.parameters = {array, i32};
     } else {
         binding.parameters = {pointer};
         binding.value = pointer;
@@ -71,7 +121,7 @@ ir::ManagedBinding bind(void*, ir::ManagedOp op, Index token, Index) {
 il::ReturnOrigins analyze(const IL& bytes, const il::ManagedInput& signature, bool initialized = true) {
     const il::VerifyInput input{{bytes.data(), static_cast<Index>(bytes.size())},
         static_cast<Index>(signature.arguments.size()), static_cast<Index>(signature.locals.size()),
-        4, initialized, true, nullptr, nullptr, &signature};
+        4, initialized, signature.result.kind != Kind::Void, nullptr, nullptr, &signature};
     const auto checked = il::verify(input);
     (void)interp::encode(checked);
     return il::verify_borrow_return(input, il::decode(input.il));
@@ -303,11 +353,310 @@ void return_substitution() {
     check(false, "borrow review ignored the shared preparation limit");
 }
 
+void wave14_borrow_rules() {
+    auto byref_like = [](void*, Index type) { return type == 2; };
+
+    // A6: empty null-location newobj (zero const or joined with proven pointer)
+    // vs non-zero const / local-ref refusal.
+    {
+        il::ManagedInput sig;
+        sig.verify_borrow_return = true;
+        sig.bind = sig.bind_signature = bind;
+        sig.is_byref_like = byref_like;
+        sig.borrow_constructor = [](void*, const ir::ManagedBinding&, Index) { return true; };
+        sig.borrow_operation = [](void*, const ir::ManagedBinding& call, Index) {
+            if (call.symbol == 0x06000012) return il::BorrowOperation::NullLocation;
+            if (call.symbol == 0x06000013) return il::BorrowOperation::ReadonlyAggregate;
+            return il::BorrowOperation::Unknown;
+        };
+        sig.arguments = {pointer, i32, i32};
+        sig.locals = {i32};
+        sig.result = value;
+        // newobj Value(NullLocation(), 0) -> empty_value
+        const IL empty_new{0x28, 0x12, 0, 0, 6, 0x16, 0x73, 0x14, 0, 0, 6, 0x2a};
+        const auto empty_res = analyze(empty_new, sig);
+        check(empty_res.empty_value && !empty_res.null_location && !empty_res.arguments,
+              "A6 empty null-location newobj");
+        // newobj Value(NullLocation(), 1) -> DENIED
+        denied({0x28, 0x12, 0, 0, 6, 0x17, 0x73, 0x14, 0, 0, 6, 0x2a}, sig, 6);
+        // newobj Value(ldloca 0, 0) -> DENIED (local never escapes even at length 0)
+        denied({0x12, 0, 0x16, 0x73, 0x14, 0, 0, 6, 0x2a}, sig, 3);
+        // Unsound join: (cond ? NullLocation() : arg0) with arbitrary unguarded ldarg.2 -> DENIED
+        denied({3, 0x2c, 3, 2, 0x2b, 5, 0x28, 0x12, 0, 0, 6, 4, 0x73, 0x14, 0, 0, 6, 0x2a}, sig, 12);
+        // Sound Memory<T>::get_Span shape: loc0=NullLocation; loc1=0; if (arg1) { loc0=arg0; loc1=arg2; } newobj(loc0, loc1)
+        sig.locals = {pointer, i32};
+        const IL mem_span_shape{
+            0x28, 0x12, 0, 0, 6, 0x0a,  // loc0 = NullLocation()
+            0x16, 0x0b,                  // loc1 = 0
+            3, 0x2c, 4,                  // brfalse.s +4 -> skip override
+            2, 0x0a,                     // loc0 = arg0
+            4, 0x0b,                     // loc1 = arg2
+            6, 7, 0x73, 0x14, 0, 0, 6,   // newobj(loc0, loc1)
+            0x2a
+        };
+        const auto mem_res = analyze(mem_span_shape, sig);
+        check(mem_res.arguments == 1 && mem_res.empty_value && !mem_res.null_location,
+              "A6 Memory<T>::get_Span guarded null-location + caller pointer newobj");
+
+        // Stage 14.2B adversarial regressions (DEFECT-W14-T4-1(b)):
+        // UNIT 1B: ldelema first, NullLocation second, non-zero const 10 -> DENIED
+        sig.arguments = {array, i32, i32};
+        sig.locals = {pointer, i32};
+        const IL unit_1b{
+            0x03, 0x2c, 0x0a,            // ldarg.1; brfalse.s -> null branch
+            0x02, 0x16, 0x8f, 1, 0, 0, 1,// ldarg.0; ldc.i4.0; ldelema int32
+            0x0a, 0x2b, 0x06,            // stloc.0; br.s -> join
+            0x28, 0x12, 0, 0, 6, 0x0a,   // call NullLocation; stloc.0
+            0x06, 0x1f, 0x0a,            // ldloc.0; ldc.i4.s 10
+            0x73, 0x14, 0, 0, 6, 0x2a    // newobj; ret
+        };
+        denied(unit_1b, sig, 22);
+
+        // UNIT 1C: reversed branch order (NullLocation first, ldelema second), const 10 -> DENIED
+        const IL unit_1c{
+            0x03, 0x2c, 0x08,            // ldarg.1; brfalse.s -> ldelema branch
+            0x28, 0x12, 0, 0, 6, 0x0a,   // call NullLocation; stloc.0
+            0x2b, 0x08,                  // br.s -> join
+            0x02, 0x16, 0x8f, 1, 0, 0, 1,// ldarg.0; ldc.i4.0; ldelema int32
+            0x0a,                        // stloc.0
+            0x06, 0x1f, 0x0a,            // ldloc.0; ldc.i4.s 10
+            0x73, 0x14, 0, 0, 6, 0x2a    // newobj; ret
+        };
+        denied(unit_1c, sig, 22);
+
+        // UNIT 1D: ldelema vs NullLocation with dynamic ldarg.2 length -> DENIED
+        const IL unit_1d{
+            0x03, 0x2c, 0x0a,
+            0x02, 0x16, 0x8f, 1, 0, 0, 1,
+            0x0a, 0x2b, 0x06,
+            0x28, 0x12, 0, 0, 6, 0x0a,
+            0x06, 0x04,
+            0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        denied(unit_1d, sig, 21);
+
+        // Order-independence proof: sound Memory<T>::get_Span shape in BOTH branch orders
+        const IL sound_order_a{
+            0x03, 0x2c, 0x0a,
+            0x28, 0x12, 0, 0, 6, 0x0a,   // loc0 = NullLocation
+            0x16, 0x0b,                  // loc1 = 0
+            0x2b, 0x0a,
+            0x02, 0x16, 0x8f, 1, 0, 0, 1, 0x0a, // loc0 = ldelema
+            0x04, 0x0b,                  // loc1 = arg2
+            0x06, 0x07, 0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        const IL sound_order_b{
+            0x03, 0x2c, 0x0c,
+            0x02, 0x16, 0x8f, 1, 0, 0, 1, 0x0a, // loc0 = ldelema
+            0x04, 0x0b,                  // loc1 = arg2
+            0x2b, 0x08,
+            0x28, 0x12, 0, 0, 6, 0x0a,   // loc0 = NullLocation
+            0x16, 0x0b,                  // loc1 = 0
+            0x06, 0x07, 0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        const auto res_a = analyze(sound_order_a, sig);
+        const auto res_b = analyze(sound_order_b, sig);
+        check(res_a == res_b && res_a.objects == 1 && res_a.empty_value && !res_a.null_location,
+              "A6 order-independent relational null-zero join");
+
+        // Post-join overwrite of loc1 with non-zero constant -> DENIED
+        const IL overwrite_after_join{
+            0x03, 0x2c, 0x0a,
+            0x28, 0x12, 0, 0, 6, 0x0a,
+            0x16, 0x0b,
+            0x2b, 0x0a,
+            0x02, 0x16, 0x8f, 1, 0, 0, 1, 0x0a,
+            0x04, 0x0b,
+            0x1f, 0x0a, 0x0b,            // loc1 = 10 after join!
+            0x06, 0x07, 0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        denied(overwrite_after_join, sig, 28);
+
+        // Stale stack from_slot after stloc.1 overwrites loc1 with 0 -> DENIED
+        const IL stale_stack_from{
+            0x04, 0x0b,                  // loc1 = arg2 (dynamic)
+            0x28, 0x12, 0, 0, 6,         // push NullLocation
+            0x07,                        // push loc1 (non-zero!)
+            0x16, 0x0b,                  // loc1 = 0 (must invalidate pushed from_slot!)
+            0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        denied(stale_stack_from, sig, 10);
+
+        // Taking address of length slot via ldloca clears zero guarantee -> DENIED
+        const IL addr_taken_len{
+            0x28, 0x12, 0, 0, 6, 0x0a,   // loc0 = NullLocation
+            0x16, 0x0b,                  // loc1 = 0
+            0x12, 0x01, 0x26,            // ldloca.s 1; pop
+            0x06, 0x07, 0x73, 0x14, 0, 0, 6, 0x2a
+        };
+        denied(addr_taken_len, sig, 13);
+    }
+
+    // A7: non-escaping ref-struct arg passed to scalar callee vs mutable byref-like param capture,
+    // and IndexedRead followed by non-byref-like Ldobj.
+    {
+        il::ManagedInput sig;
+        sig.verify_borrow_return = true;
+        sig.bind = sig.bind_signature = bind;
+        sig.is_byref_like = byref_like;
+        sig.arguments = {value, i32};
+        sig.locals = {value};
+        sig.result = value;
+        // Call scalar helper(arg0, arg1), discard, return arg0
+        const IL pass_scalar{2, 3, 0x28, 0x18, 0, 0, 6, 0x26, 2, 0x2a};
+        check(analyze(pass_scalar, sig).values == 1, "A7 non-escaping byref-like arg to scalar callee");
+        // Call helper(arg0, ldloca 0) where param 1 is mutable ByRef<byref-like> -> DENIED
+        denied({2, 0x12, 0, 0x28, 0x19, 0, 0, 6, 0x26, 2, 0x2a}, sig, 3);
+
+        // IndexedRead + Ldobj of non-byref-like struct (type 4)
+        sig.borrow_operation = [](void*, const ir::ManagedBinding& call, Index) {
+            return call.symbol == 0x0600001e ? il::BorrowOperation::IndexedRead : il::BorrowOperation::Unknown;
+        };
+        const IL indexed_ldobj{0x0f, 0, 3, 0x28, 0x1e, 0, 0, 6, 0x71, 4, 0, 0, 2, 0x26, 2, 0x2a};
+        check(analyze(indexed_ldobj, sig).values == 1, "A7 IndexedRead + non-byref-like Ldobj");
+    }
+
+    // A8: copies_constructor_inputs (ldflda + initobj), ctor_body mode, Ldobj on byref-like,
+    // ArrayData Ref->ByRef, Castclass, value_instance ByRef return (shallow vs deep readonly),
+    // non-byref-like receiver returning Ref, and virtual Callvirt returning byref-like Value.
+    {
+        const auto accepts = [](const IL& bytes) {
+            Index remaining = 1024;
+            return il::copies_constructor_inputs(il::decode({bytes.data(), static_cast<Index>(bytes.size())}),
+                                                 2, remaining);
+        };
+        // ldarg.0; ldflda f6; initobj T; ldarg.0; ldarg.1; stfld f1; ret
+        check(accepts({2, 0x7c, 6, 0, 0, 4, 0xfe, 0x15, 2, 0, 0, 2, 2, 3, 0x7d, 1, 0, 0, 4, 0x2a}),
+              "A8 constructor ldflda+initobj");
+        // Leaking ldflda into stfld -> rejected
+        check(!accepts({2, 2, 0x7c, 6, 0, 0, 4, 0x7d, 1, 0, 0, 4, 0x2a}),
+              "A8 constructor ldflda stored as field");
+
+        // ctor_body mode (result == Void, arg0 == ByRef<value>)
+        il::ManagedInput ctor_sig;
+        ctor_sig.verify_borrow_return = true;
+        ctor_sig.bind = ctor_sig.bind_signature = bind;
+        ctor_sig.is_byref_like = byref_like;
+        ctor_sig.arguments = {{Kind::ByRef, 2}, pointer};
+        ctor_sig.locals = {i32};
+        ctor_sig.result = {};
+        const IL ctor_ok{2, 3, 0x7d, 1, 0, 0, 4, 0x2a};
+        const auto ctor_res = analyze(ctor_ok, ctor_sig);
+        check(ctor_res.arguments == 1 && !ctor_res.readonly, "A8 ctor_body shifts parameter bit");
+        // ctor_body storing local address -> DENIED
+        denied({2, 0x12, 0, 0x7d, 1, 0, 0, 4, 0x2a}, ctor_sig, 3);
+        // ctor_body self-capture (ldarg.0; ldarg.0; stfld) -> DENIED
+        ctor_sig.arguments = {{Kind::ByRef, 2}, {Kind::ByRef, 2}};
+        denied({2, 2, 0x7d, 7, 0, 0, 4, 0x2a}, ctor_sig, 2);
+
+        // Ldobj on byref-like type via caller ByRef and local frame slot
+        il::ManagedInput ldobj_sig;
+        ldobj_sig.verify_borrow_return = true;
+        ldobj_sig.bind = ldobj_sig.bind_signature = bind;
+        ldobj_sig.is_byref_like = byref_like;
+        ldobj_sig.arguments = {{Kind::ByRef, 2}};
+        ldobj_sig.result = value;
+        const auto ind_val = analyze({2, 0x71, 2, 0, 0, 2, 0x2a}, ldobj_sig);
+        check(ind_val.indirect == 1, "A8 Ldobj byref-like via caller ByRef");
+        ldobj_sig.arguments = {value};
+        ldobj_sig.locals = {value};
+        const auto loc_val = analyze({2, 0x0a, 0x12, 0, 0x71, 2, 0, 0, 2, 0x2a}, ldobj_sig);
+        check(loc_val.values == 1, "A8 Ldobj byref-like via frame slot");
+
+        // ArrayData (Ref -> ByRef) + Castclass + non-byref-like value receiver returning Ref
+        il::ManagedInput arr_sig;
+        arr_sig.verify_borrow_return = true;
+        arr_sig.bind = arr_sig.bind_signature = bind;
+        arr_sig.is_byref_like = byref_like;
+        arr_sig.returns_borrowed_view = [](void*, const ir::ManagedBinding& call, Index) {
+            return call.symbol == 0x0600001b;
+        };
+        arr_sig.arguments = {array};
+        arr_sig.result = pointer;
+        const IL cast_arr{2, 0x74, 3, 0, 0, 2, 0x28, 0x1b, 0, 0, 6, 0x2a};
+        check(analyze(cast_arr, arr_sig).objects == 1, "A8 Castclass + ArrayData Ref->ByRef");
+        arr_sig.arguments = {{Kind::ByRef, 4}};
+        const IL seg_arr{2, 0x28, 0x1a, 0, 0, 6, 0x28, 0x1b, 0, 0, 6, 0x2a};
+        check(analyze(seg_arr, arr_sig).heap_object, "A8 non-byref-like Value getter returning Ref");
+
+        // value_instance ByRef return (shallow readonly container vs deep readonly callee)
+        il::ManagedInput enum_sig;
+        enum_sig.verify_borrow_return = true;
+        enum_sig.bind = enum_sig.bind_signature = bind;
+        enum_sig.is_byref_like = byref_like;
+        enum_sig.arguments = {{Kind::ByRef, 2}, i32};
+        enum_sig.result = pointer;
+        il::ReturnOrigins callee_origins{};
+        Index review_budget = 4096;
+        il::BorrowReview rev{[](void* ctx, const ir::ManagedBinding&, const il::Decoded&, Index)
+                                 -> const il::ReturnOrigins* {
+            return static_cast<const il::ReturnOrigins*>(ctx);
+        }, review_budget};
+        // ldarg.0; ldflda f5 (readonly field!); ldarg.1; call 0x0600001c (mutable get_Item); ret
+        const IL span_enum_cur{2, 0x7c, 5, 0, 0, 4, 3, 0x28, 0x1c, 0, 0, 6, 0x2a};
+        callee_origins = {};
+        callee_origins.indirect = 1;
+        callee_origins.readonly = false;
+        (void)il::verify({{span_enum_cur.data(), static_cast<Index>(span_enum_cur.size())},
+                          2, 0, 4, true, true, &callee_origins, nullptr, &enum_sig}, &rev);
+        check(rev.origins.indirect == 1 && !rev.origins.readonly,
+              "A8 shallow readonly field does not taint mutable Span::get_Item");
+        // Deep readonly callee (proof.readonly = true) into mutable return -> DENIED!
+        callee_origins.readonly = true;
+        try {
+            (void)il::verify({{span_enum_cur.data(), static_cast<Index>(span_enum_cur.size())},
+                              2, 0, 4, true, true, &callee_origins, nullptr, &enum_sig}, &rev);
+            check(false, "deep readonly widened to mutable return");
+        } catch (const Failure& f) {
+            check(f.code == Error::Unsupported && f.il_offset == 7, "deep readonly denial");
+        }
+        // Deep readonly callee into readonly return (0x0600001d) -> PASSES!
+        enum_sig.result = controlled;
+        const IL rospan_enum_cur{2, 0x7c, 5, 0, 0, 4, 3, 0x28, 0x1d, 0, 0, 6, 0x2a};
+        (void)il::verify({{rospan_enum_cur.data(), static_cast<Index>(rospan_enum_cur.size())},
+                          2, 0, 4, true, true, &callee_origins, nullptr, &enum_sig}, &rev);
+        check(rev.origins.indirect == 1 && rev.origins.readonly,
+              "A8 ReadOnlySpan::Enumerator::get_Current preserves indirect readonly");
+
+        // Newobj with BorrowReview fallback (non-simple byref-like ctor 0x0600001f)
+        il::ManagedInput ctor_rev_sig;
+        ctor_rev_sig.verify_borrow_return = true;
+        ctor_rev_sig.bind = ctor_rev_sig.bind_signature = bind;
+        ctor_rev_sig.is_byref_like = byref_like;
+        ctor_rev_sig.arguments = {array, i32};
+        ctor_rev_sig.result = value;
+        const IL newobj_rev{2, 3, 0x73, 0x1f, 0, 0, 6, 0x2a};
+        callee_origins = {};
+        callee_origins.objects = 1;
+        (void)il::verify({{newobj_rev.data(), static_cast<Index>(newobj_rev.size())},
+                          2, 0, 4, true, true, &callee_origins, nullptr, &ctor_rev_sig}, &rev);
+        check(rev.origins.objects == 1, "A8 Newobj BorrowReview fallback");
+
+        // Callvirt returning byref-like Value (MemoryManager::GetSpan pattern)
+        const IL callvirt_val{2, 0x6f, 0x20, 0, 0, 6, 0x2a};
+        denied(callvirt_val, ctor_rev_sig, 1); // Without BorrowReview -> DENIED
+        callee_origins = {};
+        callee_origins.heap_object = true;
+        (void)il::verify({{callvirt_val.data(), static_cast<Index>(callvirt_val.size())},
+                          2, 0, 4, true, true, &callee_origins, nullptr, &ctor_rev_sig}, &rev);
+        check(rev.origins.heap_object, "A6/A8 Callvirt byref-like value with heap_object proof");
+        callee_origins.empty_value = true;
+        try {
+            (void)il::verify({{callvirt_val.data(), static_cast<Index>(callvirt_val.size())},
+                              2, 0, 4, true, true, &callee_origins, nullptr, &ctor_rev_sig}, &rev);
+            check(false, "callvirt empty_value accepted");
+        } catch (const Failure& f) {
+            check(f.code == Error::Unsupported && f.il_offset == 1, "callvirt empty_value denial");
+        }
+    }
+}
+
 void run() {
     access_and_origins();
     constructors();
     field_addresses();
     return_substitution();
+    wave14_borrow_rules();
     il::ManagedInput signature;
     signature.verify_borrow_return = true;
     signature.bind = bind;

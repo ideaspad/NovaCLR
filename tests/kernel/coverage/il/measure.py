@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -255,6 +256,11 @@ def report(catalog, scan, static, records):
 
 def measure(root, source, runtime, fixtures, candidate, out, debug):
     pin_path = root / "tests/compat/il/win-x64-10.0.14.json"
+    require(
+        pin_path.is_file(),
+        f"missing static reference lock {pin_path}; "
+        "run from the repository, an R9+ SDK snapshot, or pass --root PATH",
+    )
     require(digest(pin_path) == PIN, "static reference lock drift")
     lock = json.loads(pin_path.read_text(encoding="utf-8"))
     corpus = hashlib.sha256()
@@ -270,6 +276,11 @@ def measure(root, source, runtime, fixtures, candidate, out, debug):
     require(not out.exists(), "choose a new output directory")
     require(candidate.name.lower() == "novaclr.lib", "use the candidate static library")
     inventory = root / "tools/compat/il/Inventory.cs"
+    require(
+        inventory.is_file(),
+        f"missing IL inventory source {inventory}; "
+        "run from the repository, an R9+ SDK snapshot, or pass --root PATH",
+    )
     sources = [HERE / "Catalog.cs", inventory, HERE / "probe.cpp", HERE / "measure.py"]
     inputs = [*sources, kernel, probe, candidate, csc]
     headers = source / "src"
@@ -350,4 +361,7 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        sys.exit(f"TEST-051 measurement failed: {error}")

@@ -8,6 +8,7 @@
 #include "bcl/net10/arg_iterator.h"
 #include "bcl/net10/atomic_view.h"
 #include "bcl/net10/bit_cast.h"
+#include "bcl/net10/bitconverter_write.h"
 #include "bcl/net10/class_constructor.h"
 #include "bcl/net10/clone_view.h"
 #include "bcl/net10/core_bootstrap.h"
@@ -19,6 +20,7 @@
 #include "bcl/net10/resource_services.h"
 #include "bcl/net10/service_catalog.h"
 #include "bcl/net10/simd_views.h"
+#include "bcl/net10/span_address_ops.h"
 #include "bcl/net10/array_assignment.h"
 #include "bcl/net10/span_return.h"
 #include "bcl/net10/read_view.h"
@@ -52,6 +54,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <new>
 #include <optional>
 #include <set>
@@ -174,7 +177,7 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
                        const prepare::PlannedMethod& caller) {
     const auto table = plan.instances;
     if (table) {
-        bcl::net10::validate_restricted_site(*table, caller.id, site);
+        bcl::net10::validate_restricted_site(*table, caller.id, site, &caller.checked);
     } else if (id == Service::MoveBytes || id == Service::MoveReferences || id == Service::PollGc ||
                id == Service::SameAddress || id == Service::ByteDistance ||
                id == Service::NullLocation || id == Service::IsNullLocation ||
@@ -195,8 +198,15 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
                id == Service::SubtractByRefNativeUInt ||
                id == Service::AddressLessThan ||
                id == Service::AddressGreaterThan ||
+               id == Service::WriteUnaligned ||
+               id == Service::MathSinCos ||
+               id == Service::FloatToIntegerNative ||
                bcl::net10::is_simd_service(id) ||
-               bcl::net10::is_matrix_view_service(id)) {
+               bcl::net10::is_matrix_view_service(id) ||
+               bcl::net10::is_guid_view_service(id) ||
+               id == Service::SameRootByteOffset ||
+               id == Service::ReadonlySpanGetReference ||
+               id == Service::ArrayRawDataReference) {
         return false;
     }
     if (bcl::net10::delegate_service(id)) {
@@ -223,9 +233,20 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
         id == Service::ReadonlyBytes ||
         id == Service::ReinterpretValue ||
         id == Service::BitwiseEquatable ||
-        id == Service::ExactArrayIdentity || id == Service::AtomicReferenceView ||
-        id == Service::AtomicIntegerView) {
+        id == Service::ExactArrayIdentity) {
         return table && bcl::net10::supports_service(id) && caller.definition == table->method(caller.id).definition;
+    }
+    if (id == Service::AtomicReferenceView || id == Service::AtomicIntegerView) {
+        if (!table || !bcl::net10::supports_service(id) ||
+            caller.definition != table->method(caller.id).definition) {
+            return false;
+        }
+        try {
+            bcl::net10::validate_atomic_views(*table, caller.id, caller.checked);
+            return true;
+        } catch (const Failure&) {
+            return false;
+        }
     }
     if (id == Service::StageZeroWindow) {
         return table && bcl::net10::valid_zero_window_site(*table, caller.id, site, &caller.checked);
@@ -259,6 +280,10 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
     if (id == Service::StructFieldTailView) {
         return table && prepare::valid_stack_struct_view_site(
             *table, caller.id, caller.definition, caller.checked, site);
+    }
+    if (bcl::net10::is_guid_view_service(id)) {
+        return table && bcl::net10::valid_guid_equals_site(
+            *table, caller.id, caller.definition, site, &caller.checked);
     }
     if (id == Service::StringFill) {
         if (site.op == ManagedOp::Call) {
@@ -406,15 +431,25 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
             return false;
         }
         const auto elem = table->type(expected_type).element;
+        const bool atomic_read_cas = id == Service::AtomicCompareExchange &&
+            bcl::net10::atomic_read_cas_target(table->scope(), caller.definition, target.definition);
         const bool valid_shape = ref
             ? (site.result.kind == Kind::Ref && elem == 0x1cu)
-            : ((elem == 0x0au && site.result.kind == Kind::I64) ||
+            : (((elem == 0x0au || (atomic_read_cas && elem == 0x0bu)) && site.result.kind == Kind::I64) ||
                (site.result.kind == Kind::I32 &&
                 (elem == 0x08u || (id != Service::AtomicExchangeAdd && (elem == 0x05u || elem == 0x07u)))));
         return valid_shape &&
-               bcl::net10::classify_service_at(table->scope(), caller.definition, target.definition) == id;
+               (atomic_read_cas ||
+                bcl::net10::classify_service_at(table->scope(), caller.definition, target.definition) == id);
     }
     case Service::AtomicBarrier:
+        return table && site.binding.symbol && site.binding.owner.kind == Kind::Void &&
+               !site.binding.constrained_type && site.binding.transfer == ir::CallTransfer::Normal &&
+               !site.count && site.binding.parameters.empty() &&
+               site.result.kind == Kind::Void && site.binding.value.kind == Kind::Void &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::classify_service_at(table->scope(), caller.definition,
+                   table->method(site.binding.symbol).definition) == id;
     case Service::IsNullLocation:
         return table && site.binding.owner.kind == Kind::Void &&
                site.count == site.binding.parameters.size() &&
@@ -425,7 +460,7 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
     case Service::VolatileResult:
         return table && bcl::net10::supports_service(id) &&
                caller.definition == table->method(caller.id).definition &&
-               bcl::net10::valid_volatile_site(*table, caller.id, site);
+               bcl::net10::valid_volatile_site(*table, caller.id, site, &caller.checked);
     default:
         break;
     }
@@ -512,9 +547,38 @@ bool service_available(Service id, const ir::ManagedSite& site, const prepare::C
         return table && bcl::net10::supports_service(id) &&
                caller.definition == table->method(caller.id).definition;
     }
+    if (id == Service::SameRootByteOffset) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_same_root_byte_offset_site(*table, caller.id, site);
+    }
+    if (id == Service::ReadonlySpanGetReference) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_readonly_span_ref_site(*table, caller.id, site, &caller.checked);
+    }
+    if (id == Service::ArrayRawDataReference) {
+        return table && bcl::net10::supports_service(id) &&
+               caller.definition == table->method(caller.id).definition &&
+               bcl::net10::valid_array_raw_data_ref_site(*table, caller.id, site, &caller.checked);
+    }
     if (bcl::net10::is_simd_service(id)) {
         return table && bcl::net10::supports_service(id) &&
                bcl::net10::valid_simd_service_site(*table, caller.id, caller.definition, site);
+    }
+    if (id == Service::WriteUnaligned && table &&
+        bcl::net10::is_bitconverter_write_caller(table->scope(), caller.definition)) {
+        return bcl::net10::supports_service(id) &&
+               bcl::net10::valid_bitconverter_write_site(*table, caller.id, caller.definition,
+                                                         site, &caller.checked);
+    }
+    if (id == Service::MathSinCos) {
+        return table && bcl::net10::supports_service(id) &&
+               bcl::net10::valid_math_sincos_site(*table, caller.id, caller.definition, site);
+    }
+    if (id == Service::FloatToIntegerNative) {
+        return table && bcl::net10::supports_service(id) &&
+               bcl::net10::valid_float_to_int_native_site(*table, caller.id, caller.definition, site);
     }
     if (id == Service::RefuseFailFast) {
         const auto& parameters = site.binding.parameters;
@@ -2074,6 +2138,24 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
             values.set_address(result, site.result.readonly_byref ? tail.read_only() : tail);
             break;
         }
+        if (site.binding.service == static_cast<Index>(Service::GuidReadonlyView)) {
+            const auto addr = values.address(first);
+            if (addr.only_zero() || addr.staged_zero_window()) {
+                throw Failure{Error::Unsupported, "Guid view requires ordinary storage"};
+            }
+            if (addr.is_null()) {
+                throw vm::ObjectFault{vm::FaultKind::NullReference};
+            }
+            if (addr.size_bytes() < 16u || addr.contains_reference() || addr.contains_function()) {
+                throw Failure{Error::Unsupported, "Guid view requires plain 16-byte storage"};
+            }
+            const auto window = addr.slice(0, 16u);
+            if (window.contains_reference() || window.contains_function()) {
+                throw Failure{Error::Unsupported, "Guid view overlaps a managed reference or function pointer"};
+            }
+            values.set_address(result, window.read_only());
+            break;
+        }
         if (site.binding.service == static_cast<Index>(Service::StringTerminatedView)) {
             const auto owner = values.reference(first);
             if (!owner.address) {
@@ -2935,9 +3017,11 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                 values.set_reference(result, rt);
             } else if (service == Service::RuntimeTypeIsTypeDesc) {
                 const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto& rt_storage = services_->layouts.storage(rt_type);
                 const auto addr = values.address(first);
-                if (addr.is_null() || addr.size_bytes() != 8 ||
-                    !values.local(1, services_->layouts.storage(rt_type)).are_same(addr)) {
+                const Index local_slot = site.il_offset == 0x0fu ? 2u : 1u;
+                if (addr.is_null() || addr.size_bytes() != rt_storage.target().pointer_bytes ||
+                    !values.local(local_slot, rt_storage).are_same(addr)) {
                     throw Failure{Error::InternalError, "Invalid TypeHandle borrow"};
                 }
                 const auto rt = addr.load_reference();
@@ -3063,9 +3147,11 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                     services_->types, heap.represented_type(rt)) ? 1u : 0u);
             } else if (service == Service::RuntimeTypeCorElementType) {
                 const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto& rt_storage = services_->layouts.storage(rt_type);
                 const auto addr = values.address(first);
-                if (addr.is_null() || addr.size_bytes() != 8 ||
-                    !values.local(1, services_->layouts.storage(rt_type)).are_same(addr)) {
+                const Index local_slot = site.il_offset == 0x18u ? 2u : 1u;
+                if (addr.is_null() || addr.size_bytes() != rt_storage.target().pointer_bytes ||
+                    !values.local(local_slot, rt_storage).are_same(addr)) {
                     throw Failure{Error::InternalError, "Invalid TypeHandle borrow"};
                 }
                 const auto rt = addr.load_reference();
@@ -3197,6 +3283,177 @@ void Invocation::managed(const ir::ManagedSite& site, Index next) {
                     throw Failure{Error::InternalError, "Invalid element RuntimeType id"};
                 }
                 values.set_reference(result, runtime_type(static_cast<Index>(raw_eid)));
+            } else if (service == Service::RuntimeTypeArraySlotBorrow) {
+                const auto type_arr = services_->types.szarray(services_->types.core_type("Type"));
+                const auto& arr_storage = services_->layouts.storage(type_arr);
+                const auto addr = values.address(first);
+                if (addr.is_null() || !addr.writable_storage() ||
+                    addr.size_bytes() != arr_storage.target().pointer_bytes ||
+                    !values.local(1, arr_storage).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid Type[] output borrow"};
+                }
+            } else if (service == Service::RuntimeTypeGetInstantiation) {
+                const auto handle_type = services_->types.core_type("RuntimeTypeHandle");
+                const auto type_arr = services_->types.szarray(services_->types.core_type("Type"));
+                const auto& handle_storage = services_->layouts.storage(handle_type);
+                const auto& arr_storage = services_->layouts.storage(type_arr);
+                const auto word = handle_storage.target().pointer_bytes;
+                const auto handle = values.address(first);
+                const auto out_slot = values.address(first + 1);
+                if (handle.is_null() || handle.size_bytes() != word ||
+                    !values.local(2, handle_storage).are_same(handle) ||
+                    out_slot.is_null() || !out_slot.writable_storage() || out_slot.size_bytes() != word ||
+                    !values.local(1, arr_storage).are_same(out_slot)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeTypeHandle instantiation borrow"};
+                }
+                if (values.load_bits(first + 2) != 0u) {
+                    throw Failure{Error::InternalError, "Unexpected internal instantiation array flag"};
+                }
+                const auto rt = handle.load_reference();
+                if (!rt.address) {
+                    throw Failure{Error::Unsupported, "Invalid null RuntimeTypeHandle"};
+                }
+                const auto rep = heap.represented_type(rt);
+                const auto& info = services_->types.type(rep);
+                if (info.open_definition ||
+                    prepare::runtime_type_contains_generic_parameters(services_->types, rep)) {
+                    throw Failure{Error::Unsupported, "Open generic type definition arguments are unsupported"};
+                }
+                if (info.element != 0u || info.arguments.empty()) {
+                    out_slot.store_reference({});
+                } else {
+                    const auto args = info.arguments;
+                    const auto count = static_cast<Index>(args.size());
+                    before_allocation(type_arr, count);
+                    const auto arr = heap.allocate(type_arr, count);
+                    status_.wrote_heap = true;
+                    values.address(first + 1).store_reference(arr);
+                    for (Index i = 0; i < count; ++i) {
+                        const auto elem_rt = runtime_type(args[i]);
+                        const auto live_arr = values.address(first + 1).load_reference();
+                        vm::ManagedAccess::elements(heap.heap(), live_arr, i, 1).store_reference(elem_rt);
+                    }
+                }
+            } else if (service == Service::RuntimeTypeIsVisible) {
+                const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto& rt_storage = services_->layouts.storage(rt_type);
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != rt_storage.target().pointer_bytes ||
+                    !values.local(0, rt_storage).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeType visibility borrow"};
+                }
+                const auto rt = addr.load_reference();
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_is_visible(
+                    services_->types, heap.represented_type(rt)) ? 1u : 0u);
+            } else if (service == Service::RuntimeTypeDeclaringTypeId) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_bits(result, prepare::runtime_type_declaring_type_id(
+                    services_->types, heap.represented_type(rt)));
+            } else if (service == Service::RuntimeTypeFromDeclaringId) {
+                const auto raw_did = values.load_bits(first);
+                const auto self_rt = values.reference(0);
+                if (!self_rt.address || !raw_did || raw_did > UINT32_MAX ||
+                    prepare::runtime_type_declaring_type_id(services_->types, heap.represented_type(self_rt)) !=
+                        static_cast<Index>(raw_did)) {
+                    throw Failure{Error::InternalError, "Invalid declaring RuntimeType id"};
+                }
+                values.set_reference(result, runtime_type(static_cast<Index>(raw_did)));
+            } else if (service == Service::RuntimeTypeHandlePointerView) {
+                const auto rt_type = services_->types.core_type("RuntimeType");
+                const auto& rt_storage = services_->layouts.storage(rt_type);
+                const auto addr = values.address(first);
+                if (addr.is_null() || addr.size_bytes() != rt_storage.target().pointer_bytes ||
+                    !values.local(2, rt_storage).are_same(addr)) {
+                    throw Failure{Error::InternalError, "Invalid RuntimeType handle pointer borrow"};
+                }
+                const auto rt = addr.load_reference();
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                (void)heap.represented_type(rt);
+                values.set_reference(result, rt);
+            } else if (service == Service::RuntimeTypeIsInstanceOf) {
+                const auto rt = values.reference(first);
+                if (!rt.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                const auto obj = values.reference(first + 1);
+                if (!obj.address) {
+                    values.set_reference(result, {});
+                } else {
+                    const bool ok = prepare::runtime_type_can_cast_to(
+                        services_->types, heap.type_id(obj), heap.represented_type(rt));
+                    values.set_reference(result, ok ? obj : gc::ObjectRef{});
+                }
+            } else if (service == Service::ObjectTableView) {
+                const auto obj = values.reference(first);
+                if (!obj.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                values.set_reference(result, obj);
+            } else if (service == Service::ObjectIsValueType) {
+                const auto obj = values.reference(first);
+                if (!obj.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                const bool is_vt = heap.heap().type(obj).shape == gc::HeapShape::Box &&
+                                   services_->types.is_value_type(heap.type_id(obj));
+                values.set_bits(result, is_vt ? 1u : 0u);
+            } else if (service == Service::ObjectIsPrimitive) {
+                const auto obj = values.reference(first);
+                if (!obj.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                const bool is_prim = heap.heap().type(obj).shape == gc::HeapShape::Box &&
+                                     prepare::runtime_object_is_true_primitive(services_->types, heap.type_id(obj));
+                values.set_bits(result, is_prim ? 1u : 0u);
+            } else if (service == Service::TypeIdIsValueType) {
+                const auto raw_tid = values.load_bits(first);
+                const auto o1 = values.reference(0);
+                if (!o1.address || !raw_tid || raw_tid > UINT32_MAX ||
+                    heap.type_id(o1) != static_cast<Index>(raw_tid)) {
+                    throw Failure{Error::InternalError, "Invalid object TypeId"};
+                }
+                const bool is_vt = heap.heap().type(o1).shape == gc::HeapShape::Box &&
+                                   services_->types.is_value_type(static_cast<Index>(raw_tid));
+                values.set_bits(result, is_vt ? 1u : 0u);
+            } else if (service == Service::RuntimeHelpersContentEquals) {
+                const auto o1 = values.reference(first);
+                const auto o2 = values.reference(first + 1);
+                if (!o1.address || !o2.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
+                if (o1 == o2) {
+                    values.set_bits(result, 1u);
+                } else {
+                    const auto t1 = heap.type_id(o1);
+                    const auto t2 = heap.type_id(o2);
+                    const auto& raw = heap.heap();
+                    if (t1 != t2 || raw.type(o1).shape != gc::HeapShape::Box ||
+                        raw.type(o2).shape != gc::HeapShape::Box ||
+                        !services_->types.is_value_type(t1)) {
+                        throw Failure{Error::InternalError, "ContentEquals requires matching boxed value types"};
+                    }
+                    const auto& layout = raw.layout(o1);
+                    const auto d1 = raw.data(o1);
+                    const auto d2 = raw.data(o2);
+                    if (d1.size != d2.size || d1.size != layout.size_bytes()) {
+                        throw Failure{Error::InternalError, "Inconsistent boxed value payload size"};
+                    }
+                    const auto word = layout.target().pointer_bytes;
+                    bool equal = true;
+                    Index cursor = 0;
+                    for (const Index ref_off : layout.reference_offsets()) {
+                        if (ref_off < cursor || word > d1.size || ref_off > d1.size - word) {
+                            throw Failure{Error::InternalError, "Invalid boxed reference offset"};
+                        }
+                        if (ref_off > cursor &&
+                            std::memcmp(d1.data + cursor, d2.data + cursor, ref_off - cursor) != 0) {
+                            equal = false;
+                            break;
+                        }
+                        if (raw.read_reference(o1, ref_off) != raw.read_reference(o2, ref_off)) {
+                            equal = false;
+                            break;
+                        }
+                        cursor = ref_off + word;
+                    }
+                    if (equal && cursor < d1.size &&
+                        std::memcmp(d1.data + cursor, d2.data + cursor, d1.size - cursor) != 0) {
+                        equal = false;
+                    }
+                    values.set_bits(result, equal ? 1u : 0u);
+                }
             } else if (service == Service::ArrayElementCorType) {
                 const auto arr = values.reference(first);
                 if (!arr.address) throw vm::ObjectFault{vm::FaultKind::NullReference};
@@ -3987,10 +4244,9 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
                 throw Failure{Error::Unsupported, "Finalizer method requires lifetime runtime"};
             }
             prepare::validate_type_consumers(plan, method);
-            if (plan.instances && bcl::net10::is_matrix_view_caller(*plan.instances, method.id) &&
-                !bcl::net10::valid_matrix_view_body(*plan.instances, method.id, method.definition,
-                                                    method.checked)) {
-                throw Failure{Error::Unsupported, "unverified matrix view helper body"};
+            if (plan.instances) {
+                bcl::net10::validate_restricted_method(
+                    *plan.instances, method.id, method.definition, method.checked);
             }
             const bool read_only = plan.instances && bcl::net10::read_only_span(
                 *plan.instances, plan.instances->method(method.id).result);
@@ -4189,7 +4445,14 @@ CallProgram CallProgram::compile(const prepare::CallPlan& plan, vm::StaticState&
         // Preserve encoding and edge diagnostics, then recheck the closed
         // obligations before publishing static storage or initialization state.
         Index review = 1u << 24;
-        prepare::validate_obligations(*plan.instances, plan, review);
+        auto allow_lt = +[](const types::InstantiationTable& t, types::MethodId caller,
+                            const ir::ManagedSite& site, const ir::CheckedMethod* checked) {
+            if ((site.binding.service & 0x80000000u) != 0) return;
+            bcl::net10::validate_restricted_site(t, caller, site, checked);
+        };
+        prepare::validate_obligations(
+            *plan.instances, plan, review,
+            allow_lifetime ? allow_lt : bcl::net10::validate_restricted_site);
     }
     for (const auto& type : plan.types) {
         // A BeforeFieldInit declaration can be known without its body in a

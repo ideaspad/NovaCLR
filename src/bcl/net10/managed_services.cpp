@@ -1,9 +1,11 @@
 #include "managed_services.h"
 #include "bit_cast.h"
+#include "bitconverter_write.h"
 #include "enum_service.h"
 #include "math_eval.h"
 #include "matrix_views.h"
 #include "simd_views.h"
+#include "span_address_ops.h"
 
 #include "field_span.h"
 
@@ -210,17 +212,31 @@ void unaligned(Service service, const ir::ManagedSite& site, vm::ManagedValues& 
     require(site.count == (read ? 1u : 2u) && site.binding.parameters[0].kind == ir::Kind::ByRef);
     const auto& layout = layouts.storage(element);
     const auto width = layout.size_bytes();
-    const auto address = values.address(site.source).slice(0, width);
+    const auto raw = values.address(site.source);
+    if (raw.only_zero() || raw.staged_zero_window()) {
+        throw Failure{Error::Unsupported, "Unaligned operation cannot access a restricted zero window"};
+    }
+    if (raw.is_null()) {
+        throw vm::ObjectFault{vm::FaultKind::NullReference};
+    }
+    if (!read && (raw.is_read_only_plain() || site.binding.parameters[0].readonly_byref)) {
+        throw Failure{Error::Unsupported, "Unaligned write requires writable storage"};
+    }
+    if (!layouts.stack(element).borrow_offsets.empty()) {
+        throw Failure{Error::Unsupported, "Unaligned operation cannot transfer byref-like storage"};
+    }
+    const auto address = raw.slice(0, width);
     if (address.contains_reference() || !layout.reference_offsets().empty() ||
         address.contains_function() || layout.contains_functions()) {
         throw Failure{Error::Unsupported, "Unaligned operation overlaps a managed reference or function pointer"};
     }
     const auto kind = read ? site.result.kind : site.binding.parameters[1].kind;
     if (kind == ir::Kind::Value) {
+        require(layout.kind() == types::StorageKind::Value && width > 0);
         if (read) {
             values.load_value(site.destination, layout, address);
         } else {
-            address.copy_from(values.borrow(site.source + 1, 0, width));
+            address.copy_from(values.local(site.source + 1, layout).slice(0, width));
         }
         return;
     }
@@ -267,6 +283,10 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
     case Service::SimdBitwise64:
     case Service::SimdVectorCast:
         return execute_simd_service(site, values, heap, layouts);
+    case Service::MathSinCos:
+        return execute_math_sincos(site, values, heap, layouts);
+    case Service::FloatToIntegerNative:
+        return execute_float_to_int_native(site, values, heap, layouts, caller);
     case Service::MetadataView:
     case Service::MetadataFlags:
     case Service::TypeEquivalent: {
@@ -305,11 +325,22 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                 site.result == ir::ValueType{ir::Kind::I32, heap.instances().primitive(8)});
         values.set_bits(site.destination, pal::windows_thread_id());
         return;
-    case Service::AtomicIntegerView:
+    case Service::AtomicIntegerView: {
+        auto& types = heap.instances();
         require(site.source == site.destination && site.count == 1 && site.result == site.binding.value &&
-                atomic_integer_view(heap.instances(), caller, site.binding,
-                                    layouts.storage(heap.instances().primitive(0x18)).size_bytes()));
+                atomic_integer_view(types, caller, site.binding,
+                                    layouts.storage(types.primitive(0x18)).size_bytes()));
+        if (caller != 0 && atomic_read_caller(types.scope(), types.method(caller).definition)) {
+            const auto location = values.address(site.source);
+            if (location.only_zero() || location.staged_zero_window()) {
+                throw Failure{Error::Unsupported, "Atomic operation requires ordinary storage"};
+            }
+            if (!location.is_null()) {
+                values.set_address(site.destination, location.read_only());
+            }
+        }
         return;
+    }
     case Service::AtomicReferenceView:
         require(site.source == site.destination && site.count == 1 && site.result == site.binding.value &&
                 atomic_reference_view(heap.instances(), site.binding));
@@ -386,7 +417,14 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                 view.size_bytes() == width &&
                 original.reference_offsets() == view.reference_offsets() &&
                 original.function_offsets() == view.function_offsets());
-        const auto address = values.address(site.source).slice(0, width);
+        const auto raw_address = values.address(site.source);
+        if (raw_address.only_zero() || raw_address.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Volatile view requires ordinary storage"};
+        }
+        if (raw_address.is_null()) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        const auto address = raw_address.slice(0, width);
         if (address.contains_reference() != !original.reference_offsets().empty() ||
             address.contains_function() != original.contains_functions() ||
             (address.alignment_bits() & (width - 1))) {
@@ -428,6 +466,24 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
                     : ((width == 1 || width == 2 || width == 4 || width == 8) &&
                        (service != Service::AtomicExchangeAdd || width == 4 || width == 8) &&
                        kind == (width == 8 ? ir::Kind::I64 : ir::Kind::I32)));
+        const auto location = values.address(site.source);
+        if (location.only_zero() || location.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Atomic operation requires ordinary storage"};
+        }
+        if (location.is_null()) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        if (service == Service::AtomicCompareExchange && caller != 0 &&
+            atomic_read_caller(heap.instances().scope(), heap.instances().method(caller).definition)) {
+            const auto elem = heap.instances().type(expected_type).element;
+            require((elem == 0x0au || elem == 0x0bu) && width == 8u &&
+                    values.load_bits(site.source + 1) == 0u &&
+                    values.load_bits(site.source + 2) == 0u);
+            vm::atomic_barrier();
+            (void)vm::atomic_bits(vm::AtomicOp::Read, values, site.source, site.destination, width);
+            vm::atomic_barrier();
+            return;
+        }
         const auto op = cas ? vm::AtomicOp::CompareExchange : service == Service::AtomicExchangeAdd
             ? vm::AtomicOp::ExchangeAdd : vm::AtomicOp::Exchange;
         const bool committed = ref ? vm::atomic_reference(op, values, site.source, site.destination)
@@ -553,6 +609,180 @@ void execute_service(const ir::ManagedSite& site, vm::ManagedValues& values,
         const bool negative = (raw & (std::uint64_t{1} << 63)) != 0;
         const bool ordered = service == Service::AddressLessThan ? (!negative && raw != 0) : negative;
         values.set_bits(site.destination, ordered ? 1u : 0u);
+        return;
+    }
+    case Service::SameRootByteOffset: {
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 2 && site.binding.parameters.size() == 2 &&
+                site.result == site.binding.value);
+        const auto& target = types.method(site.binding.symbol);
+        require(target.arguments.size() == 1 && target.parameters.size() == 2 && target.result != 0);
+        const auto element = target.arguments.front();
+        require(element != 0);
+        const auto& elem = types.type(element);
+        require(!elem.open_definition && elem.element != 0x01 && elem.element != 0x16);
+        const auto core = types.scope().core_library();
+        if (!elem.element && core && elem.definition.image == *core &&
+            types.scope().is_framework(*core)) {
+            require(elem.definition != types.scope().find_type(*core, "System", "RuntimeArgumentHandle") &&
+                    elem.definition != types.scope().find_type(*core, "System", "ArgIterator"));
+        }
+        const ir::ValueType expected_ref{ir::Kind::ByRef, element, true};
+        require(site.binding.parameters[0] == expected_ref &&
+                site.binding.parameters[1] == expected_ref &&
+                types.type(target.result).element == 0x18 &&
+                site.result == ir::ValueType{ir::Kind::NativeInt, target.result});
+        const auto first = values.address(site.source);
+        const auto second = values.address(site.source + 1);
+        if (first.only_zero() || second.only_zero() ||
+            first.staged_zero_window() || second.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Managed byte offset requires ordinary addresses"};
+        }
+        if (first.is_null() || second.is_null()) {
+            throw Failure{Error::Unsupported, "Managed byte offset requires non-null addresses"};
+        }
+        const auto raw = first.byte_distance(second);
+        if (raw == (std::uint64_t{1} << 63)) {
+            throw Failure{Error::Unsupported, "Managed byte offset requires a common root"};
+        }
+        const auto ptr_bytes = layouts.storage(target.result).size_bytes();
+        if (ptr_bytes == 4u) {
+            const bool neg = (raw & (std::uint64_t{1} << 63)) != 0;
+            const std::int64_t delta = neg
+                ? -1 - static_cast<std::int64_t>(~raw)
+                : static_cast<std::int64_t>(raw);
+            if (delta < INT32_MIN || delta > INT32_MAX) {
+                throw Failure{Error::Unsupported, "Managed byte offset exceeds 32-bit pointer range"};
+            }
+        }
+        values.set_bits(site.destination, raw);
+        return;
+    }
+    case Service::GuidReadonlyIntView:
+    case Service::GuidReadonlyAddInt: {
+        auto& types = heap.instances();
+        const bool add = service == Service::GuidReadonlyAddInt;
+        require(site.binding.symbol != 0 && site.source == site.destination &&
+                site.count == (add ? 2u : 1u) && site.binding.parameters.size() == site.count &&
+                site.result == site.binding.value &&
+                site.result.kind == ir::Kind::ByRef && site.result.readonly_byref &&
+                site.result.type != 0 && types.type(site.result.type).element == 0x08u &&
+                site.binding.parameters[0] == site.result);
+        if (add) {
+            require(site.binding.parameters[1] == ir::ValueType{ir::Kind::I32, site.result.type});
+        }
+        if (caller != 0) {
+            require(is_guid_equals_core(types, caller));
+        }
+        const auto address = values.address(site.source);
+        if (address.only_zero() || address.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "Guid view requires ordinary storage"};
+        }
+        if (address.is_null()) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        if (address.size_bytes() != 16u || address.contains_reference() || address.contains_function()) {
+            throw Failure{Error::Unsupported, "Guid view requires plain 16-byte storage"};
+        }
+        if (!add) {
+            values.set_address(site.destination, address.read_only());
+            return;
+        }
+        const auto delta = values.load_bits(site.source + 1);
+        if (delta < 1u || delta > 3u) {
+            throw Failure{Error::Unsupported, "Guid view element offset out of range"};
+        }
+        values.set_address(site.destination,
+                           address.advance(static_cast<std::int64_t>(delta * 4u)).read_only());
+        return;
+    }
+    case Service::ReadonlySpanGetReference: {
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 1 && site.source == site.destination &&
+                site.binding.parameters.size() == 1 && site.result == site.binding.value &&
+                site.binding.parameters[0].kind == ir::Kind::Value &&
+                site.binding.parameters[0].type != 0 &&
+                site.result.kind == ir::Kind::ByRef && site.result.readonly_byref &&
+                site.result.type != 0);
+        const auto& target = types.method(site.binding.symbol);
+        require(is_readonly_span_get_reference(types.scope(), target.definition) &&
+                target.arguments.size() == 1 && target.parameters.size() == 1);
+        const auto span_type = site.binding.parameters[0].type;
+        const auto elem_type = site.result.type;
+        require(read_only_span(types, span_type) &&
+                types.type(span_type).arguments.size() == 1 &&
+                types.type(span_type).arguments[0] == elem_type &&
+                target.arguments[0] == elem_type);
+        const auto& stack = layouts.stack(span_type);
+        require(stack.borrow_offsets.size() == 1u);
+        const auto ptr_bytes = stack.layout.target().pointer_bytes;
+        const auto span_cell = values.local(site.source, stack.layout);
+        const auto ref_addr = span_cell.slice(stack.borrow_offsets[0], ptr_bytes).load_address_or_null();
+        if (ref_addr.only_zero() || ref_addr.staged_zero_window()) {
+            throw Failure{Error::Unsupported, "ReadOnlySpan reference requires ordinary storage"};
+        }
+        if (ref_addr.is_null()) {
+            values.set_address(site.destination, values.null_address());
+            return;
+        }
+        if (ref_addr.size_bytes() == 0u && types.type(elem_type).element == 0x03u) {
+            const auto owner = ref_addr.owner();
+            if (owner.address && heap.heap().type(owner).shape == gc::HeapShape::String &&
+                !heap.heap().building_string(owner)) {
+                const auto byte_len = heap.heap().string_length(owner) * 2u;
+                const auto end_ref = values.view(
+                    vm::ManagedAccess::string_units(heap.heap(), owner)).slice(byte_len, 0u);
+                if (ref_addr.are_same(end_ref)) {
+                    const auto nul = values.view(
+                        vm::ManagedAccess::string_terminated_units(heap.heap(), owner)
+                            .slice(byte_len, 2u));
+                    values.set_address(site.destination, nul.read_only());
+                    return;
+                }
+            }
+        }
+        values.set_address(site.destination, ref_addr.read_only());
+        return;
+    }
+    case Service::ArrayRawDataReference: {
+        auto& types = heap.instances();
+        require(site.binding.symbol != 0 && site.count == 1 && site.source == site.destination &&
+                site.binding.parameters.size() == 1 && site.result == site.binding.value &&
+                site.binding.parameters[0].kind == ir::Kind::Ref &&
+                site.result.kind == ir::Kind::ByRef && site.result.readonly_byref &&
+                site.result.type != 0 && types.type(site.result.type).element == 0x05u);
+        const auto& target = types.method(site.binding.symbol);
+        require(is_array_raw_data_reference(types.scope(), target.definition));
+        const auto array = values.reference(site.source);
+        if (!array.address) {
+            throw vm::ObjectFault{vm::FaultKind::NullReference};
+        }
+        if (heap.heap().type(array).shape != gc::HeapShape::Array) {
+            throw Failure{Error::Unsupported, "Array raw data reference requires an SZ array"};
+        }
+        const auto& arr_type = types.type(heap.type_id(array));
+        if (arr_type.element != 0x1du || arr_type.arguments.size() != 1u || arr_type.open_definition) {
+            throw Failure{Error::Unsupported, "Array raw data reference requires a closed SZ array"};
+        }
+        const auto elem_id = arr_type.arguments[0];
+        const auto& elem_type = types.type(elem_id);
+        if (elem_type.open_definition || types::is_byref_like(types, elem_id)) {
+            throw Failure{Error::Unsupported, "Array raw data reference requires a plain unmanaged element"};
+        }
+        const auto& elem_storage = layouts.storage(elem_id);
+        const auto& elem_stack = layouts.stack(elem_id);
+        const auto& heap_layout = heap.heap().layout(array);
+        if (!elem_storage.reference_offsets().empty() || elem_storage.contains_functions() ||
+            !elem_storage.fully_covered() || !elem_stack.borrow_offsets.empty() ||
+            !heap_layout.reference_offsets().empty() || heap_layout.contains_functions()) {
+            throw Failure{Error::Unsupported, "Array raw data reference requires plain non-reference storage"};
+        }
+        const auto payload = values.view(vm::ManagedAccess::elements(
+            heap.heap(), array, 0, heap.heap().length(array)));
+        if (payload.contains_reference() || payload.contains_function()) {
+            throw Failure{Error::Unsupported, "Array raw data reference overlaps a reference or function pointer"};
+        }
+        values.set_address(site.destination, payload.read_only());
         return;
     }
     case Service::AddressAlignment: {

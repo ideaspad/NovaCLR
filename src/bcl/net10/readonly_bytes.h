@@ -2491,6 +2491,19 @@ inline void verify_readonly_ref(const Table& table, Id caller, const ir::Checked
                         produces = true;
                         produces_raw = !is_ro_cast && raw.test(site.source);
                         produces_type = site.result.type;
+                    } else if (svc == Service::IdentityByRef) {
+                        if (site.count != 1 || site.binding.parameters.size() != 1u ||
+                            !state.test(site.source) || !slot_types[site.source] ||
+                            site.binding.parameters[0].type != slot_types[site.source] ||
+                            site.result.kind != Kind::ByRef ||
+                            site.result.type != slot_types[site.source] ||
+                            site.destination >= slots || addressed.test(site.destination)) {
+                            reject(offset);
+                        }
+                        produces = true;
+                        produces_raw = raw.test(site.source);
+                        produces_identity = identity.test(site.source);
+                        produces_type = slot_types[site.source];
                     } else if (svc == Service::ReadUnaligned) {
                         if (id_only || site.count != 1 || !slot_types[site.source] ||
                             (!site.binding.parameters.empty() &&
@@ -2510,6 +2523,7 @@ inline void verify_readonly_ref(const Table& table, Id caller, const ir::Checked
                             reject(offset);
                         }
                     } else if (svc == Service::SameAddress || svc == Service::ByteDistance ||
+                               svc == Service::SameRootByteOffset ||
                                svc == Service::IsNullLocation ||
                                svc == Service::AddressLessThan || svc == Service::AddressGreaterThan) {
                         if (site.result.kind == Kind::ByRef || site.result.kind == Kind::Void) {
@@ -2979,6 +2993,17 @@ inline void verify_checked_callee_readonly(const Table& table, Id method_id,
                         }
                         produces = true;
                         produces_type = site.result.type;
+                    } else if (svc == Service::IdentityByRef) {
+                        if (site.count != 1 || site.binding.parameters.size() != 1u ||
+                            !state.test(site.source) || !slot_types[site.source] ||
+                            site.binding.parameters[0].type != slot_types[site.source] ||
+                            site.result.kind != Kind::ByRef ||
+                            site.result.type != slot_types[site.source] ||
+                            site.destination >= slots || addressed.test(site.destination)) {
+                            reject(offset);
+                        }
+                        produces = true;
+                        produces_type = slot_types[site.source];
                     } else if (svc == Service::ReadUnaligned) {
                         if (site.count != 1 || !slot_types[site.source] ||
                             (!site.binding.parameters.empty() &&
@@ -2998,6 +3023,7 @@ inline void verify_checked_callee_readonly(const Table& table, Id method_id,
                             reject(offset);
                         }
                     } else if (svc == Service::SameAddress || svc == Service::ByteDistance ||
+                               svc == Service::SameRootByteOffset ||
                                svc == Service::IsNullLocation ||
                                svc == Service::AddressLessThan || svc == Service::AddressGreaterThan) {
                         if (site.result.kind == Kind::ByRef || site.result.kind == Kind::Void) {

@@ -452,16 +452,22 @@ void raise_managed_exception(ResourceCallContext& call, const ResourceLayouts& r
                              TypeId ex_type, std::uint32_t hresult,
                              std::string_view message = {},
                              gc::ObjectRef param_name_ref = {},
-                             bool is_arg_exception = false) {
+                             bool is_arg_exception = false,
+                             std::string_view param_name_literal = {}) {
     auto& heap = call.heap;
     if (call.before_alloc) {
         call.before_alloc(call.alloc_ctx, ex_type, 0u);
     }
-    // Allocate message string (if any) and exception object back-to-back with
-    // zero GC stops between them so no unrooted temporary can be swept.
+    // Allocate message string (if any), optional literal ParamName string, and
+    // exception object back-to-back with zero GC stops between them so no
+    // unrooted temporary can be swept.
     gc::ObjectRef msg_obj{};
     if (!message.empty()) {
         msg_obj = allocate_ascii_string(heap, rl.string_type, message);
+    }
+    gc::ObjectRef resolved_param = param_name_ref;
+    if (is_arg_exception && !resolved_param.address && !param_name_literal.empty()) {
+        resolved_param = allocate_ascii_string(heap, rl.string_type, param_name_literal);
     }
     const auto ex = heap.allocate(ex_type);
     const auto data = vm::ManagedAccess::payload(heap.heap(), ex);
@@ -470,8 +476,8 @@ void raise_managed_exception(ResourceCallContext& call, const ResourceLayouts& r
     if (msg_obj.address) {
         data.slice(rl.ex_message, rl.ref_bytes).store_reference(msg_obj);
     }
-    if (is_arg_exception && param_name_ref.address) {
-        data.slice(rl.arg_ex_param_name, rl.ref_bytes).store_reference(param_name_ref);
+    if (is_arg_exception && resolved_param.address) {
+        data.slice(rl.arg_ex_param_name, rl.ref_bytes).store_reference(resolved_param);
     }
     call.wrote_heap = true;
     call.thrown_address = ex.address;
@@ -1310,7 +1316,7 @@ void execute_resource_service(ResourceCallContext& call) {
         // Exact .NET 10.0.14 order: negative check runs BEFORE closed check.
         if (value < 0) {
             raise_managed_exception(call, rl, rl.argument_out_of_range_ex, 0x80131502u,
-                                    "Non-negative number required.", {}, true);
+                                    "Non-negative number required.", {}, true, "value");
             return;
         }
         const auto data = vm::ManagedAccess::payload(heap.heap(), stream_obj);
@@ -1345,7 +1351,7 @@ void execute_resource_service(ResourceCallContext& call) {
         const auto buffer_obj = values.reference(first + 1u);
         if (!buffer_obj.address) {
             raise_managed_exception(call, rl, rl.argument_null_ex, 0x80004003u,
-                                    "Value cannot be null.", {}, true);
+                                    "Value cannot be null.", {}, true, "buffer");
             return;
         }
         if (heap.type_id(buffer_obj) != rl.byte_array) {
@@ -1354,7 +1360,7 @@ void execute_resource_service(ResourceCallContext& call) {
         const auto offset = static_cast<std::int32_t>(values.load_bits(first + 2u));
         if (offset < 0) {
             raise_managed_exception(call, rl, rl.argument_out_of_range_ex, 0x80131502u,
-                                    "Non-negative number required.", {}, true);
+                                    "Non-negative number required.", {}, true, "offset");
             return;
         }
         const auto count = static_cast<std::int32_t>(values.load_bits(first + 3u));
@@ -1364,7 +1370,7 @@ void execute_resource_service(ResourceCallContext& call) {
             static_cast<std::uint64_t>(count) >
                 static_cast<std::uint64_t>(buf_len) - static_cast<std::uint64_t>(offset)) {
             raise_managed_exception(call, rl, rl.argument_out_of_range_ex, 0x80131502u,
-                                    "Offset and length were out of bounds for the array.", {}, true);
+                                    "Offset and length were out of bounds for the array.", {}, true, "count");
             return;
         }
         std::optional<vm::ResourceWindow> win;

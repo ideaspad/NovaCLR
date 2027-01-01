@@ -106,6 +106,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/delegate_service.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/storage_views.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/bit_cast.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/bitconverter_write.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/arg_iterator.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/argument_frames.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/assembly_query.h"
@@ -130,6 +131,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Ninja")
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/resource_services.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/service_catalog.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/simd_views.h"
+        "${PROJECT_SOURCE_DIR}/src/bcl/net10/span_address_ops.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/span_return.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/read_view.h"
         "${PROJECT_SOURCE_DIR}/src/bcl/net10/stack_span.h"
@@ -282,6 +284,7 @@ add_library(novaclr STATIC
     src/bcl/net10/lifetime_services.cpp
     src/bcl/net10/tracing_services.cpp
     src/bcl/net10/atomic_view.cpp
+    src/bcl/net10/bitconverter_write.cpp
     src/bcl/net10/managed_services.cpp
     src/bcl/net10/matrix_views.cpp
     src/bcl/net10/pinned_move.cpp
@@ -291,6 +294,7 @@ add_library(novaclr STATIC
     src/bcl/net10/restricted_site.cpp
     src/bcl/net10/service_catalog.cpp
     src/bcl/net10/simd_views.cpp
+    src/bcl/net10/span_address_ops.cpp
     src/bcl/net10/span_return.cpp
     src/bcl/net10/stack_span.cpp
     src/bcl/net10/string_constructor.cpp
@@ -589,14 +593,17 @@ if(BUILD_TESTING)
         kernel_test(dict_comparer bcl/dict_comparer_test.cpp "${core}")
         kernel_test(runtime_type_namespace bcl/runtime_type_namespace_test.cpp "${core}")
         kernel_test(runtime_type_queries bcl/runtime_type_queries_test.cpp "${core}")
+        kernel_test(wave14_runtime_type bcl/wave14_runtime_type_test.cpp "${core}")
         kernel_test(span_search bcl/span_search_test.cpp "${core}")
         kernel_test(index_of_any_except bcl/index_of_any_except_test.cpp "${core}")
         kernel_test(readonly_span_search bcl/readonly_span_search_test.cpp "${core}")
         kernel_test(math_bitconverter bcl/math_bitconverter_test.cpp "${core}")
+        kernel_test(wave14_bitconv_math bcl/wave14_bitconv_math_test.cpp "${core}")
         kernel_test(simd_core bcl/simd_core_test.cpp "${core}")
         kernel_test(interlocked_generic bcl/interlocked_generic_test.cpp "${core}")
         kernel_test(identity_volatile bcl/identity_volatile_test.cpp "${core}")
         kernel_test(unsafe_address_ops bcl/unsafe_address_ops_test.cpp "${core}")
+        kernel_test(wave14_atomic_address bcl/wave14_atomic_address_test.cpp "${core}")
         kernel_test(matrix_views bcl/matrix_views_test.cpp "${core}")
         kernel_test(bit_cast_identity bcl/bit_cast_identity_test.cpp "${core}")
         kernel_test(array_get_value bcl/array_get_value_test.cpp "${core}")
@@ -620,5 +627,6 @@ if(BUILD_TESTING)
         kernel_test(borrow_stack_growth ir/borrow_stack_growth_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(finalizer_override vm/finalizer_override_test.cpp "${NOVACLR_FRAMEWORK_DIR}")
         kernel_test(arg_iterator typed/arg_iterator_test.cpp "${core}")
+        kernel_test(wave14_borrow_prover bcl/wave14_borrow_prover_test.cpp "${core}")
     endif()
 endif()

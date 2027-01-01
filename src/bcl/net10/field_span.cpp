@@ -938,12 +938,17 @@ void project_field_spans(InstantiationTable& table, MethodId caller,
                     continue;
                 }
             }
-            // The modreq(InAttribute) reference may only be read and discarded.
-            // In particular stores, arbitrary callees, ref locals and returns
-            // cannot consume the borrowed address, even if its owner is writable.
+            // The modreq(InAttribute) reference may only be read and discarded,
+            // or returned directly from a verified readonly-byref method.
             require(i + 1 < method.instructions.size() && query_detail::single_block(method, i, 2),
                     site->il_offset);
             const auto read = site_at(method, i + 1);
+            if (read && read->op == ManagedOp::Return && read->count == 1 &&
+                read->source == site->destination &&
+                site->result.readonly_byref && site->binding.value.readonly_byref &&
+                table.method(caller).read_only_index) {
+                continue;
+            }
             require(read && read->op == ManagedOp::LoadIndirect && read->source == site->destination &&
                     read->count == 1 && read->binding.value.type == site->result.type, site->il_offset);
             // A non-aliased incoming value passed straight to its indexer.

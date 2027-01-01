@@ -13,7 +13,8 @@ enum class MathOp : std::uint8_t {
     Acos, Acosh, Asin, Asinh, Atan, Atanh, Atan2,
     Cbrt, Ceiling, Cos, Cosh, Exp, Floor, FusedMultiplyAdd,
     Log, Log2, Log10, Pow, Sin, Sinh, Sqrt, Tan, Tanh,
-    Truncate, ReciprocalEstimate, ReciprocalSqrtEstimate
+    Truncate, ReciprocalEstimate, ReciprocalSqrtEstimate,
+    SinCos
 };
 
 struct MathDescriptor {
@@ -21,6 +22,20 @@ struct MathDescriptor {
     bool single = false;
     std::uint8_t arity = 0;
 };
+
+struct FloatToIntNativeDescriptor {
+    bool matched = false;
+    bool single = false;
+};
+
+inline constexpr std::uint32_t float_to_int_native_self_call_offset = 0x12u;
+
+// Closed 11-primitive integer whitelist for Double/Single::ConvertToIntegerNative<T>:
+// char (0x03), sbyte..ulong (0x04..0x0b), nint (0x18), nuint (0x19).
+// Non-integer primitives (bool 0x02, float 0x0c, double 0x0d) are excluded.
+constexpr bool is_float_to_int_native_primitive(std::uint8_t element) noexcept {
+    return (element >= 0x03u && element <= 0x0bu) || element == 0x18u || element == 0x19u;
+}
 
 namespace math_detail {
 
@@ -106,6 +121,35 @@ inline bool truncate_modf_wrapper(const metadata::CliImage& image,
     return modf.owner == method.owner && modf.name == "ModF" &&
            modf.flags == 0x91 && modf.impl_flags == 0x1000 && modf.rva == 0 &&
            matches_hex(modf.signature, single ? "00020c0c0f0c" : "00020d0d0f0d");
+}
+
+inline bool sincos_wrapper(const metadata::CliImage& image,
+                           const metadata::MethodInfo& method, bool single) {
+    if (!method.rva || method.parameter_count != 1) {
+        return false;
+    }
+    const auto body = image.body(method.token);
+    if (body.has_eh || !body.local_signature || body.il.size != 46) {
+        return false;
+    }
+    const std::string_view expected_il = single
+        ? "02288901002b2c120228ad0600060228a4060006735c01000a2a021200e01201e028b40600060607735c01000a2a"
+        : "02287401002b2c1202282806000602281f060006735201000a2a021200e01201e0282f0600060607735201000a2a";
+    if (!matches_hex(body.il, expected_il)) {
+        return false;
+    }
+    const auto* il = body.il.data;
+    const std::uint32_t callee =
+        std::uint32_t{il[34]} | (std::uint32_t{il[35]} << 8) |
+        (std::uint32_t{il[36]} << 16) | (std::uint32_t{il[37]} << 24);
+    const auto rid = callee & 0x00ffffffu;
+    if ((callee >> 24) != 6u || !rid || rid > image.tables().rows(6)) {
+        return false;
+    }
+    const auto priv = image.method(callee);
+    return priv.owner == method.owner && priv.name == "SinCos" &&
+           priv.flags == 0x91 && priv.impl_flags == 0x1000 && priv.rva == 0 &&
+           matches_hex(priv.signature, single ? "0003010c0f0c0f0c" : "0003010d0f0d0f0d");
 }
 
 }  // namespace math_detail
@@ -199,6 +243,83 @@ inline MathDescriptor classify_math_intrinsic(const types::BindingScope& scope,
         }
     }
     return {};
+}
+
+// Authenticate pinned .NET 10.0.14 public System.Math::SinCos(double) and
+// System.MathF::SinCos(float) managed wrappers returning ValueTuple<T, T>.
+// The private raw-pointer InternalCalls (0x0600062F / 0x060006B4) never match.
+inline MathDescriptor classify_math_sincos(const types::BindingScope& scope,
+                                           types::Definition method) {
+    if (scope.core_library() != method.image || !scope.is_framework(method.image) ||
+        (method.token >> 24) != 6u) {
+        return {};
+    }
+    const auto& image = scope.image(method.image);
+    const auto& tables = image.tables();
+    const auto rid = method.token & 0x00ffffffu;
+    if (!rid || rid > tables.rows(6) ||
+        !math_detail::matches_hex(tables.guid(tables.column(1, 2)),
+                                  "1676f84744ccdb4091dba39140060003")) {
+        return {};
+    }
+    const auto info = image.method(method.token);
+    if (info.flags != 0x96u || info.impl_flags != 0x100u || info.rva == 0 ||
+        info.name != "SinCos" || tables.string(tables.column(info.owner, 2)) != "System") {
+        return {};
+    }
+    const auto type_name = tables.string(tables.column(info.owner, 1));
+    if (type_name != "Math" && type_name != "MathF") {
+        return {};
+    }
+    const bool single = type_name == "MathF";
+    const auto expected_sig = single ? "000115118850020c0c0c" : "000115118850020d0d0d";
+    if (!math_detail::matches_hex(info.signature, expected_sig) ||
+        !math_detail::sincos_wrapper(image, info, single)) {
+        return {};
+    }
+    return {MathOp::SinCos, single, 1};
+}
+
+// Authenticate pinned .NET 10.0.14 System.Double::ConvertToIntegerNative<T>(double)
+// and System.Single::ConvertToIntegerNative<T>(float) wrappers whose primitive
+// branch self-calls at IL_0012 while non-primitive T flows to CreateSaturating.
+inline FloatToIntNativeDescriptor classify_float_to_int_native(const types::BindingScope& scope,
+                                                               types::Definition method) {
+    if (scope.core_library() != method.image || !scope.is_framework(method.image) ||
+        (method.token >> 24) != 6u) {
+        return {};
+    }
+    const auto& image = scope.image(method.image);
+    const auto& tables = image.tables();
+    const auto rid = method.token & 0x00ffffffu;
+    if (!rid || rid > tables.rows(6) ||
+        !math_detail::matches_hex(tables.guid(tables.column(1, 2)),
+                                  "1676f84744ccdb4091dba39140060003")) {
+        return {};
+    }
+    const auto info = image.method(method.token);
+    if (info.flags != 0x96u || info.impl_flags != 0u || info.rva == 0 ||
+        info.parameter_count != 1u || info.name != "ConvertToIntegerNative" ||
+        tables.string(tables.column(info.owner, 2)) != "System") {
+        return {};
+    }
+    const auto type_name = tables.string(tables.column(info.owner, 1));
+    if (type_name != "Double" && type_name != "Single") {
+        return {};
+    }
+    const bool single = type_name == "Single";
+    const auto expected_sig = single ? "1001011e000c" : "1001011e000d";
+    const auto expected_il = single
+        ? "d02b00001b28810a000628ca0a00062c070228ca04002b2a02fe162b00001b28c904002b2a"
+        : "d02b00001b28810a000628ca0a00062c0702287302002b2a02fe162b00001b287202002b2a";
+    if (!math_detail::matches_hex(info.signature, expected_sig)) {
+        return {};
+    }
+    const auto body = image.body(method.token);
+    if (body.has_eh || body.local_signature != 0 || !math_detail::matches_hex(body.il, expected_il)) {
+        return {};
+    }
+    return {true, single};
 }
 
 }  // namespace novaclr::bcl::net10

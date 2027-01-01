@@ -87,6 +87,9 @@ public:
     FieldId bind_field(MethodId caller, std::uint32_t token);
     TypeId bind_type(MethodId caller, std::uint32_t token);
     TypeId bind_type_token(MethodId caller, std::uint32_t token);
+    // Intern a closed nominal TypeDef (arity 0) or open generic definition (arity > 0)
+    // directly from an authenticated Definition, matching bind_type_token identity.
+    TypeId bind_type_definition(Definition definition);
     // Reuse a nominal definition with one closed argument. As with bind_type,
     // the consumer must validate constraints before using this identity.
     TypeId construct_unary(TypeId prototype, TypeId argument);

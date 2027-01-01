@@ -2,6 +2,7 @@
 
 #include "managed_ir.h"
 #include "bcl/net10/readonly_bytes.h"
+#include "bcl/net10/service_catalog.h"
 #include "loader/framework_input.h"
 #include "prepare/call_plan.h"
 #include "types/assignability.h"
@@ -185,6 +186,9 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
             }
         }
         const auto& body = row.checked;
+        if (managed_scope) {
+            bcl::net10::validate_restricted_method(types, row.id, row.definition, body);
+        }
         legacy_method_fnptr = false;
         for (const auto& site : body.sites) {
             if ((site.op == ir::ManagedOp::LoadFunction && site.binding.value.kind != ir::Kind::Function &&
@@ -215,6 +219,9 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
                 throw Failure{Error::Unsupported, "Lifetime plans require ordinary seal",
                               unknown_offset, site.il_offset, row.definition.token, 0,
                               row.definition.image};
+            }
+            if (managed_scope && site.binding.service) {
+                bcl::net10::validate_restricted_site(types, row.id, site, &body);
             }
             {
                 using M = ir::ManagedOp;
@@ -465,7 +472,8 @@ MixedProof describe_mixed(const prepare::CallPlan& plan, const types::Instantiat
                     (binding.value.kind == ir::Kind::ByRef ||
                      (binding.value.kind == ir::Kind::Value && !binding.value.readonly_byref));
                 if (site_it == caller_it->second.end() ||
-                    site_it->second->op != ir::ManagedOp::Call ||
+                    site_it->second->op !=
+                        (binding.constructor ? ir::ManagedOp::NewObject : ir::ManagedOp::Call) ||
                     site_it->second->binding.service ||
                     !(site_it->second->binding == binding) ||
                     !(site_it->second->result == binding.value) ||

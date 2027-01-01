@@ -10,6 +10,7 @@
 #include "bcl/net10/atomic_view.h"
 #include "bcl/net10/assembly_query.h"
 #include "bcl/net10/bit_cast.h"
+#include "bcl/net10/bitconverter_write.h"
 #include "bcl/net10/class_constructor.h"
 #include "bcl/net10/field_span.h"
 #include "bcl/net10/clone_view.h"
@@ -25,6 +26,7 @@
 #include "bcl/net10/pinned_move.h"
 #include "bcl/net10/service_catalog.h"
 #include "bcl/net10/simd_views.h"
+#include "bcl/net10/span_address_ops.h"
 #include "bcl/net10/span_return.h"
 #include "bcl/net10/stack_span.h"
 #include "bcl/net10/resource_reader.h"
@@ -163,11 +165,12 @@ bool allows_lifetime_hierarchy(const types::BindingScope& scope, types::Instanti
 }
 
 void validate_site_allow_lifetime(const types::InstantiationTable& table, types::MethodId caller,
-                                  const ir::ManagedSite& site) {
+                                  const ir::ManagedSite& site,
+                                  const ir::CheckedMethod* checked = nullptr) {
     if ((site.binding.service & bcl::net10::lifetime_service_flag) != 0) {
         return;  // Checked with exact LifetimeSiteOptions / TracingService rules below.
     }
-    bcl::net10::validate_restricted_site(table, caller, site);
+    bcl::net10::validate_restricted_site(table, caller, site, checked);
 }
 
 class ManagedPlanner : public PlanGraph {
@@ -284,6 +287,48 @@ private:
             plan_.methods[positions_.at(caller)].borrowed_calls = static_cast<Index>(calls.size());
         }
         virtuals_.finish(plan_.dispatch);
+        for (const auto& [caller, entries] : virtual_borrow_returns_) {
+            const auto pos = positions_.find(caller);
+            if (pos == positions_.end()) continue;
+            const auto& code = plan_.methods[pos->second].checked.instructions;
+            for (const auto& site : entries) {
+                charge_review(remaining_work_);
+                if (!(table_.method(site.declaration).flags & 0x0040u)) {
+                    const auto def = table_.method(caller).definition;
+                    throw Failure{Error::Unsupported, "Incompatible virtual borrow declaration",
+                                  unknown_offset, site.offset, def.token, 0, def.image};
+                }
+                const auto inst = std::lower_bound(code.begin(), code.end(), site.offset,
+                    [](const ir::Instruction& ins, Index target) { return ins.il_offset < target; });
+                if (inst == code.end() || inst->il_offset != site.offset) continue;
+                const bool ro_result = is_readonly_byref_like(site.result);
+                for (const auto& [key, target] : plan_.dispatch.targets()) {
+                    charge_review(remaining_work_);
+                    const auto& [k_caller, k_offset, k_decl, k_receiver] = key;
+                    (void)k_receiver;
+                    if (k_caller != caller || k_offset != site.offset ||
+                        k_decl != site.declaration) {
+                        continue;
+                    }
+                    const auto found = returns_.find(target.method);
+                    if (found == returns_.end()) {
+                        const auto def = table_.method(caller).definition;
+                        throw Failure{Error::Unsupported, "Unproven virtual borrow return target",
+                                      unknown_offset, site.offset, def.token, 0, def.image};
+                    }
+                    const auto& p = found->second;
+                    const bool valid = !p.arguments && !p.values && !p.embedded && !p.indirect &&
+                        !p.null_location && !p.null_aliases && !p.empty_value &&
+                        (p.objects || p.heap_object) &&
+                        (!p.readonly || (ro_result && p.readonly_owner == site.result));
+                    if (!valid) {
+                        const auto def = table_.method(caller).definition;
+                        throw Failure{Error::Unsupported, "Virtual borrow return violates lifetime bounds",
+                                      unknown_offset, site.offset, def.token, 0, def.image};
+                    }
+                }
+            }
+        }
         virtual_writers_.finish(plan_, table_, layouts_, writes_, remaining_work_);
         constrained_readonly_.finish(plan_, table_, layouts_, writes_, remaining_work_);
         if (!enumeration_.validate(plan_)) return false;
@@ -355,8 +400,16 @@ private:
     std::map<MethodId, Index> optional_floor_;
     TypeId exception_type_ = 0;
     DispatchClosure virtuals_;
+    struct VirtualBorrowReturn {
+        Index offset = 0;
+        MethodId declaration = 0;
+        TypeId result = 0;
+    };
     VirtualWriters virtual_writers_;
     ConstrainedReadonly constrained_readonly_;
+    std::map<MethodId, std::vector<VirtualBorrowReturn>> virtual_borrow_returns_;
+    std::map<TypeId, il::ReturnOrigins> virtual_borrow_summaries_;
+    std::map<Index, Index> borrow_call_tokens_;
     // Key the factory by the actual newobj declaration. Different string
     // constructors may appear together in the same verified caller.
     std::map<MethodId, MethodId> string_factories_;
@@ -439,22 +492,92 @@ private:
         }
     }
 
+    bool is_readonly_byref_like(TypeId id, unsigned depth = 8u) {
+        if (!id || !depth) return false;
+        if (bcl::net10::read_only_span(table_, id)) return true;
+        if (!table_.is_value_type(id) || !types::is_byref_like(table_, id)) return false;
+        const auto& stack = layouts_.stack(id);
+        if (stack.borrow_offsets.empty()) return false;
+        bool saw_borrow = false;
+        for (const auto fid : table_.instance_fields(id)) {
+            const auto ftype = table_.field(fid).value;
+            const auto& info = table_.type(ftype);
+            if (info.element == 0x10u) return false;
+            if (!info.element && table_.is_value_type(ftype) && types::is_byref_like(table_, ftype) &&
+                !layouts_.stack(ftype).borrow_offsets.empty()) {
+                if (!is_readonly_byref_like(ftype, depth - 1u)) return false;
+                saw_borrow = true;
+            }
+        }
+        return saw_borrow;
+    }
+
+    bool is_byref_like_ctor(MethodId id) {
+        if (!id) return false;
+        const auto& target = table_.method(id);
+        if ((target.flags & 0x10u) || (target.flags & 0x1800u) != 0x1800u || target.vararg ||
+            table_.type(target.result).element != 0x01u || !table_.is_value_type(target.owner) ||
+            !types::is_byref_like(table_, target.owner)) {
+            return false;
+        }
+        const auto info = scope_.image(target.definition.image).method(target.definition.token);
+        if (!info.rva || info.name != ".ctor") return false;
+        const bool frame = target.owner == argument_handle_ || target.owner == argument_iterator_;
+        return frame || !layouts_.stack(target.owner).borrow_offsets.empty();
+    }
+
     static const il::ReturnOrigins* lookup_return(void* context, const ManagedBinding& call,
                                                  const il::Decoded& ins, Index source) {
         auto& self = *static_cast<ManagedPlanner*>(context);
         const auto& target = self.table_.method(call.symbol);
         const bool is_static = (target.flags & 0x10u) != 0;
-        const bool static_call = is_static && call.owner.kind == Kind::Void && !call.readonly_receiver;
-        const bool ref_instance = !is_static && !(target.flags & 0x2410u) &&
+        if (ins.code == il::Code::Callvirt) {
+            const bool virtual_ref = !call.constructor && !is_static &&
+                (target.flags & 0x0040u) != 0 && !(target.flags & 0x2010u) &&
+                call.owner.kind == Kind::Ref && call.owner.type != 0 &&
+                !call.owner.readonly_byref && !call.readonly_receiver &&
+                !self.table_.is_value_type(target.owner) &&
+                types::can_cast(self.table_, call.owner.type, target.owner) &&
+                !target.vararg && target.parameters.size() == call.parameters.size() &&
+                call.value.kind == Kind::Value && call.value.type == target.result &&
+                types::is_byref_like(self.table_, target.result) &&
+                !self.layouts_.stack(target.result).borrow_offsets.empty() &&
+                std::all_of(call.parameters.begin(), call.parameters.end(), [](ValueType p) {
+                    return p.kind == Kind::I32 || p.kind == Kind::I64 ||
+                           p.kind == Kind::NativeInt || p.kind == Kind::F32 ||
+                           p.kind == Kind::F64 || p.kind == Kind::Ref;
+                });
+            if (!virtual_ref) {
+                reject(Error::Unsupported, "Incompatible virtual borrow declaration");
+            }
+            self.virtual_borrow_returns_[self.current_].push_back(
+                {ins.il_offset, call.symbol, target.result});
+            const bool ro = self.is_readonly_byref_like(target.result);
+            auto& summary = self.virtual_borrow_summaries_[target.result];
+            summary = {};
+            summary.heap_object = true;
+            summary.readonly = ro;
+            summary.readonly_owner = ro ? target.result : 0;
+            return &summary;
+        }
+        const bool static_call = !call.constructor && is_static && call.owner.kind == Kind::Void &&
+            !call.readonly_receiver;
+        const bool ref_instance = !call.constructor && !is_static && !(target.flags & 0x2410u) &&
             call.owner.kind == Kind::Ref && call.owner.type != 0 &&
             !call.owner.readonly_byref && !call.readonly_receiver &&
             !self.table_.is_value_type(target.owner) &&
             types::can_cast(self.table_, call.owner.type, target.owner);
-        const bool value_instance = !is_static && !(target.flags & 0x2450u) &&
+        const bool value_instance = !call.constructor && !is_static && !(target.flags & 0x2450u) &&
             call.owner.kind == Kind::Value && call.owner.type != 0 &&
             !call.owner.readonly_byref && call.owner.type == target.owner &&
-            self.table_.is_value_type(target.owner) && call.value.kind == Kind::Value;
-        if (!(static_call || ref_instance || value_instance) || target.vararg ||
+            self.table_.is_value_type(target.owner) &&
+            (call.value.kind == Kind::Value || call.value.kind == Kind::ByRef);
+        const bool value_ctor = call.constructor && !is_static && !(target.flags & 0x2450u) &&
+            call.owner.kind == Kind::Value && call.owner.type != 0 &&
+            !call.owner.readonly_byref && call.owner.type == target.owner &&
+            call.value == call.owner && self.table_.is_value_type(target.owner) &&
+            self.table_.type(target.result).element == 0x01u;
+        if (!(static_call || ref_instance || value_instance || value_ctor) || target.vararg ||
             target.parameters.size() != call.parameters.size()) {
             reject(Error::Unsupported, "Incompatible direct borrow declaration");
         }
@@ -463,10 +586,11 @@ private:
                 reject(Error::Unsupported, "Incompatible direct borrow declaration");
             }
         } else if (call.value.kind == Kind::Value) {
-            const bool frame = target.result == self.argument_handle_ ||
-                               target.result == self.argument_iterator_;
-            if (!types::is_byref_like(self.table_, target.result) ||
-                (!frame && self.layouts_.stack(target.result).borrow_offsets.empty())) {
+            const auto value_type = value_ctor ? target.owner : target.result;
+            const bool frame = value_type == self.argument_handle_ ||
+                               value_type == self.argument_iterator_;
+            if (!types::is_byref_like(self.table_, value_type) ||
+                (!frame && self.layouts_.stack(value_type).borrow_offsets.empty())) {
                 reject(Error::Unsupported, "Incompatible direct borrow declaration");
             }
         } else {
@@ -476,6 +600,7 @@ private:
         if (found == self.returns_.end()) return nullptr;
         auto& calls = self.plan_.borrow_calls[self.current_];
         calls.try_emplace(ins.il_offset, self.table_, self.current_, ins.operand, ins.il_offset, source, call);
+        self.borrow_call_tokens_[ins.il_offset] = ins.operand;
         return &found->second;
     }
 
@@ -489,11 +614,17 @@ private:
             if (returns_.count(current_)) reject(Error::Unsupported, "Lost direct borrow proof");
             waiting_returns_.emplace(current_, std::make_pair(review.missing, review.offset));
             return_readers_[review.missing].insert(current_);
-            if (review.missing != current_ && !positions_.count(review.missing) &&
-                !pending_.count(review.missing)) {
+            const bool need_ctor_reverify = positions_.count(review.missing) &&
+                !returns_.count(review.missing) && is_byref_like_ctor(review.missing);
+            if (review.missing != current_ && !pending_.count(review.missing) &&
+                (!positions_.count(review.missing) || need_ctor_reverify)) {
                 try {
-                    if (review.token) {
+                    if (review.token && !positions_.count(review.missing)) {
                         add_call(review.missing, review.token);
+                    } else if (need_ctor_reverify) {
+                        if (pending_.insert(review.missing).second) {
+                            queue_.push_back(review.missing);
+                        }
                     } else {
                         enqueue(review.missing);
                     }
@@ -612,6 +743,7 @@ private:
     ir::CheckedMethod verify(const types::MethodInstance& method) {
         virtual_writers_.restart(current_);
         constrained_readonly_.restart(current_);
+        virtual_borrow_returns_.erase(current_);
         rva_spans_ = {};
         pinned_string_ = {};
         stack_struct_view_ = {};
@@ -740,7 +872,10 @@ private:
         il::BorrowReview review{lookup_return, remaining_work_};
         const bool borrow = input.verify_borrow_return;
         const auto verify_body = [&]() {
-            if (borrow) plan_.borrow_calls.erase(current_);
+            if (borrow) {
+                plan_.borrow_calls.erase(current_);
+                borrow_call_tokens_.clear();
+            }
             return il::verify({il_body, static_cast<Index>(input.arguments.size()),
                                static_cast<Index>(input.locals.size()), max_stack,
                                body.init_locals, input.result.kind != Kind::Void, this, nullptr, &input},
@@ -764,6 +899,7 @@ private:
             forbid_candidates_.clear();
             virtual_writers_.restart(current_);
             constrained_readonly_.restart(current_);
+            virtual_borrow_returns_.erase(current_);
             calls_.clear();
             checked = verify_body();
             project(checked);
@@ -780,6 +916,25 @@ private:
                 if (found == code.end() || found->il_offset != offset) {
                     it = calls->second.erase(it);
                 } else {
+                    if (found->op == ir::Op::Managed && found->y < checked.sites.size()) {
+                        const auto& site = checked.sites[found->y];
+                        auto updated = it->second.binding();
+                        if (site.binding.readonly_receiver && !updated.readonly_receiver &&
+                            !updated.constructor && !updated.service &&
+                            updated.owner.kind == Kind::Value && updated.symbol) {
+                            const auto* summary = writes_.query(
+                                table_, layouts_, current_, updated.symbol, offset,
+                                remaining_work_, detail::WriteTarget::Fixed, allow_lifetime_);
+                            const auto tok = borrow_call_tokens_.find(offset);
+                            if (summary && summary->is_readonly(0) && tok != borrow_call_tokens_.end()) {
+                                updated.readonly_receiver = true;
+                                if (updated == site.binding) {
+                                    it->second = BorrowCall(table_, current_, tok->second, offset,
+                                                            site.source, updated);
+                                }
+                            }
+                        }
+                    }
                     ++it;
                 }
             }
@@ -832,6 +987,11 @@ private:
         } else if (input.returns_borrowed_field) {
             il::BorrowReview known{nullptr, remaining_work_};
             known.origins.embedded = 1;
+            finish_return(known);
+        } else if (input.returns_indexed_borrow) {
+            il::BorrowReview known{nullptr, remaining_work_};
+            known.origins.indirect = 1;
+            known.origins.readonly = method.read_only_index;
             finish_return(known);
         } else if (const auto span = span_return_origins(
                        table_, current_, bcl::net10::borrowed_span_return_kind(table_, current_))) {
@@ -907,6 +1067,15 @@ private:
             input.arguments.push_back(!i && stack_span != stack_span_elements_.end()
                 ? ValueType{Kind::ByRef, stack_span->second} : describe(method.parameters[i]));
         }
+        if (bcl::net10::is_guid_equals_core(table_, current_) && input.arguments.size() == 2u) {
+            input.arguments[0].readonly_byref = true;
+            input.arguments[1].readonly_byref = true;
+        }
+        if ((bcl::net10::volatile_readonly_receiver(scope_, method.definition) ||
+             bcl::net10::atomic_read_caller(scope_, method.definition)) &&
+            input.arguments.size() == 1u && input.arguments[0].kind == Kind::ByRef) {
+            input.arguments[0].readonly_byref = true;
+        }
         if (const auto ps_res = pinned_string_.result()) {
             input.result = *ps_res;
         } else if (current_ != plan_.entry && function_producers_.count(current_)) {
@@ -916,7 +1085,7 @@ private:
             input.result.readonly_byref = method.read_only_index;
         }
         input.returns_readonly_aggregate = input.result.kind == Kind::Value &&
-            bcl::net10::read_only_span(table_, method.result);
+            is_readonly_byref_like(method.result);
         input.returns_readonly_span_reference = current_ != plan_.entry &&
             input.result.kind == Kind::ByRef &&
             bcl::net10::readonly_bytes::readonly_ref_getter(table_, current_);
@@ -943,6 +1112,11 @@ private:
                                          !bcl::net10::is_field_span(table_, current_) &&
                                          !(bit_cast_ && bcl::net10::bit_cast_identity(table_, current_)) &&
                                          (frame || !layouts_.stack(method.result).borrow_offsets.empty());
+        } else if (input.result.kind == Kind::Void && current_ != plan_.entry &&
+                   is_byref_like_ctor(current_) &&
+                   return_readers_.count(current_) && !return_readers_.at(current_).empty()) {
+            input.verify_borrow_return = true;
+            input.returns_readonly_aggregate = is_readonly_byref_like(method.owner);
         }
         iterator_ = bcl::net10::prove_arg_iterator(table_, current_);
         if (size_query) {
@@ -1007,6 +1181,10 @@ private:
             types::validate_constraints(table_, id);
             input.locals.push_back(describe(id));
         }
+        if (bcl::net10::is_guid_equals_core(table_, current_) && input.locals.size() == 2u) {
+            input.locals[0].readonly_byref = true;
+            input.locals[1].readonly_byref = true;
+        }
         if (!(resource_wrapper_ && resource_wrapper_->strip_regions)) {
             regions(input, body);
         }
@@ -1018,8 +1196,9 @@ private:
         input.require_virtual_writes = [](void* context, const ManagedBinding& binding,
                                             Index offset, bool signatures) {
             auto& self = *static_cast<ManagedPlanner*>(context);
-            return self.virtual_writers_.require(self.table_, self.current_, binding,
-                                                    offset, signatures, self.remaining_work_);
+            return self.virtual_writers_.require(self.table_, self.layouts_, self.writes_,
+                                                 self.current_, binding, offset, signatures,
+                                                 self.allow_lifetime_, self.remaining_work_);
         };
         input.readonly_constrained = [](void* context, const ManagedBinding& binding,
                                         Index offset, bool signatures) {
@@ -1054,6 +1233,29 @@ private:
         };
         input.returns_borrowed_view = [](void* context, const ManagedBinding& binding, Index offset) {
             auto& self = *static_cast<ManagedPlanner*>(context);
+            if (bcl::net10::intrinsic_call::static_call(binding) && binding.parameters.size() == 1 &&
+                binding.parameters[0].kind == Kind::Ref && binding.parameters[0].type &&
+                binding.value.kind == Kind::ByRef && binding.value.type &&
+                !binding.value.readonly_byref && binding.symbol) {
+                const auto& target = self.table_.method(binding.symbol);
+                const auto& scope = self.scope_;
+                if (target.definition.image == scope.core_library() &&
+                    scope.is_framework(target.definition.image) &&
+                    (target.flags & 0x10u) && !target.vararg &&
+                    target.arguments.size() == 1 && target.parameters.size() == 1 &&
+                    target.arguments[0] == binding.value.type &&
+                    bcl::net10::classify_service(scope, target.definition) ==
+                        bcl::net10::Service::ArrayData &&
+                    (!binding.service ||
+                     binding.service == static_cast<Index>(bcl::net10::Service::ArrayData))) {
+                    const auto& p0 = self.table_.type(target.parameters[0]);
+                    if (p0.element == 0x1du && p0.arguments.size() == 1 &&
+                        p0.arguments[0] == binding.value.type &&
+                        target.parameters[0] == binding.parameters[0].type) {
+                        return true;
+                    }
+                }
+            }
             return self.views_.preserves_root(binding, offset) ||
                    bcl::net10::is_string_byte_view(self.table_, self.current_, binding, offset) ||
                    bcl::net10::is_matrix_view_call(self.table_, self.layouts_, self.current_,
@@ -1082,7 +1284,10 @@ private:
                 return il::BorrowOperation::NullLocation;
             }
             if (binding.constructor && !binding.service && binding.symbol &&
-                self.rva_spans_.matches_constructor(binding.symbol, offset)) {
+                (self.rva_spans_.matches_constructor(binding.symbol, offset) ||
+                 (binding.owner.kind == Kind::Value && binding.owner.type &&
+                  binding.value == binding.owner &&
+                  self.is_readonly_byref_like(binding.owner.type)))) {
                 return il::BorrowOperation::ReadonlyAggregate;
             }
             if (!binding.constructor && !binding.service && binding.owner.kind == Kind::Void &&
@@ -1560,6 +1765,17 @@ private:
                 bcl::net10::reserve_restricted_site(table_, current_, site, remaining_work_);
                 continue;
             }
+            if (site.op == ManagedOp::FieldAddress &&
+                site.binding.service == static_cast<Index>(bcl::net10::Service::GuidReadonlyView)) {
+                bcl::net10::reserve_restricted_site(table_, current_, site, remaining_work_);
+                if (!bcl::net10::valid_guid_equals_site(
+                        table_, current_, method.definition, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven Guid readonly field view",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                continue;
+            }
             if (site.op == ManagedOp::CallIndirect) {
                 if (site.binding.owner.kind == Kind::Function && site.binding.owner.type != 0) {
                     const auto sig = site.binding.owner.type;
@@ -1624,6 +1840,34 @@ private:
                      binding.service == static_cast<Index>(bcl::net10::Service::BoxArrayElement)) &&
                     !bcl::net10::valid_array_get_value_site(table_, current_, site, &checked)) {
                     throw Failure{Error::Unsupported, "Unproven array get-value service consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                if (bcl::net10::is_guid_view_service(
+                        static_cast<bcl::net10::Service>(binding.service)) &&
+                    !bcl::net10::valid_guid_equals_site(
+                        table_, current_, method.definition, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven Guid readonly view consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                if (binding.service == static_cast<Index>(bcl::net10::Service::ReadonlySpanGetReference) &&
+                    !bcl::net10::valid_readonly_span_ref_site(table_, current_, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven ReadOnlySpan reference consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                if (binding.service == static_cast<Index>(bcl::net10::Service::ArrayRawDataReference) &&
+                    !bcl::net10::valid_array_raw_data_ref_site(table_, current_, site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven array raw data reference consumer",
+                                  unknown_offset, site.il_offset, method.definition.token, 0,
+                                  method.definition.image};
+                }
+                if (binding.service == static_cast<Index>(bcl::net10::Service::WriteUnaligned) &&
+                    bcl::net10::is_bitconverter_write_caller(scope_, method.definition) &&
+                    !bcl::net10::valid_bitconverter_write_site(table_, current_, method.definition,
+                                                               site, &checked)) {
+                    throw Failure{Error::Unsupported, "Unproven BitConverter write service consumer",
                                   unknown_offset, site.il_offset, method.definition.token, 0,
                                   method.definition.image};
                 }
@@ -2299,10 +2543,7 @@ private:
         if (function_producers_.count(binding.symbol) && binding.value.kind != Kind::Function) {
             reject(Error::BadImage, "Promoted function producer cannot be called as native int");
         }
-        // An indexed borrow already requires an immediate single-block
-        // load. Preserve that stronger consumer check and its diagnostic.
-        binding.value.readonly_byref = target.read_only_index &&
-            !(op == ManagedOp::Call && bcl::net10::indexed_span_return(table_, binding.symbol));
+        binding.value.readonly_byref = target.read_only_index;
         if (op == ManagedOp::Call) {
             if (const auto matrix_svc = bcl::net10::bind_matrix_view(
                     table_, layouts_, current_, binding, offset, &remaining_work_);
@@ -2310,6 +2551,25 @@ private:
                 if (executable) {
                     include_type(target.owner);
                     binding.service = static_cast<Index>(matrix_svc);
+                }
+                return binding;
+            }
+            if (const auto guid_svc = bcl::net10::bind_guid_view_call(
+                    table_, layouts_, current_, binding, offset, &remaining_work_);
+                guid_svc != bcl::net10::Service::Managed) {
+                if (executable) {
+                    include_type(target.owner);
+                } else {
+                    binding.service = 0;
+                }
+                return binding;
+            }
+            if (bcl::net10::bind_same_root_byte_offset(
+                    table_, current_, binding, offset, &remaining_work_)) {
+                if (executable) {
+                    include_type(target.owner);
+                } else {
+                    binding.service = 0;
                 }
                 return binding;
             }
@@ -2328,6 +2588,25 @@ private:
         if (op == ManagedOp::Call && !instance && binding.parameters.size() == 2 &&
             binding.parameters[0].kind == Kind::ByRef &&
             bcl::net10::simd_readonly_receiver(scope_, target.definition)) {
+            binding.parameters[0].readonly_byref = true;
+        }
+        if (op == ManagedOp::Call && !instance && binding.parameters.size() == 2 &&
+            binding.parameters[0].kind == Kind::ByRef && binding.parameters[1].kind == Kind::ByRef &&
+            bcl::net10::is_guid_equals_core(scope_, target.definition)) {
+            binding.parameters[0].readonly_byref = true;
+            binding.parameters[1].readonly_byref = true;
+        }
+        if (op == ManagedOp::Call && !instance && binding.parameters.size() == 1 &&
+            binding.parameters[0].kind == Kind::ByRef &&
+            (bcl::net10::volatile_readonly_receiver(scope_, target.definition) ||
+             (bcl::net10::volatile_readonly_receiver(scope_, table_.method(current_).definition) &&
+              bcl::net10::classify_service_at(scope_, table_.method(current_).definition,
+                                              target.definition) ==
+                  bcl::net10::Service::VolatileBorrow) ||
+             bcl::net10::atomic_read_caller(scope_, target.definition) ||
+             (bcl::net10::atomic_read_caller(scope_, table_.method(current_).definition) &&
+              bcl::net10::matches_inline_projection(scope_, target.definition,
+                                                    bcl::net10::Service::InlineBorrow)))) {
             binding.parameters[0].readonly_byref = true;
         }
         binding.constructor = instance && info.name == ".ctor" &&
@@ -2470,7 +2749,19 @@ private:
             !(op == ManagedOp::Call &&
               (bcl::net10::readonly_bytes::source(table_, current_, binding) ||
                bcl::net10::readonly_bytes::readonly_span_ref_call(table_, current_, binding)))) {
+            if (op == ManagedOp::Call &&
+                bcl::net10::bind_readonly_span_get_reference(
+                    table_, layouts_, current_, binding, offset, &remaining_work_)) {
+                include_type(target.owner);
+                return binding;
+            }
             reject(Error::Unsupported, "Unproven lifetime of returned span reference");
+        }
+        if (op == ManagedOp::Call &&
+            bcl::net10::bind_array_raw_data_reference(
+                table_, current_, binding, offset, &remaining_work_)) {
+            include_type(target.owner);
+            return binding;
         }
         if (op == ManagedOp::Call) {
             const auto service = bcl::net10::readonly_bytes::bind(table_, current_, binding, offset, remaining_work_);
@@ -2543,6 +2834,13 @@ private:
             binding.service = static_cast<Index>(bcl::net10::Service::AtomicIntegerView);
             return binding;
         }
+        if (op == ManagedOp::Call && offset == 0x0au &&
+            bcl::net10::atomic_read_cas_target(scope_, table_.method(current_).definition,
+                                               target.definition)) {
+            include_type(target.owner);
+            binding.service = static_cast<Index>(bcl::net10::Service::AtomicCompareExchange);
+            return binding;
+        }
         if (op == ManagedOp::Call && !bit_cast_ &&
             !bcl::net10::span_cast_caller(table_, current_, false) &&
             !bcl::net10::span_cast_caller(table_, current_, true) &&
@@ -2611,6 +2909,19 @@ private:
                 reject(Error::Unsupported, "Invalid SIMD service call");
             }
             bcl::net10::validate_simd_binding(table_, layouts_, binding, service);
+        }
+        if (service == bcl::net10::Service::MathSinCos) {
+            if (op != ManagedOp::Call || instance) {
+                reject(Error::Unsupported, "Invalid Math/MathF::SinCos service call");
+            }
+            bcl::net10::validate_math_sincos_binding(table_, layouts_, binding);
+            include_type(target.result);
+        }
+        if (service == bcl::net10::Service::FloatToIntegerNative) {
+            if (op != ManagedOp::Call || instance) {
+                reject(Error::Unsupported, "Invalid ConvertToIntegerNative service call");
+            }
+            bcl::net10::validate_float_to_int_native_binding(table_, layouts_, current_, binding);
         }
         if (service != bcl::net10::Service::Managed) {
             include_type(target.owner);
@@ -2748,9 +3059,15 @@ private:
             } else {
                 layouts_.field_offset(binding.symbol);
             }
-            if (binding.owner.kind == Kind::Value && (op == ManagedOp::LoadField || op == ManagedOp::StoreField ||
-                (op == ManagedOp::FieldAddress && !types::is_byref_like(table_, field.owner) &&
-                 (binding.value.kind != Kind::Value || !types::is_byref_like(table_, field.value))))) {
+            if (executable && op == ManagedOp::FieldAddress &&
+                bcl::net10::bind_guid_view_field(
+                    table_, layouts_, current_, binding, offset, &remaining_work_) !=
+                    bcl::net10::Service::Managed) {
+                return binding;
+            }
+            if (binding.owner.kind == Kind::Value &&
+                (op == ManagedOp::LoadField || op == ManagedOp::StoreField ||
+                 op == ManagedOp::FieldAddress)) {
                 auto recorded = reference;
                 if (!table_.type(field.value).element && table_.is_value_type(field.value) &&
                     table_.base_type(field.value) == table_.core_type("Enum")) {
@@ -2951,6 +3268,10 @@ private:
                 case bcl::net10::Service::MatrixImplView:
                 case bcl::net10::Service::MatrixReadonlyBorrow:
                 case bcl::net10::Service::MatrixReadonlyImplView:
+                case bcl::net10::Service::GuidReadonlyView:
+                case bcl::net10::Service::GuidReadonlyIntView:
+                case bcl::net10::Service::GuidReadonlyAddInt:
+                case bcl::net10::Service::ArrayRawDataReference:
                 case bcl::net10::Service::InlineElement:
                 case bcl::net10::Service::InlineBorrow:
                 case bcl::net10::Service::RawObjectData:
@@ -3056,6 +3377,10 @@ private:
                 case bcl::net10::Service::MatrixImplView:
                 case bcl::net10::Service::MatrixReadonlyBorrow:
                 case bcl::net10::Service::MatrixReadonlyImplView:
+                case bcl::net10::Service::GuidReadonlyView:
+                case bcl::net10::Service::GuidReadonlyIntView:
+                case bcl::net10::Service::GuidReadonlyAddInt:
+                case bcl::net10::Service::ArrayRawDataReference:
                 case bcl::net10::Service::InlineElement:
                 case bcl::net10::Service::InlineBorrow:
                 case bcl::net10::Service::RawObjectData:

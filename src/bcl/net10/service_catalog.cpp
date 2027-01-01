@@ -1,5 +1,6 @@
 #include "service_catalog.h"
 
+#include "bitconverter_write.h"
 #include "metadata/cli_image.h"
 #include "il/decode.h"
 #include "intrinsic_call.h"
@@ -146,6 +147,8 @@ constexpr Rule rules[] = {
     {"System.Threading", "Interlocked", "ExchangeAdd", "000208100808", 0x91, 0x100, Service::AtomicExchangeAdd},
     {"System.Threading", "Interlocked", "ExchangeAdd", "00020a100a0a", 0x91, 0x100, Service::AtomicExchangeAdd},
     {"System.Threading", "Interlocked", "MemoryBarrier", "000001", 0x96, 0, Service::AtomicBarrier},
+    {"System.Threading", "Volatile", "ReadBarrier", "000001", 0x96, 0, Service::AtomicBarrier},
+    {"System.Threading", "Volatile", "WriteBarrier", "000001", 0x96, 0, Service::AtomicBarrier},
     {"System.Threading", "Interlocked", "ExchangeObject", "00021c101c1c", 0x91, 0x1000, Service::ExchangeObject},
     {"System.Threading", "Interlocked", "CompareExchangeObject", "00031c101c1c1c", 0x91, 0x1000,
      Service::CompareExchangeObject},
@@ -505,6 +508,7 @@ bool ordinary_service(Service service) {
     case Service::MathTanh:
     case Service::MathSqrt:
     case Service::MathIntrinsic:
+    case Service::MathSinCos:
     case Service::AtomicExchange:
     case Service::AtomicCompareExchange:
     case Service::AtomicBarrier:
@@ -728,7 +732,10 @@ Service classify(const types::BindingScope& scope, types::Definition definition,
                     caller.image == definition.image &&
                     references_query(scope, caller, definition, offset, remaining)) ||
                    (caller.token && caller.image == definition.image &&
-                    permitted_caller(tables, image.method(caller.token), rule.operation)))
+                    (permitted_caller(tables, image.method(caller.token), rule.operation) ||
+                     (rule.operation == Service::WriteUnaligned &&
+                      is_bitconverter_write_caller(scope, caller) &&
+                      (offset == unknown_offset || offset == bitconverter_write_offset(scope, caller))))))
                 : (grant.operation == rule.operation && rule.operation != Service::MonitorEnter &&
                    rule.operation != Service::MonitorExit && rule.operation != Service::FastAllocateString &&
                    rule.operation != Service::AtomicExchangeAdd && rule.operation != Service::IsNullLocation &&
@@ -768,6 +775,13 @@ Service classify(const types::BindingScope& scope, types::Definition definition,
             }
             return Service::MathIntrinsic;
         }
+        if (const auto sc = classify_math_sincos(scope, definition); sc.op != MathOp::None) {
+            if (!use_profile && (grant.operation != Service::MathSinCos || grant.consumer)) {
+                throw Failure{Error::Unsupported, "Service use is not authorized",
+                              tables.file_offset(token), unknown_offset, token};
+            }
+            return Service::MathSinCos;
+        }
         if (const auto simd = classify_simd_op(scope, definition); simd != SimdOp::None) {
             const auto op = simd_service_for(simd);
             if (!use_profile && (grant.operation != op || grant.consumer)) {
@@ -775,6 +789,14 @@ Service classify(const types::BindingScope& scope, types::Definition definition,
                               tables.file_offset(token), unknown_offset, token};
             }
             return op;
+        }
+        if (caller == definition && offset == float_to_int_native_self_call_offset &&
+            classify_float_to_int_native(scope, definition).matched) {
+            if (!use_profile) {
+                throw Failure{Error::Unsupported, "Service use is not authorized",
+                              tables.file_offset(token), unknown_offset, token};
+            }
+            return Service::FloatToIntegerNative;
         }
         // Any unbound CoreLib static method whose body (or live self-call branch)
         // simply reloads its parameters and tail-calls itself is an unbound JIT
@@ -932,6 +954,12 @@ bool supports_service(Service operation) noexcept {
     case Service::MatrixImplView:
     case Service::MatrixReadonlyBorrow:
     case Service::MatrixReadonlyImplView:
+    case Service::FloatToIntegerNative:
+    case Service::GuidReadonlyIntView:
+    case Service::GuidReadonlyAddInt:
+    case Service::SameRootByteOffset:
+    case Service::ReadonlySpanGetReference:
+    case Service::ArrayRawDataReference:
         return true;
     default:
         return false;
@@ -1110,6 +1138,32 @@ bool has_writable_reinterpret_grant(const types::BindingScope& scope, types::Def
     return permitted_caller(tables, method, Service::ReinterpretByRef) ||
            permitted_caller(tables, method, Service::VolatileView) ||
            permitted_caller(tables, method, Service::InlineElement);
+}
+
+bool volatile_readonly_receiver(const types::BindingScope& scope, types::Definition method) {
+    if (!method.token || (method.token >> 24) != 6 ||
+        scope.core_library() != method.image || !scope.is_framework(method.image)) {
+        return false;
+    }
+    const auto& image = scope.image(method.image);
+    const auto& tables = image.tables();
+    if (!target_build(tables)) {
+        return false;
+    }
+    return permitted_caller(tables, image.method(method.token), Service::VolatileBorrow);
+}
+
+bool is_volatile_wrapper(const types::BindingScope& scope, types::Definition method) {
+    if (!method.token || (method.token >> 24) != 6 ||
+        scope.core_library() != method.image || !scope.is_framework(method.image)) {
+        return false;
+    }
+    const auto& image = scope.image(method.image);
+    const auto& tables = image.tables();
+    if (!target_build(tables)) {
+        return false;
+    }
+    return permitted_caller(tables, image.method(method.token), Service::VolatileView);
 }
 
 Service classify_service(const types::BindingScope& scope, types::Definition method) {

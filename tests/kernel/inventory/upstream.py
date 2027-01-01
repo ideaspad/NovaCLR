@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import collect  # noqa: E402
 from collect import HERE, digest, public, require, verify_runtime, write  # noqa: E402
 
 
@@ -122,7 +123,11 @@ def package_controls(work, extra):
     return observations
 
 
-def run(work, install, cache, framework, expanded, framework_package=False):
+def run(work, install, cache, framework, expanded, framework_package=False, root=None):
+    global public, verify_runtime
+    compat_root = Path(root).resolve() if root is not None else collect.ROOT
+    if public is None or verify_runtime is None or collect._compat_root != compat_root:
+        public, _, verify_runtime, _, _ = collect.load_compat(compat_root)
     work.mkdir()
     files, units, excluded = selection(expanded)
     inputs(work, cache, files)
@@ -210,9 +215,11 @@ def main():
     packages.add_argument("--framework-package", action="store_true",
                           help="explicitly send all 172 pinned managed runtime DLLs via load_framework")
     parser.add_argument("--expanded", action="store_true", help="independent assemblies from selection.csv")
+    parser.add_argument("--root", type=Path, default=collect.ROOT,
+                        help="source root containing tools/compat and tests/compat")
     args = parser.parse_args()
     return run(args.out.resolve(), args.install.resolve(), args.cache, args.framework,
-               args.expanded, args.framework_package)
+               args.expanded, args.framework_package, root=args.root.resolve())
 
 
 if __name__ == "__main__":

@@ -20,7 +20,22 @@ using ir::ManagedOp;
 using ir::Op;
 // Zero denotes no explicit null origin. Otherwise the slot may contain
 // a null address of this exact closed referent, even across a call.
-using State = std::vector<Id>;
+// Parallel tracks record constant-zero I32 slots and relational masks of
+// frame slots guaranteed zero on every path where a byref slot is null.
+struct State {
+    std::vector<Id> null_type;
+    std::vector<std::uint8_t> zero;
+    std::vector<std::uint64_t> null_zero;
+    std::vector<Id> from_slot;
+
+    bool empty() const { return null_type.empty(); }
+    void resize(Id count) {
+        null_type.assign(count, 0);
+        zero.assign(count, 0);
+        null_zero.assign(count, 0);
+        from_slot.assign(count, UINT32_MAX);
+    }
+};
 
 struct Context {
     const types::InstantiationTable& table;
@@ -31,7 +46,8 @@ struct Context {
     std::set<Id> reviewed;
     std::set<std::pair<Id, Id>> field_accesses;
     std::map<Id, Id> positions;
-    std::map<Id, State> arguments;
+    std::map<Id, std::vector<Id>> arguments;
+    std::map<Id, std::vector<std::uint8_t>> zero_args;
     std::deque<Id> work;
     std::vector<std::uint8_t> queued;
 
@@ -45,53 +61,84 @@ struct Context {
         }
     }
 
-    // A direct call can consume a nullable formal only if its own
-    // complete checked body is included in the same validation.
+    // A direct call or byref-like constructor can consume a nullable formal
+    // only if its own complete checked body is included in the same validation.
     void forward(Id method, const ir::ManagedSite& site, const State& state) {
         const auto& binding = site.binding;
         const auto found = positions.find(binding.symbol);
-        if (site.op != ManagedOp::Call || binding.service || binding.constrained_type ||
+        const bool is_ctor = site.op == ManagedOp::NewObject && binding.constructor;
+        if ((!is_ctor && (site.op != ManagedOp::Call || binding.constructor)) ||
+            binding.service || binding.constrained_type ||
             binding.transfer != ir::CallTransfer::Normal ||
-            binding.host_callback || binding.delegate || binding.constructor ||
+            binding.host_callback || binding.delegate ||
             binding.vararg_start != UINT32_MAX || found == positions.end()) {
             reject(method, site.il_offset);
         }
         const auto& target = table.method(binding.symbol);
         const bool is_static = (target.flags & 0x10u) != 0;
-        const bool static_call = is_static && binding.owner.kind == Kind::Void && !binding.readonly_receiver;
-        const bool ref_instance = !is_static && !(target.flags & 0x2410u) &&
+        const bool static_call = !is_ctor && is_static && binding.owner.kind == Kind::Void &&
+            !binding.readonly_receiver;
+        const bool ref_instance = !is_ctor && !is_static && !(target.flags & 0x2410u) &&
             binding.owner.kind == Kind::Ref && binding.owner.type != 0 &&
             !binding.owner.readonly_byref && !binding.readonly_receiver &&
             !table.type(binding.owner.type).open_definition &&
             !table.type(target.owner).open_definition &&
             !table.is_value_type(target.owner) && !table.is_value_type(binding.owner.type);
+        const bool value_ctor = is_ctor && !is_static && !(target.flags & 0x2450u) &&
+            binding.owner.kind == Kind::Value && binding.owner.type != 0 &&
+            !binding.owner.readonly_byref && binding.owner.type == target.owner &&
+            binding.value == binding.owner && table.is_value_type(target.owner) &&
+            types::is_byref_like(table, target.owner) &&
+            table.type(target.result).element == 0x01u;
         const Id receiver = ref_instance ? 1u : 0u;
-        if (!(static_call || ref_instance) || target.vararg ||
+        const Id callee_offset = (ref_instance || value_ctor) ? 1u : 0u;
+        if (!(static_call || ref_instance || value_ctor) || target.vararg ||
             target.parameters.size() != binding.parameters.size() ||
             site.count != binding.parameters.size() + receiver) {
             reject(method, site.il_offset);
         }
-        if (ref_instance && state[site.source]) {
+        if (ref_instance && state.null_type[site.source]) {
             reject(method, site.il_offset);
         }
         charge(site.count);
+        const Id callee_args = static_cast<Id>(binding.parameters.size()) + callee_offset;
         auto& input = arguments[binding.symbol];
-        if (input.empty()) input.resize(site.count);
-        if (input.size() != site.count) reject(method, site.il_offset);
+        if (input.empty()) input.resize(callee_args);
+        if (input.size() != callee_args) reject(method, site.il_offset);
+        bool changed = false;
+        std::uint64_t shared_null_zero = ~UINT64_C(0);
         for (Id i = 0; i < binding.parameters.size(); ++i) {
-            const Id arg_index = receiver + i;
-            if (!state[site.source + arg_index]) continue;
+            const Id arg_slot = site.source + receiver + i;
+            if (!state.null_type[arg_slot]) continue;
             const auto& type = table.type(target.parameters[i]);
             if (binding.parameters[i].kind != Kind::ByRef || type.element != 0x10 ||
                 type.arguments.size() != 1 || type.arguments.front() != binding.parameters[i].type ||
-                type.arguments.front() != state[site.source + arg_index]) {
+                type.arguments.front() != state.null_type[arg_slot]) {
                 reject(method, site.il_offset);
             }
-            if (!input[arg_index]) {
-                input[arg_index] = type.arguments.front();
-                enqueue(found->second);
+            shared_null_zero &= state.null_zero[arg_slot];
+            if (!input[callee_offset + i]) {
+                input[callee_offset + i] = type.arguments.front();
+                changed = true;
             }
         }
+        auto [z_it, z_first] = zero_args.emplace(binding.symbol, std::vector<std::uint8_t>(callee_args, 0));
+        if (z_it->second.size() != callee_args) reject(method, site.il_offset);
+        for (Id i = 0; i < binding.parameters.size(); ++i) {
+            if (binding.parameters[i].kind != Kind::I32) continue;
+            const Id arg_slot = site.source + receiver + i;
+            const Id from = state.from_slot[arg_slot];
+            const std::uint8_t is_zero = (state.zero[arg_slot] ||
+                (from < 64 && (shared_null_zero & (std::uint64_t{1} << from)) != 0)) ? 1 : 0;
+            if (z_first) {
+                z_it->second[callee_offset + i] = is_zero;
+                if (is_zero) changed = true;
+            } else if (z_it->second[callee_offset + i] && !is_zero) {
+                z_it->second[callee_offset + i] = 0;
+                changed = true;
+            }
+        }
+        if (changed) enqueue(found->second);
     }
 
     void charge(std::uint64_t amount) const {
@@ -188,7 +235,9 @@ bool valid_roots(const ir::ManagedSite& site, ir::ManagedBinding expected, Id re
         if (root.slot >= site.source + site.count) return false;
         if (write && root.slot != site.source) {
             if (stored_root || root.value.kind != value.kind ||
-                (value.kind != Kind::Ref && !(root.value == value))) return false;
+                (value.kind == Kind::ByRef
+                     ? (root.value.type != value.type || (root.value.readonly_byref && !value.readonly_byref))
+                     : (value.kind != Kind::Ref && !(root.value == value)))) return false;
             stored_root = true;
             continue;
         }
@@ -204,7 +253,36 @@ bool valid_roots(const ir::ManagedSite& site, ir::ManagedBinding expected, Id re
         ++addresses;
     }
     return addresses == (site.op == ManagedOp::CopyObject ? 2u : 1u) && site.binding == expected &&
-           stored_root == (write && (value.kind == Kind::Ref || value.kind == Kind::Value));
+           stored_root == (write && (value.kind == Kind::Ref || value.kind == Kind::Value ||
+                                     value.kind == Kind::ByRef));
+}
+
+// Authenticate IsReadOnlyAttribute directly from raw field metadata rather
+// than trusting site.binding.value.readonly_byref (mirrors types::is_read_only_referent).
+bool is_readonly_byref_field(const types::InstantiationTable& table, Id field) {
+    const auto& member = table.field(field);
+    if (table.type(member.value).element != 0x10) {
+        return false;
+    }
+    const auto attrs = types::core_field_attributes(table, field, "System.Runtime.CompilerServices",
+                                                    "IsReadOnlyAttribute");
+    if (attrs.empty()) {
+        return false;
+    }
+    const auto& scope = table.scope();
+    const auto image = member.definition.image;
+    const auto& rows = scope.image(image).tables();
+    const auto token = attrs.front();
+    const auto coded = rows.column(token, 1);
+    const auto ctor = scope.method(image, ((coded & 7) == 2 ? 0x06000000u : 0x0a000000u) | (coded >> 3));
+    const auto sig = scope.image(ctor.image).method(ctor.token).signature;
+    const auto blob = rows.blob(rows.column(token, 2));
+    if (attrs.size() != 1 || sig.size != 3 || sig.data[0] != 0x20 || sig.data[1] || sig.data[2] != 1 ||
+        blob.size != 4 || blob.data[0] != 1 || blob.data[1] || blob.data[2] || blob.data[3]) {
+        throw Failure{Error::BadImage, "Invalid reference field readonly marker", unknown_offset,
+                      unknown_offset, token, 0, image};
+    }
+    return true;
 }
 
 // A MemberRef can name the same FieldDef under different substitutions.
@@ -222,13 +300,26 @@ bool valid_field(const Context& ctx, const il::Decoded& raw,
     const auto ref = refs.find({caller, raw.il_offset});
     if (ref == refs.end() || !ref->second.matches(table, caller, raw.operand, site.binding.symbol)) return false;
     const auto& field = table.field(site.binding.symbol);
-    if ((field.flags & 0x3150) || (write && (field.flags & 0x20)) ||
+    const auto is_owner_ctor = [&]() {
+        const auto& method = table.method(caller);
+        const auto name = table.scope().image(method.definition.image).method(method.definition.token).name;
+        return method.owner == field.owner && (method.flags & 0x1810u) == 0x1800u && name == ".ctor";
+    };
+    if ((field.flags & 0x3150) || (write && (field.flags & 0x20) && !is_owner_ctor()) ||
         !table.is_value_type(field.owner)) return false;
     const auto& type = table.type(field.value);
     auto kind = simple_element_kind(type.element);
+    Id value_type = field.value;
+    bool value_readonly = false;
     if (!type.element && !table.is_value_type(field.value)) kind = Kind::Ref;
     if (!type.element && kind == Kind::Void && table.is_value_type(field.value)) {
         kind = ref->second.enum_kind();
+    }
+    if (write && type.element == 0x10 && type.arguments.size() == 1 &&
+        types::is_byref_like(table, field.owner)) {
+        kind = Kind::ByRef;
+        value_type = type.arguments.front();
+        value_readonly = is_readonly_byref_field(table, site.binding.symbol);
     }
     if (address) {
         if (!ref->second.matches_address(site) || site.result.kind != Kind::ByRef ||
@@ -241,13 +332,9 @@ bool valid_field(const Context& ctx, const il::Decoded& raw,
     ir::ManagedBinding expected;
     expected.symbol = site.binding.symbol;
     expected.owner = {Kind::Value, field.owner};
-    expected.value = {kind, field.value};
+    expected.value = {kind, value_type, value_readonly};
     if (address && (field.flags & 0x20)) {
-        const auto& method = table.method(caller);
-        const auto name = table.scope().image(method.definition.image).method(method.definition.token).name;
-        expected.readonly_field = !(method.owner == field.owner &&
-                                    (method.flags & 0x1810u) == 0x1800u &&
-                                    name == ".ctor");
+        expected.readonly_field = !is_owner_ctor();
     }
     return (address || site.result == (write ? ir::ValueType{} : expected.value)) &&
            valid_roots(site, expected, field.owner);
@@ -316,11 +403,13 @@ bool valid_return_call(const Context& ctx, Id caller, const il::Decoded& raw,
     ctx.charge(binding.parameters.size() + site.roots.size() + 1);
     const bool valid_result = binding.value.kind == Kind::ByRef ||
         (binding.value.kind == Kind::Value && types::is_byref_like(ctx.table, binding.value.type));
-    if (raw.code != Code::Call || !raw.prefixes.empty() || site.op != ManagedOp::Call ||
+    const bool is_ctor = raw.code == Code::Newobj && site.op == ManagedOp::NewObject && binding.constructor;
+    const bool is_call = raw.code == Code::Call && site.op == ManagedOp::Call && !binding.constructor;
+    if ((!is_call && !is_ctor) || !raw.prefixes.empty() ||
         !proof.matches(ctx.table, caller, raw.operand, site) ||
         site.destination != site.source ||
         !(site.result == binding.value) || !valid_result ||
-        binding.service || binding.constrained_type || binding.constructor ||
+        binding.service || binding.constrained_type ||
         binding.delegate || binding.host_callback || binding.vararg_start != UINT32_MAX ||
         binding.transfer != ir::CallTransfer::Normal || !ctx.positions.count(binding.symbol)) return false;
     const auto& target = ctx.table.method(binding.symbol);
@@ -328,19 +417,24 @@ bool valid_return_call(const Context& ctx, Id caller, const il::Decoded& raw,
         return false;
     }
     const bool is_static = (target.flags & 0x10u) != 0;
-    const bool static_call = is_static && binding.owner.kind == Kind::Void && !binding.readonly_receiver;
-    const bool ref_instance = !is_static && !(target.flags & 0x2410u) &&
+    const bool static_call = is_call && is_static && binding.owner.kind == Kind::Void && !binding.readonly_receiver;
+    const bool ref_instance = is_call && !is_static && !(target.flags & 0x2410u) &&
         binding.owner.kind == Kind::Ref && binding.owner.type != 0 &&
         !binding.owner.readonly_byref && !binding.readonly_receiver &&
         !ctx.table.type(binding.owner.type).open_definition &&
         !ctx.table.type(target.owner).open_definition &&
         !ctx.table.is_value_type(target.owner) && !ctx.table.is_value_type(binding.owner.type);
-    const bool value_instance = !is_static && !(target.flags & 0x2450u) &&
+    const bool value_instance = is_call && !is_static && !(target.flags & 0x2450u) &&
         binding.owner.kind == Kind::Value && binding.owner.type != 0 &&
         !binding.owner.readonly_byref && binding.owner.type == target.owner &&
-        ctx.table.is_value_type(target.owner) && binding.value.kind == Kind::Value &&
-        types::is_byref_like(ctx.table, binding.value.type);
-    if (!(static_call || ref_instance || value_instance) || target.vararg ||
+        ctx.table.is_value_type(target.owner) && valid_result;
+    const bool value_ctor = is_ctor && !is_static && !(target.flags & 0x2450u) &&
+        binding.owner.kind == Kind::Value && binding.owner.type != 0 &&
+        !binding.owner.readonly_byref && binding.owner.type == target.owner &&
+        binding.value == binding.owner && ctx.table.is_value_type(target.owner) &&
+        types::is_byref_like(ctx.table, target.owner) &&
+        ctx.table.type(target.result).element == 0x01u;
+    if (!(static_call || ref_instance || value_instance || value_ctor) || target.vararg ||
         target.parameters.size() != binding.parameters.size()) return false;
     const Id receiver = (ref_instance || value_instance) ? 1u : 0u;
     if (site.count != binding.parameters.size() + receiver) return false;
@@ -542,7 +636,13 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
         body.local_count > slots - body.argument_count || body.locals.size() != body.local_count) reject(0);
     review_body(ctx, method);
     const Id first_stack = body.argument_count + body.local_count;
-    ctx.charge(code.size() + (std::uint64_t{slots} + 2) * blocks.size());
+    ctx.charge(code.size() + body.sites.size() + (std::uint64_t{slots} + 2) * blocks.size());
+    std::vector<std::uint8_t> address_taken(first_stack, 0);
+    for (const auto& site : body.sites) {
+        if (site.op == ManagedOp::Address && site.source < first_stack) {
+            address_taken[site.source] = 1;
+        }
+    }
     std::vector<Id> starts(code.size(), UINT32_MAX);
     std::vector<State> inputs(blocks.size());
     std::deque<Id> work{0};
@@ -551,7 +651,36 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
     const auto incoming = ctx.arguments.find(method.id);
     if (incoming != ctx.arguments.end()) {
         if (incoming->second.size() != body.argument_count) reject(0);
-        std::copy(incoming->second.begin(), incoming->second.end(), inputs[0].begin());
+        std::copy(incoming->second.begin(), incoming->second.end(), inputs[0].null_type.begin());
+    }
+    if (body.init_locals) {
+        for (Id j = 0; j < body.local_count; ++j) {
+            const Id slot = body.argument_count + j;
+            if (body.locals[j].kind == Kind::I32 && !address_taken[slot]) {
+                inputs[0].zero[slot] = 1;
+            }
+        }
+    }
+    const Id frame_limit = std::min<Id>(first_stack, 64);
+    std::uint64_t entry_zero_mask = 0;
+    for (Id k = 0; k < frame_limit; ++k) {
+        if (inputs[0].zero[k]) entry_zero_mask |= (std::uint64_t{1} << k);
+    }
+    std::uint64_t incoming_zero_mask = 0;
+    const auto incoming_zero = ctx.zero_args.find(method.id);
+    if (incoming_zero != ctx.zero_args.end()) {
+        if (incoming_zero->second.size() != body.argument_count) reject(0);
+        const Id arg_limit = std::min<Id>(body.argument_count, frame_limit);
+        for (Id k = 0; k < arg_limit; ++k) {
+            if (!address_taken[k] && incoming_zero->second[k]) {
+                incoming_zero_mask |= (std::uint64_t{1} << k);
+            }
+        }
+    }
+    for (Id i = 0; i < body.argument_count; ++i) {
+        if (inputs[0].null_type[i]) {
+            inputs[0].null_zero[i] = entry_zero_mask | incoming_zero_mask;
+        }
     }
     queued[0] = 1;
     Id position = 0;
@@ -572,19 +701,68 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
         if (it == code.end() || it->il_offset != offset) reject(offset);
         return static_cast<Id>(it - code.begin());
     };
+    const auto update_frame_zero = [&](State& st, Id slot) {
+        if (slot >= first_stack) return;
+        st.from_slot[slot] = UINT32_MAX;
+        for (Id s = first_stack; s < slots; ++s) {
+            if (st.from_slot[s] == slot) st.from_slot[s] = UINT32_MAX;
+        }
+        if (slot < 64) {
+            const auto bit = std::uint64_t{1} << slot;
+            if (st.zero[slot]) {
+                for (Id s = 0; s < slots; ++s) {
+                    if (st.null_type[s]) st.null_zero[s] |= bit;
+                }
+            } else {
+                for (Id s = 0; s < slots; ++s) {
+                    st.null_zero[s] &= ~bit;
+                }
+            }
+        }
+    };
     const auto merge = [&](Id target, const State& state, Id clear = UINT32_MAX) {
         if (target >= code.size() || starts[target] == UINT32_MAX) reject(0);
         const Id next = starts[target];
         auto& input = inputs[next];
         ctx.charge(slots);
-        bool changed = input.empty();
-        if (changed) input.resize(slots);
         const Id live = first_stack + blocks[next].stack_height;
+        if (input.empty()) {
+            input.resize(slots);
+            for (Id i = 0; i < live; ++i) {
+                if (i != clear && state.null_type[i]) {
+                    input.null_type[i] = state.null_type[i];
+                    input.null_zero[i] = state.null_zero[i];
+                }
+                input.zero[i] = state.zero[i];
+                input.from_slot[i] = state.from_slot[i];
+            }
+            if (!queued[next]) {
+                queued[next] = 1;
+                work.push_back(next);
+            }
+            return;
+        }
+        bool changed = false;
         for (Id i = 0; i < live; ++i) {
-            if (!state[i] || i == clear) continue;
-            if (input[i] && input[i] != state[i]) reject(code[target].il_offset);
-            if (!input[i]) {
-                input[i] = state[i];
+            const Id in_null = (i == clear) ? 0u : state.null_type[i];
+            const std::uint64_t in_nz = in_null ? state.null_zero[i] : 0u;
+            if (in_null) {
+                if (input.null_type[i] && input.null_type[i] != in_null) reject(code[target].il_offset);
+                if (!input.null_type[i]) {
+                    input.null_type[i] = in_null;
+                    input.null_zero[i] = in_nz;
+                    changed = true;
+                } else if ((input.null_zero[i] & in_nz) != input.null_zero[i]) {
+                    input.null_zero[i] &= in_nz;
+                    changed = true;
+                }
+            }
+            if (input.zero[i] && !state.zero[i]) {
+                input.zero[i] = 0;
+                changed = true;
+            }
+            if (input.from_slot[i] != UINT32_MAX && input.from_slot[i] != state.from_slot[i]) {
+                input.from_slot[i] = UINT32_MAX;
                 changed = true;
             }
         }
@@ -603,7 +781,8 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
     bool changed_frame = !body.regions.empty();
     if (changed_frame) {
         ctx.charge(slots + body.regions.size() + body.sites.size());
-        unwind = inputs[0];
+        unwind.resize(slots);
+        unwind.null_type = inputs[0].null_type;
         for (const auto& region : body.regions) {
             if (region.flags == 1) resumes.push_back(target_pc(region.type_or_filter));
             resumes.push_back(target_pc(region.handler_offset));
@@ -640,11 +819,33 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
             }
             guard.step(ins);
             if (op == Op::Ret || op == Op::RetVoid) {
-                if (!last || (op == Op::Ret && (ins.x >= slots || state[ins.x]))) reject(offset);
+                if (!last || (op == Op::Ret && (ins.x >= slots || state.null_type[ins.x]))) reject(offset);
                 break;
             }
             if (op != Op::Managed) {
-                if (op != Op::Nop && op != Op::StoreStatic && ins.x < slots) state[ins.x] = 0;
+                if (op == Op::ConstI32 && ins.x < slots) {
+                    state.null_type[ins.x] = 0;
+                    state.null_zero[ins.x] = 0;
+                    state.zero[ins.x] = (ins.y == 0 && (ins.x >= first_stack || !address_taken[ins.x])) ? 1 : 0;
+                    state.from_slot[ins.x] = UINT32_MAX;
+                    update_frame_zero(state, ins.x);
+                } else if (op == Op::Move && ins.x < slots) {
+                    const std::uint8_t src_zero = (ins.y < slots) ? state.zero[ins.y] : 0;
+                    const Id src_from = (ins.y < first_stack)
+                        ? (address_taken[ins.y] ? UINT32_MAX : ins.y)
+                        : (ins.y < slots ? state.from_slot[ins.y] : UINT32_MAX);
+                    state.null_type[ins.x] = 0;
+                    state.null_zero[ins.x] = 0;
+                    state.zero[ins.x] = (ins.x >= first_stack || !address_taken[ins.x]) ? src_zero : 0;
+                    state.from_slot[ins.x] = (ins.x >= first_stack) ? src_from : UINT32_MAX;
+                    update_frame_zero(state, ins.x);
+                } else if (op != Op::Nop && op != Op::StoreStatic && ins.x < slots) {
+                    state.null_type[ins.x] = 0;
+                    state.null_zero[ins.x] = 0;
+                    state.zero[ins.x] = 0;
+                    state.from_slot[ins.x] = UINT32_MAX;
+                    update_frame_zero(state, ins.x);
+                }
                 if (last) merge(end, state);
                 continue;
             }
@@ -658,14 +859,15 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
                 (site.result.kind != Kind::Void && dst >= slots)) reject(offset);
             ctx.charge(site.count);
             const auto operation = static_cast<Service>(binding.service);
-            const bool consumed = std::any_of(state.begin() + src, state.begin() + src + site.count,
+            const bool consumed = std::any_of(state.null_type.begin() + src,
+                                               state.null_type.begin() + src + site.count,
                                                [](Id type) { return type != 0; });
             if (site.op == ManagedOp::Return) {
                 if (!last) reject(offset);
                 if (consumed) {
                     const auto& result = ctx.table.type(ctx.table.method(method.id).result);
                     if (site.count != 1 || method.id == ctx.plan.entry || result.element != 0x10 ||
-                        result.arguments.size() != 1 || result.arguments.front() != state[src]) reject(offset);
+                        result.arguments.size() != 1 || result.arguments.front() != state.null_type[src]) reject(offset);
                 }
                 returns_null |= consumed;
                 break;
@@ -685,26 +887,42 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
                 break;
             }
             bool nullable = false;
+            std::uint64_t out_null_zero = 0;
             if (operation == Service::NullLocation || site.op == ManagedOp::AddressNull) {
                 nullable = true;
+                for (Id k = 0; k < frame_limit; ++k) {
+                    if (state.zero[k]) out_null_zero |= (std::uint64_t{1} << k);
+                }
             } else if (site.op == ManagedOp::Copy) {
                 if (consumed && (site.count != 1 || dst < body.argument_count ||
-                    site.result.type != state[src])) reject(offset);
+                    site.result.type != state.null_type[src])) reject(offset);
                 nullable = consumed;
+                if (nullable) out_null_zero = state.null_zero[src];
             } else if (site.op == ManagedOp::AddressCast) {
                 if (consumed && (site.count != 1 || site.result.kind != Kind::ByRef || !site.result.type)) {
                     reject(offset);
                 }
                 nullable = consumed;
-            } else if (site.op == ManagedOp::AddressAdd || site.op == ManagedOp::AddressSub) {
-                if (consumed && (site.count != 2 || state[src + 1] ||
-                    site.result.kind != Kind::ByRef || site.result.type != state[src])) {
+                if (nullable) out_null_zero = state.null_zero[src];
+            } else if (operation == Service::IdentityByRef || operation == Service::InlineBorrow) {
+                if (consumed && (site.count != 1 || binding.parameters.size() != 1 ||
+                    site.result.kind != Kind::ByRef || site.result.type != state.null_type[src] ||
+                    binding.parameters[0].kind != Kind::ByRef ||
+                    binding.parameters[0].type != state.null_type[src])) {
                     reject(offset);
                 }
                 nullable = consumed;
+                if (nullable) out_null_zero = state.null_zero[src];
+            } else if (site.op == ManagedOp::AddressAdd || site.op == ManagedOp::AddressSub) {
+                if (consumed && (site.count != 2 || state.null_type[src + 1] ||
+                    site.result.kind != Kind::ByRef || site.result.type != state.null_type[src])) {
+                    reject(offset);
+                }
+                nullable = consumed;
+                if (nullable) out_null_zero = state.null_zero[src];
             } else if (operation == Service::IsNullLocation) {
                 if (consumed && (site.count != 1 || binding.parameters.size() != 1 ||
-                    binding.parameters.front().type != state[src])) reject(offset);
+                    binding.parameters.front().type != state.null_type[src])) reject(offset);
                 // Only the false edge of a test on this very copy proves
                 // the original slot non-null. A join or store loses the proof.
                 if (consumed && pc > block.first && code[pc - 1].op == Op::Managed) {
@@ -717,15 +935,48 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
                 }
             } else if (consumed && (site.op == ManagedOp::LoadField || site.op == ManagedOp::StoreField ||
                                     site.op == ManagedOp::FieldAddress)) {
-                if (!ctx.field_accesses.count({method.id, ins.y}) || state[src] != binding.owner.type ||
-                    (site.count == 2 && state[src + 1])) reject(offset);
+                const bool store_byref_field = site.op == ManagedOp::StoreField &&
+                    site.count == 2 && !state.null_type[src] && state.null_type[src + 1] != 0 &&
+                    binding.value.kind == Kind::ByRef && state.null_type[src + 1] == binding.value.type &&
+                    types::is_byref_like(ctx.table, binding.owner.type);
+                if (!ctx.field_accesses.count({method.id, ins.y}) ||
+                    (!store_byref_field &&
+                     (state.null_type[src] != binding.owner.type || (site.count == 2 && state.null_type[src + 1])))) {
+                    reject(offset);
+                }
+                if (store_byref_field && is_core(ctx.table, method.id)) {
+                    const auto& target = ctx.table.method(method.id);
+                    const auto mname = ctx.table.scope().image(target.definition.image)
+                        .method(target.definition.token).name;
+                    const bool is_owner_ctor = target.owner == binding.owner.type &&
+                        (target.flags & 0x1810u) == 0x1800u && mname == ".ctor";
+                    if (!is_owner_ctor || target.parameters.size() + 1u != body.argument_count) {
+                        reject(offset);
+                    }
+                    const auto nz = state.null_zero[src + 1];
+                    bool has_i32 = false;
+                    for (Id p = 0; p < target.parameters.size(); ++p) {
+                        if (simple_element_kind(ctx.table.type(target.parameters[p]).element) != Kind::I32) {
+                            continue;
+                        }
+                        has_i32 = true;
+                        const Id slot = 1u + p;
+                        const bool slot_zero = state.zero[slot] != 0 ||
+                            (slot < 64 && (nz & (std::uint64_t{1} << slot)) != 0);
+                        if (!slot_zero) reject(offset);
+                    }
+                    if (!has_i32) reject(offset);
+                }
                 // ldflda faults on a null receiver even at offset zero. Only
-                // its successful result loses the possible null origin.
+                // its successful result loses the possible null origin. Storing
+                // a nullable byref into a byref-like struct field does not
+                // dereference it, and CoreLib length-guarded spans require a
+                // proven zero length whenever a nullable reference is stored.
             } else if (nullable_byref_field(ctx.table, method.id, site)) {
                 nullable = true;
             } else if (memory_access(site.op)) {
                 for (Id i = 0; i < site.count; ++i) {
-                    if (state[src + i] && (state[src + i] != binding.value.type ||
+                    if (state.null_type[src + i] && (state.null_type[src + i] != binding.value.type ||
                         (i && site.op != ManagedOp::CopyObject))) reject(offset);
                 }
             } else {
@@ -740,13 +991,19 @@ bool analyze(Context& ctx, const PlannedMethod& method) {
                              (!is_core(ctx.table, method.id) && !ctx.unguarded_getters.empty())));
             }
             if (nullable && (site.result.kind != Kind::ByRef || !site.result.type)) reject(offset);
-            if (site.result.kind != Kind::Void) state[dst] = nullable ? site.result.type : 0;
+            if (site.result.kind != Kind::Void) {
+                state.null_type[dst] = nullable ? site.result.type : 0;
+                state.null_zero[dst] = nullable ? out_null_zero : 0;
+                state.zero[dst] = 0;
+                state.from_slot[dst] = UINT32_MAX;
+                update_frame_zero(state, dst);
+            }
             if (nullable && dst < first_stack) {
                 if (dst < body.argument_count || !(body.locals[dst - body.argument_count] == site.result)) {
                     reject(offset);
                 }
-                if (!unwind.empty() && !unwind[dst]) {
-                    unwind[dst] = state[dst];
+                if (!unwind.empty() && !unwind.null_type[dst]) {
+                    unwind.null_type[dst] = state.null_type[dst];
                     changed_frame = true;
                 }
             }

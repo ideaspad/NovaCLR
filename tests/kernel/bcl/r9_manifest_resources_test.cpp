@@ -10,6 +10,7 @@
 #include "metadata/manifest_resource.h"
 #include "prepare/managed_plan.h"
 #include "runtime/call_driver.h"
+#include "runtime/host_values.h"
 #include "types/binding.h"
 #include "types/instantiation.h"
 #include "types/layout_table.h"
@@ -133,8 +134,10 @@ struct Il {
     }
     void i64(std::int64_t v) { op(0x21u); put64(b, static_cast<U64>(v)); }
     void ldloc(U8 i) { if (i < 4) op(static_cast<U8>(0x06 + i)); else { op(0x11); b.push_back(i); } }
+    void ldloca(U8 i) { op(0x12); b.push_back(i); }
     void stloc(U8 i) { if (i < 4) op(static_cast<U8>(0x0a + i)); else { op(0x13); b.push_back(i); } }
     void ldarg(U8 i) { if (i < 4) op(static_cast<U8>(0x02 + i)); else { op(0x0e); b.push_back(i); } }
+    void r4(float v) { op(0x22); U32 bits = 0; std::memcpy(&bits, &v, 4); put32(b, bits); }
     U32 br(U8 code) {
         op(code);
         const auto pos = static_cast<U32>(b.size());
@@ -158,6 +161,11 @@ struct Il {
     void newarr(U32 t) { tok(0x8d, t); }
     void ldstr(U32 t) { tok(0x72, t); }
     void ldtoken(U32 t) { tok(0xd0, t); }
+    void box(U32 t) { tok(0x8c, t); }
+    void unbox_any(U32 t) { tok(0xa5, t); }
+    void castclass(U32 t) { tok(0x74, t); }
+    void stfld(U32 t) { tok(0x7d, t); }
+    void initobj(U32 t) { op(0xfe); op(0x15); put32(b, t); }
 };
 
 struct EhClause {
@@ -559,6 +567,10 @@ File build_user_fixture() {
     const U32 tr_arg_oor = b.add_typeref(1, "System", "ArgumentOutOfRangeException");
     const U32 tr_od = b.add_typeref(1, "System", "ObjectDisposedException");
     const U32 tr_io = b.add_typeref(1, "System.IO", "IOException");
+    const U32 tr_gc = b.add_typeref(1, "System", "GC");
+    const U32 tr_vec128_static = b.add_typeref(1, "System.Runtime.Intrinsics", "Vector128");
+    const U32 tr_vec128_1 = b.add_typeref(1, "System.Runtime.Intrinsics", "Vector128`1");
+    const U32 tr_m4x4 = b.add_typeref(1, "System.Numerics", "Matrix4x4");
     const U32 tr_sc = b.add_typeref(2, "System.Collections", "StructuralComparisons");
 
     // TypeSpec: System.Span`1<byte>
@@ -567,6 +579,13 @@ File build_user_fixture() {
     ts_span_byte.push_back(0x01);
     ts_span_byte.push_back(0x05);
     const U32 ts_span = b.add_typespec(ts_span_byte);
+
+    // TypeSpec: System.Runtime.Intrinsics.Vector128`1<int32>
+    File ts_vec128_i32_sig = {0x15, 0x11};
+    append_tdor(ts_vec128_i32_sig, tr_vec128_1);
+    ts_vec128_i32_sig.push_back(0x01);
+    ts_vec128_i32_sig.push_back(0x08);
+    const U32 ts_vec128_i32 = b.add_typespec(ts_vec128_i32_sig);
 
     // Helper signature builders
     auto sig_class = [](U32 tr) { File f = {0x12}; append_tdor(f, tr); return f; };
@@ -620,6 +639,23 @@ File build_user_fixture() {
     const U32 mr_dispose = b.add_memberref(mrp_typeref(tr_stream), "Dispose", {0x20, 0x00, 0x01});
     // Span<byte>::.ctor(byte[])
     const U32 mr_span_ctor = b.add_memberref(mrp_typespec(ts_span), ".ctor", {0x20, 0x01, 0x01, 0x1d, 0x13, 0x00});
+    // ArgumentException.get_ParamName() -> string
+    const U32 mr_get_param_name = b.add_memberref(mrp_typeref(tr_arg), "get_ParamName", {0x20, 0x00, 0x0e});
+    // GC.Collect() -> void
+    const U32 mr_gc_collect = b.add_memberref(mrp_typeref(tr_gc), "Collect", {0x00, 0x00, 0x01});
+    // Vector128.Create(int32, int32, int32, int32) -> Vector128<int32>
+    File s_v128_create = {0x00, 0x04};
+    append(s_v128_create, ts_vec128_i32_sig);
+    s_v128_create.insert(s_v128_create.end(), {0x08, 0x08, 0x08, 0x08});
+    const U32 mr_v128_create = b.add_memberref(mrp_typeref(tr_vec128_static), "Create", s_v128_create);
+    // Vector128<int32>.get_Item(int32) -> !0
+    const U32 mr_v128_get_item = b.add_memberref(mrp_typespec(ts_vec128_i32), "get_Item", {0x20, 0x01, 0x13, 0x00, 0x08});
+    // Matrix4x4 diagonal fields + GetDeterminant() -> float32
+    const U32 mr_m4x4_m11 = b.add_memberref(mrp_typeref(tr_m4x4), "M11", {0x06, 0x0c});
+    const U32 mr_m4x4_m22 = b.add_memberref(mrp_typeref(tr_m4x4), "M22", {0x06, 0x0c});
+    const U32 mr_m4x4_m33 = b.add_memberref(mrp_typeref(tr_m4x4), "M33", {0x06, 0x0c});
+    const U32 mr_m4x4_m44 = b.add_memberref(mrp_typeref(tr_m4x4), "M44", {0x06, 0x0c});
+    const U32 mr_m4x4_det = b.add_memberref(mrp_typeref(tr_m4x4), "GetDeterminant", {0x20, 0x00, 0x0c});
 
     // #US string literals
     const U32 us_hello = b.add_us("Sample.Res.hello.txt");
@@ -643,6 +679,12 @@ File build_user_fixture() {
     const U32 us_lo_sur = b.add_us_utf16({0xdc00u});
     const U32 us_rev_sur = b.add_us_utf16({0xdc00u, 0xd800u});
     const U32 us_trail_hi = b.add_us_utf16({'x', 0xd800u});
+    // Exact .NET 10.0.14 ArgumentException.ParamName oracle strings
+    const U32 us_p_type = b.add_us("type");
+    const U32 us_p_value = b.add_us("value");
+    const U32 us_p_buffer = b.add_us("buffer");
+    const U32 us_p_offset = b.add_us("offset");
+    const U32 us_p_count = b.add_us("count");
 
     // TypeDef 2: Sample.Res.Anchor
     const U32 td_anchor = b.add_typedef(0x00100101u, "Sample.Res", "Anchor", tdor_typeref(tr_obj));
@@ -1151,6 +1193,212 @@ File build_user_fixture() {
         b.add_method("ReadCoreStringsN", 0x0096u, sig_i32_i32, il, 8, loc);
     }
 
+    // 11. CheckParamNameParity(int32 x) -> 0x3FFFF + x (18/18 exact .NET 10.0.14 ParamName + HR checks)
+    {
+        // locals: 0 = Assembly, 1 = Stream, 2 = byte[], 3 = int32 mask, 4 = ArgumentException
+        File lsig = {0x07, 0x05};
+        append(lsig, sig_class(tr_asm));
+        append(lsig, sig_class(tr_stream));
+        lsig.push_back(0x1d); lsig.push_back(0x05);
+        lsig.push_back(0x08);
+        append(lsig, sig_class(tr_arg));
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        std::vector<EhClause> ehs;
+        emit_asm_of(il, td_anchor); il.stloc(0);
+        il.i32(0); il.stloc(3);
+
+        auto catch_param = [&](U32 ex_tr, U32 expected_hr, U32 expected_param_us, int bit, auto emit_try) {
+            const U32 t0 = il.here();
+            emit_try();
+            const U32 lv1 = il.br(0xdd);
+            const U32 h0 = il.here();
+            il.stloc(4);
+            il.ldloc(4); il.callvirt(mr_get_hr);
+            il.i32(static_cast<std::int32_t>(expected_hr));
+            const U32 skip_hr = il.br(0x40);
+            il.ldloc(4); il.callvirt(mr_get_param_name);
+            U32 skip_pn = 0;
+            if (expected_param_us == 0u) {
+                skip_pn = il.br(0x3a);  // brtrue -> fail (must be null)
+            } else {
+                il.ldstr(expected_param_us);
+                il.call(mr_str_eq);
+                skip_pn = il.br(0x39);  // brfalse -> fail (must match literal)
+            }
+            il.ldloc(3); il.i32(1 << bit); il.op(0x60); il.stloc(3);
+            il.patch(skip_hr);
+            il.patch(skip_pn);
+            const U32 lv2 = il.br(0xdd);
+            const U32 h_end = il.here();
+            il.patch(lv1); il.patch(lv2);
+            ehs.push_back({0u, t0, h0 - t0, h0, h_end - h0, ex_tr});
+        };
+
+        // Assembly manifest resource lookups (verified against .NET 10.0.14 oracle)
+        catch_param(tr_arg_null, 0x80004003u, 0u, 0, [&] { il.ldloc(0); il.ldnull(); il.callvirt(mr_get_stream); il.pop(); });
+        catch_param(tr_arg, 0x80070057u, 0u, 1, [&] { il.ldloc(0); il.ldstr(us_blank); il.callvirt(mr_get_stream); il.pop(); });
+        catch_param(tr_arg_null, 0x80004003u, 0u, 2, [&] { il.ldloc(0); il.ldnull(); il.callvirt(mr_get_info); il.pop(); });
+        catch_param(tr_arg, 0x80070057u, 0u, 3, [&] { il.ldloc(0); il.ldstr(us_blank); il.callvirt(mr_get_info); il.pop(); });
+        catch_param(tr_arg_null, 0x80004003u, us_p_type, 4, [&] { il.ldloc(0); il.ldnull(); il.ldnull(); il.callvirt(mr_get_stream_t); il.pop(); });
+        catch_param(tr_arg, 0x80070057u, 0u, 5, [&] { il.ldloc(0); il.ldnull(); il.ldstr(us_blank); il.callvirt(mr_get_stream_t); il.pop(); });
+
+        il.ldloc(0); il.ldstr(us_hello); il.callvirt(mr_get_stream); il.stloc(1);
+        il.i32(4); il.newarr(tr_byte); il.stloc(2);
+
+        // Open stream argument validation ParamName checks
+        catch_param(tr_arg_oor, 0x80131502u, us_p_value, 6, [&] { il.ldloc(1); il.i64(-1); il.callvirt(mr_set_pos); });
+        catch_param(tr_arg_null, 0x80004003u, us_p_buffer, 7, [&] { il.ldloc(1); il.ldnull(); il.i32(0); il.i32(1); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_offset, 8, [&] { il.ldloc(1); il.ldloc(2); il.i32(-1); il.i32(1); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_count, 9, [&] { il.ldloc(1); il.ldloc(2); il.i32(0); il.i32(-1); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_count, 10, [&] { il.ldloc(1); il.ldloc(2); il.i32(5); il.i32(0); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_count, 11, [&] { il.ldloc(1); il.ldloc(2); il.i32(3); il.i32(2); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_count, 12, [&] { il.ldloc(1); il.ldloc(2); il.i32(1); il.i32(INT32_MAX); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg, 0x80070057u, 0u, 13, [&] { il.ldloc(1); il.i64(0); il.i32(99); il.callvirt(mr_seek); il.pop(); });
+
+        // Disposed stream argument validation precedence + ParamName checks
+        il.ldloc(1); il.callvirt(mr_dispose);
+        catch_param(tr_arg_oor, 0x80131502u, us_p_value, 14, [&] { il.ldloc(1); il.i64(-1); il.callvirt(mr_set_pos); });
+        catch_param(tr_arg_null, 0x80004003u, us_p_buffer, 15, [&] { il.ldloc(1); il.ldnull(); il.i32(0); il.i32(1); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_offset, 16, [&] { il.ldloc(1); il.ldloc(2); il.i32(-1); il.i32(1); il.callvirt(mr_read_arr); il.pop(); });
+        catch_param(tr_arg_oor, 0x80131502u, us_p_count, 17, [&] { il.ldloc(1); il.ldloc(2); il.i32(3); il.i32(2); il.callvirt(mr_read_arr); il.pop(); });
+
+        il.ldloc(3); il.ldarg(0); il.op(0x58); il.ret();
+        b.add_method("CheckParamNameParity", 0x0096u, sig_i32_i32, il, 8, loc, ehs);
+    }
+
+    // TypeDef 4: Sample.Res.HostBridge (R8 invoke_values + R9 seal_profile + ADR-0033 boxed SIMD)
+    (void)b.add_typedef(0x00100181u, "Sample.Res", "HostBridge", tdor_typeref(tr_obj));
+    const File sig_obj_i32 = {0x00, 0x01, 0x1c, 0x08};
+    const File sig_i32_obj = {0x00, 0x01, 0x08, 0x1c};
+
+    // OpenBinStream(int32 seed) -> object (live undisposed ManifestResourceStream positioned at seed)
+    {
+        File lsig = {0x07, 0x01};
+        append(lsig, sig_class(tr_stream));
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        emit_asm_of(il, td_anchor);
+        il.ldstr(us_bin);
+        il.callvirt(mr_get_stream);
+        il.stloc(0);
+        il.ldloc(0); il.ldarg(0); il.op(0x6a); il.i32(0); il.callvirt(mr_seek); il.pop();
+        il.ldloc(0); il.ret();
+        b.add_method("OpenBinStream", 0x0096u, sig_obj_i32, il, 8, loc);
+    }
+
+    // ReadFromStream(object streamObj) -> (b0 << 16) | (b1 << 8) | (int)Position
+    {
+        File lsig = {0x07, 0x03};
+        append(lsig, sig_class(tr_stream));
+        lsig.push_back(0x08);
+        lsig.push_back(0x08);
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        il.ldarg(0); il.castclass(tr_stream); il.stloc(0);
+        il.ldloc(0); il.callvirt(mr_read_byte); il.stloc(1);
+        il.ldloc(0); il.callvirt(mr_read_byte); il.stloc(2);
+        il.ldloc(1); il.i32(16); il.op(0x62);
+        il.ldloc(2); il.i32(8); il.op(0x62); il.op(0x60);
+        il.ldloc(0); il.callvirt(mr_get_pos); il.op(0x69); il.op(0x60);
+        il.ret();
+        b.add_method("ReadFromStream", 0x0096u, sig_i32_obj, il, 8, loc);
+    }
+
+    // MakeBoxedVector128(int32 baseVal) -> boxed Vector128<int32>(baseVal, +1, +2, +3)
+    {
+        Il il;
+        il.ldarg(0);
+        il.ldarg(0); il.i32(1); il.op(0x58);
+        il.ldarg(0); il.i32(2); il.op(0x58);
+        il.ldarg(0); il.i32(3); il.op(0x58);
+        il.call(mr_v128_create);
+        il.box(ts_vec128_i32);
+        il.ret();
+        b.add_method("MakeBoxedVector128", 0x0096u, sig_obj_i32, il, 8);
+    }
+
+    // ReadBoxedVector128(object boxed) -> v[0] + v[1]*10 + v[2]*100 + v[3]*1000
+    {
+        File lsig = {0x07, 0x01};
+        append(lsig, ts_vec128_i32_sig);
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        il.ldarg(0); il.unbox_any(ts_vec128_i32); il.stloc(0);
+        il.ldloca(0); il.i32(0); il.call(mr_v128_get_item);
+        il.ldloca(0); il.i32(1); il.call(mr_v128_get_item); il.i32(10); il.op(0x5a); il.op(0x58);
+        il.ldloca(0); il.i32(2); il.call(mr_v128_get_item); il.i32(100); il.op(0x5a); il.op(0x58);
+        il.ldloca(0); il.i32(3); il.call(mr_v128_get_item); il.i32(1000); il.op(0x5a); il.op(0x58);
+        il.ret();
+        b.add_method("ReadBoxedVector128", 0x0096u, sig_i32_obj, il, 8, loc);
+    }
+
+    // MakeBoxedMatrix4x4(int32 scale) -> boxed diagonal Matrix4x4(scale, 2, 3, 4)
+    {
+        File lsig = {0x07, 0x01};
+        append(lsig, sig_val(tr_m4x4));
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        il.ldloca(0); il.initobj(tr_m4x4);
+        il.ldloca(0); il.ldarg(0); il.op(0x6b); il.stfld(mr_m4x4_m11);  // conv.r4
+        il.ldloca(0); il.r4(2.0f); il.stfld(mr_m4x4_m22);
+        il.ldloca(0); il.r4(3.0f); il.stfld(mr_m4x4_m33);
+        il.ldloca(0); il.r4(4.0f); il.stfld(mr_m4x4_m44);
+        il.ldloc(0); il.box(tr_m4x4); il.ret();
+        b.add_method("MakeBoxedMatrix4x4", 0x0096u, sig_obj_i32, il, 8, loc);
+    }
+
+    // ReadBoxedMatrix4x4(object boxed) -> (int32)Matrix4x4.GetDeterminant()
+    {
+        File lsig = {0x07, 0x01};
+        append(lsig, sig_val(tr_m4x4));
+        const U32 loc = b.add_locals_sig(lsig);
+        Il il;
+        il.ldarg(0); il.unbox_any(tr_m4x4); il.stloc(0);
+        il.ldloca(0); il.call(mr_m4x4_det); il.op(0x69); il.ret();  // conv.i4
+        b.add_method("ReadBoxedMatrix4x4", 0x0096u, sig_i32_obj, il, 8, loc);
+    }
+
+    // ForceCollect(int32 x) -> allocates transient byte[] garbage, calls GC.Collect(), returns x
+    {
+        Il il;
+        il.i32(4096); il.newarr(tr_byte); il.pop();
+        il.i32(4096); il.newarr(tr_byte); il.pop();
+        il.call(mr_gc_collect);
+        il.ldarg(0); il.ret();
+        b.add_method("ForceCollect", 0x0096u, sig_i32_i32, il, 8);
+    }
+
+    // TriggerBadSetPos(object streamObj) -> uncaught ArgumentOutOfRangeException(ParamName="value")
+    {
+        Il il;
+        il.ldarg(0); il.castclass(tr_stream); il.i64(-1); il.callvirt(mr_set_pos);
+        il.i32(0); il.ret();
+        b.add_method("TriggerBadSetPos", 0x0096u, sig_i32_obj, il, 8);
+    }
+
+    // ReadArgExParamCode(object exObj) -> 1="value", 2="buffer", 3="offset", 4="count", 0=null, -1=other
+    {
+        const U32 loc = b.add_locals_sig({0x07, 0x01, 0x0e});
+        Il il;
+        il.ldarg(0); il.castclass(tr_arg); il.callvirt(mr_get_param_name); il.stloc(0);
+        il.ldloc(0); const U32 b_nn = il.br(0x3a);
+        il.i32(0); il.ret();
+        il.patch(b_nn);
+        auto check_code = [&](U32 lit, std::int32_t code) {
+            il.ldloc(0); il.ldstr(lit); il.call(mr_str_eq);
+            const U32 next = il.br(0x39);
+            il.i32(code); il.ret();
+            il.patch(next);
+        };
+        check_code(us_p_value, 1);
+        check_code(us_p_buffer, 2);
+        check_code(us_p_offset, 3);
+        check_code(us_p_count, 4);
+        il.i32(-1); il.ret();
+        b.add_method("ReadArgExParamCode", 0x0096u, sig_i32_obj, il, 8, loc);
+    }
+
     return b.build();
 }
 
@@ -1285,11 +1533,12 @@ void test_public_abi(const File& core_bytes, const File& rt_bytes, const File& c
     const char* probes[] = {
         "CheckUserNames", "CheckUserInfo", "CheckUserStreamOps",
         "CheckUserExceptions", "CheckTypeOverload", "CheckCoreLibAndFacade",
-        "CheckLossyNames", "VirtualStage8_GetBaseEx", "VirtualTrap_IOAndDisposed"
+        "CheckLossyNames", "VirtualStage8_GetBaseEx", "VirtualTrap_IOAndDisposed",
+        "CheckParamNameParity"
     };
     const std::int32_t expected_vals[] = {
         42 + 7, 100 + 7, 777 + 7, 0x7ffff + 7, 555 + 7, expected_checksum ^ 7,
-        888 + 7, 601 + 7, 602 + 7
+        888 + 7, 601 + 7, 602 + 7, 0x3ffff + 7
     };
 
     // 1A. Default R0..R8 host (ordinary seal): strict zero-step zero-effect NCR_UNSUPPORTED.
@@ -1360,7 +1609,7 @@ void test_public_abi(const File& core_bytes, const File& rt_bytes, const File& c
 
         CHECK(r9->seal_profile(ctx, &prof, mode == 2 ? &tp : nullptr) == NCR_OK, "R9 seal_profile");
 
-        for (std::size_t i = 0; i < 9; ++i) {
+        for (std::size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
             NCR_Handle m = 0;
             CHECK(r1->resolve(ctx, iu, ncr_text("Sample.Res.Probes"), ncr_text(probes[i]),
                               ncr_text("i32(i32)"), &m) == NCR_OK, "R9 resolve probe");
@@ -1476,12 +1725,13 @@ void test_internal_security_and_stress(const File& core_bytes, const File& rt_by
 
         const char* probes[] = {
             "CheckUserNames", "CheckUserInfo", "CheckUserStreamOps",
-            "CheckUserExceptions", "CheckTypeOverload", "CheckCoreLibAndFacade"
+            "CheckUserExceptions", "CheckTypeOverload", "CheckCoreLibAndFacade",
+            "CheckParamNameParity"
         };
         const std::int32_t expected_vals[] = {
-            42, 100, 777, 0x7ffff, 555, expected_checksum
+            42, 100, 777, 0x7ffff, 555, expected_checksum, 0x3ffff
         };
-        for (std::size_t i = 0; i < 6; ++i) {
+        for (std::size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
             const U32 tok = user_img.resolve_i32("Sample.Res.Probes", probes[i], "i32(i32)");
             const auto entry = table.entry({3u, tok});
             const auto plan = prepare::plan_managed_lifetime(
@@ -1965,6 +2215,298 @@ void test_internal_security_and_stress(const File& core_bytes, const File& rt_by
     }
 }
 
+// Suite 5: Cross-module R8 host_values strong NCR_Object roots x R9 seal_profile
+// resource revocation & ADR-0033 boxed Vector128<int> / Matrix4x4 zero-leak proofs.
+void test_r8_r9_cross_module_revocation(const File& core_bytes, const File& rt_bytes,
+                                        const File& col_bytes, const File& user_bytes) {
+    const NCR_Api* base = nullptr;
+    CHECK(ncr_query(NCR_API_MAJOR, sizeof(NCR_ApiR9), &base) == NCR_OK, "ncr_query R9 for R8xR9");
+    const auto* r9 = reinterpret_cast<const NCR_ApiR9*>(base);
+    const auto* r8 = &r9->base;
+    const auto* r7 = &r8->base;
+    const auto* r3 = &r7->base.base;
+    const auto* r1 = &r3->base;
+
+    auto make_r9_context = [&](int mode, NCR_Handle& ctx_out, NCR_Handle& iu_out) {
+        NCR_Handle ic = 0, ir = 0, icol = 0;
+        CHECK(r1->base.create(&ctx_out) == NCR_OK, "R8xR9 create");
+        CHECK(r3->load_framework(ctx_out, ncr_bytes(core_bytes), &ic) == NCR_OK, "R8xR9 load core");
+        CHECK(r3->load_framework(ctx_out, ncr_bytes(rt_bytes), &ir) == NCR_OK, "R8xR9 load rt");
+        CHECK(r3->load_framework(ctx_out, ncr_bytes(col_bytes), &icol) == NCR_OK, "R8xR9 load col");
+        CHECK(r1->load(ctx_out, ncr_bytes(user_bytes), &iu_out) == NCR_OK, "R8xR9 load user");
+
+        NCR_Profile prof{};
+        prof.version = NCR_PROFILE_VERSION;
+        prof.size = sizeof(prof);
+        prof.capabilities = (mode == 1)
+            ? NCR_CAP_RUNTIME_LIFETIME
+            : (NCR_CAP_RUNTIME_LIFETIME | NCR_CAP_PLATFORM_EVENT_TRACING);
+        prof.max_tickets_per_wait = 64;
+        prof.max_worker_steps = 1000000;
+        prof.max_resources = (mode == 2) ? 64 : 0;
+
+        NCR_TracingProvider tp{};
+        tp.version = NCR_TRACING_PROVIDER_VERSION;
+        tp.size = sizeof(tp);
+        tp.quiescence_mode = NCR_TRACE_QUIESCENCE_LOCAL;
+        tp.max_transfer_bytes = 65536;
+        tp.provider_mask = NCR_TRACE_PROVIDER_ETW | NCR_TRACE_PROVIDER_EVENTPIPE;
+        tp.register_source = stub_reg;
+        tp.set_metadata = stub_meta;
+        tp.revoke_source = stub_revoke;
+        tp.poll_quiescent = stub_poll;
+        tp.release_source = stub_rel;
+        tp.write_event = stub_write;
+
+        CHECK(r9->seal_profile(ctx_out, &prof, mode == 2 ? &tp : nullptr) == NCR_OK,
+              "R8xR9 seal_profile");
+    };
+
+    auto res_val = [&](NCR_Handle ctx, NCR_Handle iu, const char* name, const char* sig) {
+        NCR_Handle m = 0;
+        CHECK(r8->resolve_values(ctx, iu, ncr_text("Sample.Res.HostBridge"), ncr_text(name),
+                                 ncr_text(sig), &m) == NCR_OK && m != 0u,
+              "R8xR9 resolve_values");
+        return m;
+    };
+
+    for (int mode = 1; mode <= 2; ++mode) {
+        // 5A. Explicit release_ref BEFORE request_close/advance: strong NCR_Object roots keep
+        // ManifestResourceStream + boxed Vector128<int> + boxed Matrix4x4 alive across GC,
+        // R8 exception handle preserves ParamName="value", and releasing roots + GC sweeps cleanly.
+        {
+            NCR_Handle ctx = 0, iu = 0;
+            make_r9_context(mode, ctx, iu);
+
+            const auto m_open = res_val(ctx, iu, "OpenBinStream", "object(i32)");
+            const auto m_read = res_val(ctx, iu, "ReadFromStream", "i32(object)");
+            const auto m_mk_v128 = res_val(ctx, iu, "MakeBoxedVector128", "object(i32)");
+            const auto m_rd_v128 = res_val(ctx, iu, "ReadBoxedVector128", "i32(object)");
+            const auto m_mk_m4 = res_val(ctx, iu, "MakeBoxedMatrix4x4", "object(i32)");
+            const auto m_rd_m4 = res_val(ctx, iu, "ReadBoxedMatrix4x4", "i32(object)");
+            const auto m_gc = res_val(ctx, iu, "ForceCollect", "i32(i32)");
+            const auto m_bad_pos = res_val(ctx, iu, "TriggerBadSetPos", "i32(object)");
+            const auto m_param_code = res_val(ctx, iu, "ReadArgExParamCode", "i32(object)");
+
+            NCR_Value v_stream{}, v_vec{}, v_mat{}, v_out{};
+            NCR_Handle ex = 0;
+            const NCR_Value a_seed{NCR_VALUE_I32, 0u, 10u};
+            const NCR_Value a_vbase{NCR_VALUE_I32, 0u, 5u};
+            const NCR_Value a_mscale{NCR_VALUE_I32, 0u, 3u};
+            const NCR_Value a_gc{NCR_VALUE_I32, 0u, 1u};
+
+            CHECK(r8->invoke_values(ctx, m_open, &a_seed, 1u, nullptr, &v_stream, &ex) == NCR_OK,
+                  "R8xR9 OpenBinStream");
+            CHECK(v_stream.kind == NCR_VALUE_OBJECT && v_stream.bits != 0u && ex == 0u,
+                  "R8xR9 stream handle valid");
+            CHECK(r8->invoke_values(ctx, m_mk_v128, &a_vbase, 1u, nullptr, &v_vec, &ex) == NCR_OK,
+                  "R8xR9 MakeBoxedVector128");
+            CHECK(v_vec.kind == NCR_VALUE_OBJECT && v_vec.bits != 0u && v_vec.bits != v_stream.bits,
+                  "R8xR9 Vector128 handle valid");
+            CHECK(r8->invoke_values(ctx, m_mk_m4, &a_mscale, 1u, nullptr, &v_mat, &ex) == NCR_OK,
+                  "R8xR9 MakeBoxedMatrix4x4");
+            CHECK(v_mat.kind == NCR_VALUE_OBJECT && v_mat.bits != 0u &&
+                  v_mat.bits != v_stream.bits && v_mat.bits != v_vec.bits,
+                  "R8xR9 Matrix4x4 handle valid");
+
+            // Force two GC cycles while ONLY R8 host handles root the stream & boxed SIMD values.
+            for (int k = 0; k < 2; ++k) {
+                CHECK(r8->invoke_values(ctx, m_gc, &a_gc, 1u, nullptr, &v_out, &ex) == NCR_OK &&
+                      v_out.kind == NCR_VALUE_I32 && v_out.bits == 1u,
+                      "R8xR9 ForceCollect");
+            }
+
+            // All three rooted objects must remain intact and live after GC.
+            CHECK(r8->invoke_values(ctx, m_read, &v_stream, 1u, nullptr, &v_out, &ex) == NCR_OK,
+                  "R8xR9 ReadFromStream post-GC");
+            CHECK(v_out.kind == NCR_VALUE_I32 && v_out.bits == ((10u << 16) | (11u << 8) | 12u),
+                  "R8xR9 stream payload & position preserved across GC");
+
+            CHECK(r8->invoke_values(ctx, m_rd_v128, &v_vec, 1u, nullptr, &v_out, &ex) == NCR_OK,
+                  "R8xR9 ReadBoxedVector128 post-GC");
+            CHECK(v_out.kind == NCR_VALUE_I32 && v_out.bits == 8765u,
+                  "R8xR9 boxed Vector128<int> preserved across GC");
+
+            CHECK(r8->invoke_values(ctx, m_rd_m4, &v_mat, 1u, nullptr, &v_out, &ex) == NCR_OK,
+                  "R8xR9 ReadBoxedMatrix4x4 post-GC");
+            CHECK(v_out.kind == NCR_VALUE_I32 && v_out.bits == 72u,
+                  "R8xR9 boxed Matrix4x4 GetDeterminant preserved across GC");
+
+            // Uncaught set_Position(-1) escapes through R8 exception handle with ParamName == "value".
+            NCR_Handle ex_h = 0;
+            const auto st_ex = r8->invoke_values(ctx, m_bad_pos, &v_stream, 1u, nullptr, &v_out, &ex_h);
+            CHECK(st_ex == NCR_MANAGED_EXCEPTION && ex_h != 0u,
+                  "R8xR9 TriggerBadSetPos returns managed exception handle");
+            const NCR_Value ex_arg{NCR_VALUE_OBJECT, 0u, ex_h};
+            CHECK(r8->invoke_values(ctx, m_param_code, &ex_arg, 1u, nullptr, &v_out, &ex) == NCR_OK &&
+                  v_out.kind == NCR_VALUE_I32 && v_out.bits == 1u,
+                  "R8xR9 escaped ArgumentOutOfRangeException has ParamName == \"value\"");
+            CHECK(r8->release_ref(ctx, ex_h) == NCR_OK, "R8xR9 release exception ref");
+            CHECK(r8->release_ref(ctx, ex_h) == NCR_STALE_HANDLE, "R8xR9 double release exception ref");
+
+            // Release all 3 strong roots and verify double-release / use-after-release reject.
+            for (const U64 h : {v_stream.bits, v_vec.bits, v_mat.bits}) {
+                CHECK(r8->release_ref(ctx, h) == NCR_OK, "R8xR9 release strong root");
+                CHECK(r8->release_ref(ctx, h) == NCR_STALE_HANDLE, "R8xR9 double release strong root");
+            }
+            CHECK(r8->invoke_values(ctx, m_read, &v_stream, 1u, nullptr, &v_out, &ex) == NCR_STALE_HANDLE,
+                  "R8xR9 use-after-release stream handle rejected");
+
+            // Collect now-unrooted undisposed ManifestResourceStream and close R9 cleanly.
+            CHECK(r8->invoke_values(ctx, m_gc, &a_gc, 1u, nullptr, &v_out, &ex) == NCR_OK,
+                  "R8xR9 post-release ForceCollect");
+            close_r9_context(r9, ctx);
+        }
+
+        // 5B. Strong NCR_Object roots HELD ACROSS request_close/advance:
+        // request_close revokes ResourceWindows immediately and rejects post-close
+        // invoke_values/release_ref with NCR_WRONG_STATE; advance drains cleanly to
+        // NCR_EVENT_CLOSED and retires all handles (NCR_STALE_HANDLE thereafter).
+        {
+            NCR_Handle ctx = 0, iu = 0;
+            make_r9_context(mode, ctx, iu);
+
+            const auto m_open = res_val(ctx, iu, "OpenBinStream", "object(i32)");
+            const auto m_read = res_val(ctx, iu, "ReadFromStream", "i32(object)");
+            const auto m_mk_v128 = res_val(ctx, iu, "MakeBoxedVector128", "object(i32)");
+            const auto m_mk_m4 = res_val(ctx, iu, "MakeBoxedMatrix4x4", "object(i32)");
+            const auto m_gc = res_val(ctx, iu, "ForceCollect", "i32(i32)");
+
+            NCR_Value v_stream{}, v_vec{}, v_mat{}, v_out{};
+            NCR_Handle ex = 0;
+            const NCR_Value a_seed{NCR_VALUE_I32, 0u, 20u};
+            const NCR_Value a_vbase{NCR_VALUE_I32, 0u, 9u};
+            const NCR_Value a_mscale{NCR_VALUE_I32, 0u, 4u};
+            const NCR_Value a_gc{NCR_VALUE_I32, 0u, 2u};
+
+            CHECK(r8->invoke_values(ctx, m_open, &a_seed, 1u, nullptr, &v_stream, &ex) == NCR_OK &&
+                  v_stream.bits != 0u, "R8xR9 5B OpenBinStream");
+            CHECK(r8->invoke_values(ctx, m_mk_v128, &a_vbase, 1u, nullptr, &v_vec, &ex) == NCR_OK &&
+                  v_vec.bits != 0u, "R8xR9 5B MakeBoxedVector128");
+            CHECK(r8->invoke_values(ctx, m_mk_m4, &a_mscale, 1u, nullptr, &v_mat, &ex) == NCR_OK &&
+                  v_mat.bits != 0u, "R8xR9 5B MakeBoxedMatrix4x4");
+            CHECK(r8->invoke_values(ctx, m_gc, &a_gc, 1u, nullptr, &v_out, &ex) == NCR_OK,
+                  "R8xR9 5B ForceCollect");
+
+            // Request close while all 3 strong roots (including undisposed stream) remain held.
+            CHECK(r7->request_close(ctx) == NCR_OK, "R8xR9 5B request_close with held strong roots");
+            CHECK(r8->invoke_values(ctx, m_read, &v_stream, 1u, nullptr, &v_out, &ex) == NCR_WRONG_STATE,
+                  "R8xR9 5B post-request_close invoke_values rejected");
+            CHECK(r8->release_ref(ctx, v_stream.bits) == NCR_WRONG_STATE,
+                  "R8xR9 5B post-request_close release_ref rejected while closing");
+
+            NCR_AsyncProgress prog{};
+            NCR_CloseReport rep{};
+            U32 need = 0;
+            bool closed = false;
+            for (int i = 0; i < 64; ++i) {
+                CHECK(r7->advance(ctx, &prog, &rep, sizeof(rep), &need) == NCR_OK, "R8xR9 5B advance");
+                if (prog.event == NCR_EVENT_CLOSED) {
+                    CHECK(rep.status == NCR_OK, "R8xR9 5B clean close report");
+                    closed = true;
+                    break;
+                }
+            }
+            CHECK(closed, "R8xR9 5B reached NCR_EVENT_CLOSED");
+            CHECK(r8->release_ref(ctx, v_stream.bits) == NCR_STALE_HANDLE,
+                  "R8xR9 5B retired handle rejected with NCR_STALE_HANDLE");
+            CHECK(r8->release_ref(ctx, v_vec.bits) == NCR_STALE_HANDLE,
+                  "R8xR9 5B retired Vector128 handle rejected");
+            CHECK(r8->release_ref(ctx, v_mat.bits) == NCR_STALE_HANDLE,
+                  "R8xR9 5B retired Matrix4x4 handle rejected");
+            CHECK(r1->base.close(ctx) == NCR_STALE_HANDLE, "R8xR9 5B retired context close");
+        }
+    }
+
+    // 5C. White-box ManagedHeap exact zero-leak counter proof:
+    // Verifies host_count(), resources().field_count(), post-revoke StaleHandle on rooted
+    // ManifestResourceStream, and full sweep to 0 after releasing all strong host roots.
+    {
+        const loader::FrameworkInput core(view(core_bytes), "win-x64");
+        const loader::FrameworkInput rt(view(rt_bytes), "win-x64");
+        const loader::FrameworkInput col(view(col_bytes), "win-x64");
+        const metadata::CliImage user_img(view(user_bytes));
+        const types::BindingScope scope({&core.image(), &rt.image(), &col.image(), &user_img},
+                                        {&core, &rt, &col});
+        types::InstantiationTable table(scope);
+        types::LayoutTable layouts(table);
+        vm::ManagedHeap heap(table, layouts);
+        vm::StaticState statics;
+        TestFinalizerRuntime fin_rt;
+        runtime::ManagedServices services{table, layouts, heap, false, &fin_rt, nullptr};
+
+        auto compile_val = [&](const char* name, const char* sig) {
+            const U32 tok = user_img.resolve_values("Sample.Res.HostBridge", name, sig);
+            const auto entry = table.entry_values({3u, tok});
+            const auto plan = prepare::plan_host_lifetime(
+                table, entry, {}, heap.delegate_targets(), {}, heap.known_receivers(),
+                false, heap.function_targets(), true);
+            return runtime::compile_lifetime(plan, statics, false, true);
+        };
+
+        const auto p_open = compile_val("OpenBinStream", "object(i32)");
+        const auto p_v128 = compile_val("MakeBoxedVector128", "object(i32)");
+        const auto p_m4 = compile_val("MakeBoxedMatrix4x4", "object(i32)");
+
+        auto call_obj_i32 = [&](const runtime::CallProgram& prog, std::int32_t arg) -> U64 {
+            const U64 handle = heap.host_reserve();
+            runtime::HostValue in{NCR_VALUE_I32, static_cast<U64>(static_cast<U32>(arg)), {}};
+            runtime::HostCall hc{&in, 1u, {}, {}, nullptr, nullptr};
+            interp::Execution exec{5000000};
+            runtime::invoke_values(prog, statics, hc, exec, {}, nullptr, &services);
+            CHECK(hc.result.kind == NCR_VALUE_OBJECT && hc.result.object.address != 0u,
+                  "5C expected object result");
+            CHECK(heap.host_publish(handle, hc.result.object), "5C host_publish");
+            return handle;
+        };
+
+        const U64 h_stream = call_obj_i32(p_open, 30);
+        const U64 h_vec = call_obj_i32(p_v128, 11);
+        const U64 h_mat = call_obj_i32(p_m4, 5);
+        CHECK(heap.host_count() == 3u, "5C host_count == 3 while strong roots held");
+        CHECK(heap.resources().field_count() == 1u, "5C live ManifestResourceStream resource window == 1");
+        // Compile ReadFromStream after OpenBinStream populates heap.known_receivers()
+        // (matching catalog.cpp::invoke_typed on-demand preparation).
+        const auto p_read = compile_val("ReadFromStream", "i32(object)");
+
+        // GC collection while host roots are held MUST retain the stream and its resource window.
+        vm::CallStack empty_stack(16, 64);
+        vm::ManagedValues empty_values(empty_stack, heap.heap());
+        (void)heap.collect(statics, empty_values);
+        CHECK(heap.host_count() == 3u && heap.resources().field_count() == 1u,
+              "5C GC preserves rooted stream and resource window");
+
+        // Stream is readable while window is active.
+        {
+            runtime::HostValue in{NCR_VALUE_OBJECT, 0u, heap.host_read(h_stream)};
+            runtime::HostCall hc{&in, 1u, {}, {}, nullptr, nullptr};
+            interp::Execution exec{5000000};
+            runtime::invoke_values(p_read, statics, hc, exec, {}, nullptr, &services);
+            CHECK(hc.result.kind == NCR_VALUE_I32 &&
+                  hc.result.bits == ((30u << 16) | (31u << 8) | 32u),
+                  "5C pre-revoke stream read matches oracle");
+        }
+
+        // Revoking ResourceWindows while R8 strong root is STILL held MUST reject reads with StaleHandle.
+        heap.resources().revoke();
+        expect_failure(Error::StaleHandle, [&] {
+            runtime::HostValue in{NCR_VALUE_OBJECT, 0u, heap.host_read(h_stream)};
+            runtime::HostCall hc{&in, 1u, {}, {}, nullptr, nullptr};
+            interp::Execution exec{5000000};
+            runtime::invoke_values(p_read, statics, hc, exec, {}, nullptr, &services);
+        }, "5C post-revoke read on rooted ManifestResourceStream rejected with StaleHandle");
+
+        // Release all 3 strong roots and collect -> zero host handles, zero resource windows!
+        heap.host_release(h_stream);
+        heap.host_release(h_vec);
+        heap.host_release(h_mat);
+        CHECK(heap.host_count() == 0u, "5C host_count == 0 after releasing all roots");
+        (void)heap.collect(statics, empty_values);
+        CHECK(heap.resources().field_count() == 0u,
+              "5C resource field table == 0 after releasing strong roots + GC");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -1982,8 +2524,9 @@ int main(int argc, char** argv) try {
     const auto ext_bytes = build_aux_fixture("ExternalResFixture", true);
 
     test_public_abi(core_bytes, rt_bytes, col_bytes, user_bytes, empty_bytes, ext_bytes, expected_checksum);
+    test_r8_r9_cross_module_revocation(core_bytes, rt_bytes, col_bytes, user_bytes);
     test_internal_security_and_stress(core_bytes, rt_bytes, col_bytes, user_bytes, expected_checksum);
-    std::printf("r9_manifest_resources_test PASS (C1+C2 parity, GC stress, R5/R6/tamper/external/SR controls)\n");
+    std::printf("r9_manifest_resources_test PASS (C1+C2 parity, ParamName, R8xR9 revocation, GC stress, R5/R6/tamper/external/SR controls)\n");
     return 0;
 } catch (const Failure& f) {
     std::fprintf(stderr, "UNCAUGHT Failure: code=%d msg=%s tok=0x%08X il=0x%X img=%u\n",

@@ -664,8 +664,8 @@ void verify_self_recursive_intrinsic_refusals(const types::BindingScope& scope, 
     const auto flt_tok = scope.find_type(core, "System", "Single").token;
     const auto vol_tok = scope.find_type(core, "System.Threading", "Volatile").token;
 
-    // DEFECT-4 / DEFECT-SURFACE-1: Double/Single::ConvertToIntegerNative<T> for primitive T
-    // must fail cleanly at Stage 8 (Error::Unsupported, steps=0), never recurse at runtime.
+    // W14-1 (Tier-A1): Double/Single::ConvertToIntegerNative<T> for closed primitive integer T
+    // binds the IL_0012 self-call branch to deterministic Service::FloatToIntegerNative cleanly.
     const Id dbl_conv_tok = find_method(image, dbl_tok, "ConvertToIntegerNative", "1001011e000d");
     const Id flt_conv_tok = find_method(image, flt_tok, "ConvertToIntegerNative", "1001011e000c");
     {
@@ -677,10 +677,10 @@ void verify_self_recursive_intrinsic_refusals(const types::BindingScope& scope, 
             const auto tid = table.primitive(e);
             const auto d_mid = table.instantiate_method(dbl_owner, dbl_conv_tok, {tid});
             const auto f_mid = table.instantiate_method(flt_owner, flt_conv_tok, {tid});
-            rejects([&] { (void)prepare::plan_managed(table, d_mid); },
-                    "Double::ConvertToIntegerNative<primitive> must refuse at Stage 8");
-            rejects([&] { (void)prepare::plan_managed(table, f_mid); },
-                    "Single::ConvertToIntegerNative<primitive> must refuse at Stage 8");
+            const auto d_plan = prepare::plan_managed(table, d_mid);
+            const auto f_plan = prepare::plan_managed(table, f_mid);
+            check(!d_plan.methods.empty() && !f_plan.methods.empty(),
+                  "Double/Single::ConvertToIntegerNative<primitive_int> must plan cleanly");
         }
     }
 
@@ -692,13 +692,19 @@ void verify_self_recursive_intrinsic_refusals(const types::BindingScope& scope, 
     check(classify_service(scope, {core, flt_mae}) == Service::MathIntrinsic,
           "Single::MultiplyAddEstimate must classify as Service::MathIntrinsic");
 
-    // Whole-body unbound CoreLib self-forwarding stubs must still refuse at Stage 8.
+    // Wave 14 A2 binds Volatile::ReadBarrier / WriteBarrier to Service::AtomicBarrier.
     const Id vol_rb = find_method(image, vol_tok, "ReadBarrier", "000001");
     const Id vol_wb = find_method(image, vol_tok, "WriteBarrier", "000001");
-    for (Id stub : {vol_rb, vol_wb}) {
-        rejects([&] { (void)classify_service(scope, {core, stub}); },
-                "unbound self-forwarding CoreLib intrinsic must refuse at Stage 8");
-    }
+    check(classify_service(scope, {core, vol_rb}) == Service::AtomicBarrier,
+          "Volatile::ReadBarrier must classify as Service::AtomicBarrier");
+    check(classify_service(scope, {core, vol_wb}) == Service::AtomicBarrier,
+          "Volatile::WriteBarrier must classify as Service::AtomicBarrier");
+
+    // Whole-body unbound CoreLib self-forwarding stubs must still refuse at Stage 8.
+    const Id sh_tok = scope.find_type(core, "System.Runtime.CompilerServices", "StaticsHelpers").token;
+    const Id sh_vread = find_method(image, sh_tok, "VolatileReadAsByref", "000110051018");
+    rejects([&] { (void)classify_service(scope, {core, sh_vread}); },
+            "unbound self-forwarding CoreLib intrinsic must refuse at Stage 8");
 }
 
 }  // namespace

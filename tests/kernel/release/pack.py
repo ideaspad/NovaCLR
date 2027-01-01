@@ -202,6 +202,33 @@ WAVE11_EXTRAS = {
              "matrix_wasm_static.cpp matrix_wasm_runner.cjs test_matrix.py"),
     "release": "wasm_consumer.c wasm_consumer.js",
 }
+# Wave 14 Stage 14.1A standalone Wasm32 pure-software SIMD/Numerics parity
+# verification fixtures included in R9+.
+WAVE14_EXTRAS = {
+    "targets": "verify_wasm_simd.py wasm_simd_test.cpp",
+}
+# Wave 14 Stage 14.1A pinned read-only compat support files for standalone
+# extracted-ZIP replay of inventory/{collect,upstream}.py and
+# coverage/il/{measure,test_measure}.py.
+WAVE14_COMPAT_SOURCES = (
+    "tests/compat/coverage/protected.json",
+    "tests/compat/il/win-x64-10.0.14.json",
+    "tests/compat/surface/summary.json",
+    "tools/compat/bcl_audit/baseline.py",
+    "tools/compat/bcl_audit/paths.py",
+    "tools/compat/coverage/Protected.cs",
+    "tools/compat/coverage/assign.py",
+    "tools/compat/coverage/compare_runs.py",
+    "tools/compat/coverage/owners.py",
+    "tools/compat/coverage/protected.py",
+    "tools/compat/coverage/review.py",
+    "tools/compat/il/Inventory.cs",
+    "tools/compat/il/Program.cs",
+    "tools/compat/surface/Program.cs",
+    "tools/compat/surface/Signatures.cs",
+    "tools/compat/surface/Surface.csproj",
+    "tools/compat/surface/run.py",
+)
 COPIES = {
     "LICENSE": "LICENSE",
     "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
@@ -280,7 +307,8 @@ def source_names(aot_tool=False, stage=None):
             files.update(f"tests/kernel/{folder}/{name}" for name in names.split())
     if stage and int(stage[1:]) >= 9:
         files.update(R9_DOCS)
-        for extras in (R9_EXTRAS, WAVE10_EXTRAS, WAVE11_EXTRAS):
+        files.update(WAVE14_COMPAT_SOURCES)
+        for extras in (R9_EXTRAS, WAVE10_EXTRAS, WAVE11_EXTRAS, WAVE14_EXTRAS):
             for folder, names in extras.items():
                 files.update(f"tests/kernel/{folder}/{name}" for name in names.split())
     for tests in (rules.TESTS, rules.DLL_TESTS, rules.FRAMEWORK_TESTS, getattr(rules, "CALLS_TESTS", {})):
@@ -398,10 +426,12 @@ R8/R9 relink via sources/tests/kernel/compat/relink.py (--r8 / --r9), R6 borrow
 packages via sources/tests/kernel/static/verify_borrows.ps1, CWT lifetime via
 sources/tests/kernel/runtime/verify_cwt_lifetime.ps1, cross-target benchmark
 matrix via sources/tests/kernel/cost/matrix.py, Wasm32 release SDK consumer
-via sources/tests/kernel/release/wasm_consumer.{c,js}, and Wasm32 verification
+via sources/tests/kernel/release/wasm_consumer.c and
+sources/tests/kernel/release/wasm_consumer.js, and Wasm32 verification
 via sources/tests/kernel/targets/verify_profile_wasm.py,
-sources/tests/kernel/targets/verify_values_wasm.py, and
-sources/tests/kernel/targets/verify_wasm_ctests.py.
+sources/tests/kernel/targets/verify_values_wasm.py,
+sources/tests/kernel/targets/verify_wasm_ctests.py, and
+sources/tests/kernel/targets/verify_wasm_simd.py.
 """ if int(stage[1:]) >= 9 else ""
     return f"""# NovaCLR {stage} local development SDK for Windows x64 MSVC
 

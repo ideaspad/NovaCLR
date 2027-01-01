@@ -3,6 +3,8 @@
 
 #include "array_assignment.h"
 #include "array_identity.h"
+#include "atomic_view.h"
+#include "bitconverter_write.h"
 #include "delegate_view.h"
 #include "byte_clear.h"
 #include "inline_element.h"
@@ -11,6 +13,7 @@
 #include "read_view.h"
 #include "readonly_bytes.h"
 #include "simd_views.h"
+#include "span_address_ops.h"
 #include "zero_window.h"
 #include "il/decode.h"
 #include "ir/checked.h"
@@ -280,6 +283,12 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::MatrixImplView:
     case Service::MatrixReadonlyBorrow:
     case Service::MatrixReadonlyImplView:
+    case Service::GuidReadonlyView:
+    case Service::GuidReadonlyIntView:
+    case Service::GuidReadonlyAddInt:
+    case Service::SameRootByteOffset:
+    case Service::ReadonlySpanGetReference:
+    case Service::ArrayRawDataReference:
     case Service::ArrayByteSlice:
     case Service::BitwiseEquatable:
     case Service::ReadonlyBytes:
@@ -332,6 +341,8 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
     case Service::SimdHalfSet:
     case Service::SimdBitwise64:
     case Service::SimdVectorCast:
+    case Service::MathSinCos:
+    case Service::FloatToIntegerNative:
         batches = 1;
         break;
     default:
@@ -346,7 +357,7 @@ void reserve_restricted_site(const types::InstantiationTable& table, Id caller,
 }
 
 void validate_restricted_site(const types::InstantiationTable& table, types::MethodId caller,
-                              const ir::ManagedSite& site) {
+                              const ir::ManagedSite& site, const ir::CheckedMethod* checked) {
     if ((site.binding.service & 0x80000000u) != 0) {
         const auto def = table.method(caller).definition;
         throw Failure{Error::Unsupported, "Lifetime service requires explicit lifetime validation",
@@ -371,22 +382,23 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         break;
     case Service::BoxedPrimitiveData:
     case Service::BoxedPrimitiveView:
-        if (supports_service(operation) && valid_boxed_primitive_site(table, caller, site)) return;
+        if (supports_service(operation) && valid_boxed_primitive_site(table, caller, site, checked)) return;
         break;
     case Service::ArrayElementReinterpret:
-        if (supports_service(operation) && valid_array_element_reinterpret_site(table, caller, site)) return;
+        if (supports_service(operation) &&
+            valid_array_element_reinterpret_site(table, caller, site, checked)) return;
         break;
     case Service::ArrayAssignmentQuery:
-        if (supports_service(operation) && valid_assignment_site(table, caller, site)) return;
+        if (supports_service(operation) && valid_assignment_site(table, caller, site, checked)) return;
         break;
     case Service::ArrayPrimitiveAssignmentQuery:
         if (supports_service(operation) && valid_primitive_assignment_site(table, caller, site)) return;
         break;
     case Service::ArrayGetValueQuery:
-        if (supports_service(operation) && valid_array_get_value_site(table, caller, site)) return;
+        if (supports_service(operation) && valid_array_get_value_site(table, caller, site, checked)) return;
         break;
     case Service::BoxArrayElement:
-        if (valid_array_get_value_site(table, caller, site)) return;
+        if (valid_array_get_value_site(table, caller, site, checked)) return;
         break;
     case Service::PrimitiveElement:
     case Service::MetadataView:
@@ -403,7 +415,7 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         [[fallthrough]];
     case Service::ReinterpretByRef:
         if (supports_service(operation) &&
-            (valid_span_cast_site(table, caller, site) ||
+            (valid_span_cast_site(table, caller, site, checked) ||
              (!span_cast_caller(table, caller, false) && !span_cast_caller(table, caller, true) &&
               valid_read_view(table, caller, site)))) return;
         break;
@@ -414,19 +426,44 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::MatrixReadonlyBorrow:
     case Service::MatrixReadonlyImplView:
         if (supports_service(operation) &&
-            valid_matrix_view_site(table, caller, table.method(caller).definition, site)) return;
+            valid_matrix_view_site(table, caller, table.method(caller).definition, site, checked)) return;
+        break;
+    case Service::GuidReadonlyView:
+    case Service::GuidReadonlyIntView:
+    case Service::GuidReadonlyAddInt:
+        if (valid_guid_equals_site(table, caller, table.method(caller).definition, site, checked)) return;
+        break;
+    case Service::SameRootByteOffset:
+        if (supports_service(operation) &&
+            valid_same_root_byte_offset_site(table, caller, site)) return;
+        break;
+    case Service::ReadonlySpanGetReference:
+        if (supports_service(operation) &&
+            valid_readonly_span_ref_site(table, caller, site, checked)) return;
+        break;
+    case Service::ArrayRawDataReference:
+        if (supports_service(operation) &&
+            valid_array_raw_data_ref_site(table, caller, site, checked)) return;
         break;
     case Service::BitCastIdentityView:
     case Service::BitCastIdentity:
-        if (supports_service(operation) && valid_bit_cast_identity_site(table, caller, site)) return;
+        if (supports_service(operation) &&
+            valid_bit_cast_identity_site(table, caller, site, checked)) return;
         break;
     case Service::ArrayByteSlice:
-        if (valid_array_byte_slice(table, caller, site)) return;
+        if (valid_array_byte_slice(table, caller, site, checked)) return;
         break;
-    case Service::WriteUnaligned:
+    case Service::WriteUnaligned: {
+        const auto caller_def = table.method(caller).definition;
+        if (is_bitconverter_write_caller(table.scope(), caller_def)) {
+            if (supports_service(operation) &&
+                valid_bitconverter_write_site(table, caller, caller_def, site, checked)) return;
+            break;
+        }
         if (supports_service(operation) &&
             (valid_byte_clear_site(table, caller, site) || move_write_site(table, caller, site))) return;
         break;
+    }
     case Service::BitwiseEquatable:
         if (supports_service(operation) && readonly_bytes::valid_site(table, caller, site)) return;
         break;
@@ -445,11 +482,11 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     case Service::VolatileBorrow:
     case Service::VolatileView:
     case Service::VolatileResult:
-        if (supports_service(operation) && valid_volatile_site(table, caller, site)) return;
+        if (supports_service(operation) && valid_volatile_site(table, caller, site, checked)) return;
         break;
     case Service::ReadonlyBytes:
         if (supports_service(operation) &&
-            (valid_span_cast_site(table, caller, site) ||
+            (valid_span_cast_site(table, caller, site, checked) ||
              (!span_cast_caller(table, caller, true) &&
               (readonly_bytes::valid_site(table, caller, site) ||
                (!readonly_bytes::pair(table, caller) && !readonly_bytes::span_search(table, caller) &&
@@ -458,7 +495,7 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         break;
     case Service::ReadonlyByteWiden:
         if (supports_service(operation) &&
-            readonly_bytes::valid_readonly_byte_widen(table, caller, site)) return;
+            readonly_bytes::valid_readonly_byte_widen(table, caller, site, checked)) return;
         break;
     case Service::AddBytesNativeInt:
     case Service::AddBytesNativeUInt:
@@ -483,16 +520,26 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
         if (supports_service(operation) &&
             valid_simd_service_site(table, caller, table.method(caller).definition, site)) return;
         break;
+    case Service::MathSinCos:
+        if (supports_service(operation) &&
+            valid_math_sincos_site(table, caller, table.method(caller).definition, site)) return;
+        break;
+    case Service::FloatToIntegerNative:
+        if (supports_service(operation) &&
+            valid_float_to_int_native_site(table, caller, table.method(caller).definition, site)) return;
+        break;
     case Service::ExactArrayIdentity:
         if (supports_service(operation) && valid_array_identity_site(table, caller, site)) return;
         break;
     case Service::AtomicIntegerView:
     case Service::AtomicReferenceView:
-        // The full use chain is independently verified by validate_atomic_views.
-        if (supports_service(operation)) return;
+        if (supports_service(operation)) {
+            if (checked) validate_atomic_views(table, caller, *checked);
+            return;
+        }
         break;
     case Service::StageZeroWindow:
-        if (supports_service(operation) && valid_zero_window_site(table, caller, site)) return;
+        if (supports_service(operation) && valid_zero_window_site(table, caller, site, checked)) return;
         break;
     case Service::RvaFieldData:
         // Metadata alone does not authorize an executable field-data consumer.
@@ -513,6 +560,37 @@ void validate_restricted_site(const types::InstantiationTable& table, types::Met
     const auto def = table.method(caller).definition;
     throw Failure{Error::Unsupported, "Unproven restricted service consumer", unknown_offset,
                   site.il_offset, def.token, 0, def.image};
+}
+
+void validate_restricted_method(const types::InstantiationTable& table, types::MethodId caller,
+                                types::Definition caller_definition,
+                                const ir::CheckedMethod& checked) {
+    if (!caller || table.method(caller).definition != caller_definition) {
+        throw Failure{Error::Unsupported, "Restricted method definition mismatch", unknown_offset,
+                      unknown_offset, caller_definition.token, 0, caller_definition.image};
+    }
+    const auto& scope = table.scope();
+    if (is_guid_equals_core(scope, caller_definition) &&
+        !valid_guid_equals_body(table, caller, caller_definition, checked)) {
+        throw Failure{Error::Unsupported, "Unverified Guid::EqualsCore helper body", unknown_offset,
+                      unknown_offset, caller_definition.token, 0, caller_definition.image};
+    }
+    if (is_volatile_wrapper(scope, caller_definition) &&
+        !valid_volatile_body(table, caller, caller_definition, checked)) {
+        throw Failure{Error::Unsupported, "Unverified Volatile wrapper body", unknown_offset,
+                      unknown_offset, caller_definition.token, 0, caller_definition.image};
+    }
+    if (is_matrix_view_caller(table, caller) &&
+        !valid_matrix_view_body(table, caller, caller_definition, checked)) {
+        throw Failure{Error::Unsupported, "Unverified matrix view helper body", unknown_offset,
+                      unknown_offset, caller_definition.token, 0, caller_definition.image};
+    }
+    if (is_bitconverter_write_caller(scope, caller_definition) &&
+        !valid_bitconverter_write_body(table, caller, caller_definition, checked)) {
+        throw Failure{Error::Unsupported, "Unverified BitConverter write helper body", unknown_offset,
+                      unknown_offset, caller_definition.token, 0, caller_definition.image};
+    }
+    validate_atomic_views(table, caller, checked);
 }
 
 bool valid_boxed_primitive_site(const types::InstantiationTable& table, std::uint32_t caller,

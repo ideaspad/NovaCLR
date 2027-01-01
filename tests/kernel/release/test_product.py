@@ -423,6 +423,48 @@ class ProductR9UnitTests(unittest.TestCase):
             self.assertNotEqual(bad_proc.returncode, 3)
 
 
+    def test_inventory_and_performance_coimport_no_run_collision(self):
+        # Importing gaps/collect (which populates sys.modules['run'] with surface/run.py)
+        # before product.verify_performance() must not break matrix.py's cost/run.py import.
+        r9_raw, r9_sha, r9_members = _make_product_zip("R9", REPO_ROOT, "coimport")
+        files = product.package(r9_raw, "R9", r9_sha, r9_members, REPO_ROOT)
+        cost_dir = str(REPO_ROOT / "tests/kernel/cost")
+        if cost_dir not in sys.path:
+            sys.path.insert(0, cost_dir)
+        import test_matrix
+
+        matrix_data = test_matrix.make_synthetic_matrix(
+            lib_sha=product.sha(files["Release/lib/novaclr.lib"]),
+            api_sha=product.sha(files["Release/include/novaclr/api.h"]),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            r9_zip = work / "r9.zip"
+            r9_zip.write_bytes(r9_raw)
+            perf_dir = work / "perf"
+            perf_dir.mkdir()
+            (perf_dir / "matrix.json").write_text(json.dumps(matrix_data), encoding="utf-8")
+            probe = (
+                "import pathlib, sys\n"
+                "root = pathlib.Path(sys.argv[1]).resolve()\n"
+                "sys.path.insert(0, str(root / 'tests/kernel/inventory'))\n"
+                "import gaps\n"
+                "sys.path.insert(0, str(root / 'tests/kernel/release'))\n"
+                "import product\n"
+                "files = product.package(pathlib.Path(sys.argv[2]).read_bytes(), 'R9', "
+                "sys.argv[3], sys.argv[4], root)\n"
+                "receipt = product.verify_performance(pathlib.Path(sys.argv[5]), files, root)\n"
+                "assert receipt['budgets_approved'] is False\n"
+                "print('COMBINED_OK')\n"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-B", "-c", probe, str(REPO_ROOT), str(r9_zip),
+                 r9_sha, r9_members, str(perf_dir)],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("COMBINED_OK", proc.stdout)
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "zip", "report"):

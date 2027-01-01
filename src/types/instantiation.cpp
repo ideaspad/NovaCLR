@@ -733,12 +733,11 @@ TypeId InstantiationTable::bind_type(MethodId caller, Id token) {
     return state_->resolve_type({source.owner, source.arguments}, token);
 }
 
-TypeId InstantiationTable::bind_type_token(MethodId caller, Id token) {
-    if ((token >> 24) != 1 && (token >> 24) != 2) {
-        return bind_type(caller, token);
+TypeId InstantiationTable::bind_type_definition(Definition definition) {
+    if (!definition.token || (definition.token >> 24) != 2u) {
+        throw Failure{Error::BadImage, "Expected a TypeDef definition"};
     }
     const State::Checkpoint checkpoint{*state_};
-    const auto definition = scope().type(method(caller).definition.image, token);
     if (!state_->directory(definition.image).parameters(definition.token).count) {
         return state_->nominal(definition);
     }
@@ -752,6 +751,14 @@ TypeId InstantiationTable::bind_type_token(MethodId caller, Id token) {
         return existing;
     }
     return state_->types.add(std::move(key), {definition, 0, {}, 1, true}, state_->available);
+}
+
+TypeId InstantiationTable::bind_type_token(MethodId caller, Id token) {
+    if ((token >> 24) != 1 && (token >> 24) != 2) {
+        return bind_type(caller, token);
+    }
+    const auto definition = scope().type(method(caller).definition.image, token);
+    return bind_type_definition(definition);
 }
 
 TypeId InstantiationTable::construct_unary(TypeId prototype, TypeId argument) {

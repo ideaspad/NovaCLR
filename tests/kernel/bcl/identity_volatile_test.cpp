@@ -190,12 +190,16 @@ void verify_catalog_and_corelib_plans(const types::BindingScope& scope, Id core)
     check(supports_service(Service::VolatileBorrow), "supports_service(VolatileBorrow)");
     check(supports_service(Service::VolatileView), "supports_service(VolatileView)");
 
-    // All 28 Volatile.{Read,Write} tokens (0x060042c1..0x060042dc) must have writable/borrow grants;
-    // ReadBarrier (0x060042dd) and WriteBarrier (0x060042de) remain Stage-8 unbound self-forwarding stubs.
+    // All 28 Volatile.{Read,Write} tokens (0x060042c1..0x060042dc) have writable/borrow grants;
+    // Wave 14 A2 binds ReadBarrier (0x060042dd) and WriteBarrier (0x060042de) to AtomicBarrier,
+    // while genuinely unbound self-forwarding stubs (e.g. StaticsHelpers.VolatileReadAsByref) refuse.
     const Id vol_rb = find_method(image, vol_tok, "ReadBarrier", "000001");
     const Id vol_wb = find_method(image, vol_tok, "WriteBarrier", "000001");
-    rejects_stage8([&] { (void)classify_service(scope, {core, vol_rb}); }, "Volatile.ReadBarrier");
-    rejects_stage8([&] { (void)classify_service(scope, {core, vol_wb}); }, "Volatile.WriteBarrier");
+    check(classify_service(scope, {core, vol_rb}) == Service::AtomicBarrier, "Volatile.ReadBarrier");
+    check(classify_service(scope, {core, vol_wb}) == Service::AtomicBarrier, "Volatile.WriteBarrier");
+    const Id sh_tok = scope.find_type(core, "System.Runtime.CompilerServices", "StaticsHelpers").token;
+    const Id sh_vread = find_method(image, sh_tok, "VolatileReadAsByref", "000110051018");
+    rejects_stage8([&] { (void)classify_service(scope, {core, sh_vread}); }, "StaticsHelpers.VolatileReadAsByref");
 
     types::InstantiationTable table(scope);
     types::LayoutTable layouts(table);

@@ -925,10 +925,17 @@ void validate_read_only_indices(const types::InstantiationTable& table, const ir
                 continue;
             }
         }
-        // Reject byref stores, duplication, locals, returns, joins and side
-        // exits before the projected address can reach the executable graph.
+        // Reject byref stores, duplication, locals, joins and side exits before
+        // the projected address can reach the executable graph. Returning a
+        // verified readonly byref directly from a readonly-byref method (such
+        // as ReadOnlySpan<T>.Enumerator.Current) preserves mutability control.
         const auto read = i + 1 < method.instructions.size() && query_detail::single_block(method, i, 2)
             ? query_detail::site_at(method, i + 1) : nullptr;
+        if (read && read->op == ManagedOp::Return && read->count == 1 &&
+            read->source == call->destination &&
+            call->result.readonly_byref && call->binding.value.readonly_byref) {
+            continue;
+        }
         if (!read || read->op != ManagedOp::LoadIndirect || read->source != call->destination ||
             read->count != 1 || read->binding.value.type != call->result.type) {
             throw Failure{Error::Unsupported, "Readonly indexer requires an immediate load",

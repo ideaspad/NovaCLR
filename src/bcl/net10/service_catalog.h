@@ -119,7 +119,32 @@ enum class Service : std::uint32_t {
     // W13-A3 (ADR-0033): Exact-IL authenticated Matrix3x2/Matrix4x4 <-> Impl ref views.
     MatrixImplView,
     MatrixReadonlyBorrow,
-    MatrixReadonlyImplView
+    MatrixReadonlyImplView,
+    // W14-1 (Tier-A1): Math/MathF::SinCos and Double/Single::ConvertToIntegerNative<primitive_int>.
+    MathSinCos,
+    FloatToIntegerNative,
+    // W14-2: Exact-IL authenticated Guid::EqualsCore readonly views, same-root
+    // Unsafe::ByteOffset, immediate-read MemoryMarshal::GetReference(ROS<T>),
+    // and immediate-read MemoryMarshal::GetArrayDataReference(Array).
+    GuidReadonlyView,
+    GuidReadonlyIntView,
+    GuidReadonlyAddInt,
+    SameRootByteOffset,
+    ReadonlySpanGetReference,
+    ArrayRawDataReference,
+    // W14-3 (A3-RuntimeType-Helpers): Closed read-only RuntimeType queries + RuntimeHelpers::{GetObjectValue,Equals}.
+    RuntimeTypeArraySlotBorrow,
+    RuntimeTypeGetInstantiation,
+    RuntimeTypeIsVisible,
+    RuntimeTypeDeclaringTypeId,
+    RuntimeTypeFromDeclaringId,
+    RuntimeTypeHandlePointerView,
+    RuntimeTypeIsInstanceOf,
+    ObjectTableView,
+    ObjectIsValueType,
+    ObjectIsPrimitive,
+    TypeIdIsValueType,
+    RuntimeHelpersContentEquals
 };
 
 bool matches_bitwise_query(const types::BindingScope& scope, types::Definition method);
@@ -178,6 +203,8 @@ bool matches_array_string_constructor(const types::BindingScope& scope, types::D
 bool matches_managed_string_constructor(const types::BindingScope& scope, types::Definition method, bool factory);
 bool matches_string_allocator(const types::BindingScope& scope, types::Definition method);
 bool has_writable_reinterpret_grant(const types::BindingScope& scope, types::Definition caller);
+bool volatile_readonly_receiver(const types::BindingScope& scope, types::Definition method);
+bool is_volatile_wrapper(const types::BindingScope& scope, types::Definition method);
 
 // Whether the operation has a non-collecting execution handler. The VM
 // handles Collect separately after publishing its roots and validating it.
@@ -192,7 +219,11 @@ bool null_location_source(const types::InstantiationTable& table, std::uint32_t 
 // Recheck the emitted caller, physical declaration and closed projection.
 // Other operations retain their respective validators.
 void validate_restricted_site(const types::InstantiationTable& table, std::uint32_t caller,
-                              const ir::ManagedSite& site);
+                              const ir::ManagedSite& site,
+                              const ir::CheckedMethod* checked = nullptr);
+void validate_restricted_method(const types::InstantiationTable& table, std::uint32_t caller,
+                                types::Definition caller_definition,
+                                const ir::CheckedMethod& checked);
 
 bool valid_boxed_primitive_site(const types::InstantiationTable& table, std::uint32_t caller,
                                 const ir::ManagedSite& site,

@@ -49,9 +49,12 @@ bool is_cache_service(Service op) noexcept {
            op == Service::RuntimeTypeCacheResolve || op == Service::RuntimeTypeCacheCast;
 }
 
+bool is_handle_borrow_service(Service op) noexcept {
+    return op == Service::TypeHandleBorrow || op == Service::RuntimeTypeHandleChecked;
+}
+
 bool is_type_name_service(Service op) noexcept {
-    return op == Service::TypeHandleBorrow || op == Service::ConstructTypeName ||
-           op == Service::RuntimeTypeHandleChecked;
+    return op == Service::ConstructTypeName;
 }
 
 bool is_assembly_name_service(Service op) noexcept {
@@ -85,7 +88,14 @@ bool is_type_query_service(Service op) noexcept {
            op == Service::RuntimeTypeIsUnmanagedFunctionPointer ||
            op == Service::RuntimeTypeHandleToType ||
            op == Service::RuntimeTypeContainsGenericVariables ||
-           op == Service::RuntimeTypeElementTypeId || op == Service::RuntimeTypeFromElementId;
+           op == Service::RuntimeTypeElementTypeId || op == Service::RuntimeTypeFromElementId ||
+           op == Service::RuntimeTypeArraySlotBorrow ||
+           op == Service::RuntimeTypeGetInstantiation ||
+           op == Service::RuntimeTypeIsVisible ||
+           op == Service::RuntimeTypeDeclaringTypeId ||
+           op == Service::RuntimeTypeFromDeclaringId ||
+           op == Service::RuntimeTypeHandlePointerView ||
+           op == Service::RuntimeTypeIsInstanceOf;
 }
 
 bool is_namespace_service(Service op) noexcept {
@@ -99,8 +109,13 @@ bool is_namespace_service(Service op) noexcept {
 }
 
 bool is_array_value_type_service(Service op) noexcept {
-    return op == Service::ArrayElementTableView || op == Service::ArrayElementTypeId ||
-           op == Service::ObjectTypeId;
+    return op == Service::ArrayElementTableView || op == Service::ArrayElementTypeId;
+}
+
+bool is_runtime_helpers_service(Service op) noexcept {
+    return op == Service::ObjectTableView || op == Service::ObjectIsValueType ||
+           op == Service::ObjectIsPrimitive || op == Service::TypeIdIsValueType ||
+           op == Service::RuntimeHelpersContentEquals;
 }
 
 bool matches_method_table_field(const metadata::CliTables& rows, Index mt_tok, Index field_tok,
@@ -1476,6 +1491,432 @@ bool matches_get_element_type_body(const types::InstantiationTable& table, types
            exact_bytes(image.body(keep_alive.token).il, {0x2a});
 }
 
+bool matches_get_instantiation_public_body(const types::InstantiationTable& table,
+                                           types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x06000754u || !method.arguments.empty() || !method.parameters.empty() ||
+        (method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto handle_tok = scope.find_type(*core, "System", "RuntimeTypeHandle").token;
+    const auto info = image.method(source.token);
+    if (info.owner != handle_tok || info.name != "GetInstantiationPublic" ||
+        info.flags != 0x0083u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x20, 0x00, 0x1d, 0x12, 0x83, 0x2c})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 3 || !body.local_signature ||
+        !exact_bytes(rows.blob(rows.column(body.local_signature, 0)),
+                     {0x07, 0x02, 0x1d, 0x12, 0x83, 0x2c, 0x11, 0x82, 0x9c}) ||
+        !exact_bytes(body.il, {
+            0x14, 0x0a, 0x02, 0x28, 0xf5, 0x06, 0x00, 0x06, 0x0b, 0x12, 0x01, 0x73,
+            0xbf, 0x83, 0x00, 0x06, 0x12, 0x00, 0x28, 0x8f, 0x01, 0x00, 0x2b, 0x16,
+            0x28, 0x52, 0x07, 0x00, 0x06, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto native = image.method(0x060006f5u);
+    if (native.owner != handle_tok || native.name != "GetNativeHandle" ||
+        native.flags != 0x0083u || native.impl_flags != 0 || !native.rva ||
+        !exact_bytes(native.signature, {0x20, 0x00, 0x11, 0x82, 0x9c}) ||
+        !exact_bytes(image.body(native.token).il, {
+            0x02, 0x28, 0xf6, 0x06, 0x00, 0x06, 0x73, 0x06, 0x07, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto checked = image.method(0x060006f6u);
+    if (checked.owner != handle_tok || checked.name != "GetRuntimeTypeChecked" ||
+        checked.flags != 0x0083u || checked.impl_flags != 0 || !checked.rva ||
+        !exact_bytes(checked.signature, {0x20, 0x00, 0x12, 0x82, 0xd4}) ||
+        !exact_bytes(image.body(checked.token).il, {
+            0x02, 0x7b, 0xf7, 0x02, 0x00, 0x04, 0x25, 0x2d, 0x0d, 0x26, 0x14, 0x28,
+            0xbf, 0x1f, 0x00, 0x06, 0x73, 0x97, 0x0c, 0x00, 0x06, 0x7a, 0x2a
+        })) {
+        return false;
+    }
+    const auto handle_ctor = image.method(0x06000706u);
+    if (handle_ctor.owner != handle_tok || handle_ctor.name != ".ctor" ||
+        handle_ctor.flags != 0x1883u || handle_ctor.impl_flags != 0 || !handle_ctor.rva ||
+        !exact_bytes(handle_ctor.signature, {0x20, 0x01, 0x01, 0x12, 0x82, 0xd4}) ||
+        !exact_bytes(image.body(handle_ctor.token).il, {
+            0x02, 0x03, 0x7d, 0xf7, 0x02, 0x00, 0x04, 0x2a
+        })) {
+        return false;
+    }
+    const auto qcall_type = scope.find_type(*core, "System.Runtime.CompilerServices", "QCallTypeHandle").token;
+    const auto qcall_ctor = image.method(0x060083bfu);
+    if (qcall_ctor.owner != qcall_type || qcall_ctor.name != ".ctor" ||
+        qcall_ctor.flags != 0x1883u || qcall_ctor.impl_flags != 0 || !qcall_ctor.rva ||
+        !exact_bytes(qcall_ctor.signature, {0x20, 0x01, 0x01, 0x10, 0x11, 0x82, 0x9c}) ||
+        !exact_bytes(image.body(qcall_ctor.token).il, {
+            0x02, 0x03, 0x28, 0x23, 0x12, 0x00, 0x2b, 0x7d, 0x08, 0x17, 0x00, 0x04,
+            0x02, 0x03, 0x28, 0x05, 0x07, 0x00, 0x06, 0x7d, 0x09, 0x17, 0x00, 0x04, 0x2a
+        })) {
+        return false;
+    }
+    const auto spec_coded = rows.column(0x2b00018fu, 0);
+    if ((spec_coded & 1u) || (0x06000000u | (spec_coded >> 1)) != 0x060083b6u ||
+        !exact_bytes(rows.blob(rows.column(0x2b00018fu, 1)), {0x0a, 0x01, 0x1d, 0x12, 0x83, 0x2c})) {
+        return false;
+    }
+    const auto obj_handle = scope.find_type(*core, "System.Runtime.CompilerServices", "ObjectHandleOnStack").token;
+    const auto create_handle = image.method(0x060083b6u);
+    if (create_handle.owner != obj_handle || create_handle.name != "Create" ||
+        create_handle.flags != 0x0093u || create_handle.impl_flags != 0 || !create_handle.rva ||
+        !exact_bytes(create_handle.signature, {0x10, 0x01, 0x01, 0x11, 0x9e, 0xfc, 0x10, 0x1e, 0x00})) {
+        return false;
+    }
+    const auto qcall = image.method(0x06000752u);
+    return qcall.owner == handle_tok && qcall.name == "GetInstantiation" &&
+           qcall.flags == 0x2093u && qcall.impl_flags == 0x0080u && !qcall.rva &&
+           exact_bytes(qcall.signature, {0x00, 0x03, 0x01, 0x11, 0x9f, 0x14, 0x11, 0x9e, 0xfc, 0x11, 0x1c}) &&
+           matches_qcall_import(rows, qcall.token, "RuntimeTypeHandle_GetInstantiation");
+}
+
+bool matches_is_visible_body(const types::InstantiationTable& table, types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x06000747u || !method.arguments.empty() || method.parameters.size() != 1 ||
+        !(method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto rth_tok = scope.find_type(*core, "System", "RuntimeTypeHandle").token;
+    const auto info = image.method(source.token);
+    if (info.owner != rth_tok || info.name != "IsVisible" ||
+        info.flags != 0x0093u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x00, 0x01, 0x02, 0x12, 0x82, 0xd4})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 8 || body.local_signature ||
+        !exact_bytes(body.il, {
+            0x0f, 0x00, 0x73, 0xbe, 0x83, 0x00, 0x06, 0x28, 0x46, 0x07, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto qcall_type = scope.find_type(*core, "System.Runtime.CompilerServices", "QCallTypeHandle").token;
+    const auto qcall_ctor = image.method(0x060083beu);
+    if (qcall_ctor.owner != qcall_type || qcall_ctor.name != ".ctor" ||
+        qcall_ctor.flags != 0x1883u || qcall_ctor.impl_flags != 0 || !qcall_ctor.rva ||
+        !exact_bytes(qcall_ctor.signature, {0x20, 0x01, 0x01, 0x10, 0x12, 0x82, 0xd4}) ||
+        !exact_bytes(image.body(qcall_ctor.token).il, {
+            0x02, 0x03, 0x28, 0x22, 0x12, 0x00, 0x2b, 0x7d, 0x08, 0x17, 0x00, 0x04,
+            0x02, 0x03, 0x50, 0x25, 0x2d, 0x08, 0x26, 0x7e, 0x54, 0x05, 0x00, 0x04,
+            0x2b, 0x05, 0x28, 0x4e, 0x08, 0x00, 0x06, 0x7d, 0x09, 0x17, 0x00, 0x04, 0x2a
+        })) {
+        return false;
+    }
+    const auto helper = image.method(0x06000746u);
+    if (helper.owner != rth_tok || helper.name != "_IsVisible" ||
+        helper.flags != 0x0091u || helper.impl_flags != 0 || !helper.rva ||
+        !exact_bytes(helper.signature, {0x00, 0x01, 0x02, 0x11, 0x9f, 0x14})) {
+        return false;
+    }
+    const auto helper_body = image.body(helper.token);
+    if (helper_body.has_eh || helper_body.local_signature ||
+        !exact_bytes(helper_body.il, {0x02, 0x28, 0x72, 0x07, 0x00, 0x06, 0x16, 0xfe, 0x03, 0x2a})) {
+        return false;
+    }
+    const auto pinvoke = image.method(0x06000772u);
+    return pinvoke.owner == rth_tok && pinvoke.name == "<_IsVisible>g____PInvoke|84_0" &&
+           pinvoke.flags == 0x2093u && pinvoke.impl_flags == 0x0080u && !pinvoke.rva &&
+           exact_bytes(pinvoke.signature, {0x00, 0x01, 0x08, 0x11, 0x9f, 0x14}) &&
+           matches_qcall_import(rows, pinvoke.token, "RuntimeTypeHandle_IsVisible");
+}
+
+bool matches_get_declaring_type_body(const types::InstantiationTable& table, types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x0600074fu || !method.arguments.empty() || method.parameters.size() != 1 ||
+        !(method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto rt_tok = scope.find_type(*core, "System", "RuntimeType").token;
+    const auto rth_tok = scope.find_type(*core, "System", "RuntimeTypeHandle").token;
+    const auto info = image.method(source.token);
+    if (info.owner != rth_tok || info.name != "GetDeclaringType" ||
+        info.flags != 0x0093u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x00, 0x01, 0x12, 0x82, 0xd4, 0x12, 0x82, 0xd4})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 2 || !body.local_signature ||
+        !exact_bytes(rows.blob(rows.column(body.local_signature, 0)),
+                     {0x07, 0x04, 0x18, 0x11, 0x9c, 0x4c, 0x11, 0xa0, 0x80, 0x02}) ||
+        !exact_bytes(body.il, {
+            0x7e, 0x54, 0x05, 0x00, 0x04, 0x0a, 0x02, 0x6f, 0x4d, 0x08, 0x00, 0x06,
+            0x0b, 0x12, 0x01, 0x28, 0x6d, 0x81, 0x00, 0x06, 0x2c, 0x2a, 0x12, 0x01,
+            0x28, 0x72, 0x81, 0x00, 0x06, 0xd2, 0x0c, 0x08, 0x1f, 0x13, 0x2e, 0x05,
+            0x08, 0x1f, 0x1e, 0x33, 0x04, 0x17, 0x0d, 0x2b, 0x02, 0x16, 0x0d, 0x09,
+            0x2c, 0x1a, 0x02, 0x6f, 0x4e, 0x08, 0x00, 0x06, 0x28, 0x4d, 0x07, 0x00,
+            0x06, 0x0a, 0x2b, 0x0c, 0x02, 0x6f, 0x4e, 0x08, 0x00, 0x06, 0x28, 0x4e,
+            0x07, 0x00, 0x06, 0x0a, 0x06, 0x7e, 0x54, 0x05, 0x00, 0x04, 0x33, 0x02,
+            0x14, 0x2a, 0x06, 0x28, 0xfa, 0x06, 0x00, 0x06, 0x02, 0x28, 0xe0, 0x05,
+            0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    if (!matches_type_handle_primitives(scope, *core, image, rows, rt_tok)) return false;
+    const auto th_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "TypeHandle").token;
+    const auto get_cor = image.method(0x06008172u);
+    if (get_cor.owner != th_tok || get_cor.name != "GetCorElementType" ||
+        get_cor.flags != 0x0086u || get_cor.impl_flags != 0 || !get_cor.rva ||
+        !exact_bytes(get_cor.signature, {0x20, 0x00, 0x08}) ||
+        !exact_bytes(image.body(get_cor.token).il, {
+            0x02, 0x7b, 0x1e, 0x16, 0x00, 0x04, 0x28, 0x78, 0x81, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto cor_qcall = image.method(0x06008178u);
+    if (cor_qcall.owner != th_tok || cor_qcall.name != "GetCorElementType" ||
+        cor_qcall.flags != 0x2091u || cor_qcall.impl_flags != 0x0080u || cor_qcall.rva ||
+        !exact_bytes(cor_qcall.signature, {0x00, 0x01, 0x08, 0x0f, 0x01}) ||
+        !matches_qcall_import(rows, cor_qcall.token, "TypeHandle_GetCorElementType")) {
+        return false;
+    }
+    const auto native_h = image.method(0x0600084eu);
+    if (native_h.owner != rt_tok || native_h.name != "GetUnderlyingNativeHandle" ||
+        native_h.flags != 0x0083u || native_h.impl_flags != 0 || !native_h.rva ||
+        !exact_bytes(native_h.signature, {0x20, 0x00, 0x18}) ||
+        !exact_bytes(image.body(native_h.token).il, {0x02, 0x7b, 0x22, 0x03, 0x00, 0x04, 0x2a})) {
+        return false;
+    }
+    const auto gvar_h = image.method(0x0600074du);
+    if (gvar_h.owner != rth_tok || gvar_h.name != "GetDeclaringTypeHandleForGenericVariable" ||
+        gvar_h.flags != 0x2091u || gvar_h.impl_flags != 0x0080u || gvar_h.rva ||
+        !exact_bytes(gvar_h.signature, {0x00, 0x01, 0x18, 0x18}) ||
+        !matches_qcall_import(rows, gvar_h.token, "RuntimeTypeHandle_GetDeclaringTypeHandleForGenericVariable")) {
+        return false;
+    }
+    const auto decl_h = image.method(0x0600074eu);
+    if (decl_h.owner != rth_tok || decl_h.name != "GetDeclaringTypeHandle" ||
+        decl_h.flags != 0x2091u || decl_h.impl_flags != 0x0080u || decl_h.rva ||
+        !exact_bytes(decl_h.signature, {0x00, 0x01, 0x18, 0x18}) ||
+        !matches_qcall_import(rows, decl_h.token, "RuntimeTypeHandle_GetDeclaringTypeHandle")) {
+        return false;
+    }
+    const auto from_h = image.method(0x060006fau);
+    return from_h.owner == rth_tok && from_h.name == "GetRuntimeTypeFromHandle" &&
+           from_h.flags == 0x0093u && from_h.impl_flags == 0 && from_h.rva &&
+           exact_bytes(from_h.signature, {0x00, 0x01, 0x12, 0x82, 0xd4, 0x18}) &&
+           exact_bytes(image.body(from_h.token).il, {
+               0x12, 0x00, 0x02, 0x28, 0x6b, 0x81, 0x00, 0x06, 0x12, 0x00, 0x28, 0x6d,
+               0x81, 0x00, 0x06, 0x2d, 0x13, 0x12, 0x00, 0x28, 0x6e, 0x81, 0x00, 0x06,
+               0x7b, 0x0b, 0x16, 0x00, 0x04, 0x28, 0x66, 0x81, 0x00, 0x06, 0x2b, 0x0c,
+               0x12, 0x00, 0x28, 0x6f, 0x81, 0x00, 0x06, 0x28, 0x5f, 0x81, 0x00, 0x06,
+               0x25, 0x2d, 0x07, 0x26, 0x02, 0x28, 0xf9, 0x06, 0x00, 0x06, 0x2a
+           });
+}
+
+bool matches_is_instance_of_type_body(const types::InstantiationTable& table, types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x06000877u || !method.arguments.empty() || method.parameters.size() != 1 ||
+        (method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto rt_tok = scope.find_type(*core, "System", "RuntimeType").token;
+    const auto info = image.method(source.token);
+    if (info.owner != rt_tok || info.name != "IsInstanceOfType" ||
+        info.flags != 0x00c6u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x20, 0x01, 0x02, 0x1c})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 2 || !body.local_signature ||
+        !exact_bytes(rows.blob(rows.column(body.local_signature, 0)), {0x07, 0x01, 0x18}) ||
+        !exact_bytes(body.il, {
+            0x02, 0x28, 0x4e, 0x08, 0x00, 0x06, 0x0a, 0x12, 0x00, 0x28, 0x46, 0x18,
+            0x00, 0x06, 0x03, 0x28, 0x92, 0x80, 0x00, 0x06, 0x14, 0xfe, 0x01, 0x16,
+            0xfe, 0x01, 0x02, 0x28, 0xe0, 0x05, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto native_h = image.method(0x0600084eu);
+    if (native_h.owner != rt_tok || native_h.name != "GetUnderlyingNativeHandle" ||
+        native_h.flags != 0x0083u || native_h.impl_flags != 0 || !native_h.rva ||
+        !exact_bytes(native_h.signature, {0x20, 0x00, 0x18}) ||
+        !exact_bytes(image.body(native_h.token).il, {0x02, 0x7b, 0x22, 0x03, 0x00, 0x04, 0x2a})) {
+        return false;
+    }
+    const auto intptr_tok = scope.find_type(*core, "System", "IntPtr").token;
+    const auto to_ptr = image.method(0x06001846u);
+    if (to_ptr.owner != intptr_tok || to_ptr.name != "ToPointer" ||
+        to_ptr.flags != 0x0086u || to_ptr.impl_flags != 0 || !to_ptr.rva ||
+        !exact_bytes(to_ptr.signature, {0x20, 0x00, 0x0f, 0x01}) ||
+        !exact_bytes(image.body(to_ptr.token).il, {0x02, 0x4d, 0x2a})) {
+        return false;
+    }
+    const auto cast_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "CastHelpers").token;
+    const auto is_inst = image.method(0x06008092u);
+    if (is_inst.owner != cast_tok || is_inst.name != "IsInstanceOfAny" ||
+        is_inst.flags != 0x0093u || is_inst.impl_flags != 0 || !is_inst.rva ||
+        !exact_bytes(is_inst.signature, {0x00, 0x02, 0x1c, 0x0f, 0x01, 0x1c}) ||
+        !exact_bytes(image.body(is_inst.token).il, {
+            0x03, 0x2c, 0x22, 0x03, 0x28, 0x1b, 0x81, 0x00, 0x06, 0x0a, 0x06, 0x02,
+            0x2e, 0x17, 0x7e, 0xdc, 0x15, 0x00, 0x04, 0x06, 0x02, 0x28, 0x04, 0x82,
+            0x00, 0x06, 0x0b, 0x07, 0x17, 0x2e, 0x06, 0x07, 0x2d, 0x05, 0x14, 0x10,
+            0x01, 0x03, 0x2a, 0x02, 0x03, 0x28, 0x8f, 0x80, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto gc_tok = scope.find_type(*core, "System", "GC").token;
+    const auto keep_alive = image.method(0x060005e0u);
+    return keep_alive.owner == gc_tok && keep_alive.name == "KeepAlive" &&
+           keep_alive.flags == 0x0096u && keep_alive.impl_flags == 0x0008u && keep_alive.rva &&
+           exact_bytes(keep_alive.signature, {0x00, 0x01, 0x01, 0x1c}) &&
+           exact_bytes(image.body(keep_alive.token).il, {0x2a});
+}
+
+bool matches_get_object_value_body(const types::InstantiationTable& table, types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x060080fbu || !method.arguments.empty() || method.parameters.size() != 1 ||
+        !(method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto rh_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "RuntimeHelpers").token;
+    const auto info = image.method(source.token);
+    if (info.owner != rh_tok || info.name != "GetObjectValue" ||
+        info.flags != 0x0096u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x00, 0x01, 0x1c, 0x1c})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 1 || !body.local_signature ||
+        !exact_bytes(rows.blob(rows.column(body.local_signature, 0)),
+                     {0x07, 0x01, 0x0f, 0x11, 0x9c, 0x34}) ||
+        !exact_bytes(body.il, {
+            0x02, 0x2d, 0x02, 0x14, 0x2a, 0x02, 0x28, 0x1b, 0x81, 0x00, 0x06, 0x0a,
+            0x06, 0x28, 0x4c, 0x81, 0x00, 0x06, 0x2c, 0x08, 0x06, 0x28, 0x4f, 0x81,
+            0x00, 0x06, 0x2c, 0x02, 0x02, 0x2a, 0x02, 0x6f, 0xec, 0x06, 0x00, 0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto get_mt = image.method(0x0600811bu);
+    if (get_mt.owner != rh_tok || get_mt.name != "GetMethodTable" ||
+        get_mt.flags != 0x0093u || get_mt.impl_flags != 0 || !get_mt.rva ||
+        !exact_bytes(get_mt.signature, {0x00, 0x01, 0x0f, 0x11, 0x9c, 0x34, 0x1c}) ||
+        !exact_bytes(image.body(get_mt.token).il, {0x02, 0x28, 0x1b, 0x81, 0x00, 0x06, 0x2a})) {
+        return false;
+    }
+    const auto mt_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "MethodTable").token;
+    const auto is_vt = image.method(0x0600814cu);
+    if (is_vt.owner != mt_tok || is_vt.name != "get_IsValueType" ||
+        is_vt.flags != 0x0886u || is_vt.impl_flags != 0 || !is_vt.rva ||
+        !exact_bytes(is_vt.signature, {0x20, 0x00, 0x02}) ||
+        !exact_bytes(image.body(is_vt.token).il, {
+            0x02, 0x7b, 0x07, 0x16, 0x00, 0x04, 0x20, 0x00, 0x00, 0x0c,
+            0x00, 0x5f, 0x20, 0x00, 0x00, 0x04, 0x00, 0xfe, 0x01, 0x2a
+        })) {
+        return false;
+    }
+    const auto is_prim = image.method(0x0600814fu);
+    if (is_prim.owner != mt_tok || is_prim.name != "get_IsPrimitive" ||
+        is_prim.flags != 0x0886u || is_prim.impl_flags != 0 || !is_prim.rva ||
+        !exact_bytes(is_prim.signature, {0x20, 0x00, 0x02}) ||
+        !exact_bytes(image.body(is_prim.token).il, {
+            0x02, 0x7b, 0x07, 0x16, 0x00, 0x04, 0x20, 0x00, 0x00, 0x0e,
+            0x00, 0x5f, 0x20, 0x00, 0x00, 0x06, 0x00, 0xfe, 0x01, 0x2a
+        })) {
+        return false;
+    }
+    const auto obj_tok = scope.find_type(*core, "System", "Object").token;
+    const auto clone = image.method(0x060006ecu);
+    return clone.owner == obj_tok && clone.name == "MemberwiseClone" &&
+           clone.flags == 0x0085u && clone.impl_flags == 0 && clone.rva &&
+           exact_bytes(clone.signature, {0x20, 0x00, 0x1c});
+}
+
+bool matches_runtime_helpers_equals_body(const types::InstantiationTable& table, types::MethodId caller) {
+    const auto& method = table.method(caller);
+    const auto source = method.definition;
+    const auto& scope = table.scope();
+    const auto core = scope.core_library();
+    if (!core || source.image != *core || !scope.is_framework(*core) ||
+        source.token != 0x06008109u || !method.arguments.empty() || method.parameters.size() != 2 ||
+        !(method.flags & 0x10u)) {
+        return false;
+    }
+    const auto& image = scope.image(*core);
+    const auto& rows = image.tables();
+    if (!target_core_build(rows)) return false;
+    const auto rh_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "RuntimeHelpers").token;
+    const auto info = image.method(source.token);
+    if (info.owner != rh_tok || info.name != "Equals" ||
+        info.flags != 0x0096u || info.impl_flags != 0 || !info.rva ||
+        !exact_bytes(info.signature, {0x00, 0x02, 0x02, 0x1c, 0x1c})) {
+        return false;
+    }
+    const auto body = image.body(source.token);
+    if (body.has_eh || body.max_stack != 2 || !body.local_signature ||
+        !exact_bytes(rows.blob(rows.column(body.local_signature, 0)),
+                     {0x07, 0x01, 0x0f, 0x11, 0x9c, 0x34}) ||
+        !exact_bytes(body.il, {
+            0x02, 0x03, 0x33, 0x02, 0x17, 0x2a, 0x02, 0x2c, 0x03, 0x03, 0x2d, 0x02,
+            0x16, 0x2a, 0x02, 0x28, 0x1b, 0x81, 0x00, 0x06, 0x0a, 0x06, 0x28, 0x4c,
+            0x81, 0x00, 0x06, 0x2d, 0x02, 0x16, 0x2a, 0x06, 0x03, 0x28, 0x1b, 0x81,
+            0x00, 0x06, 0x2e, 0x02, 0x16, 0x2a, 0x02, 0x03, 0x28, 0x0a, 0x81, 0x00,
+            0x06, 0x2a
+        })) {
+        return false;
+    }
+    const auto get_mt = image.method(0x0600811bu);
+    if (get_mt.owner != rh_tok || get_mt.name != "GetMethodTable" ||
+        get_mt.flags != 0x0093u || get_mt.impl_flags != 0 || !get_mt.rva ||
+        !exact_bytes(get_mt.signature, {0x00, 0x01, 0x0f, 0x11, 0x9c, 0x34, 0x1c}) ||
+        !exact_bytes(image.body(get_mt.token).il, {0x02, 0x28, 0x1b, 0x81, 0x00, 0x06, 0x2a})) {
+        return false;
+    }
+    const auto mt_tok = scope.find_type(*core, "System.Runtime.CompilerServices", "MethodTable").token;
+    const auto is_vt = image.method(0x0600814cu);
+    if (is_vt.owner != mt_tok || is_vt.name != "get_IsValueType" ||
+        is_vt.flags != 0x0886u || is_vt.impl_flags != 0 || !is_vt.rva ||
+        !exact_bytes(is_vt.signature, {0x20, 0x00, 0x02}) ||
+        !exact_bytes(image.body(is_vt.token).il, {
+            0x02, 0x7b, 0x07, 0x16, 0x00, 0x04, 0x20, 0x00, 0x00, 0x0c,
+            0x00, 0x5f, 0x20, 0x00, 0x00, 0x04, 0x00, 0xfe, 0x01, 0x2a
+        })) {
+        return false;
+    }
+    const auto ceq = image.method(0x0600810au);
+    return ceq.owner == rh_tok && ceq.name == "ContentEquals" &&
+           ceq.flags == 0x0091u && ceq.impl_flags == 0x1000u && !ceq.rva &&
+           exact_bytes(ceq.signature, {0x00, 0x02, 0x02, 0x1c, 0x1c});
+}
+
 bool matches_runtime_type_underlying_system_type(const types::InstantiationTable& table,
                                                  types::MethodId caller) {
     const auto& method = table.method(caller);
@@ -1542,6 +1983,7 @@ bool matches_runtime_type_maybe_type_query(const types::InstantiationTable& tabl
     if (source.token == 0x060008e0u) return matches_get_base_type_body(table, caller);
     if (source.token == 0x06000837u) return matches_get_parent_type_body(table, caller);
     if (source.token == 0x06000729u) return matches_get_element_type_body(table, caller);
+    if (source.token == 0x0600074fu) return matches_get_declaring_type_body(table, caller);
     if (!method.parameters.empty() || (method.flags & 0x10u)) return false;
     const auto info = image.method(source.token);
     if (source.token == 0x060008b6u) {
@@ -1564,6 +2006,25 @@ bool matches_runtime_type_maybe_type_query(const types::InstantiationTable& tabl
     if (source.token == 0x06000aa4u) {
         return info.owner == scope.find_type(*core, "System", "Type").token &&
                info.name == "GetElementType" && info.flags == 0x05c6u && info.impl_flags == 0 &&
+               !info.rva && exact_bytes(info.signature, {0x20, 0x00, 0x12, 0x83, 0x2c});
+    }
+    if (source.token == 0x060008a5u) {
+        return info.owner == scope.find_type(*core, "System", "RuntimeType").token &&
+               info.name == "get_DeclaringType" && info.flags == 0x08c6u && info.impl_flags == 0 &&
+               info.rva && exact_bytes(info.signature, {0x20, 0x00, 0x12, 0x83, 0x2c}) &&
+               exact_bytes(image.body(info.token).il, {
+                   0x02, 0x28, 0x50, 0x08, 0x00, 0x06, 0x6f, 0x0c, 0x09, 0x00, 0x06, 0x2a
+               });
+    }
+    if (source.token == 0x06000a8cu) {
+        return info.owner == scope.find_type(*core, "System", "Type").token &&
+               info.name == "get_DeclaringType" && info.flags == 0x08c6u && info.impl_flags == 0 &&
+               info.rva && exact_bytes(info.signature, {0x20, 0x00, 0x12, 0x83, 0x2c}) &&
+               exact_bytes(image.body(info.token).il, {0x14, 0x2a});
+    }
+    if (source.token == 0x06008500u) {
+        return info.owner == scope.find_type(*core, "System.Reflection", "MemberInfo").token &&
+               info.name == "get_DeclaringType" && info.flags == 0x0dc6u && info.impl_flags == 0 &&
                !info.rva && exact_bytes(info.signature, {0x20, 0x00, 0x12, 0x83, 0x2c});
     }
     return false;
@@ -2972,6 +3433,321 @@ RuntimeTypeView RuntimeTypeView::prove(types::InstantiationTable& table, types::
         view.uses_.emplace(0x51u, Use{ir::ManagedOp::CallVirt, 0x060006efu, to_str_b});
         return view;
     }
+    if (matches_get_instantiation_public_body(table, caller)) {
+        const auto id = verified_identity(table, layouts);
+        const auto& method = table.method(caller);
+        const auto native_h = table.bind_method(caller, 0x060006f5u);
+        const auto qcall_ctor = table.bind_method(caller, 0x060083bfu);
+        const auto create_handle = table.bind_method(caller, 0x2b00018fu);
+        const auto qcall = table.bind_method(caller, 0x06000752u);
+        const auto& create_method = table.method(create_handle);
+        const auto& qcall_method = table.method(qcall);
+        const auto type_arr = table.szarray(table.core_type("Type"));
+        const auto flag_type = qcall_method.parameters.size() == 3 ? qcall_method.parameters[2] : 0u;
+        if (method.owner != id.handle || method.result != type_arr ||
+            table.method(native_h).owner != id.handle || table.method(native_h).result != id.handle ||
+            create_method.arguments.size() != 1 || create_method.arguments.front() != type_arr ||
+            create_method.parameters.size() != 1 || qcall_method.parameters.size() != 3 ||
+            qcall_method.parameters[0] != table.method(qcall_ctor).owner ||
+            qcall_method.parameters[1] != create_method.result ||
+            !flag_type || table.base_type(flag_type) != table.core_type("Enum") ||
+            layouts.integer_element(flag_type) != 0x08u) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeTypeHandle::GetInstantiationPublic declarations"};
+        }
+        view.kind_ = Kind::GetInstantiationPublic;
+        view.handle_ref_ = {ir::Kind::ByRef, id.handle};
+        view.qcall_handle_ = {ir::Kind::Value, table.method(qcall_ctor).owner};
+        const ir::ValueType type_arr_ref{ir::Kind::ByRef, type_arr};
+        const ir::ValueType flag_val{ir::Kind::I32, flag_type};
+
+        ir::ManagedBinding native_checked;
+        native_checked.symbol = native_h;
+        native_checked.owner = {ir::Kind::Value, id.handle};
+        native_checked.value = {ir::Kind::Value, id.handle};
+        native_checked.service = static_cast<Index>(Service::RuntimeTypeHandleChecked);
+        view.uses_.emplace(0x03u, Use{ir::ManagedOp::Call, 0x060006f5u, native_checked});
+
+        ir::ManagedBinding handle_borrow;
+        handle_borrow.symbol = qcall_ctor;
+        handle_borrow.owner = view.qcall_handle_;
+        handle_borrow.value = view.qcall_handle_;
+        handle_borrow.parameters.push_back(view.handle_ref_);
+        handle_borrow.constructor = true;
+        handle_borrow.service = static_cast<Index>(Service::TypeHandleBorrow);
+        view.uses_.emplace(0x0bu, Use{ir::ManagedOp::NewObject, 0x060083bfu, handle_borrow});
+
+        ir::ManagedBinding slot_borrow;
+        slot_borrow.symbol = create_handle;
+        slot_borrow.value = type_arr_ref;
+        slot_borrow.parameters = {type_arr_ref};
+        slot_borrow.service = static_cast<Index>(Service::RuntimeTypeArraySlotBorrow);
+        view.uses_.emplace(0x12u, Use{ir::ManagedOp::Call, 0x2b00018fu, slot_borrow});
+
+        ir::ManagedBinding get_inst;
+        get_inst.symbol = qcall;
+        get_inst.parameters = {view.qcall_handle_, type_arr_ref, flag_val};
+        get_inst.service = static_cast<Index>(Service::RuntimeTypeGetInstantiation);
+        view.uses_.emplace(0x18u, Use{ir::ManagedOp::Call, 0x06000752u, get_inst});
+        return view;
+    }
+    if (matches_is_visible_body(table, caller)) {
+        const auto id = verified_identity(table, layouts);
+        const auto& method = table.method(caller);
+        const auto qcall_ctor = table.bind_method(caller, 0x060083beu);
+        const auto helper = table.bind_method(caller, 0x06000746u);
+        const auto& helper_method = table.method(helper);
+        const auto bool_type = table.primitive(0x02);
+        if (method.owner != id.handle || method.result != bool_type ||
+            method.parameters.size() != 1 || method.parameters.front() != id.runtime ||
+            helper_method.owner != id.handle || helper_method.result != bool_type ||
+            helper_method.parameters.size() != 1 ||
+            helper_method.parameters.front() != table.method(qcall_ctor).owner) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeTypeHandle::IsVisible declarations"};
+        }
+        view.kind_ = Kind::IsVisible;
+        view.runtime_type_ = {ir::Kind::Ref, id.runtime};
+        view.handle_ref_ = {ir::Kind::ByRef, id.runtime};
+        view.qcall_handle_ = {ir::Kind::Value, table.method(qcall_ctor).owner};
+
+        ir::ManagedBinding rt_borrow;
+        rt_borrow.symbol = qcall_ctor;
+        rt_borrow.owner = view.qcall_handle_;
+        rt_borrow.value = view.qcall_handle_;
+        rt_borrow.parameters.push_back(view.handle_ref_);
+        rt_borrow.constructor = true;
+        rt_borrow.service = static_cast<Index>(Service::RuntimeTypeRefBorrow);
+        view.uses_.emplace(0x02u, Use{ir::ManagedOp::NewObject, 0x060083beu, rt_borrow});
+
+        ir::ManagedBinding is_vis;
+        is_vis.symbol = helper;
+        is_vis.parameters = {view.qcall_handle_};
+        is_vis.value = {ir::Kind::I32, bool_type};
+        is_vis.service = static_cast<Index>(Service::RuntimeTypeIsVisible);
+        view.uses_.emplace(0x07u, Use{ir::ManagedOp::Call, 0x06000746u, is_vis});
+        return view;
+    }
+    if (matches_get_declaring_type_body(table, caller)) {
+        const auto id = verified_identity(table, layouts);
+        const auto& method = table.method(caller);
+        const auto native_th = table.bind_method(caller, 0x0600084du);
+        const auto is_td = table.bind_method(caller, 0x0600816du);
+        const auto get_cor = table.bind_method(caller, 0x06008172u);
+        const auto native_h = table.bind_method(caller, 0x0600084eu);
+        const auto gvar_h = table.bind_method(caller, 0x0600074du);
+        const auto decl_h = table.bind_method(caller, 0x0600074eu);
+        const auto from_h = table.bind_method(caller, 0x060006fau);
+        const auto bool_type = table.primitive(0x02);
+        const auto i32_type = table.primitive(0x08);
+        const auto nint_type = table.primitive(0x18);
+        if (method.owner != id.handle || method.result != id.runtime ||
+            method.parameters.size() != 1 || method.parameters.front() != id.runtime ||
+            table.method(native_th).owner != id.runtime ||
+            table.method(is_td).result != bool_type ||
+            table.method(get_cor).result != i32_type ||
+            table.method(native_h).owner != id.runtime || table.method(native_h).result != nint_type ||
+            table.method(gvar_h).owner != id.handle || table.method(gvar_h).result != nint_type ||
+            table.method(gvar_h).parameters.size() != 1 || table.method(gvar_h).parameters.front() != nint_type ||
+            table.method(decl_h).owner != id.handle || table.method(decl_h).result != nint_type ||
+            table.method(decl_h).parameters.size() != 1 || table.method(decl_h).parameters.front() != nint_type ||
+            table.method(from_h).owner != id.handle || table.method(from_h).result != id.runtime ||
+            table.method(from_h).parameters.size() != 1 || table.method(from_h).parameters.front() != nint_type) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeTypeHandle::GetDeclaringType declarations"};
+        }
+        view.kind_ = Kind::GetDeclaringType;
+        view.runtime_type_ = {ir::Kind::Ref, id.runtime};
+        const ir::ValueType rt_ref{ir::Kind::ByRef, id.runtime};
+        const ir::ValueType bool_val{ir::Kind::I32, bool_type};
+        const ir::ValueType i32_val{ir::Kind::I32, i32_type};
+        const ir::ValueType nint_val{ir::Kind::NativeInt, nint_type};
+        view.locals_.emplace(1u, view.runtime_type_);
+
+        ir::ManagedBinding get_native_th;
+        get_native_th.symbol = native_th;
+        get_native_th.owner = view.runtime_type_;
+        get_native_th.value = view.runtime_type_;
+        get_native_th.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+        view.uses_.emplace(0x07u, Use{ir::ManagedOp::CallVirt, 0x0600084du, get_native_th});
+
+        ir::ManagedBinding type_desc;
+        type_desc.symbol = is_td;
+        type_desc.owner = rt_ref;
+        type_desc.value = bool_val;
+        type_desc.service = static_cast<Index>(Service::RuntimeTypeIsTypeDesc);
+        view.uses_.emplace(0x0fu, Use{ir::ManagedOp::Call, 0x0600816du, type_desc});
+
+        ir::ManagedBinding cor_elem;
+        cor_elem.symbol = get_cor;
+        cor_elem.owner = rt_ref;
+        cor_elem.value = i32_val;
+        cor_elem.service = static_cast<Index>(Service::RuntimeTypeCorElementType);
+        view.uses_.emplace(0x18u, Use{ir::ManagedOp::Call, 0x06008172u, cor_elem});
+
+        ir::ManagedBinding get_native_h;
+        get_native_h.symbol = native_h;
+        get_native_h.owner = view.runtime_type_;
+        get_native_h.value = view.runtime_type_;
+        get_native_h.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+        view.uses_.emplace(0x33u, Use{ir::ManagedOp::CallVirt, 0x0600084eu, get_native_h});
+        view.uses_.emplace(0x41u, Use{ir::ManagedOp::CallVirt, 0x0600084eu, get_native_h});
+
+        ir::ManagedBinding gvar_decl;
+        gvar_decl.symbol = gvar_h;
+        gvar_decl.parameters = {view.runtime_type_};
+        gvar_decl.value = nint_val;
+        gvar_decl.service = static_cast<Index>(Service::RuntimeTypeDeclaringTypeId);
+        view.uses_.emplace(0x38u, Use{ir::ManagedOp::Call, 0x0600074du, gvar_decl});
+
+        ir::ManagedBinding type_decl;
+        type_decl.symbol = decl_h;
+        type_decl.parameters = {view.runtime_type_};
+        type_decl.value = nint_val;
+        type_decl.service = static_cast<Index>(Service::RuntimeTypeDeclaringTypeId);
+        view.uses_.emplace(0x46u, Use{ir::ManagedOp::Call, 0x0600074eu, type_decl});
+
+        ir::ManagedBinding from_decl;
+        from_decl.symbol = from_h;
+        from_decl.parameters = {nint_val};
+        from_decl.value = view.runtime_type_;
+        from_decl.service = static_cast<Index>(Service::RuntimeTypeFromDeclaringId);
+        view.uses_.emplace(0x57u, Use{ir::ManagedOp::Call, 0x060006fau, from_decl});
+        return view;
+    }
+    if (matches_is_instance_of_type_body(table, caller)) {
+        const auto id = verified_identity(table, layouts);
+        const auto& method = table.method(caller);
+        const auto native_h = table.bind_method(caller, 0x0600084eu);
+        const auto to_ptr = table.bind_method(caller, 0x06001846u);
+        const auto is_inst = table.bind_method(caller, 0x06008092u);
+        const auto bool_type = table.primitive(0x02);
+        const auto obj_type = table.primitive(0x1c);
+        const auto nint_type = table.primitive(0x18);
+        if (method.owner != id.runtime || method.result != bool_type ||
+            method.parameters.size() != 1 || method.parameters.front() != obj_type ||
+            table.method(native_h).owner != id.runtime || table.method(native_h).result != nint_type ||
+            table.method(to_ptr).owner != nint_type ||
+            table.method(is_inst).result != obj_type ||
+            table.method(is_inst).parameters.size() != 2 ||
+            table.method(is_inst).parameters[1] != obj_type) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeType::IsInstanceOfType declarations"};
+        }
+        view.kind_ = Kind::IsInstanceOfType;
+        view.runtime_type_ = {ir::Kind::Ref, id.runtime};
+        const ir::ValueType rt_ref{ir::Kind::ByRef, id.runtime};
+        const ir::ValueType obj_val{ir::Kind::Ref, obj_type};
+        view.locals_.emplace(0u, view.runtime_type_);
+
+        ir::ManagedBinding get_native;
+        get_native.symbol = native_h;
+        get_native.owner = view.runtime_type_;
+        get_native.value = view.runtime_type_;
+        get_native.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+        view.uses_.emplace(0x01u, Use{ir::ManagedOp::Call, 0x0600084eu, get_native});
+
+        ir::ManagedBinding ptr_view;
+        ptr_view.symbol = to_ptr;
+        ptr_view.owner = rt_ref;
+        ptr_view.value = view.runtime_type_;
+        ptr_view.service = static_cast<Index>(Service::RuntimeTypeHandlePointerView);
+        view.uses_.emplace(0x09u, Use{ir::ManagedOp::Call, 0x06001846u, ptr_view});
+
+        ir::ManagedBinding cast_any;
+        cast_any.symbol = is_inst;
+        cast_any.parameters = {view.runtime_type_, obj_val};
+        cast_any.value = obj_val;
+        cast_any.service = static_cast<Index>(Service::RuntimeTypeIsInstanceOf);
+        view.uses_.emplace(0x0fu, Use{ir::ManagedOp::Call, 0x06008092u, cast_any});
+        return view;
+    }
+    if (matches_get_object_value_body(table, caller)) {
+        const auto& method = table.method(caller);
+        const auto get_mt = table.bind_method(caller, 0x0600811bu);
+        const auto is_vt = table.bind_method(caller, 0x0600814cu);
+        const auto is_prim = table.bind_method(caller, 0x0600814fu);
+        const auto obj_type = table.primitive(0x1c);
+        const auto bool_type = table.primitive(0x02);
+        if (method.result != obj_type || method.parameters.size() != 1 ||
+            method.parameters.front() != obj_type ||
+            table.method(get_mt).parameters.size() != 1 ||
+            table.method(get_mt).parameters.front() != obj_type ||
+            table.method(is_vt).result != bool_type ||
+            table.method(is_prim).result != bool_type) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeHelpers::GetObjectValue declarations"};
+        }
+        view.kind_ = Kind::GetObjectValue;
+        const ir::ValueType obj_val{ir::Kind::Ref, obj_type};
+        const ir::ValueType bool_val{ir::Kind::I32, bool_type};
+        view.locals_.emplace(0u, obj_val);
+
+        ir::ManagedBinding mt_view;
+        mt_view.symbol = get_mt;
+        mt_view.parameters = {obj_val};
+        mt_view.value = obj_val;
+        mt_view.service = static_cast<Index>(Service::ObjectTableView);
+        view.uses_.emplace(0x06u, Use{ir::ManagedOp::Call, 0x0600811bu, mt_view});
+
+        ir::ManagedBinding vt_b;
+        vt_b.symbol = is_vt;
+        vt_b.owner = obj_val;
+        vt_b.value = bool_val;
+        vt_b.service = static_cast<Index>(Service::ObjectIsValueType);
+        view.uses_.emplace(0x0du, Use{ir::ManagedOp::Call, 0x0600814cu, vt_b});
+
+        ir::ManagedBinding prim_b;
+        prim_b.symbol = is_prim;
+        prim_b.owner = obj_val;
+        prim_b.value = bool_val;
+        prim_b.service = static_cast<Index>(Service::ObjectIsPrimitive);
+        view.uses_.emplace(0x15u, Use{ir::ManagedOp::Call, 0x0600814fu, prim_b});
+        return view;
+    }
+    if (matches_runtime_helpers_equals_body(table, caller)) {
+        const auto& method = table.method(caller);
+        const auto get_mt = table.bind_method(caller, 0x0600811bu);
+        const auto is_vt = table.bind_method(caller, 0x0600814cu);
+        const auto content_eq = table.bind_method(caller, 0x0600810au);
+        const auto obj_type = table.primitive(0x1c);
+        const auto bool_type = table.primitive(0x02);
+        const auto i32_type = table.primitive(0x08);
+        if (method.result != bool_type || method.parameters.size() != 2 ||
+            method.parameters[0] != obj_type || method.parameters[1] != obj_type ||
+            table.method(get_mt).parameters.size() != 1 ||
+            table.method(get_mt).parameters.front() != obj_type ||
+            table.method(is_vt).result != bool_type ||
+            table.method(content_eq).result != bool_type ||
+            table.method(content_eq).parameters.size() != 2 ||
+            table.method(content_eq).parameters[0] != obj_type ||
+            table.method(content_eq).parameters[1] != obj_type) {
+            throw Failure{Error::Unsupported, "Inconsistent RuntimeHelpers::Equals declarations"};
+        }
+        view.kind_ = Kind::RuntimeHelpersEquals;
+        const ir::ValueType obj_val{ir::Kind::Ref, obj_type};
+        const ir::ValueType bool_val{ir::Kind::I32, bool_type};
+        const ir::ValueType i32_val{ir::Kind::I32, i32_type};
+        view.locals_.emplace(0u, i32_val);
+
+        ir::ManagedBinding obj_tid;
+        obj_tid.symbol = get_mt;
+        obj_tid.parameters = {obj_val};
+        obj_tid.value = i32_val;
+        obj_tid.service = static_cast<Index>(Service::ObjectTypeId);
+        view.uses_.emplace(0x0fu, Use{ir::ManagedOp::Call, 0x0600811bu, obj_tid});
+        view.uses_.emplace(0x21u, Use{ir::ManagedOp::Call, 0x0600811bu, obj_tid});
+
+        ir::ManagedBinding vt_b;
+        vt_b.symbol = is_vt;
+        vt_b.parameters = {i32_val};
+        vt_b.value = bool_val;
+        vt_b.service = static_cast<Index>(Service::TypeIdIsValueType);
+        view.uses_.emplace(0x16u, Use{ir::ManagedOp::Call, 0x0600814cu, vt_b});
+
+        ir::ManagedBinding eq_b;
+        eq_b.symbol = content_eq;
+        eq_b.parameters = {obj_val, obj_val};
+        eq_b.value = bool_val;
+        eq_b.service = static_cast<Index>(Service::RuntimeHelpersContentEquals);
+        view.uses_.emplace(0x2cu, Use{ir::ManagedOp::Call, 0x0600810au, eq_b});
+        return view;
+    }
     return view;
 }
 
@@ -3043,7 +3819,9 @@ void RuntimeTypeView::lower(ir::CheckedMethod& method) const {
         kind_ == Kind::CanCastTo || kind_ == Kind::IsConstructedGenericType ||
         kind_ == Kind::IsByRefLike || kind_ == Kind::GetBaseType ||
         kind_ == Kind::GetParentType || kind_ == Kind::IsUnmanagedFunctionPointer ||
-        kind_ == Kind::GetElementType) {
+        kind_ == Kind::GetElementType || kind_ == Kind::GetDeclaringType ||
+        kind_ == Kind::IsInstanceOfType || kind_ == Kind::GetObjectValue ||
+        kind_ == Kind::RuntimeHelpersEquals) {
         for (auto& site : method.sites) {
             const auto found = uses_.find(site.il_offset);
             if (found == uses_.end()) continue;
@@ -3120,6 +3898,9 @@ void RuntimeTypeView::lower(ir::CheckedMethod& method) const {
         } else if (op == Service::RuntimeTypeIsEquivalentTo) {
             site.binding.parameters[0] = handle_ref_;
             site.binding.parameters[1] = handle_ref_;
+        } else if (op == Service::RuntimeTypeGetInstantiation ||
+                   op == Service::RuntimeTypeIsVisible) {
+            site.binding.parameters[0] = handle_ref_;
         } else if (op == Service::ConstructTypeName) {
             site.binding.parameters[0] = handle_ref_;
             site.binding.parameters[2] = string_ref_;
@@ -4381,6 +5162,115 @@ bool runtime_type_can_cast_to(types::InstantiationTable& table,
     return types::can_cast(table, from, to);
 }
 
+namespace {
+
+bool runtime_type_is_visible_recursive(const types::InstantiationTable& table,
+                                       types::TypeId represented, Index depth) {
+    if (!represented) {
+        throw Failure{Error::InternalError, "Missing represented runtime type"};
+    }
+    if (depth > max_type_name_depth) {
+        throw Failure{Error::LimitExceeded, "Type visibility nesting limit exceeded"};
+    }
+    const auto& info = table.type(represented);
+    if (info.element == 0x13u || info.element == 0x1eu) {
+        return true;
+    }
+    if (info.element == 0x1du || info.element == 0x14u ||
+        info.element == 0x0fu || info.element == 0x10u) {
+        if (info.arguments.size() != 1 || !info.arguments.front()) {
+            throw Failure{Error::BadImage, "Malformed structural runtime type"};
+        }
+        return runtime_type_is_visible_recursive(table, info.arguments.front(), depth + 1u);
+    }
+    if (info.element == 0x1bu) {
+        for (const auto arg : info.arguments) {
+            if (!runtime_type_is_visible_recursive(table, arg, depth + 1u)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (!info.definition.token) {
+        throw Failure{Error::BadImage, "Missing runtime type definition"};
+    }
+    const auto& scope = table.scope();
+    const auto& rows = scope.image(info.definition.image).tables();
+    Index cur = info.definition.token;
+    Index nest_depth = 0;
+    while (true) {
+        if (nest_depth > max_type_name_depth) {
+            throw Failure{Error::LimitExceeded, "Nested type visibility depth exceeded"};
+        }
+        const Index enc = scope.enclosing({info.definition.image, cur});
+        const Index vis = rows.column(cur, 0) & 0x07u;
+        if (enc) {
+            if (vis != 0x02u) return false;
+            cur = enc;
+            ++nest_depth;
+        } else {
+            if (vis != 0x01u) return false;
+            break;
+        }
+    }
+    if (!info.open_definition) {
+        for (const auto arg : info.arguments) {
+            if (!runtime_type_is_visible_recursive(table, arg, depth + 1u)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+bool runtime_type_is_visible(const types::InstantiationTable& table,
+                             types::TypeId represented) {
+    return runtime_type_is_visible_recursive(table, represented, 0u);
+}
+
+types::TypeId runtime_type_declaring_type_id(types::InstantiationTable& table,
+                                             types::TypeId represented) {
+    if (!represented) {
+        throw Failure{Error::InternalError, "Missing represented runtime type"};
+    }
+    const auto info = table.type(represented);
+    if (info.element == 0x13u || info.element == 0x1eu) {
+        throw Failure{Error::Unsupported, "Generic parameter declaring type is unsupported"};
+    }
+    if (info.element == 0x1du || info.element == 0x14u ||
+        info.element == 0x0fu || info.element == 0x10u || info.element == 0x1bu) {
+        return 0u;
+    }
+    if (!info.definition.token) {
+        return 0u;
+    }
+    const Index enc = table.scope().enclosing(info.definition);
+    if (!enc) {
+        return 0u;
+    }
+    return table.bind_type_definition({info.definition.image, enc});
+}
+
+bool runtime_object_is_true_primitive(const types::InstantiationTable& table,
+                                      types::TypeId type) {
+    if (!type) {
+        throw Failure{Error::InternalError, "Missing object type"};
+    }
+    const auto& info = table.type(type);
+    switch (info.element) {
+    case 0x02u: case 0x03u: case 0x04u: case 0x05u:
+    case 0x06u: case 0x07u: case 0x08u: case 0x09u:
+    case 0x0au: case 0x0bu: case 0x0cu: case 0x0du:
+    case 0x18u: case 0x19u:
+        return true;
+    default:
+        break;
+    }
+    return runtime_type_parent_is_enum(table, type);
+}
+
 std::uint8_t array_element_cor_type(types::InstantiationTable& table, types::LayoutTable& layouts,
                                     types::TypeId element) {
     if (!element) {
@@ -4422,10 +5312,12 @@ std::uint8_t array_element_cor_type(types::InstantiationTable& table, types::Lay
 }
 
 bool is_runtime_type_service(Service op) noexcept {
-    return is_cache_service(op) || is_type_name_service(op) || is_assembly_name_service(op) ||
+    return is_cache_service(op) || is_handle_borrow_service(op) ||
+           is_type_name_service(op) || is_assembly_name_service(op) ||
            is_alloc_array_service(op) || is_exception_message_service(op) ||
            is_type_query_service(op) || is_namespace_service(op) ||
-           is_array_value_type_service(op) || op == Service::StringSlotBorrow;
+           is_array_value_type_service(op) || is_runtime_helpers_service(op) ||
+           op == Service::ObjectTypeId || op == Service::StringSlotBorrow;
 }
 
 void prepare_type_token(types::InstantiationTable& table, types::LayoutTable& layouts,
@@ -4462,14 +5354,17 @@ void prepare_type_token(types::InstantiationTable& table, types::LayoutTable& la
 void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) {
     const auto& body = method.checked;
     bool has_get_type = false, has_cache = false, has_type_name = false, has_asm_name = false;
-    bool has_alloc = false, has_exc_msg = false, has_type_query = false, has_ns_query = false, has_arr_val = false;
-    bool has_string_slot = false;
+    bool has_alloc = false, has_exc_msg = false, has_type_query = false, has_ns_query = false;
+    bool has_arr_val = false, has_rt_helpers = false;
+    bool has_string_slot = false, has_handle_borrow = false, has_obj_type_id = false;
     for (const auto& site : body.sites) {
         const auto operation = static_cast<Service>(site.binding.service);
         if (operation == Service::TypeReceiver || operation == Service::ResolveRuntimeType) {
             has_get_type = true;
         } else if (is_cache_service(operation)) {
             has_cache = true;
+        } else if (is_handle_borrow_service(operation)) {
+            has_handle_borrow = true;
         } else if (is_type_name_service(operation)) {
             has_type_name = true;
         } else if (is_assembly_name_service(operation)) {
@@ -4484,6 +5379,10 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
             has_ns_query = true;
         } else if (is_array_value_type_service(operation)) {
             has_arr_val = true;
+        } else if (is_runtime_helpers_service(operation)) {
+            has_rt_helpers = true;
+        } else if (operation == Service::ObjectTypeId) {
+            has_obj_type_id = true;
         } else if (operation == Service::StringSlotBorrow) {
             has_string_slot = true;
         }
@@ -4493,8 +5392,9 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
                       method.definition.token, 0, method.definition.image};
     };
     const bool projected = has_get_type || has_cache || has_type_name || has_asm_name ||
-                           has_alloc || has_exc_msg || has_type_query || has_ns_query || has_arr_val ||
-                           has_string_slot;
+                           has_alloc || has_exc_msg || has_type_query || has_ns_query ||
+                           has_arr_val || has_rt_helpers || has_string_slot ||
+                           has_handle_borrow || has_obj_type_id;
     if (!plan.instances || method.definition.image != plan.instances->scope().core_library()) {
         if (projected) reject(0);
         return;
@@ -4502,13 +5402,25 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
     const unsigned families = unsigned(has_get_type) + unsigned(has_cache) +
                               unsigned(has_type_name) + unsigned(has_asm_name) +
                               unsigned(has_alloc) + unsigned(has_exc_msg) +
-                              unsigned(has_type_query) + unsigned(has_ns_query) + unsigned(has_arr_val);
+                              unsigned(has_type_query) + unsigned(has_ns_query) +
+                              unsigned(has_arr_val) + unsigned(has_rt_helpers);
     if (families > 1u) {
         reject(0);
     }
-    if (has_string_slot && (has_get_type || has_cache || has_alloc || has_type_query || has_ns_query || has_arr_val ||
+    if (has_string_slot && (has_get_type || has_cache || has_alloc || has_type_query ||
+        has_ns_query || has_arr_val || has_rt_helpers ||
         (method.definition.token != 0x06000749u && method.definition.token != 0x060085d8u &&
          method.definition.token != 0x060005a4u))) {
+        reject(0);
+    }
+    if (has_handle_borrow && (has_get_type || has_cache || has_asm_name || has_alloc ||
+        has_exc_msg || has_ns_query || has_arr_val || has_rt_helpers ||
+        (method.definition.token != 0x06000749u && method.definition.token != 0x06000754u))) {
+        reject(0);
+    }
+    if (has_obj_type_id && (has_get_type || has_cache || has_type_name || has_asm_name ||
+        has_alloc || has_exc_msg || has_type_query || has_ns_query ||
+        (method.definition.token != 0x0600026eu && method.definition.token != 0x06008109u))) {
         reject(0);
     }
     const auto& table = *plan.instances;
@@ -4532,13 +5444,20 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
         method.definition.token == 0x0600089fu || method.definition.token == 0x06000880u ||
         method.definition.token == 0x0600074cu || method.definition.token == 0x0600076du ||
         method.definition.token == 0x06000837u || method.definition.token == 0x060008e0u ||
-        method.definition.token == 0x06000766u || method.definition.token == 0x06000729u;
+        method.definition.token == 0x06000766u || method.definition.token == 0x06000729u ||
+        method.definition.token == 0x06000754u || method.definition.token == 0x06000747u ||
+        method.definition.token == 0x0600074fu || method.definition.token == 0x06000877u;
     if (has_type_query && !is_known_type_query) {
         reject(0);
     }
     const bool is_known_ns_query =
         method.definition.token == 0x06000906u || method.definition.token == 0x06000909u;
     if (has_ns_query && !is_known_ns_query) {
+        reject(0);
+    }
+    const bool is_known_rt_helpers =
+        method.definition.token == 0x060080fbu || method.definition.token == 0x06008109u;
+    if (has_rt_helpers && !is_known_rt_helpers) {
         reject(0);
     }
     const bool check_actual_enum = method.definition.token == 0x06000883u;
@@ -4557,6 +5476,12 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
     const bool check_get_base = method.definition.token == 0x060008e0u;
     const bool check_contains_gp = method.definition.token == 0x06000766u;
     const bool check_get_elem = method.definition.token == 0x06000729u;
+    const bool check_get_inst_pub = method.definition.token == 0x06000754u;
+    const bool check_is_visible = method.definition.token == 0x06000747u;
+    const bool check_get_declaring = method.definition.token == 0x0600074fu;
+    const bool check_is_instance_of = method.definition.token == 0x06000877u;
+    const bool check_get_obj_val = method.definition.token == 0x060080fbu;
+    const bool check_rh_equals = method.definition.token == 0x06008109u;
     const bool check_get_fn = method.definition.token == 0x06000906u;
     const bool check_get_ns = method.definition.token == 0x06000909u;
     const bool check_cor_elem = method.definition.token == 0x06000895u;
@@ -7052,6 +7977,776 @@ void validate_type_consumers(const CallPlan& plan, const PlannedMethod& method) 
         check_site(6, 5, 0x13u, ir::ManagedOp::Return, 2, 0, 1, {}, ret_bind, {});
         return;
     }
+    if (check_get_inst_pub) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_get_instantiation_public_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType handle_val{ir::Kind::Value, source.owner};
+        const ir::ValueType handle_ref{ir::Kind::ByRef, source.owner};
+        const ir::ValueType arr_val{ir::Kind::Ref, source.result};
+        const ir::ValueType arr_ref{ir::Kind::ByRef, source.result};
+        const ir::ValueType null_ref{ir::Kind::Ref, 0};
+        if (body.argument_count != 1 || body.local_count != 2 || body.locals.size() != 2 ||
+            !(body.locals[0] == arr_val) || !(body.locals[1] == handle_val) ||
+            body.slot_count != 6 || !body.returns_value || !body.regions.empty() ||
+            !body.proofs.empty() || body.blocks.size() != 1 ||
+            body.blocks[0].first != 0 || body.blocks[0].count != 13 || body.blocks[0].stack_height != 0 ||
+            body.instructions.size() != 13 || body.sites.size() != 12) {
+            reject(0);
+        }
+        const auto& flag_ins = body.instructions[9];
+        if (flag_ins.op != ir::Op::ConstI32 || flag_ins.x != 5 || flag_ins.y != 0 || flag_ins.z != 0 ||
+            flag_ins.il_offset != 0x17u) {
+            reject(0x17u);
+        }
+        const auto native_h = body.sites[3].binding.symbol;
+        const auto qcall_ctor = body.sites[6].binding.symbol;
+        const auto create_h = body.sites[8].binding.symbol;
+        const auto qcall = body.sites[9].binding.symbol;
+        if (!native_h || !qcall_ctor || !create_h || !qcall ||
+            table.method(native_h).definition != types::Definition{image, 0x060006f5u} ||
+            table.method(qcall_ctor).definition != types::Definition{image, 0x060083bfu} ||
+            table.method(create_h).definition != types::Definition{image, 0x060083b6u} ||
+            table.method(create_h).arguments.size() != 1 ||
+            table.method(create_h).arguments.front() != source.result ||
+            table.method(qcall).definition != types::Definition{image, 0x06000752u} ||
+            table.method(qcall).parameters.size() != 3) {
+            reject(0);
+        }
+        const ir::ValueType flag_val{ir::Kind::I32, table.method(qcall).parameters[2]};
+        const std::vector<ir::Root> base{{0, handle_ref}, {1, arr_val}, {2, handle_val}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const ir::ManagedBinding empty{};
+        ir::ManagedBinding native_checked;
+        native_checked.symbol = native_h;
+        native_checked.value = handle_val;
+        native_checked.parameters = {handle_ref};
+        native_checked.service = static_cast<Index>(Service::RuntimeTypeHandleChecked);
+
+        ir::ManagedBinding handle_borrow;
+        handle_borrow.symbol = qcall_ctor;
+        handle_borrow.value = handle_ref;
+        handle_borrow.parameters = {handle_ref};
+        handle_borrow.service = static_cast<Index>(Service::TypeHandleBorrow);
+
+        ir::ManagedBinding slot_borrow;
+        slot_borrow.symbol = create_h;
+        slot_borrow.value = arr_ref;
+        slot_borrow.parameters = {arr_ref};
+        slot_borrow.service = static_cast<Index>(Service::RuntimeTypeArraySlotBorrow);
+
+        ir::ManagedBinding get_inst;
+        get_inst.symbol = qcall;
+        get_inst.parameters = {handle_ref, arr_ref, flag_val};
+        get_inst.service = static_cast<Index>(Service::RuntimeTypeGetInstantiation);
+
+        check_site(0, 0, 0x00u, ir::ManagedOp::Null, 0, 3, 0, null_ref, empty, {});
+        check_site(1, 1, 0x01u, ir::ManagedOp::Copy, 3, 1, 1, arr_val, empty, {{3, null_ref}});
+        check_site(2, 2, 0x02u, ir::ManagedOp::Copy, 0, 3, 1, handle_ref, empty, {});
+        check_site(3, 3, 0x03u, ir::ManagedOp::Call, 3, 3, 1, handle_val, native_checked, {{3, handle_ref}});
+        check_site(4, 4, 0x08u, ir::ManagedOp::Copy, 3, 2, 1, handle_val, empty, {{3, handle_val}});
+        check_site(5, 5, 0x09u, ir::ManagedOp::Address, 2, 3, 1, handle_ref, empty, {});
+        check_site(6, 6, 0x0bu, ir::ManagedOp::Call, 3, 3, 1, handle_ref, handle_borrow, {{3, handle_ref}});
+        check_site(7, 7, 0x10u, ir::ManagedOp::Address, 1, 4, 1, arr_ref, empty, {{3, handle_ref}});
+        check_site(8, 8, 0x12u, ir::ManagedOp::Call, 4, 4, 1, arr_ref, slot_borrow,
+                   {{3, handle_ref}, {4, arr_ref}});
+        check_site(10, 9, 0x18u, ir::ManagedOp::Call, 3, 0, 3, {}, get_inst,
+                   {{3, handle_ref}, {4, arr_ref}});
+        check_site(11, 10, 0x1du, ir::ManagedOp::Copy, 1, 3, 1, arr_val, empty, {});
+        check_site(12, 11, 0x1eu, ir::ManagedOp::Return, 3, 0, 1, {}, empty, {{3, arr_val}});
+        return;
+    }
+    if (check_is_visible) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_is_visible_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType rt{ir::Kind::Ref, source.parameters.front()};
+        const ir::ValueType rt_ref{ir::Kind::ByRef, source.parameters.front()};
+        const ir::ValueType bool_val{ir::Kind::I32, source.result};
+        if (body.argument_count != 1 || body.local_count != 0 || !body.locals.empty() ||
+            body.slot_count != 3 || !body.returns_value || !body.regions.empty() ||
+            !body.proofs.empty() || body.blocks.size() != 1 ||
+            body.blocks[0].first != 0 || body.blocks[0].count != 4 || body.blocks[0].stack_height != 0 ||
+            body.instructions.size() != 4 || body.sites.size() != 4) {
+            reject(0);
+        }
+        const auto qcall_ctor = body.sites[1].binding.symbol;
+        const auto helper = body.sites[2].binding.symbol;
+        if (!qcall_ctor || !helper ||
+            table.method(qcall_ctor).definition != types::Definition{image, 0x060083beu} ||
+            table.method(helper).definition != types::Definition{image, 0x06000746u}) {
+            reject(0);
+        }
+        const std::vector<ir::Root> base{{0, rt}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const ir::ManagedBinding empty{};
+        ir::ManagedBinding rt_borrow;
+        rt_borrow.symbol = qcall_ctor;
+        rt_borrow.value = rt_ref;
+        rt_borrow.parameters = {rt_ref};
+        rt_borrow.service = static_cast<Index>(Service::RuntimeTypeRefBorrow);
+
+        ir::ManagedBinding is_vis;
+        is_vis.symbol = helper;
+        is_vis.value = bool_val;
+        is_vis.parameters = {rt_ref};
+        is_vis.service = static_cast<Index>(Service::RuntimeTypeIsVisible);
+
+        ir::ManagedBinding ret_bind;
+        ret_bind.value = bool_val;
+
+        check_site(0, 0, 0x00u, ir::ManagedOp::Address, 0, 1, 1, rt_ref, empty, {});
+        check_site(1, 1, 0x02u, ir::ManagedOp::Call, 1, 1, 1, rt_ref, rt_borrow, {{1, rt_ref}});
+        check_site(2, 2, 0x07u, ir::ManagedOp::Call, 1, 1, 1, bool_val, is_vis, {{1, rt_ref}});
+        check_site(3, 3, 0x0cu, ir::ManagedOp::Return, 1, 0, 1, {}, ret_bind, {});
+        return;
+    }
+    if (check_get_declaring) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_get_declaring_type_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType rt{ir::Kind::Ref, source.parameters.front()};
+        const ir::ValueType rt_ref{ir::Kind::ByRef, source.parameters.front()};
+        const ir::ValueType null_ref{ir::Kind::Ref, 0};
+        const auto cor_def = scope.find_type(image, "System.Reflection", "CorElementType");
+        if (body.argument_count != 1 || body.local_count != 4 || body.locals.size() != 4 ||
+            body.locals[0].kind != ir::Kind::NativeInt || !body.locals[0].type ||
+            table.type(body.locals[0].type).element != 0x18u ||
+            !(body.locals[1] == rt) ||
+            body.locals[2].kind != ir::Kind::I32 || !body.locals[2].type ||
+            table.type(body.locals[2].type).definition != cor_def ||
+            body.locals[3].kind != ir::Kind::I32 || !body.locals[3].type ||
+            table.type(body.locals[3].type).element != 0x02u ||
+            body.slot_count != 7 || !body.returns_value || !body.regions.empty() ||
+            !body.proofs.empty() || body.blocks.size() != 11 ||
+            body.instructions.size() != 44 || body.sites.size() != 26) {
+            reject(0);
+        }
+        const ir::ValueType nint_val = body.locals[0];
+        const ir::ValueType bool_val = body.locals[3];
+        const Index expected_first[11] = {0, 8, 15, 18, 21, 23, 25, 30, 34, 37, 39};
+        const Index expected_count[11] = {8, 7, 3, 3, 2, 2, 5, 4, 3, 2, 5};
+        for (Index b = 0; b < 11u; ++b) {
+            if (body.blocks[b].first != expected_first[b] ||
+                body.blocks[b].count != expected_count[b] ||
+                body.blocks[b].stack_height != 0) {
+                reject(0);
+            }
+        }
+        const auto check_scalar = [&](Index idx, ir::Op op, Index x, Index y, Index z, Index il) {
+            const auto& ins = body.instructions[idx];
+            if (ins.op != op || ins.x != x || ins.y != y || ins.z != z || ins.il_offset != il) {
+                reject(il);
+            }
+        };
+        check_scalar(7, ir::Op::Brfalse, 5, 0, 30, 0x14u);
+        check_scalar(10, ir::Op::ConvU1, 5, 5, 0, 0x1du);
+        check_scalar(11, ir::Op::Move, 3, 5, 0, 0x1eu);
+        check_scalar(12, ir::Op::ConvU1, 5, 3, 0, 0x1fu);
+        check_scalar(13, ir::Op::ConstI32, 6, 0x13u, 0, 0x20u);
+        check_scalar(14, ir::Op::Beq, 5, 6, 18, 0x22u);
+        check_scalar(15, ir::Op::ConvU1, 5, 3, 0, 0x24u);
+        check_scalar(16, ir::Op::ConstI32, 6, 0x1eu, 0, 0x25u);
+        check_scalar(17, ir::Op::BneUn, 5, 6, 21, 0x27u);
+        check_scalar(18, ir::Op::ConstI32, 5, 1, 0, 0x29u);
+        check_scalar(19, ir::Op::Move, 4, 5, 0, 0x2au);
+        check_scalar(20, ir::Op::Br, 0, 0, 23, 0x2bu);
+        check_scalar(21, ir::Op::ConstI32, 5, 0, 0, 0x2du);
+        check_scalar(22, ir::Op::Move, 4, 5, 0, 0x2eu);
+        check_scalar(23, ir::Op::ConvU1, 5, 4, 0, 0x2fu);
+        check_scalar(24, ir::Op::Brfalse, 5, 0, 34, 0x30u);
+        check_scalar(29, ir::Op::Br, 0, 0, 34, 0x3eu);
+        check_scalar(36, ir::Op::BneUn, 5, 6, 39, 0x52u);
+
+        const auto zero_f = body.sites[0].binding.symbol;
+        const auto native_th = body.sites[3].binding.symbol;
+        const auto is_td = body.sites[6].binding.symbol;
+        const auto get_cor = body.sites[8].binding.symbol;
+        const auto native_h = body.sites[10].binding.symbol;
+        const auto gvar_h = body.sites[11].binding.symbol;
+        const auto decl_h = body.sites[15].binding.symbol;
+        const auto from_h = body.sites[22].binding.symbol;
+        const auto keep_alive = body.sites[24].binding.symbol;
+        if (!zero_f || !native_th || !is_td || !get_cor || !native_h || !gvar_h || !decl_h ||
+            !from_h || !keep_alive ||
+            table.field(zero_f).definition != types::Definition{image, 0x04000554u} ||
+            table.method(native_th).definition != types::Definition{image, 0x0600084du} ||
+            table.method(is_td).definition != types::Definition{image, 0x0600816du} ||
+            table.method(get_cor).definition != types::Definition{image, 0x06008172u} ||
+            table.method(native_h).definition != types::Definition{image, 0x0600084eu} ||
+            table.method(gvar_h).definition != types::Definition{image, 0x0600074du} ||
+            table.method(decl_h).definition != types::Definition{image, 0x0600074eu} ||
+            table.method(from_h).definition != types::Definition{image, 0x060006fau} ||
+            table.method(keep_alive).definition != types::Definition{image, 0x060005e0u} ||
+            table.method(keep_alive).parameters.size() != 1) {
+            reject(0);
+        }
+        const ir::ValueType i32_val{ir::Kind::I32, table.method(get_cor).result};
+        const ir::ValueType obj_val{ir::Kind::Ref, table.method(keep_alive).parameters.front()};
+        const std::vector<ir::Root> base{{0, rt}, {2, rt}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const ir::ManagedBinding empty{};
+        ir::ManagedBinding load_zero;
+        load_zero.symbol = zero_f;
+        load_zero.owner = nint_val;
+        load_zero.value = nint_val;
+
+        ir::ManagedBinding get_native_th;
+        get_native_th.symbol = native_th;
+        get_native_th.value = rt;
+        get_native_th.parameters = {rt};
+        get_native_th.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+
+        ir::ManagedBinding type_desc;
+        type_desc.symbol = is_td;
+        type_desc.value = bool_val;
+        type_desc.parameters = {rt_ref};
+        type_desc.service = static_cast<Index>(Service::RuntimeTypeIsTypeDesc);
+
+        ir::ManagedBinding cor_elem;
+        cor_elem.symbol = get_cor;
+        cor_elem.value = i32_val;
+        cor_elem.parameters = {rt_ref};
+        cor_elem.service = static_cast<Index>(Service::RuntimeTypeCorElementType);
+
+        ir::ManagedBinding get_native_h;
+        get_native_h.symbol = native_h;
+        get_native_h.value = rt;
+        get_native_h.parameters = {rt};
+        get_native_h.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+
+        ir::ManagedBinding gvar_decl;
+        gvar_decl.symbol = gvar_h;
+        gvar_decl.value = nint_val;
+        gvar_decl.parameters = {rt};
+        gvar_decl.service = static_cast<Index>(Service::RuntimeTypeDeclaringTypeId);
+
+        ir::ManagedBinding type_decl;
+        type_decl.symbol = decl_h;
+        type_decl.value = nint_val;
+        type_decl.parameters = {rt};
+        type_decl.service = static_cast<Index>(Service::RuntimeTypeDeclaringTypeId);
+
+        ir::ManagedBinding from_decl;
+        from_decl.symbol = from_h;
+        from_decl.value = rt;
+        from_decl.parameters = {nint_val};
+        from_decl.service = static_cast<Index>(Service::RuntimeTypeFromDeclaringId);
+
+        ir::ManagedBinding keep_bind;
+        keep_bind.symbol = keep_alive;
+        keep_bind.parameters = {obj_val};
+
+        check_site(0, 0, 0x00u, ir::ManagedOp::LoadStatic, 0, 5, 0, nint_val, load_zero, {});
+        check_site(1, 1, 0x05u, ir::ManagedOp::Copy, 5, 1, 1, nint_val, empty, {});
+        check_site(2, 2, 0x06u, ir::ManagedOp::Copy, 0, 5, 1, rt, empty, {});
+        check_site(3, 3, 0x07u, ir::ManagedOp::Call, 5, 5, 1, rt, get_native_th, {{5, rt}});
+        check_site(4, 4, 0x0cu, ir::ManagedOp::Copy, 5, 2, 1, rt, empty, {{5, rt}});
+        check_site(5, 5, 0x0du, ir::ManagedOp::Address, 2, 5, 1, rt_ref, empty, {});
+        check_site(6, 6, 0x0fu, ir::ManagedOp::Call, 5, 5, 1, bool_val, type_desc, {{5, rt_ref}});
+        check_site(8, 7, 0x16u, ir::ManagedOp::Address, 2, 5, 1, rt_ref, empty, {});
+        check_site(9, 8, 0x18u, ir::ManagedOp::Call, 5, 5, 1, i32_val, cor_elem, {{5, rt_ref}});
+        check_site(25, 9, 0x32u, ir::ManagedOp::Copy, 0, 5, 1, rt, empty, {});
+        check_site(26, 10, 0x33u, ir::ManagedOp::Call, 5, 5, 1, rt, get_native_h, {{5, rt}});
+        check_site(27, 11, 0x38u, ir::ManagedOp::Call, 5, 5, 1, nint_val, gvar_decl, {{5, rt}});
+        check_site(28, 12, 0x3du, ir::ManagedOp::Copy, 5, 1, 1, nint_val, empty, {});
+        check_site(30, 13, 0x40u, ir::ManagedOp::Copy, 0, 5, 1, rt, empty, {});
+        check_site(31, 14, 0x41u, ir::ManagedOp::Call, 5, 5, 1, rt, get_native_h, {{5, rt}});
+        check_site(32, 15, 0x46u, ir::ManagedOp::Call, 5, 5, 1, nint_val, type_decl, {{5, rt}});
+        check_site(33, 16, 0x4bu, ir::ManagedOp::Copy, 5, 1, 1, nint_val, empty, {});
+        check_site(34, 17, 0x4cu, ir::ManagedOp::Copy, 1, 5, 1, nint_val, empty, {});
+        check_site(35, 18, 0x4du, ir::ManagedOp::LoadStatic, 0, 6, 0, nint_val, load_zero, {});
+        check_site(37, 19, 0x54u, ir::ManagedOp::Null, 0, 5, 0, null_ref, empty, {});
+        check_site(38, 20, 0x55u, ir::ManagedOp::Return, 5, 0, 1, {}, empty, {{5, null_ref}});
+        check_site(39, 21, 0x56u, ir::ManagedOp::Copy, 1, 5, 1, nint_val, empty, {});
+        check_site(40, 22, 0x57u, ir::ManagedOp::Call, 5, 5, 1, rt, from_decl, {});
+        check_site(41, 23, 0x5cu, ir::ManagedOp::Copy, 0, 6, 1, rt, empty, {{5, rt}});
+        check_site(42, 24, 0x5du, ir::ManagedOp::Call, 6, 0, 1, {}, keep_bind, {{5, rt}, {6, rt}});
+        check_site(43, 25, 0x62u, ir::ManagedOp::Return, 5, 0, 1, {}, empty, {{5, rt}});
+        return;
+    }
+    if (check_is_instance_of) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_is_instance_of_type_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType rt{ir::Kind::Ref, source.owner};
+        const ir::ValueType rt_ref{ir::Kind::ByRef, source.owner};
+        const ir::ValueType obj_val{ir::Kind::Ref, source.parameters.front()};
+        const ir::ValueType bool_val{ir::Kind::I32, source.result};
+        const ir::ValueType null_ref{ir::Kind::Ref, 0};
+        if (body.argument_count != 2 || body.local_count != 1 || body.locals.size() != 1 ||
+            !(body.locals[0] == rt) || body.slot_count != 5 || !body.returns_value ||
+            !body.regions.empty() || !body.proofs.empty() || body.blocks.size() != 1 ||
+            body.blocks[0].first != 0 || body.blocks[0].count != 14 || body.blocks[0].stack_height != 0 ||
+            body.instructions.size() != 14 || body.sites.size() != 11) {
+            reject(0);
+        }
+        const auto check_scalar = [&](Index idx, ir::Op op, Index x, Index y, Index z, Index il) {
+            const auto& ins = body.instructions[idx];
+            if (ins.op != op || ins.x != x || ins.y != y || ins.z != z || ins.il_offset != il) {
+                reject(il);
+            }
+        };
+        check_scalar(8, ir::Op::Ceq, 3, 3, 4, 0x15u);
+        check_scalar(9, ir::Op::ConstI32, 4, 0, 0, 0x17u);
+        check_scalar(10, ir::Op::Ceq, 3, 3, 4, 0x18u);
+
+        const auto native_h = body.sites[1].binding.symbol;
+        const auto to_ptr = body.sites[4].binding.symbol;
+        const auto is_inst = body.sites[6].binding.symbol;
+        const auto keep_alive = body.sites[9].binding.symbol;
+        if (!native_h || !to_ptr || !is_inst || !keep_alive ||
+            table.method(native_h).definition != types::Definition{image, 0x0600084eu} ||
+            table.method(to_ptr).definition != types::Definition{image, 0x06001846u} ||
+            table.method(is_inst).definition != types::Definition{image, 0x06008092u} ||
+            table.method(keep_alive).definition != types::Definition{image, 0x060005e0u}) {
+            reject(0);
+        }
+        const std::vector<ir::Root> base{{0, rt}, {1, obj_val}, {2, rt}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const ir::ManagedBinding empty{};
+        ir::ManagedBinding get_native;
+        get_native.symbol = native_h;
+        get_native.value = rt;
+        get_native.parameters = {rt};
+        get_native.service = static_cast<Index>(Service::RuntimeTypeNativeHandle);
+
+        ir::ManagedBinding ptr_view;
+        ptr_view.symbol = to_ptr;
+        ptr_view.value = rt;
+        ptr_view.parameters = {rt_ref};
+        ptr_view.service = static_cast<Index>(Service::RuntimeTypeHandlePointerView);
+
+        ir::ManagedBinding cast_any;
+        cast_any.symbol = is_inst;
+        cast_any.value = obj_val;
+        cast_any.parameters = {rt, obj_val};
+        cast_any.service = static_cast<Index>(Service::RuntimeTypeIsInstanceOf);
+
+        ir::ManagedBinding keep_bind;
+        keep_bind.symbol = keep_alive;
+        keep_bind.parameters = {obj_val};
+
+        ir::ManagedBinding ret_bind;
+        ret_bind.value = bool_val;
+
+        check_site(0, 0, 0x00u, ir::ManagedOp::Copy, 0, 3, 1, rt, empty, {});
+        check_site(1, 1, 0x01u, ir::ManagedOp::Call, 3, 3, 1, rt, get_native, {{3, rt}});
+        check_site(2, 2, 0x06u, ir::ManagedOp::Copy, 3, 2, 1, rt, empty, {{3, rt}});
+        check_site(3, 3, 0x07u, ir::ManagedOp::Address, 2, 3, 1, rt_ref, empty, {});
+        check_site(4, 4, 0x09u, ir::ManagedOp::Call, 3, 3, 1, rt, ptr_view, {{3, rt_ref}});
+        check_site(5, 5, 0x0eu, ir::ManagedOp::Copy, 1, 4, 1, obj_val, empty, {{3, rt}});
+        check_site(6, 6, 0x0fu, ir::ManagedOp::Call, 3, 3, 2, obj_val, cast_any, {{3, rt}, {4, obj_val}});
+        check_site(7, 7, 0x14u, ir::ManagedOp::Null, 0, 4, 0, null_ref, empty, {{3, obj_val}});
+        check_site(11, 8, 0x1au, ir::ManagedOp::Copy, 0, 4, 1, rt, empty, {});
+        check_site(12, 9, 0x1bu, ir::ManagedOp::Call, 4, 0, 1, {}, keep_bind, {{4, rt}});
+        check_site(13, 10, 0x20u, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+        return;
+    }
+    if (check_get_obj_val) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_get_object_value_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType obj_val{ir::Kind::Ref, source.parameters.front()};
+        const ir::ValueType null_ref{ir::Kind::Ref, 0};
+        if (body.argument_count != 1 || body.local_count != 1 || body.locals.size() != 1 ||
+            !(body.locals[0] == obj_val) || body.slot_count != 3 || !body.returns_value ||
+            !body.regions.empty()) {
+            reject(0);
+        }
+        const auto is_truthy_ref = [](ir::FactKind k) {
+            return k == ir::FactKind::NonNull || k == ir::FactKind::Array ||
+                   k == ir::FactKind::StringLiteral || k == ir::FactKind::NonEmptyString ||
+                   k == ir::FactKind::Type;
+        };
+        const std::vector<ir::Root> base{{0, obj_val}, {1, obj_val}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const auto check_scalar = [&](Index idx, ir::Op op, Index x, Index y, Index z, Index il) {
+            const auto& ins = body.instructions[idx];
+            if (ins.op != op || ins.x != x || ins.y != y || ins.z != z || ins.il_offset != il) {
+                reject(il);
+            }
+        };
+        const bool dynamic = body.proofs.empty();
+        const bool folded_null = body.proofs.size() == 1 && body.proofs[0].il_offset == 0x01u &&
+                                 body.proofs[0].op == ir::Op::Brtrue && !body.proofs[0].taken &&
+                                 body.proofs[0].target_il == 0x05u &&
+                                 body.proofs[0].fallthrough_il == 0x03u &&
+                                 body.proofs[0].left.kind == ir::FactKind::Null &&
+                                 body.proofs[0].right == ir::Fact{};
+        const bool folded_nonnull = body.proofs.size() == 1 && body.proofs[0].il_offset == 0x01u &&
+                                    body.proofs[0].op == ir::Op::Brtrue && body.proofs[0].taken &&
+                                    body.proofs[0].target_il == 0x05u &&
+                                    body.proofs[0].fallthrough_il == 0x03u &&
+                                    is_truthy_ref(body.proofs[0].left.kind) &&
+                                    body.proofs[0].right == ir::Fact{};
+        if (!dynamic && !folded_null && !folded_nonnull) {
+            reject(0);
+        }
+        const ir::ManagedBinding empty{};
+        if (folded_null) {
+            if (body.blocks.size() != 2 || body.instructions.size() != 4 || body.sites.size() != 3 ||
+                body.blocks[0].first != 0 || body.blocks[0].count != 2 || body.blocks[0].stack_height != 0 ||
+                body.blocks[1].first != 2 || body.blocks[1].count != 2 || body.blocks[1].stack_height != 0) {
+                reject(0);
+            }
+            check_site(0, 0, 0x00u, ir::ManagedOp::Copy, 0, 2, 1, obj_val, empty, {});
+            check_scalar(1, ir::Op::Nop, 0, 0, 0, 0x01u);
+            check_site(2, 1, 0x03u, ir::ManagedOp::Null, 0, 2, 0, null_ref, empty, {});
+            check_site(3, 2, 0x04u, ir::ManagedOp::Return, 2, 0, 1, {}, empty, {{2, null_ref}});
+            return;
+        }
+        const Index tail_ins = dynamic ? 4u : 2u;
+        const Index tail_site = dynamic ? 3u : 1u;
+        if (dynamic) {
+            if (body.blocks.size() != 6 || body.instructions.size() != 18 || body.sites.size() != 15 ||
+                body.blocks[0].first != 0 || body.blocks[0].count != 2 || body.blocks[0].stack_height != 0 ||
+                body.blocks[1].first != 2 || body.blocks[1].count != 2 || body.blocks[1].stack_height != 0 ||
+                body.blocks[2].first != 4 || body.blocks[2].count != 6 || body.blocks[2].stack_height != 0 ||
+                body.blocks[3].first != 10 || body.blocks[3].count != 3 || body.blocks[3].stack_height != 0 ||
+                body.blocks[4].first != 13 || body.blocks[4].count != 2 || body.blocks[4].stack_height != 0 ||
+                body.blocks[5].first != 15 || body.blocks[5].count != 3 || body.blocks[5].stack_height != 0) {
+                reject(0);
+            }
+        } else {
+            if (body.blocks.size() != 5 || body.instructions.size() != 16 || body.sites.size() != 13 ||
+                body.blocks[0].first != 0 || body.blocks[0].count != 2 || body.blocks[0].stack_height != 0 ||
+                body.blocks[1].first != 2 || body.blocks[1].count != 6 || body.blocks[1].stack_height != 0 ||
+                body.blocks[2].first != 8 || body.blocks[2].count != 3 || body.blocks[2].stack_height != 0 ||
+                body.blocks[3].first != 11 || body.blocks[3].count != 2 || body.blocks[3].stack_height != 0 ||
+                body.blocks[4].first != 13 || body.blocks[4].count != 3 || body.blocks[4].stack_height != 0) {
+                reject(0);
+            }
+        }
+        const auto get_mt = body.sites[tail_site + 1u].binding.symbol;
+        const auto is_vt = body.sites[tail_site + 4u].binding.symbol;
+        const auto is_prim = body.sites[tail_site + 6u].binding.symbol;
+        const auto clone_m = body.sites[tail_site + 10u].binding.symbol;
+        if (!get_mt || !is_vt || !is_prim || !clone_m ||
+            table.method(get_mt).definition != types::Definition{image, 0x0600811bu} ||
+            table.method(is_vt).definition != types::Definition{image, 0x0600814cu} ||
+            table.method(is_prim).definition != types::Definition{image, 0x0600814fu} ||
+            table.method(clone_m).definition != types::Definition{image, 0x060006ecu}) {
+            reject(0);
+        }
+        const ir::ValueType bool_val{ir::Kind::I32, table.method(is_vt).result};
+        ir::ManagedBinding mt_view;
+        mt_view.symbol = get_mt;
+        mt_view.value = obj_val;
+        mt_view.parameters = {obj_val};
+        mt_view.service = static_cast<Index>(Service::ObjectTableView);
+
+        ir::ManagedBinding vt_b;
+        vt_b.symbol = is_vt;
+        vt_b.value = bool_val;
+        vt_b.parameters = {obj_val};
+        vt_b.service = static_cast<Index>(Service::ObjectIsValueType);
+
+        ir::ManagedBinding prim_b;
+        prim_b.symbol = is_prim;
+        prim_b.value = bool_val;
+        prim_b.parameters = {obj_val};
+        prim_b.service = static_cast<Index>(Service::ObjectIsPrimitive);
+
+        ir::ManagedBinding clone_b;
+        clone_b.symbol = clone_m;
+        clone_b.owner = obj_val;
+        clone_b.value = obj_val;
+        clone_b.receiver_type = obj_val.type;
+
+        check_site(0, 0, 0x00u, ir::ManagedOp::Copy, 0, 2, 1, obj_val, empty, {});
+        if (dynamic) {
+            check_scalar(1, ir::Op::Brtrue, 2, 0, 4, 0x01u);
+            check_site(2, 1, 0x03u, ir::ManagedOp::Null, 0, 2, 0, null_ref, empty, {});
+            check_site(3, 2, 0x04u, ir::ManagedOp::Return, 2, 0, 1, {}, empty, {{2, null_ref}});
+        } else {
+            check_scalar(1, ir::Op::Br, 0, 0, 2, 0x01u);
+        }
+        check_site(tail_ins + 0u, tail_site + 0u, 0x05u, ir::ManagedOp::Copy, 0, 2, 1, obj_val, empty, {});
+        check_site(tail_ins + 1u, tail_site + 1u, 0x06u, ir::ManagedOp::Call, 2, 2, 1, obj_val, mt_view, {{2, obj_val}});
+        check_site(tail_ins + 2u, tail_site + 2u, 0x0bu, ir::ManagedOp::Copy, 2, 1, 1, obj_val, empty, {{2, obj_val}});
+        check_site(tail_ins + 3u, tail_site + 3u, 0x0cu, ir::ManagedOp::Copy, 1, 2, 1, obj_val, empty, {});
+        check_site(tail_ins + 4u, tail_site + 4u, 0x0du, ir::ManagedOp::Call, 2, 2, 1, bool_val, vt_b, {{2, obj_val}});
+        check_scalar(tail_ins + 5u, ir::Op::Brfalse, 2, 0, tail_ins + 9u, 0x12u);
+        check_site(tail_ins + 6u, tail_site + 5u, 0x14u, ir::ManagedOp::Copy, 1, 2, 1, obj_val, empty, {});
+        check_site(tail_ins + 7u, tail_site + 6u, 0x15u, ir::ManagedOp::Call, 2, 2, 1, bool_val, prim_b, {{2, obj_val}});
+        check_scalar(tail_ins + 8u, ir::Op::Brfalse, 2, 0, tail_ins + 11u, 0x1au);
+        check_site(tail_ins + 9u, tail_site + 7u, 0x1cu, ir::ManagedOp::Copy, 0, 2, 1, obj_val, empty, {});
+        check_site(tail_ins + 10u, tail_site + 8u, 0x1du, ir::ManagedOp::Return, 2, 0, 1, {}, empty, {{2, obj_val}});
+        check_site(tail_ins + 11u, tail_site + 9u, 0x1eu, ir::ManagedOp::Copy, 0, 2, 1, obj_val, empty, {});
+        check_site(tail_ins + 12u, tail_site + 10u, 0x1fu, ir::ManagedOp::CallVirt, 2, 2, 1, obj_val, clone_b, {{2, obj_val}});
+        check_site(tail_ins + 13u, tail_site + 11u, 0x24u, ir::ManagedOp::Return, 2, 0, 1, {}, empty, {{2, obj_val}});
+        return;
+    }
+    if (check_rh_equals) {
+        if (source.definition != method.definition || source.owner != method.owner ||
+            !matches_runtime_helpers_equals_body(table, method.id)) {
+            reject(0);
+        }
+        const auto image = source.definition.image;
+        const ir::ValueType obj_val{ir::Kind::Ref, source.parameters[0]};
+        const ir::ValueType bool_val{ir::Kind::I32, source.result};
+        if (body.argument_count != 2 || body.local_count != 1 || body.locals.size() != 1 ||
+            body.locals[0].kind != ir::Kind::I32 || !body.locals[0].type ||
+            table.type(body.locals[0].type).element != 0x08u ||
+            body.slot_count != 5 || !body.returns_value || !body.regions.empty()) {
+            reject(0);
+        }
+        const ir::ValueType i32_val = body.locals[0];
+        const auto is_truthy_ref = [](ir::FactKind k) {
+            return k == ir::FactKind::NonNull || k == ir::FactKind::Array ||
+                   k == ir::FactKind::StringLiteral || k == ir::FactKind::NonEmptyString ||
+                   k == ir::FactKind::Type;
+        };
+        bool has_p07 = false, p07_taken = false;
+        bool has_p0a = false, p0a_taken = false;
+        for (const auto& p : body.proofs) {
+            if (p.il_offset == 0x07u && !has_p07 && !has_p0a &&
+                p.op == ir::Op::Brfalse && p.target_il == 0x0cu && p.fallthrough_il == 0x09u &&
+                p.right == ir::Fact{} &&
+                (p.taken ? p.left.kind == ir::FactKind::Null : is_truthy_ref(p.left.kind))) {
+                has_p07 = true;
+                p07_taken = p.taken;
+            } else if (p.il_offset == 0x0au && !has_p0a && !(has_p07 && p07_taken) &&
+                       p.op == ir::Op::Brtrue && p.target_il == 0x0eu && p.fallthrough_il == 0x0cu &&
+                       p.right == ir::Fact{} &&
+                       (p.taken ? is_truthy_ref(p.left.kind) : p.left.kind == ir::FactKind::Null)) {
+                has_p0a = true;
+                p0a_taken = p.taken;
+            } else {
+                reject(p.il_offset);
+            }
+        }
+        const bool live_chk1 = !(has_p07 && p07_taken);
+        const bool live_ret_f0 = !has_p07 || p07_taken || !has_p0a || !p0a_taken;
+        const bool live_tail = live_chk1 && !(has_p0a && !p0a_taken);
+
+        struct BlockSpec { Index first; Index count; };
+        std::vector<BlockSpec> expected_blocks;
+        Index cur_ins = 0;
+        const auto add_block = [&](Index count) {
+            const Index start = cur_ins;
+            expected_blocks.push_back({start, count});
+            cur_ins += count;
+            return start;
+        };
+        add_block(3);  // B_cmp (0x00..0x02)
+        add_block(2);  // B_ret_true (0x04..0x05)
+        const Index ins_chk0 = add_block(2);
+        const Index ins_chk1 = live_chk1 ? add_block(2) : 0u;
+        const Index ins_ret_f0 = live_ret_f0 ? add_block(2) : 0u;
+        const Index ins_tail = live_tail ? add_block(6) : 0u;
+        if (live_tail) {
+            add_block(2);  // B_ret_false1
+            add_block(4);  // B_mt
+            add_block(2);  // B_ret_false2
+            add_block(4);  // B_eq
+        }
+        const Index expected_sites = 4u + (live_chk1 ? 1u : 0u) + (live_ret_f0 ? 1u : 0u) +
+                                     (live_tail ? 11u : 0u);
+        if (body.blocks.size() != expected_blocks.size() ||
+            body.instructions.size() != cur_ins ||
+            body.sites.size() != expected_sites) {
+            reject(0);
+        }
+        for (Index b = 0; b < expected_blocks.size(); ++b) {
+            if (body.blocks[b].first != expected_blocks[b].first ||
+                body.blocks[b].count != expected_blocks[b].count ||
+                body.blocks[b].stack_height != 0) {
+                reject(0);
+            }
+        }
+        const std::vector<ir::Root> base{{0, obj_val}, {1, obj_val}};
+        const auto check_site = [&](Index ins_i, Index site_i, Index il, ir::ManagedOp op,
+                                    Index src, Index dst, Index cnt, ir::ValueType res,
+                                    const ir::ManagedBinding& expected,
+                                    const std::vector<ir::Root>& extra_roots) {
+            const auto& ins = body.instructions[ins_i];
+            const auto& site = body.sites[site_i];
+            std::vector<ir::Root> expected_roots = base;
+            expected_roots.insert(expected_roots.end(), extra_roots.begin(), extra_roots.end());
+            if (ins.op != ir::Op::Managed || ins.il_offset != il || ins.x != src || ins.y != site_i ||
+                ins.z != cnt || site.op != op || site.il_offset != il || site.source != src ||
+                site.destination != dst || site.count != cnt || !(site.result == res) ||
+                !(site.binding == expected) || site.roots != expected_roots ||
+                !site.switch_targets.empty()) {
+                reject(il);
+            }
+        };
+        const auto check_scalar = [&](Index idx, ir::Op op, Index x, Index y, Index z, Index il) {
+            const auto& ins = body.instructions[idx];
+            if (ins.op != op || ins.x != x || ins.y != y || ins.z != z || ins.il_offset != il) {
+                reject(il);
+            }
+        };
+        const ir::ManagedBinding empty{};
+        ir::ManagedBinding ret_bind;
+        ret_bind.value = bool_val;
+
+        Index si = 0;
+        check_site(0, si++, 0x00u, ir::ManagedOp::Copy, 0, 3, 1, obj_val, empty, {});
+        check_site(1, si++, 0x01u, ir::ManagedOp::Copy, 1, 4, 1, obj_val, empty, {{3, obj_val}});
+        check_scalar(2, ir::Op::BneUn, 3, 4, ins_chk0, 0x02u);
+        check_scalar(3, ir::Op::ConstI32, 3, 1, 0, 0x04u);
+        check_site(4, si++, 0x05u, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+
+        check_site(ins_chk0, si++, 0x06u, ir::ManagedOp::Copy, 0, 3, 1, obj_val, empty, {});
+        if (!has_p07) {
+            check_scalar(ins_chk0 + 1u, ir::Op::Brfalse, 3, 0, ins_ret_f0, 0x07u);
+        } else if (p07_taken) {
+            check_scalar(ins_chk0 + 1u, ir::Op::Br, 0, 0, ins_ret_f0, 0x07u);
+        } else {
+            check_scalar(ins_chk0 + 1u, ir::Op::Nop, 0, 0, 0, 0x07u);
+        }
+
+        if (live_chk1) {
+            check_site(ins_chk1, si++, 0x09u, ir::ManagedOp::Copy, 1, 3, 1, obj_val, empty, {});
+            if (!has_p0a) {
+                check_scalar(ins_chk1 + 1u, ir::Op::Brtrue, 3, 0, ins_tail, 0x0au);
+            } else if (p0a_taken) {
+                check_scalar(ins_chk1 + 1u, ir::Op::Br, 0, 0, ins_tail, 0x0au);
+            } else {
+                check_scalar(ins_chk1 + 1u, ir::Op::Nop, 0, 0, 0, 0x0au);
+            }
+        }
+        if (live_ret_f0) {
+            check_scalar(ins_ret_f0, ir::Op::ConstI32, 3, 0, 0, 0x0cu);
+            check_site(ins_ret_f0 + 1u, si++, 0x0du, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+        }
+        if (live_tail) {
+            const auto get_mt = body.sites[si + 1u].binding.symbol;
+            const auto is_vt = body.sites[si + 2u].binding.symbol;
+            const auto content_eq = body.sites[si + 9u].binding.symbol;
+            if (!get_mt || !is_vt || !content_eq ||
+                table.method(get_mt).definition != types::Definition{image, 0x0600811bu} ||
+                table.method(is_vt).definition != types::Definition{image, 0x0600814cu} ||
+                table.method(content_eq).definition != types::Definition{image, 0x0600810au}) {
+                reject(0x0eu);
+            }
+            ir::ManagedBinding obj_tid;
+            obj_tid.symbol = get_mt;
+            obj_tid.value = i32_val;
+            obj_tid.parameters = {obj_val};
+            obj_tid.service = static_cast<Index>(Service::ObjectTypeId);
+
+            ir::ManagedBinding vt_b;
+            vt_b.symbol = is_vt;
+            vt_b.value = bool_val;
+            vt_b.parameters = {i32_val};
+            vt_b.service = static_cast<Index>(Service::TypeIdIsValueType);
+
+            ir::ManagedBinding eq_b;
+            eq_b.symbol = content_eq;
+            eq_b.value = bool_val;
+            eq_b.parameters = {obj_val, obj_val};
+            eq_b.service = static_cast<Index>(Service::RuntimeHelpersContentEquals);
+
+            check_site(ins_tail + 0u, si++, 0x0eu, ir::ManagedOp::Copy, 0, 3, 1, obj_val, empty, {});
+            check_site(ins_tail + 1u, si++, 0x0fu, ir::ManagedOp::Call, 3, 3, 1, i32_val, obj_tid, {{3, obj_val}});
+            check_scalar(ins_tail + 2u, ir::Op::Move, 2, 3, 0, 0x14u);
+            check_scalar(ins_tail + 3u, ir::Op::Move, 3, 2, 0, 0x15u);
+            check_site(ins_tail + 4u, si++, 0x16u, ir::ManagedOp::Call, 3, 3, 1, bool_val, vt_b, {});
+            check_scalar(ins_tail + 5u, ir::Op::Brtrue, 3, 0, ins_tail + 8u, 0x1bu);
+            check_scalar(ins_tail + 6u, ir::Op::ConstI32, 3, 0, 0, 0x1du);
+            check_site(ins_tail + 7u, si++, 0x1eu, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+            check_scalar(ins_tail + 8u, ir::Op::Move, 3, 2, 0, 0x1fu);
+            check_site(ins_tail + 9u, si++, 0x20u, ir::ManagedOp::Copy, 1, 4, 1, obj_val, empty, {});
+            check_site(ins_tail + 10u, si++, 0x21u, ir::ManagedOp::Call, 4, 4, 1, i32_val, obj_tid, {{4, obj_val}});
+            check_scalar(ins_tail + 11u, ir::Op::Beq, 3, 4, ins_tail + 14u, 0x26u);
+            check_scalar(ins_tail + 12u, ir::Op::ConstI32, 3, 0, 0, 0x28u);
+            check_site(ins_tail + 13u, si++, 0x29u, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+            check_site(ins_tail + 14u, si++, 0x2au, ir::ManagedOp::Copy, 0, 3, 1, obj_val, empty, {});
+            check_site(ins_tail + 15u, si++, 0x2bu, ir::ManagedOp::Copy, 1, 4, 1, obj_val, empty, {{3, obj_val}});
+            check_site(ins_tail + 16u, si++, 0x2cu, ir::ManagedOp::Call, 3, 3, 2, bool_val, eq_b, {{3, obj_val}, {4, obj_val}});
+            check_site(ins_tail + 17u, si++, 0x31u, ir::ManagedOp::Return, 3, 0, 1, {}, ret_bind, {});
+        }
+        return;
+    }
 
     // Also catch deletion of both operation tags in a previously valid Object.GetType plan.
     if (!has_get_type && (!method.owner || table.type(method.owner).element != 0x1c ||
@@ -7195,7 +8890,8 @@ bool valid_runtime_type_site(const types::InstantiationTable& table, types::Meth
         return site.binding == expected;
     }
     if (is_type_name_service(op) ||
-        (op == Service::StringSlotBorrow && source.definition.token == 0x06000749u)) {
+        ((op == Service::StringSlotBorrow || is_handle_borrow_service(op)) &&
+         source.definition.token == 0x06000749u)) {
         if (!matches_construct_name_body(table, caller)) return false;
         const ir::ValueType handle_val{ir::Kind::Value, source.owner};
         const ir::ValueType handle_ref{ir::Kind::ByRef, source.owner};
@@ -7357,7 +9053,8 @@ bool valid_runtime_type_site(const types::InstantiationTable& table, types::Meth
                site.count == 2 && site.binding == expected && site.roots == roots &&
                table.method(expected.symbol).definition == types::Definition{image, 0x060005a5u};
     }
-    if (is_type_query_service(op)) {
+    if (is_type_query_service(op) ||
+        (is_handle_borrow_service(op) && source.definition.token == 0x06000754u)) {
         if (!site.switch_targets.empty()) return false;
         const bool is_actual_enum = matches_is_actual_enum_body(table, caller);
         const bool is_actual_iface = !is_actual_enum && matches_is_actual_interface_body(table, caller);
@@ -7390,9 +9087,177 @@ bool valid_runtime_type_site(const types::InstantiationTable& table, types::Meth
                             !is_base && matches_contains_generic_variables_body(table, caller);
         const bool is_elem = !is_vt && !is_attr && !is_gvar && !is_ufn && !is_cast && !is_equiv && !is_parent &&
                              !is_base && !is_cgp && matches_get_element_type_body(table, caller);
+        const bool is_inst_pub = !is_vt && !is_attr && !is_gvar && !is_ufn && !is_cast && !is_equiv && !is_parent &&
+                                 !is_base && !is_cgp && !is_elem && matches_get_instantiation_public_body(table, caller);
+        const bool is_vis = !is_vt && !is_attr && !is_gvar && !is_ufn && !is_cast && !is_equiv && !is_parent &&
+                            !is_base && !is_cgp && !is_elem && !is_inst_pub && matches_is_visible_body(table, caller);
+        const bool is_decl = !is_vt && !is_attr && !is_gvar && !is_ufn && !is_cast && !is_equiv && !is_parent &&
+                             !is_base && !is_cgp && !is_elem && !is_inst_pub && !is_vis &&
+                             matches_get_declaring_type_body(table, caller);
+        const bool is_inst_of = !is_vt && !is_attr && !is_gvar && !is_ufn && !is_cast && !is_equiv && !is_parent &&
+                                !is_base && !is_cgp && !is_elem && !is_inst_pub && !is_vis && !is_decl &&
+                                matches_is_instance_of_type_body(table, caller);
         ir::ManagedBinding expected;
         expected.symbol = site.binding.symbol;
         expected.service = site.binding.service;
+        if (is_inst_pub) {
+            const ir::ValueType handle_val{ir::Kind::Value, source.owner};
+            const ir::ValueType handle_ref{ir::Kind::ByRef, source.owner};
+            const ir::ValueType arr_val{ir::Kind::Ref, source.result};
+            const ir::ValueType arr_ref{ir::Kind::ByRef, source.result};
+            if (op == Service::RuntimeTypeHandleChecked) {
+                expected.value = handle_val;
+                expected.parameters = {handle_ref};
+                return site.il_offset == 0x03u && site.source == 3 && site.destination == 3 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, handle_ref}, {1, arr_val}, {2, handle_val}, {3, handle_ref}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x060006f5u};
+            }
+            if (op == Service::TypeHandleBorrow) {
+                expected.value = handle_ref;
+                expected.parameters = {handle_ref};
+                return site.il_offset == 0x0bu && site.source == 3 && site.destination == 3 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, handle_ref}, {1, arr_val}, {2, handle_val}, {3, handle_ref}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x060083bfu};
+            }
+            const std::vector<ir::Root> roots{
+                {0, handle_ref}, {1, arr_val}, {2, handle_val}, {3, handle_ref}, {4, arr_ref}
+            };
+            if (op == Service::RuntimeTypeArraySlotBorrow) {
+                expected.value = arr_ref;
+                expected.parameters = {arr_ref};
+                const auto& create_m = table.method(expected.symbol);
+                return site.il_offset == 0x12u && site.source == 4 && site.destination == 4 &&
+                       site.count == 1 && site.binding == expected && site.roots == roots &&
+                       create_m.definition == types::Definition{image, 0x060083b6u} &&
+                       create_m.arguments.size() == 1 && create_m.arguments.front() == source.result;
+            }
+            if (op != Service::RuntimeTypeGetInstantiation) return false;
+            const auto& qcall_m = table.method(expected.symbol);
+            if (qcall_m.definition != types::Definition{image, 0x06000752u} ||
+                qcall_m.parameters.size() != 3) {
+                return false;
+            }
+            expected.parameters = {handle_ref, arr_ref, {ir::Kind::I32, qcall_m.parameters[2]}};
+            return site.il_offset == 0x18u && site.source == 3 && site.destination == 0 &&
+                   site.count == 3 && site.binding == expected && site.roots == roots;
+        }
+        if (is_vis) {
+            const ir::ValueType rt{ir::Kind::Ref, source.parameters.front()};
+            const ir::ValueType rt_ref{ir::Kind::ByRef, source.parameters.front()};
+            const ir::ValueType bool_val{ir::Kind::I32, source.result};
+            const std::vector<ir::Root> roots{{0, rt}, {1, rt_ref}};
+            if (op == Service::RuntimeTypeRefBorrow) {
+                expected.value = rt_ref;
+                expected.parameters = {rt_ref};
+                return site.il_offset == 0x02u && site.source == 1 && site.destination == 1 &&
+                       site.count == 1 && site.binding == expected && site.roots == roots &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x060083beu};
+            }
+            if (op != Service::RuntimeTypeIsVisible) return false;
+            expected.value = bool_val;
+            expected.parameters = {rt_ref};
+            return site.il_offset == 0x07u && site.source == 1 && site.destination == 1 &&
+                   site.count == 1 && site.binding == expected && site.roots == roots &&
+                   table.method(expected.symbol).definition == types::Definition{image, 0x06000746u};
+        }
+        if (is_decl) {
+            const ir::ValueType rt{ir::Kind::Ref, source.parameters.front()};
+            const ir::ValueType rt_ref{ir::Kind::ByRef, source.parameters.front()};
+            if (op == Service::RuntimeTypeNativeHandle) {
+                expected.value = rt;
+                expected.parameters = {rt};
+                const auto def = table.method(expected.symbol).definition;
+                const bool ok_site =
+                    (site.il_offset == 0x07u && def == types::Definition{image, 0x0600084du}) ||
+                    ((site.il_offset == 0x33u || site.il_offset == 0x41u) &&
+                     def == types::Definition{image, 0x0600084eu});
+                return ok_site && site.source == 5 && site.destination == 5 && site.count == 1 &&
+                       site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {2, rt}, {5, rt}};
+            }
+            if (op == Service::RuntimeTypeIsTypeDesc) {
+                if (site.result.kind != ir::Kind::I32 || !site.result.type ||
+                    table.type(site.result.type).element != 0x02u) {
+                    return false;
+                }
+                expected.value = site.result;
+                expected.parameters = {rt_ref};
+                return site.il_offset == 0x0fu && site.source == 5 && site.destination == 5 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {2, rt}, {5, rt_ref}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x0600816du};
+            }
+            if (op == Service::RuntimeTypeCorElementType) {
+                if (site.result.kind != ir::Kind::I32 || !site.result.type ||
+                    table.type(site.result.type).element != 0x08u) {
+                    return false;
+                }
+                expected.value = site.result;
+                expected.parameters = {rt_ref};
+                return site.il_offset == 0x18u && site.source == 5 && site.destination == 5 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {2, rt}, {5, rt_ref}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x06008172u};
+            }
+            if (op == Service::RuntimeTypeDeclaringTypeId) {
+                if (site.result.kind != ir::Kind::NativeInt || !site.result.type ||
+                    table.type(site.result.type).element != 0x18u) {
+                    return false;
+                }
+                expected.value = site.result;
+                expected.parameters = {rt};
+                const auto def = table.method(expected.symbol).definition;
+                const bool ok_site =
+                    (site.il_offset == 0x38u && def == types::Definition{image, 0x0600074du}) ||
+                    (site.il_offset == 0x46u && def == types::Definition{image, 0x0600074eu});
+                return ok_site && site.source == 5 && site.destination == 5 && site.count == 1 &&
+                       site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {2, rt}, {5, rt}};
+            }
+            if (op != Service::RuntimeTypeFromDeclaringId ||
+                site.binding.parameters.size() != 1 ||
+                site.binding.parameters.front().kind != ir::Kind::NativeInt ||
+                !site.binding.parameters.front().type ||
+                table.type(site.binding.parameters.front().type).element != 0x18u) {
+                return false;
+            }
+            expected.value = rt;
+            expected.parameters = {site.binding.parameters.front()};
+            return site.il_offset == 0x57u && site.source == 5 && site.destination == 5 &&
+                   site.count == 1 && site.binding == expected &&
+                   site.roots == std::vector<ir::Root>{{0, rt}, {2, rt}} &&
+                   table.method(expected.symbol).definition == types::Definition{image, 0x060006fau};
+        }
+        if (is_inst_of) {
+            const ir::ValueType rt{ir::Kind::Ref, source.owner};
+            const ir::ValueType rt_ref{ir::Kind::ByRef, source.owner};
+            const ir::ValueType obj_val{ir::Kind::Ref, source.parameters.front()};
+            if (op == Service::RuntimeTypeNativeHandle) {
+                expected.value = rt;
+                expected.parameters = {rt};
+                return site.il_offset == 0x01u && site.source == 3 && site.destination == 3 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {1, obj_val}, {2, rt}, {3, rt}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x0600084eu};
+            }
+            if (op == Service::RuntimeTypeHandlePointerView) {
+                expected.value = rt;
+                expected.parameters = {rt_ref};
+                return site.il_offset == 0x09u && site.source == 3 && site.destination == 3 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, rt}, {1, obj_val}, {2, rt}, {3, rt_ref}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x06001846u};
+            }
+            if (op != Service::RuntimeTypeIsInstanceOf) return false;
+            expected.value = obj_val;
+            expected.parameters = {rt, obj_val};
+            return site.il_offset == 0x0fu && site.source == 3 && site.destination == 3 &&
+                   site.count == 2 && site.binding == expected &&
+                   site.roots == std::vector<ir::Root>{{0, rt}, {1, obj_val}, {2, rt}, {3, rt}, {4, obj_val}} &&
+                   table.method(expected.symbol).definition == types::Definition{image, 0x06008092u};
+        }
         if (is_attr || is_gvar || is_ufn) {
             const Service want = is_attr ? Service::RuntimeTypeAttributes
                                : is_gvar ? Service::RuntimeTypeIsGenericVariable
@@ -7905,7 +9770,8 @@ bool valid_runtime_type_site(const types::InstantiationTable& table, types::Meth
         }
         return false;
     }
-    if (is_array_value_type_service(op)) {
+    if (is_array_value_type_service(op) ||
+        (op == Service::ObjectTypeId && source.definition.token == 0x0600026eu)) {
         if (!matches_array_value_of_element_body(table, caller)) return false;
         const ir::ValueType arr_val{ir::Kind::Ref, source.owner};
         const ir::ValueType obj_val{ir::Kind::Ref, source.parameters.front()};
@@ -7942,6 +9808,79 @@ bool valid_runtime_type_site(const types::InstantiationTable& table, types::Meth
         return site.il_offset == 0x0cu && site.source == 3 && site.destination == 3 &&
                site.count == 1 && site.binding == expected && site.roots == roots &&
                table.method(expected.symbol).definition == types::Definition{image, 0x0600811bu};
+    }
+    if (is_runtime_helpers_service(op) ||
+        (op == Service::ObjectTypeId && source.definition.token == 0x06008109u)) {
+        if (!site.switch_targets.empty()) return false;
+        ir::ManagedBinding expected;
+        expected.symbol = site.binding.symbol;
+        expected.service = site.binding.service;
+        if (matches_get_object_value_body(table, caller)) {
+            const ir::ValueType obj_val{ir::Kind::Ref, source.parameters.front()};
+            const std::vector<ir::Root> roots{{0, obj_val}, {1, obj_val}, {2, obj_val}};
+            if (op == Service::ObjectTableView) {
+                expected.value = obj_val;
+                expected.parameters = {obj_val};
+                return site.il_offset == 0x06u && site.source == 2 && site.destination == 2 &&
+                       site.count == 1 && site.binding == expected && site.roots == roots &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x0600811bu};
+            }
+            if (op != Service::ObjectIsValueType && op != Service::ObjectIsPrimitive) return false;
+            if (site.result.kind != ir::Kind::I32 || !site.result.type ||
+                table.type(site.result.type).element != 0x02u) {
+                return false;
+            }
+            const Index il = op == Service::ObjectIsValueType ? 0x0du : 0x15u;
+            const Index tok = op == Service::ObjectIsValueType ? 0x0600814cu : 0x0600814fu;
+            expected.value = site.result;
+            expected.parameters = {obj_val};
+            return site.il_offset == il && site.source == 2 && site.destination == 2 &&
+                   site.count == 1 && site.binding == expected && site.roots == roots &&
+                   table.method(expected.symbol).definition == types::Definition{image, tok};
+        }
+        if (matches_runtime_helpers_equals_body(table, caller)) {
+            const ir::ValueType obj_val{ir::Kind::Ref, source.parameters[0]};
+            const ir::ValueType bool_val{ir::Kind::I32, source.result};
+            if (op == Service::ObjectTypeId) {
+                if (site.result.kind != ir::Kind::I32 || !site.result.type ||
+                    table.type(site.result.type).element != 0x08u ||
+                    table.method(expected.symbol).definition != types::Definition{image, 0x0600811bu}) {
+                    return false;
+                }
+                expected.value = site.result;
+                expected.parameters = {obj_val};
+                if (site.il_offset == 0x0fu) {
+                    return site.source == 3 && site.destination == 3 && site.count == 1 &&
+                           site.binding == expected &&
+                           site.roots == std::vector<ir::Root>{{0, obj_val}, {1, obj_val}, {3, obj_val}};
+                }
+                return site.il_offset == 0x21u && site.source == 4 && site.destination == 4 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, obj_val}, {1, obj_val}, {4, obj_val}};
+            }
+            if (op == Service::TypeIdIsValueType) {
+                if (site.binding.parameters.size() != 1 ||
+                    site.binding.parameters.front().kind != ir::Kind::I32 ||
+                    !site.binding.parameters.front().type ||
+                    table.type(site.binding.parameters.front().type).element != 0x08u) {
+                    return false;
+                }
+                expected.value = bool_val;
+                expected.parameters = {site.binding.parameters.front()};
+                return site.il_offset == 0x16u && site.source == 3 && site.destination == 3 &&
+                       site.count == 1 && site.binding == expected &&
+                       site.roots == std::vector<ir::Root>{{0, obj_val}, {1, obj_val}} &&
+                       table.method(expected.symbol).definition == types::Definition{image, 0x0600814cu};
+            }
+            if (op != Service::RuntimeHelpersContentEquals) return false;
+            expected.value = bool_val;
+            expected.parameters = {obj_val, obj_val};
+            return site.il_offset == 0x2cu && site.source == 3 && site.destination == 3 &&
+                   site.count == 2 && site.binding == expected &&
+                   site.roots == std::vector<ir::Root>{{0, obj_val}, {1, obj_val}, {3, obj_val}, {4, obj_val}} &&
+                   table.method(expected.symbol).definition == types::Definition{image, 0x0600810au};
+        }
+        return false;
     }
     return false;
 }

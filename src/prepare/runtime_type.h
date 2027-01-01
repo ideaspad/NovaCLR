@@ -39,6 +39,12 @@ namespace novaclr::prepare {
 // RuntimeTypeHandle::IsEquivalentTo (0x0600076d),
 // RuntimeTypeHandle::ContainsGenericVariables (0x06000766),
 // RuntimeTypeHandle::GetElementType (0x06000729),
+// RuntimeTypeHandle::GetInstantiationPublic (0x06000754),
+// RuntimeTypeHandle::IsVisible (0x06000747),
+// RuntimeTypeHandle::GetDeclaringType (0x0600074f),
+// RuntimeType::IsInstanceOfType (0x06000877),
+// RuntimeHelpers::GetObjectValue (0x060080fb),
+// RuntimeHelpers::Equals (0x06008109),
 // RuntimeType::GetCorElementType (0x06000895),
 // Enum::InternalGetCorElementType (0x060004cf),
 // Enum::InternalGetUnderlyingType (0x060004d1), and
@@ -66,7 +72,9 @@ private:
         IsGenericType, IsGenericTypeDefinition, GetFullName, GetNamespace,
         GetAttributes, IsValueType, IsGenericParameter, CanCastTo, IsEquivalentTo,
         IsConstructedGenericType, IsByRefLike, GetBaseType, GetParentType,
-        IsUnmanagedFunctionPointer, ContainsGenericVariables, GetElementType
+        IsUnmanagedFunctionPointer, ContainsGenericVariables, GetElementType,
+        GetInstantiationPublic, IsVisible, GetDeclaringType, IsInstanceOfType,
+        GetObjectValue, RuntimeHelpersEquals
     };
     struct Use {
         ir::ManagedOp op;
@@ -163,6 +171,12 @@ types::TypeId runtime_type_element_type_id(const types::InstantiationTable& tabl
                                            types::TypeId represented);
 bool runtime_type_can_cast_to(types::InstantiationTable& table,
                               types::TypeId from, types::TypeId to);
+bool runtime_type_is_visible(const types::InstantiationTable& table,
+                             types::TypeId represented);
+types::TypeId runtime_type_declaring_type_id(types::InstantiationTable& table,
+                                             types::TypeId represented);
+bool runtime_object_is_true_primitive(const types::InstantiationTable& table,
+                                      types::TypeId type);
 // Map closed SZArray element TypeId to .NET 10.0.14 System.Reflection.CorElementType byte.
 std::uint8_t array_element_cor_type(types::InstantiationTable& table, types::LayoutTable& layouts,
                                     types::TypeId element);

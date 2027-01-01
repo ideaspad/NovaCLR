@@ -3,13 +3,14 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import matrix  # noqa: E402
-import run as r1_cost  # noqa: E402
+r1_cost = matrix.r1_cost
 
 
 def _synthetic_r1_report(lib_sha, api_sha):
@@ -245,6 +246,33 @@ class MatrixBenchmarkTests(unittest.TestCase):
             loaded = json.loads(path.read_bytes())
             matrix.verify(loaded)
 
+
+    def test_coimport_with_inventory_collect_no_run_collision(self):
+        # Importing inventory/collect.py binds sys.modules['run'] to tools/compat/surface/run.py.
+        # matrix.py must still load tests/kernel/cost/run.py cleanly without collision.
+        probe = (
+            "import pathlib, sys\n"
+            "root = pathlib.Path(sys.argv[1]).resolve()\n"
+            "sys.path.insert(0, str(root / 'tests/kernel/inventory'))\n"
+            "import collect\n"
+            "assert collect.public is not None\n"
+            "assert pathlib.Path(sys.modules['run'].__file__).resolve() == "
+            "(root / 'tools/compat/surface/run.py').resolve()\n"
+            "sys.path.insert(0, str(root / 'tests/kernel/cost'))\n"
+            "import matrix, test_matrix\n"
+            "assert pathlib.Path(matrix.r1_cost.__file__).resolve() == "
+            "(root / 'tests/kernel/cost/run.py').resolve()\n"
+            "assert pathlib.Path(sys.modules['run'].__file__).resolve() == "
+            "(root / 'tools/compat/surface/run.py').resolve()\n"
+            "matrix.verify(test_matrix.make_synthetic_matrix())\n"
+            "print('COIMPORT_OK')\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", probe, str(matrix.ROOT)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("COIMPORT_OK", proc.stdout)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
